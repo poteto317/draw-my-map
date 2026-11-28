@@ -5,6 +5,7 @@ import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import { formatExchangeDecodeError } from "@/domain/exchange/exchangeMessages";
 import type { ExchangeFormatEntry } from "@/domain/exchange/parseExchangeContent";
 import type { ExchangeInputError } from "@/hooks/useExchangeImport";
+import { readExchangeFileBytes } from "@/services/exchange/readExchangeFileBytes";
 import {
   ExchangeFileReadError,
   readExchangeFileText,
@@ -17,6 +18,7 @@ type ExchangeImportInputScreenProps = {
   delimiter: "," | "\t";
   inputError: ExchangeInputError;
   onFileLoad: (fileName: string, text: string) => void;
+  onFileBytesLoad: (fileName: string, bytes: ArrayBuffer) => void;
   onDelimiterChange: (delimiter: "," | "\t") => void;
   onPreview: () => void;
   onCancel: () => void;
@@ -33,6 +35,41 @@ const OPML_DESCRIPTION =
 const CSV_DESCRIPTION =
   "CSV または TSV ファイルからノードを追加します。1行目は id, parentId, label, importance, note, tags のヘッダーが必要です。";
 
+const XMIND_DESCRIPTION =
+  "XMind ファイル（.xmind）からノードの階層を追加します。Zen / 2020+ の content.json 形式のみ対応です。タグ・色・アイコン・座標・関係線などは取り込まれません。";
+
+const FREEMIND_DESCRIPTION =
+  "FreeMind / Freeplane ファイル（.mm）からノードの階層を追加します。アイコン・色・タグ・座標などは取り込まれません。";
+
+type EntryUi = {
+  heading: string;
+  description: string;
+  accept: string;
+};
+
+const ENTRY_UI: Record<ExchangeFormatEntry, EntryUi> = {
+  opml: {
+    heading: "OPML ファイル",
+    description: OPML_DESCRIPTION,
+    accept: ".opml,.xml,text/xml",
+  },
+  "csv-tsv": {
+    heading: "CSV/TSV ファイル",
+    description: CSV_DESCRIPTION,
+    accept: ".csv,.tsv,text/csv,text/tab-separated-values",
+  },
+  xmind: {
+    heading: "XMind ファイル",
+    description: XMIND_DESCRIPTION,
+    accept: ".xmind,application/vnd.xmind.workbook,application/octet-stream",
+  },
+  freemind: {
+    heading: "FreeMind ファイル",
+    description: FREEMIND_DESCRIPTION,
+    accept: ".mm,text/xml,application/x-freemind",
+  },
+};
+
 function handlePreviewKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
   if ((event.key === "Enter" || event.key === " ") && event.repeat) {
     event.preventDefault();
@@ -46,6 +83,7 @@ export function ExchangeImportInputScreen({
   delimiter,
   inputError,
   onFileLoad,
+  onFileBytesLoad,
   onDelimiterChange,
   onPreview,
   onCancel,
@@ -59,13 +97,17 @@ export function ExchangeImportInputScreen({
   const shownError = useReannouncedNotice(inputError.sequence, inputError.message);
   const hasError = inputError.message !== null;
   const describedBy = hasError ? `${descriptionId} ${errorId}` : descriptionId;
-  const description = entry === "opml" ? OPML_DESCRIPTION : CSV_DESCRIPTION;
-  const accept = entry === "opml" ? ".opml,.xml,text/xml" : ".csv,.tsv,text/csv,text/tab-separated-values";
+  const { heading, description, accept } = ENTRY_UI[entry];
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     try {
+      if (entry === "xmind") {
+        const bytes = await readExchangeFileBytes(file);
+        onFileBytesLoad(file.name, bytes);
+        return;
+      }
       const text = await readExchangeFileText(file);
       onFileLoad(file.name, text);
     } catch (error) {
@@ -80,7 +122,7 @@ export function ExchangeImportInputScreen({
   return (
     <div className="flex flex-col gap-3">
       <h2 id={headingId} className="text-base font-semibold">
-        {entry === "opml" ? "OPML ファイル" : "CSV/TSV ファイル"}
+        {heading}
       </h2>
       <p id={descriptionId} className="text-sm">
         {description}

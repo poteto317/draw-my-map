@@ -11,7 +11,6 @@ const parsed: ParsedExchange = {
     { label: "子", parentIndex: 0 },
   ],
   warnings: [],
-  showOpmlLossyNotice: true,
 };
 
 function createProps(overrides: Partial<Props> = {}): Props {
@@ -29,6 +28,7 @@ function createProps(overrides: Partial<Props> = {}): Props {
     focusRequest: null,
     onFocusRequestApplied: jest.fn(),
     onFileLoad: jest.fn(),
+    onFileBytesLoad: jest.fn(),
     onLoadError: jest.fn(),
     onDelimiterChange: jest.fn(),
     onPreview: jest.fn(),
@@ -72,6 +72,13 @@ describe("ExchangeImportDialog", () => {
     expect(dialog).toHaveAttribute("aria-modal", "true");
     expect(dialog).toHaveAttribute("tabindex", "-1");
     expect(dialog).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("XMind / FreeMind のダイアログラベルを出す", () => {
+    const { rerender } = render(<ExchangeImportDialog {...createProps({ entry: "xmind" })} />);
+    expect(screen.getByRole("dialog", { name: "XMind取り込み" })).toBeInTheDocument();
+    rerender(<ExchangeImportDialog {...createProps({ entry: "freemind" })} />);
+    expect(screen.getByRole("dialog", { name: "FreeMind取り込み" })).toBeInTheDocument();
   });
 
   it("focusRequest が input なら、ファイル入力にフォーカスし onFocusRequestApplied を1回呼ぶ", async () => {

@@ -101,6 +101,7 @@ import { WheelZoomSensitivityControl } from "@/components/layout/WheelZoomSensit
 import { ExchangeExportControls } from "@/components/layout/ExchangeExportControls";
 import { ExchangeImportControl } from "@/components/layout/ExchangeImportControl";
 import { ExchangeImportDialog } from "@/components/layout/ExchangeImportDialog";
+import type { ExchangeFormatEntry } from "@/domain/exchange/parseExchangeContent";
 import { MapImageExportControls } from "@/components/layout/MapImageExportControls";
 import { MapPrintControls } from "@/components/layout/MapPrintControls";
 import { OutlineExportControls } from "@/components/layout/OutlineExportControls";
@@ -1201,6 +1202,8 @@ export function MapEditor({
   } = exchangeImport;
   const exchangeOpmlButtonRef = useRef<HTMLButtonElement>(null);
   const exchangeCsvButtonRef = useRef<HTMLButtonElement>(null);
+  const exchangeXmindButtonRef = useRef<HTMLButtonElement>(null);
+  const exchangeFreemindButtonRef = useRef<HTMLButtonElement>(null);
   const commandPalette = useCommandPalette({ mapId, documentRevision });
   const commandPaletteButtonRef = useRef<HTMLButtonElement>(null);
   const commandPaletteOpenerRef = useRef<HTMLElement | null>(null);
@@ -1856,10 +1859,15 @@ export function MapEditor({
 
   useLayoutEffect(() => {
     if (exchangeFocusRequest !== "header") return;
-    const focusButton = exchangeLastEntry === "csv-tsv"
-      ? exchangeCsvButtonRef.current
-      : exchangeOpmlButtonRef.current;
-    focusButton?.focus();
+    if (exchangeLastEntry !== null) {
+      const focusByEntry: Record<ExchangeFormatEntry, HTMLButtonElement | null> = {
+        opml: exchangeOpmlButtonRef.current,
+        "csv-tsv": exchangeCsvButtonRef.current,
+        xmind: exchangeXmindButtonRef.current,
+        freemind: exchangeFreemindButtonRef.current,
+      };
+      focusByEntry[exchangeLastEntry]?.focus();
+    }
     consumeExchangeFocusRequest();
   }, [exchangeFocusRequest, consumeExchangeFocusRequest, exchangeLastEntry]);
 
@@ -2190,10 +2198,16 @@ export function MapEditor({
       <ExchangeImportControl
         opmlExpanded={exchangeImport.screen !== "closed" && exchangeImport.entry === "opml"}
         csvExpanded={exchangeImport.screen !== "closed" && exchangeImport.entry === "csv-tsv"}
+        xmindExpanded={exchangeImport.screen !== "closed" && exchangeImport.entry === "xmind"}
+        freemindExpanded={
+          exchangeImport.screen !== "closed" && exchangeImport.entry === "freemind"
+        }
         disabled={!editorShortcutsEnabled || collabOutlineImportBlocked !== null}
         onOpen={exchangeImport.open}
         opmlButtonRef={exchangeOpmlButtonRef}
         csvButtonRef={exchangeCsvButtonRef}
+        xmindButtonRef={exchangeXmindButtonRef}
+        freemindButtonRef={exchangeFreemindButtonRef}
       />
     ),
     exportTarget: (
@@ -2814,6 +2828,7 @@ export function MapEditor({
           focusRequest={exchangeImport.focusRequest}
           onFocusRequestApplied={exchangeImport.consumeFocusRequest}
           onFileLoad={exchangeImport.setFile}
+          onFileBytesLoad={exchangeImport.setFileBytes}
           onLoadError={exchangeImport.reportInputError}
           onDelimiterChange={exchangeImport.setDelimiter}
           onPreview={exchangeImport.requestPreview}

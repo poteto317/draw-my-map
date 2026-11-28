@@ -5,9 +5,11 @@ import type {
 } from "@/domain/nodes/nodeForestInsertion";
 import { EXCHANGE_MAX_TEXT_LENGTH } from "@/domain/exchange/exchangeLimits";
 import { OUTLINE_TOO_LONG_MESSAGE } from "@/domain/outline/outlineMessages";
+import { zipSync, strToU8 } from "fflate";
 import {
   defaultDelimiterFromFileName,
   parseExchangeContent,
+  parseExchangeXmind,
 } from "@/domain/exchange/parseExchangeContent";
 import type { InsertForestResult } from "@/hooks/useNodes";
 import {
@@ -20,12 +22,36 @@ jest.mock("@/domain/exchange/parseExchangeContent", () => {
   return {
     ...actual,
     parseExchangeContent: jest.fn(actual.parseExchangeContent),
+    parseExchangeXmind: jest.fn(actual.parseExchangeXmind),
     defaultDelimiterFromFileName: jest.fn(actual.defaultDelimiterFromFileName),
   };
 });
 
 const parseExchangeContentMock = jest.mocked(parseExchangeContent);
+const parseExchangeXmindMock = jest.mocked(parseExchangeXmind);
 const defaultDelimiterMock = jest.mocked(defaultDelimiterFromFileName);
+
+function zipContentJson(content: unknown): ArrayBuffer {
+  const zipped = zipSync({ "content.json": strToU8(JSON.stringify(content)) });
+  return zipped.buffer.slice(
+    zipped.byteOffset,
+    zipped.byteOffset + zipped.byteLength,
+  ) as ArrayBuffer;
+}
+
+const FREEMIND_TEXT = `<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.0.1">
+  <node TEXT="親"><node TEXT="子"/></node>
+</map>`;
+
+const XMIND_BYTES = zipContentJson([
+  {
+    rootTopic: {
+      title: "親",
+      children: { attached: [{ title: "子" }] },
+    },
+  },
+]);
 
 const OPML_TEXT = `<?xml version="1.0" encoding="UTF-8"?>
 <opml version="2.0"><body>
@@ -88,6 +114,7 @@ function openOpmlPreview(hook: Hook) {
 
 beforeEach(() => {
   parseExchangeContentMock.mockClear();
+  parseExchangeXmindMock.mockClear();
   defaultDelimiterMock.mockClear();
 });
 
@@ -213,10 +240,10 @@ describe("useExchangeImport の追加先", () => {
 });
 
 describe("useExchangeImport のプレビュー情報", () => {
-  it("OPML は lossy 案内フラグを立てる", () => {
+  it("OPML は parsed items を保持する", () => {
     const hook = renderExchangeImport();
     openOpmlPreview(hook);
-    expect(hook.result.current.parsed?.showOpmlLossyNotice).toBe(true);
+    expect(hook.result.current.parsed?.items).toHaveLength(2);
   });
 
   it("CSV の warnings を保持する", () => {
@@ -227,7 +254,6 @@ describe("useExchangeImport のプレビュー情報", () => {
     loadFile(hook, "a.csv", csv);
     act(() => hook.result.current.requestPreview());
     expect(hook.result.current.parsed?.warnings.length).toBeGreaterThan(0);
-    expect(hook.result.current.parsed?.showOpmlLossyNotice).toBe(false);
   });
 });
 
@@ -302,5 +328,76 @@ describe("useExchangeImport の成功の通知", () => {
     act(() => hook.result.current.submit());
 
     expect(hook.result.current.notice?.message).toBe(SUCCESS_MESSAGE);
+  });
+});
+
+describe("useExchangeImport の XMind / FreeMind", () => {
+  it("xmind は setFileBytes 後に parseExchangeXmind でプレビューする", () => {
+    const hook = renderExchangeImport();
+    act(() => hook.result.current.open("xmind"));
+    act(() => hook.result.current.setFileBytes("tree.xmind", XMIND_BYTES));
+    expect(hook.result.current.fileText).toBe("");
+    act(() => hook.result.current.requestPreview());
+    expect(parseExchangeXmindMock).toHaveBeenCalledWith(XMIND_BYTES);
+    expect(parseExchangeContentMock).not.toHaveBeenCalled();
+    expect(hook.result.current.screen).toBe("preview");
+    expect(hook.result.current.parsed?.items).toHaveLength(2);
+  });
+
+  it("xmind は fileText が空でも bytes があれば empty に倒さない（L-002）", () => {
+    const hook = renderExchangeImport();
+    act(() => hook.result.current.open("xmind"));
+    act(() => hook.result.current.setFileBytes("tree.xmind", XMIND_BYTES));
+    expect(hook.result.current.fileText.trim()).toBe("");
+    act(() => hook.result.current.requestPreview());
+    expect(hook.result.current.screen).toBe("preview");
+    expect(hook.result.current.inputError.message).toBeNull();
+  });
+
+  it("freemind は既存の text 経路（parseExchangeContent）を使う", () => {
+    const hook = renderExchangeImport();
+    act(() => hook.result.current.open("freemind"));
+    loadFile(hook, "tree.mm", FREEMIND_TEXT);
+    act(() => hook.result.current.requestPreview());
+    expect(parseExchangeContentMock).toHaveBeenLastCalledWith(
+      FREEMIND_TEXT,
+      "freemind",
+      ",",
+    );
+    expect(parseExchangeXmindMock).not.toHaveBeenCalled();
+    expect(hook.result.current.screen).toBe("preview");
+    expect(hook.result.current.parsed?.items.map((item) => item.label)).toEqual([
+      "親",
+      "子",
+    ]);
+  });
+
+  it("xmind decode 失敗時は insert せず入力画面のまま（L-001）", () => {
+    const insertForest = createInsertForest();
+    const hook = renderExchangeImport({ insertForest });
+    act(() => hook.result.current.open("xmind"));
+    const legacy = zipSync({ "content.xml": strToU8("<xmap-content/>") });
+    const bytes = legacy.buffer.slice(
+      legacy.byteOffset,
+      legacy.byteOffset + legacy.byteLength,
+    ) as ArrayBuffer;
+    act(() => hook.result.current.setFileBytes("old.xmind", bytes));
+    act(() => hook.result.current.requestPreview());
+    expect(hook.result.current.screen).toBe("input");
+    expect(hook.result.current.parsed).toBeNull();
+    expect(hook.result.current.inputError.message).toMatch(/content\.json|旧形式/);
+    act(() => hook.result.current.submit());
+    expect(insertForest).not.toHaveBeenCalled();
+  });
+
+  it("setFile は fileBytes を消し、setFileBytes は fileText を空にする", () => {
+    const hook = renderExchangeImport();
+    act(() => hook.result.current.open("xmind"));
+    act(() => hook.result.current.setFileBytes("a.xmind", XMIND_BYTES));
+    act(() => hook.result.current.setFile("a.opml", OPML_TEXT));
+    expect(hook.result.current.fileText).toBe(OPML_TEXT);
+    act(() => hook.result.current.setFileBytes("b.xmind", XMIND_BYTES));
+    expect(hook.result.current.fileText).toBe("");
+    expect(hook.result.current.fileName).toBe("b.xmind");
   });
 });

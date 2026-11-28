@@ -23,7 +23,12 @@ import {
 } from "@/domain/mapLibrary/mapConflictMessages";
 import { createEmptyMapLibraryMeta } from "@/domain/mapLibrary/mapLibraryMeta";
 import type { MapLibraryOperationResult } from "@/hooks/useMapLibrary";
+import { zipSync, strToU8 } from "fflate";
 import { decodeCsv, encodeCsv } from "@/domain/exchange/csvTsvCodec";
+import {
+  EXCHANGE_FREEMIND_LOSSY_NOTICE,
+  EXCHANGE_XMIND_LOSSY_NOTICE,
+} from "@/domain/exchange/exchangeMessages";
 import { decodeOpml, encodeOpml } from "@/domain/exchange/opmlCodec";
 
 jest.mock("pixi.js", () => {
@@ -261,13 +266,37 @@ async function uploadExchangeFile(
   user: ReturnType<typeof userEvent.setup>,
   dialogName: string,
   fileName: string,
-  content: string,
+  content: string | ArrayBuffer,
 ) {
   const dialog = screen.getByRole("dialog", { name: dialogName });
-  const file = new File([content], fileName, { type: "text/plain" });
+  const file = new File([content], fileName, {
+    type: typeof content === "string" ? "text/plain" : "application/octet-stream",
+  });
   await user.upload(within(dialog).getByLabelText("ファイル"), file);
   return dialog;
 }
+
+function zipXmindContentJson(content: unknown): ArrayBuffer {
+  const zipped = zipSync({ "content.json": strToU8(JSON.stringify(content)) });
+  return zipped.buffer.slice(
+    zipped.byteOffset,
+    zipped.byteOffset + zipped.byteLength,
+  ) as ArrayBuffer;
+}
+
+const EXCHANGE_SAMPLE_XMIND = zipXmindContentJson([
+  {
+    rootTopic: {
+      title: "XMind根",
+      children: { attached: [{ title: "XMind子" }] },
+    },
+  },
+]);
+
+const EXCHANGE_SAMPLE_FREEMIND = `<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.0.1">
+  <node TEXT="FreeMind根"><node TEXT="FreeMind子"/></node>
+</map>`;
 
 beforeEach(() => {
   resetMapStageTestRuntime();
@@ -508,6 +537,77 @@ describe("Exchange 書き出し（書き出し対象スコープ）", () => {
 });
 
 describe("OPML/CSV取り込み", () => {
+  it("XMind / FreeMind 取り込みボタンが表示され OPML と同型の disabled になる", async () => {
+    await renderEditor({ shortcutsEnabled: false });
+    expect(screen.getByRole("button", { name: "XMind取り込み" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "FreeMind取り込み" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "OPML取り込み" })).toBeDisabled();
+  });
+
+  it("XMind を取り込み、lossy 案内を出し、マップに階層が載る", async () => {
+    const user = userEvent.setup();
+    await renderEditor();
+
+    await user.click(screen.getByRole("button", { name: "XMind取り込み" }));
+    const dialog = await uploadExchangeFile(
+      user,
+      "XMind取り込み",
+      "t.xmind",
+      EXCHANGE_SAMPLE_XMIND,
+    );
+    await user.click(within(dialog).getByRole("button", { name: "プレビュー" }));
+    expect(within(dialog).getByText(`注意: ${EXCHANGE_XMIND_LOSSY_NOTICE}`)).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "マップに追加" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(exportedMap().nodes.map((node) => node.label).sort()).toEqual(
+      ["XMind根", "XMind子"].sort(),
+    );
+  });
+
+  it("FreeMind を取り込み、lossy 案内を出し、マップに階層が載る", async () => {
+    const user = userEvent.setup();
+    await renderEditor();
+
+    await user.click(screen.getByRole("button", { name: "FreeMind取り込み" }));
+    const dialog = await uploadExchangeFile(
+      user,
+      "FreeMind取り込み",
+      "t.mm",
+      EXCHANGE_SAMPLE_FREEMIND,
+    );
+    await user.click(within(dialog).getByRole("button", { name: "プレビュー" }));
+    expect(
+      within(dialog).getByText(`注意: ${EXCHANGE_FREEMIND_LOSSY_NOTICE}`),
+    ).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "マップに追加" }));
+    expect(exportedMap().nodes.map((node) => node.label).sort()).toEqual(
+      ["FreeMind根", "FreeMind子"].sort(),
+    );
+  });
+
+  it("XMind 旧形式は拒否しマップを変えない（L-001）", async () => {
+    const user = userEvent.setup();
+    await renderEditor();
+    const before = exportedMap();
+    const legacy = zipSync({ "content.xml": strToU8("<xmap-content/>") });
+    const bytes = legacy.buffer.slice(
+      legacy.byteOffset,
+      legacy.byteOffset + legacy.byteLength,
+    ) as ArrayBuffer;
+
+    await user.click(screen.getByRole("button", { name: "XMind取り込み" }));
+    const dialog = await uploadExchangeFile(user, "XMind取り込み", "old.xmind", bytes);
+    await user.click(within(dialog).getByRole("button", { name: "プレビュー" }));
+    await waitFor(() => {
+      expect(screen.getByRole("dialog", { name: "XMind取り込み" })).toHaveTextContent(
+        /content\.json|旧形式/,
+      );
+    });
+    expect(exportedMap()).toEqual(before);
+  });
+
   it("OPML を取り込み、lossy 案内を出し、1 Undo で戻せる", async () => {
     const user = userEvent.setup();
     jest.spyOn(Date, "now").mockReturnValue(1000);

@@ -18,6 +18,7 @@ import {
   type ParsedExchange,
   type ParseExchangeResult,
   parseExchangeContent,
+  parseExchangeXmind,
 } from "@/domain/exchange/parseExchangeContent";
 import { OUTLINE_TOO_LONG_MESSAGE } from "@/domain/outline/outlineMessages";
 import { resolveForestImportInsertionTarget } from "@/domain/nodes/resolveForestImportInsertionTarget";
@@ -65,6 +66,7 @@ export type UseExchangeImportReturn = {
   open: (entry: ExchangeFormatEntry) => void;
   close: () => void;
   setFile: (fileName: string, text: string) => void;
+  setFileBytes: (fileName: string, bytes: ArrayBuffer) => void;
   setDelimiter: (delimiter: "," | "\t") => void;
   requestPreview: () => void;
   back: () => void;
@@ -79,6 +81,7 @@ type ImportState = {
   entry: ExchangeFormatEntry | null;
   fileName: string | null;
   fileText: string;
+  fileBytes: ArrayBuffer | null;
   delimiter: "," | "\t";
   inputError: ExchangeInputError;
   parsed: ParsedExchange | null;
@@ -95,6 +98,7 @@ const INITIAL_STATE: ImportState = {
   entry: null,
   fileName: null,
   fileText: "",
+  fileBytes: null,
   delimiter: ",",
   inputError: { sequence: 0, message: null },
   parsed: null,
@@ -137,6 +141,7 @@ function openDialog(
     parsed: null,
     fileName: null,
     fileText: "",
+    fileBytes: null,
     delimiter: ",",
     dialogNotices: clearDialogNotices(state),
     inputError: changeInputError(state, null),
@@ -160,6 +165,7 @@ function closeAfterSuccess(state: ImportState): ImportState {
     ...closeDialog(state),
     fileName: null,
     fileText: "",
+    fileBytes: null,
   };
 }
 
@@ -234,10 +240,21 @@ export function useExchangeImport(options: UseExchangeImportOptions): UseExchang
         ...prev,
         fileName,
         fileText: text,
+        fileBytes: null,
         delimiter,
         inputError: changeInputError(prev, message),
       };
     });
+  }, []);
+
+  const setFileBytes = useCallback((fileName: string, bytes: ArrayBuffer) => {
+    setState((prev) => ({
+      ...prev,
+      fileName,
+      fileText: "",
+      fileBytes: bytes,
+      inputError: changeInputError(prev, null),
+    }));
   }, []);
 
   const setDelimiter = useCallback((delimiter: "," | "\t") => {
@@ -247,6 +264,19 @@ export function useExchangeImport(options: UseExchangeImportOptions): UseExchang
   const requestPreview = useCallback(() => {
     const current = stateRef.current;
     if (current.screen !== "input" || current.entry === null) return;
+
+    // XMind は bytes 経路。fileText が空でも bytes があれば empty に倒さない（L-002）
+    if (current.entry === "xmind") {
+      if (current.fileBytes === null) {
+        const message = formatExchangeDecodeError("empty");
+        setState((prev) => ({ ...prev, inputError: showInputError(prev, message) }));
+        return;
+      }
+      const result = parseExchangeXmind(current.fileBytes);
+      setState((prev) => applyExchangeParseResult(prev, result));
+      return;
+    }
+
     if (current.fileText.trim() === "") {
       const message = formatExchangeDecodeError("empty");
       setState((prev) => ({ ...prev, inputError: showInputError(prev, message) }));
@@ -319,6 +349,7 @@ export function useExchangeImport(options: UseExchangeImportOptions): UseExchang
       ...prev,
       fileName: null,
       fileText: "",
+      fileBytes: null,
       inputError: showInputError(prev, message),
     }));
   }, []);
@@ -342,6 +373,7 @@ export function useExchangeImport(options: UseExchangeImportOptions): UseExchang
     open,
     close,
     setFile,
+    setFileBytes,
     setDelimiter,
     requestPreview,
     back,

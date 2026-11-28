@@ -31,6 +31,7 @@ type ExchangeImportDialogProps = {
   focusRequest: ExchangeImportFocusRequest | null;
   onFocusRequestApplied: () => void;
   onFileLoad: (fileName: string, text: string) => void;
+  onFileBytesLoad: (fileName: string, bytes: ArrayBuffer) => void;
   onLoadError: (message: string) => void;
   onDelimiterChange: (delimiter: "," | "\t") => void;
   onPreview: () => void;
@@ -44,6 +45,8 @@ type ExchangeImportDialogProps = {
 const DIALOG_LABEL: Record<ExchangeFormatEntry, string> = {
   opml: "OPML取り込み",
   "csv-tsv": "CSV/TSV取り込み",
+  xmind: "XMind取り込み",
+  freemind: "FreeMind取り込み",
 };
 
 export function ExchangeImportDialog({
@@ -60,6 +63,7 @@ export function ExchangeImportDialog({
   focusRequest,
   onFocusRequestApplied,
   onFileLoad,
+  onFileBytesLoad,
   onLoadError,
   onDelimiterChange,
   onPreview,
@@ -131,6 +135,7 @@ export function ExchangeImportDialog({
           delimiter={delimiter}
           inputError={inputError}
           onFileLoad={onFileLoad}
+          onFileBytesLoad={onFileBytesLoad}
           onLoadError={onLoadError}
           onDelimiterChange={onDelimiterChange}
           onPreview={onPreview}
@@ -145,6 +150,7 @@ export function ExchangeImportDialog({
         headingId={headingId}
         summaryId={summaryId}
         warningsId={warningsId}
+        entry={entry}
         parsed={previewContent.parsed}
         preview={previewContent.preview}
         parentCandidate={parentCandidate}

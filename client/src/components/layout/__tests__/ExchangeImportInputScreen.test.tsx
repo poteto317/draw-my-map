@@ -1,5 +1,5 @@
 import { createRef } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ExchangeImportInputScreen } from "@/components/layout/ExchangeImportInputScreen";
 import { formatExchangeDecodeError } from "@/domain/exchange/exchangeMessages";
@@ -9,6 +9,12 @@ type Props = Parameters<typeof ExchangeImportInputScreen>[0];
 const OPML_DESCRIPTION =
   "OPML ファイル（.opml / .xml）からノードの階層を追加します。tags や座標などは取り込まれません。";
 
+const XMIND_DESCRIPTION =
+  "XMind ファイル（.xmind）からノードの階層を追加します。Zen / 2020+ の content.json 形式のみ対応です。タグ・色・アイコン・座標・関係線などは取り込まれません。";
+
+const FREEMIND_DESCRIPTION =
+  "FreeMind / Freeplane ファイル（.mm）からノードの階層を追加します。アイコン・色・タグ・座標などは取り込まれません。";
+
 function createProps(overrides: Partial<Props> = {}): Props {
   return {
     headingId: "heading",
@@ -17,6 +23,7 @@ function createProps(overrides: Partial<Props> = {}): Props {
     delimiter: ",",
     inputError: { sequence: 0, message: null },
     onFileLoad: jest.fn(),
+    onFileBytesLoad: jest.fn(),
     onLoadError: jest.fn(),
     onDelimiterChange: jest.fn(),
     onPreview: jest.fn(),
@@ -100,5 +107,77 @@ describe("ExchangeImportInputScreen", () => {
         formatExchangeDecodeError("読み込みに失敗しました"),
       ),
     );
+  });
+
+  it("XMind は .xmind を accept し、説明文を表示する", () => {
+    render(<ExchangeImportInputScreen {...createProps({ entry: "xmind" })} />);
+    expect(screen.getByRole("heading", { name: "XMind ファイル" })).toBeInTheDocument();
+    expect(screen.getByText(XMIND_DESCRIPTION)).toBeInTheDocument();
+    expect(fileInput()).toHaveAttribute("accept", expect.stringContaining(".xmind"));
+  });
+
+  it("FreeMind は .mm を accept し、説明文を表示する", () => {
+    render(<ExchangeImportInputScreen {...createProps({ entry: "freemind" })} />);
+    expect(screen.getByRole("heading", { name: "FreeMind ファイル" })).toBeInTheDocument();
+    expect(screen.getByText(FREEMIND_DESCRIPTION)).toBeInTheDocument();
+    expect(fileInput()).toHaveAttribute("accept", expect.stringContaining(".mm"));
+  });
+
+  it("XMind は bytes 経路で onFileBytesLoad を呼ぶ", async () => {
+    const onFileLoad = jest.fn();
+    const onFileBytesLoad = jest.fn();
+    jest.spyOn(FileReader.prototype, "readAsArrayBuffer").mockImplementation(function (
+      this: FileReader,
+    ) {
+      const buffer = new Uint8Array([1, 2, 3]).buffer;
+      Object.defineProperty(this, "result", { value: buffer, configurable: true });
+      act(() => {
+        this.onload?.(new ProgressEvent("load") as ProgressEvent<FileReader>);
+      });
+    });
+
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    render(
+      <ExchangeImportInputScreen
+        {...createProps({ entry: "xmind", onFileLoad, onFileBytesLoad })}
+      />,
+    );
+
+    const file = new File([new Uint8Array([1, 2, 3])], "tree.xmind", {
+      type: "application/vnd.xmind.workbook",
+    });
+    await user.upload(fileInput(), file);
+
+    await waitFor(() =>
+      expect(onFileBytesLoad).toHaveBeenCalledWith(
+        "tree.xmind",
+        expect.any(ArrayBuffer),
+      ),
+    );
+    expect(onFileLoad).not.toHaveBeenCalled();
+  });
+
+  it("FreeMind は text 経路で onFileLoad を呼ぶ", async () => {
+    const onFileLoad = jest.fn();
+    const onFileBytesLoad = jest.fn();
+    jest.spyOn(FileReader.prototype, "readAsText").mockImplementation(function (this: FileReader) {
+      Object.defineProperty(this, "result", { value: "<map/>", configurable: true });
+      act(() => {
+        this.onload?.(new ProgressEvent("load") as ProgressEvent<FileReader>);
+      });
+    });
+
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    render(
+      <ExchangeImportInputScreen
+        {...createProps({ entry: "freemind", onFileLoad, onFileBytesLoad })}
+      />,
+    );
+
+    const file = new File(["<map/>"], "tree.mm", { type: "text/xml" });
+    await user.upload(fileInput(), file);
+
+    await waitFor(() => expect(onFileLoad).toHaveBeenCalledWith("tree.mm", "<map/>"));
+    expect(onFileBytesLoad).not.toHaveBeenCalled();
   });
 });
