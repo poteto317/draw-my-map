@@ -68,7 +68,7 @@
   - `notes.plain.content` → note；HTML notes のみ → note 無し（lossy）
   - note 超長 → truncate＋warning
   - 展開後文字列 > `EXCHANGE_MAX_TEXT_LENGTH` → too-long
-  - エントリ未圧縮サイズ超過 → too-long（または専用 reason。設計どおり拒否）
+  - エントリ未圧縮バイト > `EXCHANGE_MAX_FILE_BYTES` → file-too-large
   - 件数超過は **`parseExchangeXmind`（parse 層）** の RED（codec は items を返すだけ。展開長 too-long は codec）
   - （回帰）巨大ダミー ZIP エントリが同居しても content.json だけ展開して成功する／OOM しない意図のテスト（可能な範囲で）
 

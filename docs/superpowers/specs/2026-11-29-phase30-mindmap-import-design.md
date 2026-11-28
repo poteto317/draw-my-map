@@ -24,7 +24,7 @@ Phase 30 カード #35（OPML+CSV/TSV）の非目標だった「他形式」を�
 12. **読取・上限（順序固定）**:
     1. `.xmind` は **ArrayBuffer／バイト読取**（`readAsText` / `setFile(text)` に ZIP を載せない）。`.mm` は既存テキスト読取。
     2. ファイルバイト ≤ `EXCHANGE_MAX_FILE_BYTES`。
-    3. ZIP から **`content.json` エントリのみ**展開（他エントリは読まない）。エントリ未圧縮サイズまたは展開後文字列が `EXCHANGE_MAX_TEXT_LENGTH` を超えたら拒否（ZIP 全体をメモリに載せない）。
+    3. ZIP から **`content.json` エントリのみ**展開（他エントリは読まない）。エントリ未圧縮バイトが `EXCHANGE_MAX_FILE_BYTES` を超えたら拒否（`file-too-large`）。展開後文字列が `EXCHANGE_MAX_TEXT_LENGTH` を超えたら拒否（`too-long`）。ZIP 全体をメモリに載せない。
     4. ノード数 ≤ `EXCHANGE_MAX_ITEMS`。
     5. 依存は軽量 ZIP（例: `fflate`）。
 13. **結果型**: `decodeXmind` / `decodeFreemind` は既存 codec と同型 `{ ok: true, items, warnings? } | { ok: false, reason }`。`parseExchangeContent`（またはバイナリ用の並列入口）も `ParseExchangeResult` 同型。失敗・空は insert しない（L-001）。
