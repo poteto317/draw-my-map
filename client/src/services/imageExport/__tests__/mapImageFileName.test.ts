@@ -8,6 +8,8 @@ describe("mapImageFileName", () => {
       .toBe("旅行-20261021-090507.png");
     expect(createMapImageFileName("svg", "旅行", now))
       .toBe("旅行-20261021-090507.svg");
+    expect(createMapImageFileName("html", "旅行", now))
+      .toBe("旅行-20261021-090507.html");
   });
 
   it("日時を渡さないときは現在のローカル日時を使う", () => {
