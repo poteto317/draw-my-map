@@ -3,6 +3,7 @@ import type { ExportScope } from "@/domain/exportScope/exportScope";
 export type ExportFormat =
   | "png"
   | "svg"
+  | "html"
   | "print"
   | "markdown"
   | "json"
@@ -21,6 +22,7 @@ export type ExportFormatControls = Record<ExportFormat, ExportFormatControl>;
 const EXPORT_FORMATS = [
   "png",
   "svg",
+  "html",
   "print",
   "markdown",
   "json",
@@ -37,6 +39,7 @@ const ENABLED_FORMATS: Record<ExportScope, ReadonlySet<ExportFormat>> = {
   all: new Set([
     "png",
     "svg",
+    "html",
     "print",
     "markdown",
     "json",
@@ -46,6 +49,7 @@ const ENABLED_FORMATS: Record<ExportScope, ReadonlySet<ExportFormat>> = {
   visible: new Set([
     "png",
     "svg",
+    "html",
     "print",
     "markdown",
     ...EXCHANGE_FORMATS_ALWAYS_ENABLED,

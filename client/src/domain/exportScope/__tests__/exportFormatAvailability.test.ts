@@ -7,6 +7,7 @@ import type { ExportScope } from "@/domain/exportScope/exportScope";
 const formats = [
   "png",
   "svg",
+  "html",
   "print",
   "markdown",
   "json",
@@ -20,6 +21,7 @@ const expected: Record<ExportScope, Record<(typeof formats)[number], boolean>> =
   all: {
     png: true,
     svg: true,
+    html: true,
     print: true,
     markdown: true,
     json: true,
@@ -31,6 +33,7 @@ const expected: Record<ExportScope, Record<(typeof formats)[number], boolean>> =
   visible: {
     png: true,
     svg: true,
+    html: true,
     print: true,
     markdown: true,
     json: false,
@@ -42,6 +45,7 @@ const expected: Record<ExportScope, Record<(typeof formats)[number], boolean>> =
   selection: {
     png: true,
     svg: false,
+    html: false,
     print: false,
     markdown: true,
     json: true,
@@ -73,6 +77,7 @@ describe("resolveExportFormatControls", () => {
   it("all はノード 0 件でも空理由で止めない（既存マップ全体書き出し）", () => {
     const controls = resolveExportFormatControls("all", 0);
     expect(controls.png.enabled).toBe(true);
+    expect(controls.html.enabled).toBe(true);
     expect(controls.json.enabled).toBe(true);
     expect(controls.print.enabled).toBe(true);
     expect(controls.png.disabledReason).toBeUndefined();
@@ -98,6 +103,10 @@ describe("resolveExportFormatControls", () => {
     const controls = resolveExportFormatControls("selection", 2);
     expect(controls.png).toEqual({ enabled: true, disabledReason: undefined });
     expect(controls.svg).toEqual({
+      enabled: false,
+      disabledReason: "この書き出し対象では使えません",
+    });
+    expect(controls.html).toEqual({
       enabled: false,
       disabledReason: "この書き出し対象では使えません",
     });
