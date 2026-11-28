@@ -3294,7 +3294,7 @@ Phase 30 の候補068（OPML 入出力）・069（CSV/TSV 入出力）・070（�
 | XMind 複数シート | 先頭のみ。残りがあれば警告。active シートは見ない |
 | FreeMind | `.mm`（XML、Freeplane 含む）。テキスト読取。`<node TEXT>` の親子 → 階層。`richcontent TYPE="NOTE"` の平文 → `note`。アイコン・色・タグ・座標等は取り込まない |
 | ノート長 | `note` が `NODE_NOTE_MAX_LENGTH` 超なら末尾を切って載せ、警告（ノードはスキップしない） |
-| 上限 | ファイルバイト ≤ `EXCHANGE_MAX_FILE_BYTES` →（XMind）展開後文字列／エントリ未圧縮サイズ ≤ `EXCHANGE_MAX_TEXT_LENGTH` → 件数 ≤ `EXCHANGE_MAX_ITEMS` |
+| 上限 | ファイルバイト ≤ `EXCHANGE_MAX_FILE_BYTES` →（XMind）エントリ未圧縮バイト ≤ `EXCHANGE_MAX_FILE_BYTES` → 展開後文字列 ≤ `EXCHANGE_MAX_TEXT_LENGTH` → 件数 ≤ `EXCHANGE_MAX_ITEMS` |
 | 空・失敗 | sheets 空・rootTopic 無し・収集 0 件は `empty`。decode 失敗・空は insert しない（L-001／L-002） |
 | 挿入 | `decodeXmind`／`decodeFreemind` → `ForestItem[]` → `insertForest`（マップ上は新規採番） |
 
