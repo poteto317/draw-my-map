@@ -91,13 +91,14 @@ import {
 import {
   layoutNodesIfHeightsChanged,
   shouldLayoutAfterHeightFit,
-} from "@/domain/nodes/layoutNodesIfHeightsChanged";
+} from "@/domain/nodes/layoutNodesIfChanged";
 import {
   type CreateTourOutcome,
   type TourMutationOutcome,
   type TourStepOutcome,
   useMapTourActions,
 } from "@/hooks/useMapTourActions";
+import { useNodeResizeActions } from "@/hooks/useNodeResizeActions";
 import {
   type LearnMutationOutcome,
   useMapLearnActions,
@@ -426,6 +427,16 @@ type UseNodesReturn = {
   redo: () => boolean;
   // 履歴グループを始める。名前は移動由来だが、機構はグループ一般（詳細メモの途中反映もこのグループを使う）
   beginMoveHistory: () => MapHistoryGroupLease;
+  /** リサイズジェスチャ開始。history lease を開き 1 Undo にまとめる */
+  beginNodeResize: (id: number) => void;
+  /** lease 中の寸法プレビュー（別 Undo を増やさない）。対象 id 不一致・消失は cancel */
+  previewNodeResize: (id: number, next: Pick<Node, "x" | "y" | "width" | "height">) => void;
+  /** 確定。auto+geometry 変化なら layout を原子的に含め、成功 boolean */
+  commitNodeResize: (id: number, next: Pick<Node, "x" | "y" | "width" | "height">) => boolean;
+  /** 開始矩形へ戻し lease 破棄 */
+  cancelNodeResize: () => void;
+  /** collab/poll の文書差し替えガード用（L-775） */
+  isNodeResizeInProgress: () => boolean;
 };
 
 export function useNodes(): UseNodesReturn {
@@ -537,40 +548,62 @@ export function useNodes(): UseNodesReturn {
     setDocumentRevision((revision) => revision + 1);
   }, [clearNonNodeSelection]);
 
-  // §10: 関連線／グループ選択中はノード対象の確定を通さない（関係の add/remove は Raw を直接使う）
-  const applyNonStructuralChange: typeof applyNonStructuralChangeRaw = useCallback((update) => {
-    if (isNodeOpBlocked()) return false;
-    return applyNonStructuralChangeRaw(update);
-  }, [applyNonStructuralChangeRaw, isNodeOpBlocked]);
-
-  const applyTreeChange: typeof applyTreeChangeRaw = useCallback((update) => {
-    if (isNodeOpBlocked()) return false;
-    return applyTreeChangeRaw(update);
-  }, [applyTreeChangeRaw, isNodeOpBlocked]);
-
-  const applyStateChange: typeof applyStateChangeRaw = useCallback((update) => {
-    if (isNodeOpBlocked()) return false;
-    return applyStateChangeRaw(update);
-  }, [applyStateChangeRaw, isNodeOpBlocked]);
-
-  const applyManualMove: typeof applyManualMoveRaw = useCallback((update) => {
-    if (isNodeOpBlocked()) return false;
-    return applyManualMoveRaw(update);
-  }, [applyManualMoveRaw, isNodeOpBlocked]);
-
+  // リサイズ preview 自体が使うため、ここでは isNodeOpBlocked のみ（リサイズ中ガードは付けない）
   const applyNonStructuralPreview: typeof applyNonStructuralPreviewRaw = useCallback((update) => {
     if (isNodeOpBlocked()) return false;
     return applyNonStructuralPreviewRaw(update);
   }, [applyNonStructuralPreviewRaw, isNodeOpBlocked]);
 
+  const {
+    beginNodeResize,
+    previewNodeResize,
+    commitNodeResize,
+    cancelNodeResize,
+    isNodeResizeInProgress,
+  } = useNodeResizeActions({
+    beginMoveHistory,
+    getCurrentState,
+    isNodeOpBlocked,
+    applyNonStructuralPreview,
+  });
+
+  // §10 + リサイズ lease 保護: 関連線／グループ選択中・リサイズ中は他 mutation を通さない
+  // （commit が lease を閉じ、auto で layout 前 preview が確定しうるのを防ぐ）
+  const isNodeMutationBlocked = useCallback(
+    () => isNodeOpBlocked() || isNodeResizeInProgress(),
+    [isNodeOpBlocked, isNodeResizeInProgress],
+  );
+
+  const applyNonStructuralChange: typeof applyNonStructuralChangeRaw = useCallback((update) => {
+    if (isNodeMutationBlocked()) return false;
+    return applyNonStructuralChangeRaw(update);
+  }, [applyNonStructuralChangeRaw, isNodeMutationBlocked]);
+
+  const applyTreeChange: typeof applyTreeChangeRaw = useCallback((update) => {
+    if (isNodeMutationBlocked()) return false;
+    return applyTreeChangeRaw(update);
+  }, [applyTreeChangeRaw, isNodeMutationBlocked]);
+
+  const applyStateChange: typeof applyStateChangeRaw = useCallback((update) => {
+    if (isNodeMutationBlocked()) return false;
+    return applyStateChangeRaw(update);
+  }, [applyStateChangeRaw, isNodeMutationBlocked]);
+
+  const applyManualMove: typeof applyManualMoveRaw = useCallback((update) => {
+    if (isNodeMutationBlocked()) return false;
+    return applyManualMoveRaw(update);
+  }, [applyManualMoveRaw, isNodeMutationBlocked]);
+
   const applyPinnedCoordinateMove: typeof applyPinnedCoordinateMoveRaw = useCallback((update) => {
-    if (isNodeOpBlocked()) return false;
+    if (isNodeMutationBlocked()) return false;
     return applyPinnedCoordinateMoveRaw(update);
-  }, [applyPinnedCoordinateMoveRaw, isNodeOpBlocked]);
+  }, [applyPinnedCoordinateMoveRaw, isNodeMutationBlocked]);
 
   // hydrate/collab: growOnly のあと auto かつ高さ変化なら同じ適用内で layout。
   // layout 失敗時は増高も破棄（編集系の label+height+layout 原子性と同じ）
+  // リサイズ中は remote/poll 差し替えを適用しない（L-775）
   const replaceMap = useCallback((state: NodeMapState) => {
+    if (isNodeResizeInProgress()) return;
     nodeIdAllocator.reset();
     const fittedNodes = fitNodesHeightToLabels(state.nodes, "growOnly");
     const laid = layoutNodesIfHeightsChanged(
@@ -581,7 +614,7 @@ export function useNodes(): UseNodesReturn {
     );
     replaceLayoutState({ ...state, nodes: laid ?? state.nodes });
     markDocumentRestored();
-  }, [nodeIdAllocator, replaceLayoutState, markDocumentRestored]);
+  }, [isNodeResizeInProgress, nodeIdAllocator, replaceLayoutState, markDocumentRestored]);
 
   // nodes ∪ relations ∪ groups の共有空間で採番する（確定時点の最新ノード列を渡す）
   const allocateEntityIds = useCallback((currentNodes: readonly Node[], count: number) => {
@@ -594,16 +627,23 @@ export function useNodes(): UseNodesReturn {
 
   // ID allocatorはresetしない。Undoで消えたノードのIDも以後の追加で再利用しない
   const undo = useCallback(() => {
+    if (isNodeResizeInProgress()) return false;
     const restored = undoLayout();
     if (restored) markDocumentRestored();
     return restored;
-  }, [undoLayout, markDocumentRestored]);
+  }, [isNodeResizeInProgress, undoLayout, markDocumentRestored]);
 
   const redo = useCallback(() => {
+    if (isNodeResizeInProgress()) return false;
     const restored = redoLayout();
     if (restored) markDocumentRestored();
     return restored;
-  }, [redoLayout, markDocumentRestored]);
+  }, [isNodeResizeInProgress, redoLayout, markDocumentRestored]);
+
+  const setLayoutModeGuarded = useCallback((mode: NodeLayoutMode) => {
+    if (isNodeResizeInProgress()) return;
+    setLayoutMode(mode);
+  }, [isNodeResizeInProgress, setLayoutMode]);
 
   const addNode = useCallback((x: number, y: number) => {
     let id!: number;
@@ -909,7 +949,7 @@ export function useNodes(): UseNodesReturn {
   }, [applyManualMove]);
 
   const setNodeLayoutPinned = useCallback((nodeId: number, pinned: boolean) => {
-    if (isNodeOpBlocked()) return { ok: false, reason: "invalid" } as const;
+    if (isNodeMutationBlocked()) return { ok: false, reason: "invalid" } as const;
     let rejectReason: Exclude<SetNodeLayoutPinnedResult, { ok: true }>["reason"] | null = null;
     const applied = applyTreeChange((currentNodes) => {
       const planned = applySetNodeLayoutPinned(currentNodes, nodeId, pinned);
@@ -925,39 +965,39 @@ export function useNodes(): UseNodesReturn {
       return { ok: false, reason: rejectReason } as const;
     }
     return { ok: false, reason: "placement-failed" } as const;
-  }, [applyTreeChange, isNodeOpBlocked]);
+  }, [applyTreeChange, isNodeMutationBlocked]);
 
   const setTreeDirection = useCallback((direction: TreeDirection) => {
-    if (isNodeOpBlocked()) return;
+    if (isNodeMutationBlocked()) return;
     setTreeDirectionRaw(direction);
-  }, [isNodeOpBlocked, setTreeDirectionRaw]);
+  }, [isNodeMutationBlocked, setTreeDirectionRaw]);
 
   const setLayoutSpacing = useCallback((spacing: LayoutSpacing) => {
-    if (isNodeOpBlocked()) return;
+    if (isNodeMutationBlocked()) return;
     setLayoutSpacingRaw(spacing);
-  }, [isNodeOpBlocked, setLayoutSpacingRaw]);
+  }, [isNodeMutationBlocked, setLayoutSpacingRaw]);
 
   const setLayoutStyle = useCallback((style: LayoutStyle) => {
-    if (isNodeOpBlocked()) return;
+    if (isNodeMutationBlocked()) return;
     setLayoutStyleRaw(style);
-  }, [isNodeOpBlocked, setLayoutStyleRaw]);
+  }, [isNodeMutationBlocked, setLayoutStyleRaw]);
 
   const setBranchLayout = useCallback((
     nodeId: number,
     direction: BranchLayoutDirection | null,
   ) => {
-    if (isNodeOpBlocked()) return { ok: false, reason: "invalid" } as const;
+    if (isNodeMutationBlocked()) return { ok: false, reason: "invalid" } as const;
     return setBranchLayoutRaw(nodeId, direction);
-  }, [isNodeOpBlocked, setBranchLayoutRaw]);
+  }, [isNodeMutationBlocked, setBranchLayoutRaw]);
 
   const movePinnedNode = useCallback((id: number, x: number, y: number) => (
     applyPinnedCoordinateMove((currentNodes) => movePinnedNodeCoordinate(currentNodes, id, x, y))
   ), [applyPinnedCoordinateMove]);
 
   const finalizePinnedNodeMove = useCallback(() => {
-    if (isNodeOpBlocked()) return false;
+    if (isNodeMutationBlocked()) return false;
     return relayoutAfterPinnedMoveRaw();
-  }, [isNodeOpBlocked, relayoutAfterPinnedMoveRaw]);
+  }, [isNodeMutationBlocked, relayoutAfterPinnedMoveRaw]);
 
   const connectNodes = useCallback((parentId: number, childId: number) => {
     const applied = applyTreeChange((currentNodes) => (
@@ -1453,7 +1493,7 @@ export function useNodes(): UseNodesReturn {
     moveBranch,
     deleteNode,
     deleteNodeOnly,
-    setLayoutMode,
+    setLayoutMode: setLayoutModeGuarded,
     setTreeDirection,
     setLayoutSpacing,
     setLayoutStyle,
@@ -1468,5 +1508,10 @@ export function useNodes(): UseNodesReturn {
     undo,
     redo,
     beginMoveHistory,
+    beginNodeResize,
+    previewNodeResize,
+    commitNodeResize,
+    cancelNodeResize,
+    isNodeResizeInProgress,
   };
 }
