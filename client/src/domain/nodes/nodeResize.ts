@@ -210,6 +210,9 @@ function resizeWithAspect(
     width = clamp(desiredW, RECT_WIDTH, NODE_RESIZE_MAX_WIDTH);
     height = width / aspect;
     height = clamp(height, minH, NODE_RESIZE_MAX_HEIGHT);
+    // heightOut と同様: clamp した軸に合わせ、他軸を比どおりに寄せられる範囲まで
+    width = height * aspect;
+    width = clamp(width, RECT_WIDTH, NODE_RESIZE_MAX_WIDTH);
   } else if (heightOut) {
     height = clamp(desiredH, minH, NODE_RESIZE_MAX_HEIGHT);
     width = height * aspect;

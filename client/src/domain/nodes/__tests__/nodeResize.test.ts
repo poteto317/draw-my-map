@@ -277,13 +277,13 @@ describe("resizeNodeFromHandle — Shift 比", () => {
     ).toEqual({ x: 100, y: 100, width: 400, height: 200 });
   });
 
-  it("clamp 優先: 一方の軸が上限なら比は破れてよい", () => {
+  it("clamp 優先: 一方の軸が上限なら他軸は比どおりに寄せる（heightOut）", () => {
     // start 200×100。SE+Shift で幅を大きく取り高さ比は 幅/2 だが高さ max 600 で止まる場合、
     // 幅だけ先に max に当たるケース: 幅を 800 まで → 比どおり高さ 400（どちらも範囲内）
     // 高さが先に当たる: start を正方形寄りにして幅が max 前に高さが max
     const tallish = { x: 0, y: 0, width: 200, height: 400 }; // ratio 0.5
     // SE で pointer が大きく、比どおりだと w=1200 h=2400 → 両方超。両方不可 → 開始のまま（別 it）
-    // 片方だけ: 幅駆動で h = w/0.5 = 2w。w=300 → h=600 ちょうど。w=350 → h=700→clamp h=600、w は比破れて 350 のまま?
+    // 片方だけ: 幅駆動で h = w/0.5 = 2w。w=300 → h=600 ちょうど。w=350 → h=700→clamp h=600、w は比どおり w=300（寄せる）
     // 「当たった軸で止め、他軸は比どおりに寄せられる範囲まで」→ h clamp 600、比どおり w=300（寄せる）
     expect(
       resizeNodeFromHandle({
@@ -293,6 +293,20 @@ describe("resizeNodeFromHandle — Shift 比", () => {
         shiftKey: true,
       }),
     ).toEqual({ x: 0, y: 0, width: 300, height: 600 });
+  });
+
+  it("clamp 優先: widthOut 後も高さ clamp したら幅を比へ寄せる", () => {
+    // start 200×400（比 0.5）。E+Shift で desiredW=50 → widthOut のみ（desiredH=100 は範囲内）。
+    // 幅下限 100 へ寄せ → 高さ 200。仮に高さが clamp されても幅を比へ戻す（heightOut と対称）。
+    const tallish = { x: 0, y: 0, width: 200, height: 400 };
+    expect(
+      resizeNodeFromHandle({
+        start: tallish,
+        handle: "e",
+        pointer: { x: 50, y: 999 },
+        shiftKey: true,
+      }),
+    ).toEqual({ x: 0, y: 0, width: RECT_WIDTH, height: 200 });
   });
 
   it("両軸が上限超えでも clamp 可能なら clamp 後の矩形（比維持）", () => {
