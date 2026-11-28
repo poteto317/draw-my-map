@@ -91,4 +91,15 @@ describe("decodeUiPrefs", () => {
     expect(result.prefs.wheelZoomSensitivity).toBe(0.006);
     expect(result.document.wheelZoomSensitivity).toBe(0.006);
   });
+
+  it("新上限帯の感度 0.01 は repaired せず値を維持する", () => {
+    const raw = JSON.stringify({
+      version: 1,
+      wheelZoomSensitivity: 0.01,
+    });
+    const result = decodeUiPrefs(raw);
+    expect(result.repaired).toBe(false);
+    expect(result.prefs.wheelZoomSensitivity).toBe(0.01);
+    expect(result.document.wheelZoomSensitivity).toBe(0.01);
+  });
 });
