@@ -263,13 +263,29 @@ describe("decodeXmind", () => {
     });
   });
 
-  it("エントリ未圧縮サイズ超過は too-long（展開前に拒否）", () => {
-    const oversized = "y".repeat(EXCHANGE_MAX_TEXT_LENGTH + 1);
+  it("エントリ未圧縮バイトが FILE_BYTES 超なら too-long（展開前に拒否）", () => {
+    const oversized = "y".repeat(EXCHANGE_MAX_FILE_BYTES + 1);
     const bytes = zipContentJson(oversized);
     expect(decodeXmind(bytes)).toEqual({
       ok: false,
       reason: "too-long",
     });
+  });
+
+  it("UTF-8 バイト＞TEXT_LENGTH でも文字数≦TEXT かつバイト＜FILE_BYTES なら成功する", () => {
+    // 「あ」は UTF-8 で 3 バイト・JS では 1 文字。旧実装は originalSize を TEXT と比較し誤拒否する。
+    const title = "あ".repeat(400_000);
+    const payload = [{ rootTopic: { title } }];
+    const json = JSON.stringify(payload);
+    expect(json.length).toBeLessThanOrEqual(EXCHANGE_MAX_TEXT_LENGTH);
+    expect(strToU8(json).byteLength).toBeGreaterThan(EXCHANGE_MAX_TEXT_LENGTH);
+    expect(strToU8(json).byteLength).toBeLessThanOrEqual(EXCHANGE_MAX_FILE_BYTES);
+
+    const bytes = zipContentJson(payload);
+    const result = decodeXmind(bytes);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.items).toEqual([{ label: title, parentIndex: null }]);
   });
 
   it("件数上限は codec では掛けず全 items を返す", () => {
