@@ -26,6 +26,9 @@ export function createPixiTestHarness() {
     moveTo: jest.fn().mockReturnThis(),
     lineTo: jest.fn().mockReturnThis(),
     bezierCurveTo: jest.fn().mockReturnThis(),
+    on: jest.fn(),
+    eventMode: "none",
+    cursor: "default",
     destroy: jest.fn(),
   }));
   const Text = jest.fn().mockImplementation((

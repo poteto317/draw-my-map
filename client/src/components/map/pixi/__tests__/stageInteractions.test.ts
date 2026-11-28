@@ -123,12 +123,17 @@ function createController(overrides: Partial<{
   onFinalizePinnedNodeMove: () => boolean;
   onConnectNodes: (parentId: number, childId: number) => void;
   onConnectionTargetChange: (id: number | null) => void;
+  onBeginNodeResize: (id: number) => void;
+  onPreviewNodeResize: (id: number, next: Pick<Node, "x" | "y" | "width" | "height">) => void;
+  onCommitNodeResize: (id: number, next: Pick<Node, "x" | "y" | "width" | "height">) => boolean;
+  onCancelNodeResize: () => void;
   dragThreshold: number;
   visibleNodeIds: ReadonlySet<number>;
   layoutMode: NodeLayoutMode;
   onReorderSibling: (nodeId: number, request: SiblingReorderRequest) => void;
   onSiblingReorderPreviewChange: (preview: SiblingReorderPreview | null) => void;
   shouldIgnorePointerDown: () => boolean;
+  structureEditEnabled: boolean;
   isApplePlatform: () => boolean;
 }> = {}) {
   const nodesRef = { current: overrides.nodes ?? [node] };
@@ -162,6 +167,18 @@ function createController(overrides: Partial<{
   const onFinalizePinnedNodeMoveRef = {
     current: overrides.onFinalizePinnedNodeMove,
   };
+  const onBeginNodeResizeRef = {
+    current: overrides.onBeginNodeResize ?? jest.fn(),
+  };
+  const onPreviewNodeResizeRef = {
+    current: overrides.onPreviewNodeResize ?? jest.fn(),
+  };
+  const onCommitNodeResizeRef = {
+    current: overrides.onCommitNodeResize ?? jest.fn(() => true),
+  };
+  const onCancelNodeResizeRef = {
+    current: overrides.onCancelNodeResize ?? jest.fn(),
+  };
   const onConnectNodesRef = {
     current: overrides.onConnectNodes ?? jest.fn<void, [number, number]>(),
   };
@@ -182,6 +199,9 @@ function createController(overrides: Partial<{
   const isApplePlatformRef = {
     current: overrides.isApplePlatform ?? (() => true),
   };
+  const structureEditEnabledRef = overrides.structureEditEnabled === undefined
+    ? undefined
+    : { current: overrides.structureEditEnabled };
   const controller = createStageInteractions({
     nodesRef,
     viewportRef,
@@ -195,6 +215,10 @@ function createController(overrides: Partial<{
     onBeginNodeMoveRef,
     onMovePinnedNodeRef,
     onFinalizePinnedNodeMoveRef,
+    onBeginNodeResizeRef,
+    onPreviewNodeResizeRef,
+    onCommitNodeResizeRef,
+    onCancelNodeResizeRef,
     onConnectNodesRef,
     onConnectionTargetChangeRef,
     onViewportChangeRef,
@@ -205,6 +229,7 @@ function createController(overrides: Partial<{
     shouldIgnorePointerDownRef: overrides.shouldIgnorePointerDown === undefined
       ? undefined
       : { current: overrides.shouldIgnorePointerDown },
+    structureEditEnabledRef,
     isApplePlatformRef,
     dragThreshold: overrides.dragThreshold,
   });
@@ -223,6 +248,10 @@ function createController(overrides: Partial<{
     onBeginNodeMoveRef,
     onMovePinnedNodeRef,
     onFinalizePinnedNodeMoveRef,
+    onBeginNodeResizeRef,
+    onPreviewNodeResizeRef,
+    onCommitNodeResizeRef,
+    onCancelNodeResizeRef,
     onConnectNodesRef,
     onConnectionTargetChangeRef,
     onViewportChangeRef,
@@ -2316,6 +2345,85 @@ describe("createStageInteractions", () => {
       expect(onViewportChangeRef.current).toHaveBeenCalled();
       expect(onSetSelectionFromMarqueeRef.current).not.toHaveBeenCalled();
       expect(onMarqueeRectChangeRef.current).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("node resize handles", () => {
+    function resizeHandlePointerDown(
+      controller: ReturnType<typeof createStageInteractions>,
+      nodeId: number,
+      handle: "n" | "e" | "s" | "w" | "ne" | "nw" | "se" | "sw",
+      event: PointerEvent,
+    ) {
+      controller.createResizeHandlePointerDownHandler()(nodeId, handle, event as never);
+    }
+
+    it("ハンドル pointerdown はリサイズを開始し移動を開始しない", () => {
+      const { stage, handlers } = createStage();
+      const {
+        controller,
+        onMoveNodeRef,
+        onPreviewNodeResizeRef,
+        onBeginNodeResizeRef,
+      } = createController();
+      controller.bind(stage as never);
+
+      resizeHandlePointerDown(controller, 1, "e", pointer(120, 70));
+      handlers.pointermove?.(pointer(140, 70));
+
+      expect(onBeginNodeResizeRef.current).toHaveBeenCalledWith(1);
+      expect(onPreviewNodeResizeRef.current).toHaveBeenCalled();
+      expect(onMoveNodeRef.current).not.toHaveBeenCalled();
+    });
+
+    it("structureEditEnabled が false ならリサイズを開始しない", () => {
+      const { stage, handlers } = createStage();
+      const { controller, onBeginNodeResizeRef, onPreviewNodeResizeRef } = createController({
+        structureEditEnabled: false,
+      });
+      controller.bind(stage as never);
+
+      resizeHandlePointerDown(controller, 1, "e", pointer(120, 70));
+      handlers.pointermove?.(pointer(140, 70));
+
+      expect(onBeginNodeResizeRef.current).not.toHaveBeenCalled();
+      expect(onPreviewNodeResizeRef.current).not.toHaveBeenCalled();
+    });
+
+    it("locked ノードではリサイズを開始しない", () => {
+      const { stage, handlers } = createStage();
+      const { controller, onBeginNodeResizeRef } = createController({
+        nodes: [{ ...node, locked: true as const }],
+      });
+      controller.bind(stage as never);
+
+      resizeHandlePointerDown(controller, 1, "e", pointer(120, 70));
+      handlers.pointermove?.(pointer(140, 70));
+
+      expect(onBeginNodeResizeRef.current).not.toHaveBeenCalled();
+    });
+
+    it("pointerup で commit、cancel で cancel を呼ぶ", () => {
+      const { stage, handlers } = createStage();
+      const {
+        controller,
+        onCommitNodeResizeRef,
+        onCancelNodeResizeRef,
+      } = createController();
+      controller.bind(stage as never);
+
+      resizeHandlePointerDown(controller, 1, "e", pointer(120, 70));
+      handlers.pointermove?.(pointer(140, 70));
+      handlers.pointerup?.(pointer(140, 70));
+
+      expect(onCommitNodeResizeRef.current).toHaveBeenCalledTimes(1);
+      expect(onCancelNodeResizeRef.current).not.toHaveBeenCalled();
+
+      resizeHandlePointerDown(controller, 1, "e", pointer(120, 70));
+      handlers.pointermove?.(pointer(150, 70));
+      handlers.pointercancel?.(pointer(150, 70));
+
+      expect(onCancelNodeResizeRef.current).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -9,6 +9,8 @@ export type PointerSample = {
   pointerType: string;
   screen: Point;
   world: Point;
+  /** リサイズ等で move 中の修飾キーを読む。未設定は false 扱い */
+  shiftKey?: boolean;
 };
 
 export type PointerGesture = {

@@ -4,6 +4,7 @@ import {
   EMPTY_COMMENT_NODE_COUNTS,
   formatCommentBadgeText,
   renderMapNodes,
+  RESIZE_HANDLE_SIZE,
 } from "@/components/map/pixi/renderMapNodes";
 import { createPixiTestHarness } from "../testing/pixiTestHarness";
 import type { Node } from "@/types/node";
@@ -1068,5 +1069,209 @@ describe("コメント件数バッジ", () => {
     const nearestX = Math.min(Math.max(cx, rect.left), rect.right);
     const nearestY = Math.min(Math.max(cy, rect.top), rect.bottom);
     expect(Math.hypot(cx - nearestX, cy - nearestY)).toBeGreaterThan(radius);
+  });
+});
+
+describe("renderMapNodes resize handles", () => {
+  const ALL_HANDLES = ["n", "e", "s", "w", "ne", "nw", "se", "sw"] as const;
+
+  function resizeHandleGraphics(harness: ReturnType<typeof createPixiTestHarness>) {
+    return harness.Graphics.mock.results
+      .map((result) => result.value as {
+        resizeHandle?: string;
+        eventMode?: string;
+        on?: jest.Mock;
+        stopPropagationCalls?: unknown[];
+      })
+      .filter((graphic) => graphic.resizeHandle !== undefined);
+  }
+
+  function renderWithResize(overrides: Partial<{
+    selectedNodeIds: readonly number[];
+    resizeHandlesEnabled: boolean;
+    onResizeHandlePointerDown: jest.Mock;
+    nodes: readonly Node[];
+  }> = {}) {
+    const harness = createPixiTestHarness();
+    const onResizeHandlePointerDown = overrides.onResizeHandlePointerDown ?? jest.fn();
+    const onNodePointerDown = jest.fn();
+    renderMapNodes(harness.app.stage as never, harness.constructors as never, {
+      commentNodeCounts: new Map(),
+      nodes: overrides.nodes ?? [node],
+      learnDisplay: inactiveLearnDisplay,
+      taskProgress: emptyTaskProgress,
+      selectedNodeIds: overrides.selectedNodeIds ?? [1],
+      editingNodeId: null,
+      connectionTargetNodeId: null,
+      siblingReorderSourceNodeId: null,
+      onNodePointerDown,
+      visibleKeys: new Set(
+        (overrides.nodes ?? [node]).map((entry) => `node:${entry.id}`),
+      ),
+      highlightNodeIds: new Set<number>(),
+      pinnedNodeIds: new Set<number>(),
+      resizeHandlesEnabled: overrides.resizeHandlesEnabled ?? true,
+      onResizeHandlePointerDown,
+    });
+    return { ...harness, onResizeHandlePointerDown, onNodePointerDown };
+  }
+
+  it("単一選択かつ編集可なら 8 ハンドルを interactive に描く", () => {
+    const harness = renderWithResize({ selectedNodeIds: [1], resizeHandlesEnabled: true });
+    const handles = resizeHandleGraphics(harness);
+
+    expect(handles).toHaveLength(8);
+    expect(handles.map((handle) => handle.resizeHandle).sort()).toEqual([...ALL_HANDLES].sort());
+    expect(handles.every((handle) => handle.eventMode === "static")).toBe(true);
+    expect(handles.every((handle) => typeof handle.on === "function")).toBe(true);
+  });
+
+  it("ハンドル表示時は hitArea がハンドル半分外側まで含む（Pixi hitPrune 対策）", () => {
+    const harness = renderWithResize();
+    const container = harness.app.stage.addChild.mock.calls[0][0] as {
+      hitArea: { contains: (x: number, y: number) => boolean };
+    };
+    const half = RESIZE_HANDLE_SIZE / 2;
+    const midY = node.y + node.height / 2;
+    const midX = node.x + node.width / 2;
+
+    // 辺ハンドルの外側半分（ノード矩形外）がヒット対象
+    expect(container.hitArea.contains(node.x + node.width + half, midY)).toBe(true);
+    expect(container.hitArea.contains(node.x - half, midY)).toBe(true);
+    expect(container.hitArea.contains(midX, node.y - half)).toBe(true);
+    expect(container.hitArea.contains(midX, node.y + node.height + half)).toBe(true);
+    // 拡張の外側は除外
+    expect(container.hitArea.contains(node.x + node.width + half + 1, midY)).toBe(false);
+  });
+
+  it("ハンドル非表示時は hitArea をノード矩形に留め、外側を含めない", () => {
+    const harness = renderWithResize({ resizeHandlesEnabled: false });
+    const container = harness.app.stage.addChild.mock.calls[0][0] as {
+      hitArea: { contains: (x: number, y: number) => boolean };
+    };
+    const half = RESIZE_HANDLE_SIZE / 2;
+    const midY = node.y + node.height / 2;
+
+    expect(container.hitArea.contains(node.x + node.width, midY)).toBe(true);
+    expect(container.hitArea.contains(node.x + node.width + half, midY)).toBe(false);
+  });
+
+  it("ハンドル pointerdown は resize callback を呼びノード本体の移動開始へ伝播しない", () => {
+    const harness = renderWithResize();
+    const east = resizeHandleGraphics(harness).find((handle) => handle.resizeHandle === "e")!;
+    const stopPropagation = jest.fn();
+    const pointerdown = (east.on as jest.Mock).mock.calls.find(
+      ([eventName]: [string]) => eventName === "pointerdown",
+    )?.[1] as ((event: { stopPropagation: () => void }) => void) | undefined;
+
+    expect(pointerdown).toBeDefined();
+    pointerdown!({ stopPropagation });
+
+    expect(stopPropagation).toHaveBeenCalled();
+    expect(harness.onResizeHandlePointerDown).toHaveBeenCalledWith(1, "e", expect.objectContaining({
+      stopPropagation,
+    }));
+    expect(harness.onNodePointerDown).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      name: "複数選択",
+      selectedNodeIds: [1, 2] as readonly number[],
+      resizeHandlesEnabled: true,
+      nodes: [
+        node,
+        createTestNode({ id: 2, parentId: null, x: 200, y: 30, width: 100, height: 60, label: "他" }),
+      ],
+    },
+    {
+      name: "編集不可（保護）",
+      selectedNodeIds: [1] as readonly number[],
+      resizeHandlesEnabled: false,
+      nodes: [node],
+    },
+    {
+      name: "locked",
+      selectedNodeIds: [1] as readonly number[],
+      resizeHandlesEnabled: true,
+      nodes: [createTestNode({
+        id: 1, parentId: null, x: 50, y: 30, width: 100, height: 60, label: "", locked: true,
+      })],
+    },
+  ])("$name ではハンドルを出さない", ({ selectedNodeIds, resizeHandlesEnabled, nodes }) => {
+    const harness = renderWithResize({ selectedNodeIds, resizeHandlesEnabled, nodes });
+    expect(resizeHandleGraphics(harness)).toHaveLength(0);
+  });
+
+  it("プレビュー寸法の幅で省略表示が矩形内に追従する（fit せず都度 ellipsize）", () => {
+    const preview = createTestNode({
+      id: 1,
+      parentId: null,
+      x: 50,
+      y: 30,
+      width: 100,
+      height: 120,
+      label: OVERFLOW_LABEL,
+    });
+    const harness = createPixiTestHarness();
+    renderMapNodes(harness.app.stage as never, harness.constructors as never, {
+      commentNodeCounts: EMPTY_COMMENT_NODE_COUNTS,
+      nodes: [preview],
+      learnDisplay: inactiveLearnDisplay,
+      taskProgress: emptyTaskProgress,
+      selectedNodeIds: [1],
+      editingNodeId: null,
+      connectionTargetNodeId: null,
+      siblingReorderSourceNodeId: null,
+      onNodePointerDown: jest.fn(),
+      visibleKeys: new Set(["node:1"]),
+      highlightNodeIds: new Set<number>(),
+      pinnedNodeIds: new Set<number>(),
+      resizeHandlesEnabled: true,
+      onResizeHandlePointerDown: jest.fn(),
+    });
+
+    const expected = ellipsizeWrappedLabel({
+      text: OVERFLOW_LABEL,
+      fontSize: 14,
+      contentWidth: preview.width - NODE_LABEL_HORIZONTAL_PADDING,
+      maxContentHeight: nodeLabelContentHeightBudget(preview),
+    });
+    expect(expected.truncated).toBe(true);
+
+    const labelCall = (harness.Text.mock.calls as Array<[{ text: string }]>).find(
+      ([arg]) => typeof arg.text === "string" && arg.text.includes("…"),
+    );
+    expect(labelCall![0].text).toBe(expected.text);
+
+    const wider = { ...preview, width: 220 };
+    const harness2 = createPixiTestHarness();
+    renderMapNodes(harness2.app.stage as never, harness2.constructors as never, {
+      commentNodeCounts: EMPTY_COMMENT_NODE_COUNTS,
+      nodes: [wider],
+      learnDisplay: inactiveLearnDisplay,
+      taskProgress: emptyTaskProgress,
+      selectedNodeIds: [1],
+      editingNodeId: null,
+      connectionTargetNodeId: null,
+      siblingReorderSourceNodeId: null,
+      onNodePointerDown: jest.fn(),
+      visibleKeys: new Set(["node:1"]),
+      highlightNodeIds: new Set<number>(),
+      pinnedNodeIds: new Set<number>(),
+      resizeHandlesEnabled: true,
+      onResizeHandlePointerDown: jest.fn(),
+    });
+    const expectedWider = ellipsizeWrappedLabel({
+      text: OVERFLOW_LABEL,
+      fontSize: 14,
+      contentWidth: wider.width - NODE_LABEL_HORIZONTAL_PADDING,
+      maxContentHeight: nodeLabelContentHeightBudget(wider),
+    });
+    const labelCall2 = (harness2.Text.mock.calls as Array<[{ text: string }]>).find(
+      ([arg]) => typeof arg.text === "string" && arg.text.includes("…"),
+    );
+    expect(labelCall2![0].text).toBe(expectedWider.text);
+    expect(expectedWider.text).not.toBe(expected.text);
   });
 });
