@@ -470,6 +470,47 @@ describe("useNodes ノード手動リサイズ（Task2）", () => {
     expect(result.current.canUndo).toBe(false);
   });
 
+  it("commit の nodeId 不一致は cancel し開始寸法へ戻す（L-775）", () => {
+    const { result } = renderNodes({
+      layoutMode: "manual",
+      nodes: [
+        createTestNode({
+          id: 1,
+          label: "n",
+          x: 0,
+          y: 0,
+          width: RECT_WIDTH,
+          height: RECT_HEIGHT,
+        }),
+      ],
+    });
+
+    let committed = true;
+    act(() => {
+      result.current.beginNodeResize(1);
+      result.current.previewNodeResize(1, {
+        x: 0,
+        y: 0,
+        width: 180,
+        height: 100,
+      });
+      committed = result.current.commitNodeResize(999, {
+        x: 0,
+        y: 0,
+        width: 200,
+        height: 120,
+      });
+    });
+
+    expect(committed).toBe(false);
+    expect(result.current.isNodeResizeInProgress()).toBe(false);
+    expect(result.current.nodes[0]).toMatchObject({
+      width: RECT_WIDTH,
+      height: RECT_HEIGHT,
+    });
+    expect(result.current.canUndo).toBe(false);
+  });
+
   it("リサイズ後にラベル確定すると #51 commit fit が走る", () => {
     const { result } = renderNodes({
       layoutMode: "manual",

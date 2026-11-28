@@ -114,8 +114,13 @@ export function useNodeResizeActions({
     next: Pick<Node, "x" | "y" | "width" | "height">,
   ): boolean => {
     const session = resizeSessionRef.current;
-    if (session === null || !session.lease.isActive() || session.nodeId !== id) {
+    if (session === null) return false;
+    if (!session.lease.isActive()) {
       resizeSessionRef.current = null;
+      return false;
+    }
+    if (session.nodeId !== id) {
+      cancelNodeResize();
       return false;
     }
     if (isNodeOpBlocked()) {
