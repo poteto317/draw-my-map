@@ -22,10 +22,16 @@ function originHost(origin: string): string | null {
 // サーバー側の秘密（API キー）を消費する API を、別のサイトや想定外の形のリクエストから使わせない（L-1034）。
 // Host は許可リストと照合する。Origin と Host の一致だけでは、DNS rebinding（攻撃者の名前を 127.0.0.1 へ向ける）や
 // LAN 内の別端末からの呼び出しを防げないため。Origin・Sec-Fetch-Site の無い呼び出し（curl など）は、Host が許可されていれば通す
+export type AiAssistRequestOriginOptions = {
+  /** POST の Content-Type（メディア型のみ）。省略時は application/json */
+  postContentType?: string;
+};
+
 export function checkAiAssistRequestOrigin(
   request: Request,
   method: "GET" | "POST",
   allowedHosts: ReadonlySet<string>,
+  options?: AiAssistRequestOriginOptions,
 ): boolean {
   const host = request.headers.get("host");
   if (host === null) return false;
@@ -41,8 +47,9 @@ export function checkAiAssistRequestOrigin(
   }
   if (method === "POST") {
     // 事前確認なしで別サイトから送れる text/plain などを拒む
+    const expected = options?.postContentType ?? "application/json";
     const mediaType = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-    if (mediaType !== "application/json") return false;
+    if (mediaType !== expected) return false;
   }
   return true;
 }
