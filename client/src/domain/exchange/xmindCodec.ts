@@ -138,7 +138,7 @@ function extractContentJson(bytes: Uint8Array):
   if (!chosen) return { ok: false, reason: "xmind-legacy" };
   // originalSize は未圧縮バイト。文字数上限（TEXT_LENGTH）ではなく FILE_BYTES と比較する。
   if (chosen.originalSize > EXCHANGE_MAX_FILE_BYTES) {
-    return { ok: false, reason: "too-long" };
+    return { ok: false, reason: "file-too-large" };
   }
 
   let files: Record<string, Uint8Array>;
