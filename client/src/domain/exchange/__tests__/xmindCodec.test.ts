@@ -263,12 +263,12 @@ describe("decodeXmind", () => {
     });
   });
 
-  it("エントリ未圧縮バイトが FILE_BYTES 超なら too-long（展開前に拒否）", () => {
+  it("エントリ未圧縮バイトが FILE_BYTES 超なら file-too-large（展開前に拒否）", () => {
     const oversized = "y".repeat(EXCHANGE_MAX_FILE_BYTES + 1);
     const bytes = zipContentJson(oversized);
     expect(decodeXmind(bytes)).toEqual({
       ok: false,
-      reason: "too-long",
+      reason: "file-too-large",
     });
   });
 
