@@ -3,28 +3,55 @@ import userEvent from "@testing-library/user-event";
 import { MapImageExportControls } from "@/components/layout/MapImageExportControls";
 
 describe("MapImageExportControls", () => {
-  it("PNG・SVG書き出しcommandを対応するボタンから実行する", async () => {
+  it("PNG・SVG・HTML書き出しcommandを対応するボタンから実行する", async () => {
     const user = userEvent.setup();
     const onExportPng = jest.fn();
     const onExportSvg = jest.fn();
+    const onExportHtml = jest.fn();
     render(
       <MapImageExportControls
         onExportPng={onExportPng}
         onExportSvg={onExportSvg}
+        onExportHtml={onExportHtml}
         isExportingPng={false}
       />,
     );
 
     const pngButton = screen.getByRole("button", { name: "PNG書き出し" });
     const svgButton = screen.getByRole("button", { name: "SVG書き出し" });
+    const htmlButton = screen.getByRole("button", { name: "HTML書き出し" });
     expect(pngButton).toHaveAttribute("type", "button");
     expect(svgButton).toHaveAttribute("type", "button");
+    expect(htmlButton).toHaveAttribute("type", "button");
 
     await user.click(pngButton);
     await user.click(svgButton);
+    await user.click(htmlButton);
 
     expect(onExportPng).toHaveBeenCalledTimes(1);
     expect(onExportSvg).toHaveBeenCalledTimes(1);
+    expect(onExportHtml).toHaveBeenCalledTimes(1);
+  });
+
+  it("htmlEnabled=false のとき HTML 書き出しだけを無効化する", () => {
+    render(
+      <MapImageExportControls
+        onExportPng={jest.fn()}
+        onExportSvg={jest.fn()}
+        onExportHtml={jest.fn()}
+        isExportingPng={false}
+        htmlEnabled={false}
+        htmlDisabledReason="この書き出し対象では使えません"
+      />,
+    );
+
+    const htmlButton = screen.getByRole("button", { name: /HTML書き出し/ });
+    expect(htmlButton).toBeDisabled();
+    expect(htmlButton).toHaveAttribute(
+      "title",
+      "この書き出し対象では使えません",
+    );
+    expect(screen.getByRole("button", { name: "SVG書き出し" })).toBeEnabled();
   });
 
   it("PNG処理中はPNG書き出しだけを無効化する", () => {
@@ -32,6 +59,7 @@ describe("MapImageExportControls", () => {
       <MapImageExportControls
         onExportPng={jest.fn()}
         onExportSvg={jest.fn()}
+        onExportHtml={jest.fn()}
         isExportingPng
       />,
     );

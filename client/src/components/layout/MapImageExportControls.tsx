@@ -1,11 +1,14 @@
 type MapImageExportControlsProps = {
   onExportPng: () => void;
   onExportSvg: () => void;
+  onExportHtml: () => void;
   isExportingPng: boolean;
   pngEnabled?: boolean;
   svgEnabled?: boolean;
+  htmlEnabled?: boolean;
   pngDisabledReason?: string;
   svgDisabledReason?: string;
+  htmlDisabledReason?: string;
 };
 
 const buttonClassName =
@@ -14,11 +17,14 @@ const buttonClassName =
 export function MapImageExportControls({
   onExportPng,
   onExportSvg,
+  onExportHtml,
   isExportingPng,
   pngEnabled = true,
   svgEnabled = true,
+  htmlEnabled = true,
   pngDisabledReason,
   svgDisabledReason,
+  htmlDisabledReason,
 }: MapImageExportControlsProps) {
   const pngDisabled = !pngEnabled || isExportingPng;
   const pngLabel = !pngEnabled && pngDisabledReason
@@ -27,6 +33,9 @@ export function MapImageExportControls({
   const svgLabel = !svgEnabled && svgDisabledReason
     ? `SVG書き出し（${svgDisabledReason}）`
     : "SVG書き出し";
+  const htmlLabel = !htmlEnabled && htmlDisabledReason
+    ? `HTML書き出し（${htmlDisabledReason}）`
+    : "HTML書き出し";
 
   return (
     <div className="flex shrink-0 gap-2">
@@ -49,6 +58,16 @@ export function MapImageExportControls({
         title={!svgEnabled ? svgDisabledReason : undefined}
       >
         SVG書き出し
+      </button>
+      <button
+        type="button"
+        className={buttonClassName}
+        onClick={onExportHtml}
+        disabled={!htmlEnabled}
+        aria-label={htmlLabel}
+        title={!htmlEnabled ? htmlDisabledReason : undefined}
+      >
+        HTML書き出し
       </button>
     </div>
   );
