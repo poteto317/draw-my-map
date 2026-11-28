@@ -2231,11 +2231,14 @@ export function MapEditor({
       <MapImageExportControls
         onExportPng={imageExport.exportPng}
         onExportSvg={imageExport.exportSvg}
+        onExportHtml={imageExport.exportHtml}
         isExportingPng={imageExport.isExportingPng}
         pngEnabled={effectiveExportFormatControls.png.enabled}
         svgEnabled={effectiveExportFormatControls.svg.enabled}
+        htmlEnabled={effectiveExportFormatControls.html.enabled}
         pngDisabledReason={effectiveExportFormatControls.png.disabledReason}
         svgDisabledReason={effectiveExportFormatControls.svg.disabledReason}
+        htmlDisabledReason={effectiveExportFormatControls.html.disabledReason}
       />
     ),
     printPdf: (

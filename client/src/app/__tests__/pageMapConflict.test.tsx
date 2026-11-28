@@ -25,6 +25,7 @@ import type { OperationNotice } from "@/types/operationNotice";
 const mockDownloadMapJson = jest.fn();
 const mockExportPng = jest.fn();
 const mockExportSvg = jest.fn();
+const mockExportHtml = jest.fn();
 const mockUseMapImageExport = jest.fn();
 const mockGenerateIllustration = jest.fn();
 const mockDismissGeneration = jest.fn();
@@ -54,6 +55,7 @@ jest.mock("@/hooks/useMapImageExport", () => ({
     return {
       exportPng: mockExportPng,
       exportSvg: mockExportSvg,
+      exportHtml: mockExportHtml,
       isExportingPng: mockIsExportingPng,
       notice: mockImageExportNotice,
     };

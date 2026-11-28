@@ -548,6 +548,21 @@ describe("MapEditor", () => {
     expect(fileName.startsWith("旅行-")).toBe(true);
   });
 
+  it("HTML書き出しを押すと HTML Blob をダウンロードし成功を通知する", async () => {
+    const user = userEvent.setup();
+    await renderEditor({ mapName: "旅行" });
+    addNodeAt(300, 200);
+
+    await user.click(screen.getByRole("button", { name: "HTML書き出し" }));
+
+    expect(mockDownloadMapImage).toHaveBeenCalledTimes(1);
+    const [blob, fileName] = mockDownloadMapImage.mock.lastCall! as [Blob, string];
+    expect(blob).toBeInstanceOf(Blob);
+    expect(blob.type).toBe("text/html;charset=utf-8");
+    expect(fileName).toMatch(/^旅行-\d{8}-\d{6}\.html$/);
+    expect(screen.getByTestId("operation-notices")).toHaveTextContent("HTMLファイルを書き出しました。");
+  });
+
   it("storageSession の readBody の内容を表示し、編集の300ms後に writes へ書く", async () => {
     const storage = createTestStorageSession({ initialJson: savedJson });
     const user = userEvent.setup();
@@ -1856,12 +1871,13 @@ describe("書き出し対象スコープの配線", () => {
     );
   });
 
-  it("選択スコープでは SVG・箇条書きが無効で、表示中では JSON・箇条書きが無効", async () => {
+  it("選択スコープでは SVG・HTML・箇条書きが無効で、表示中では JSON・箇条書きが無効", async () => {
     const user = await renderViewNavigationEditor();
     await navigateBySearch(user, "集中する枝");
 
     await selectExportScope(user, "選択");
     expect(screen.getByRole("button", { name: /SVG書き出し/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /HTML書き出し/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /PDF・印刷設定.*この書き出し対象では使えません/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /箇条書き書き出し/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /PNG書き出し/ })).toBeEnabled();
@@ -1875,6 +1891,7 @@ describe("書き出し対象スコープの配線", () => {
     expect(screen.getByRole("button", { name: /JSON書き出し/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /箇条書き書き出し/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /SVG書き出し/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /HTML書き出し/ })).toBeEnabled();
     expect(screen.getByRole("button", { name: "PDF・印刷設定" })).toBeEnabled();
     expect(screen.getByRole("button", { name: /Markdown書き出し/ })).toBeEnabled();
     expect(screen.getByRole("button", { name: /OPML書き出し/ })).toBeEnabled();
@@ -1890,6 +1907,7 @@ describe("書き出し対象スコープの配線", () => {
     const png = screen.getByRole("button", { name: /PNG書き出し/ });
     expect(png).toBeDisabled();
     expect(screen.getByRole("button", { name: /SVG書き出し/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /HTML書き出し/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /PDF・印刷設定.*書き出すノードがありません/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Markdown書き出し/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /OPML書き出し/ })).toBeDisabled();

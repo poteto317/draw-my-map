@@ -17,6 +17,7 @@ jest.mock("@/hooks/useMapImageExport", () => ({
   useMapImageExport: () => ({
     exportPng: jest.fn(),
     exportSvg: jest.fn(),
+    exportHtml: jest.fn(),
     isExportingPng: false,
     notice: null,
   }),

@@ -12,6 +12,7 @@ import type { OperationNotice } from "@/types/operationNotice";
 const mockDownloadMapJson = jest.fn();
 const mockExportPng = jest.fn();
 const mockExportSvg = jest.fn();
+const mockExportHtml = jest.fn();
 const mockUseMapImageExport = jest.fn();
 const mockGenerateIllustration = jest.fn();
 const mockDismissGeneration = jest.fn();
@@ -43,6 +44,7 @@ jest.mock("@/hooks/useMapImageExport", () => ({
     return {
       exportPng: mockExportPng,
       exportSvg: mockExportSvg,
+      exportHtml: mockExportHtml,
       isExportingPng: mockIsExportingPng,
       notice: mockImageExportNotice,
     };
@@ -172,6 +174,7 @@ describe("Home", () => {
     mockDownloadMapJson.mockClear();
     mockExportPng.mockClear();
     mockExportSvg.mockClear();
+    mockExportHtml.mockClear();
     mockUseMapImageExport.mockClear();
     mockGenerateIllustration.mockClear();
     mockDismissGeneration.mockClear();
@@ -353,15 +356,17 @@ describe("Home", () => {
       });
     });
 
-    it("PNGとSVGの各ボタンを画像書き出しcommandへ接続する", async () => {
+    it("PNG・SVG・HTMLの各ボタンを画像書き出しcommandへ接続する", async () => {
       const user = userEvent.setup();
       render(<Home />);
 
       await user.click(screen.getByRole("button", { name: "PNG書き出し" }));
       await user.click(screen.getByRole("button", { name: "SVG書き出し" }));
+      await user.click(screen.getByRole("button", { name: "HTML書き出し" }));
 
       expect(mockExportPng).toHaveBeenCalledTimes(1);
       expect(mockExportSvg).toHaveBeenCalledTimes(1);
+      expect(mockExportHtml).toHaveBeenCalledTimes(1);
     });
 
     it("PNG処理中はPNG書き出しボタンを無効化する", () => {
@@ -371,6 +376,7 @@ describe("Home", () => {
 
       expect(screen.getByRole("button", { name: "PNG書き出し" })).toBeDisabled();
       expect(screen.getByRole("button", { name: "SVG書き出し" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "HTML書き出し" })).toBeEnabled();
     });
 
     it("永続化通知と画像書き出し通知を同時に表示する", async () => {
