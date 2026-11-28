@@ -16,6 +16,8 @@ import type { Node } from "@/types/node";
 import type { LayoutSnapGesturePrefs } from "@/components/map/pixi/nodeMoveGesture";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
 
+type NodeRect = Pick<Node, "x" | "y" | "width" | "height">;
+
 type UseMapStageInteractionsOptions = {
   runtime: PixiRuntime | null;
   nodes: readonly Node[];
@@ -34,6 +36,10 @@ type UseMapStageInteractionsOptions = {
   onBeginNodeMove: () => MapHistoryGroupLease;
   onMovePinnedNode?: (id: number, x: number, y: number) => void;
   onFinalizePinnedNodeMove?: () => boolean;
+  onBeginNodeResize?: (id: number) => void;
+  onPreviewNodeResize?: (id: number, next: NodeRect) => void;
+  onCommitNodeResize?: (id: number, next: NodeRect) => boolean;
+  onCancelNodeResize?: () => void;
   onConnectNodes: (parentId: number, childId: number) => void;
   layoutMode: NodeLayoutMode;
   onReorderSibling: (nodeId: number, request: SiblingReorderRequest) => void;
@@ -72,6 +78,10 @@ export function useMapStageInteractions({
   onBeginNodeMove,
   onMovePinnedNode,
   onFinalizePinnedNodeMove,
+  onBeginNodeResize,
+  onPreviewNodeResize,
+  onCommitNodeResize,
+  onCancelNodeResize,
   onConnectNodes,
   layoutMode,
   onReorderSibling,
@@ -94,6 +104,10 @@ export function useMapStageInteractions({
   const onMarqueeRectChangeRef = useRef(setMarqueeRect);
   const [siblingReorderPreview, setSiblingReorderPreview] = useState<SiblingReorderPreview | null>(null);
   const onSiblingReorderPreviewChangeRef = useRef(setSiblingReorderPreview);
+  const resizeHandlersWired = onBeginNodeResize !== undefined
+    && onPreviewNodeResize !== undefined
+    && onCommitNodeResize !== undefined
+    && onCancelNodeResize !== undefined;
   const {
     nodesRef,
     visibleNodeIdsRef,
@@ -102,6 +116,10 @@ export function useMapStageInteractions({
     onBeginNodeMoveRef,
     onMovePinnedNodeRef,
     onFinalizePinnedNodeMoveRef,
+    onBeginNodeResizeRef,
+    onPreviewNodeResizeRef,
+    onCommitNodeResizeRef,
+    onCancelNodeResizeRef,
     onConnectNodesRef,
     onViewportChangeRef,
     layoutModeRef,
@@ -116,6 +134,10 @@ export function useMapStageInteractions({
     onBeginNodeMove,
     onMovePinnedNode,
     onFinalizePinnedNodeMove,
+    onBeginNodeResize,
+    onPreviewNodeResize,
+    onCommitNodeResize,
+    onCancelNodeResize,
     onConnectNodes,
     layoutMode,
     onReorderSibling,
@@ -139,6 +161,14 @@ export function useMapStageInteractions({
       onBeginNodeMoveRef,
       onMovePinnedNodeRef,
       onFinalizePinnedNodeMoveRef,
+      ...(resizeHandlersWired
+        ? {
+          onBeginNodeResizeRef: onBeginNodeResizeRef as LatestValue<(id: number) => void>,
+          onPreviewNodeResizeRef: onPreviewNodeResizeRef as LatestValue<(id: number, next: NodeRect) => void>,
+          onCommitNodeResizeRef: onCommitNodeResizeRef as LatestValue<(id: number, next: NodeRect) => boolean>,
+          onCancelNodeResizeRef: onCancelNodeResizeRef as LatestValue<() => void>,
+        }
+        : {}),
       layoutSnapPrefsRef,
       onConnectNodesRef,
       onConnectionTargetChangeRef,
@@ -176,6 +206,7 @@ export function useMapStageInteractions({
     marqueeRect,
     siblingReorderPreview,
     createNodePointerDownHandler: interactions.createNodePointerDownHandler,
+    createResizeHandlePointerDownHandler: interactions.createResizeHandlePointerDownHandler,
     cancelActiveGesture: interactions.cancelActiveGesture,
     hasActiveGesture: interactions.hasActiveGesture,
     isSiblingReorderActive: interactions.isSiblingReorderActive,

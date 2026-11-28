@@ -391,6 +391,10 @@ export function MapEditor({
     applyCustomAttribute,
     setNodeKind,
     beginMoveHistory,
+    beginNodeResize,
+    previewNodeResize,
+    commitNodeResize,
+    cancelNodeResize,
     documentRevision,
     canUndo,
     canRedo,
@@ -2450,6 +2454,10 @@ export function MapEditor({
                 onUpdateLabel={updateNodeLabel}
                 onMoveNode={moveNode}
                 onBeginNodeMove={beginMoveHistory}
+                onBeginNodeResize={beginNodeResize}
+                onPreviewNodeResize={previewNodeResize}
+                onCommitNodeResize={commitNodeResize}
+                onCancelNodeResize={cancelNodeResize}
                 onMovePinnedNode={pinnedNodeDragCallbacks.onMovePinnedNode}
                 onFinalizePinnedNodeMove={pinnedNodeDragCallbacks.onFinalizePinnedNodeMove}
                 onSetNodeLayoutPinned={(nodeId, pinned) => {

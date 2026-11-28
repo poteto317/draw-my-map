@@ -23,11 +23,15 @@ export type UseRenderedMapSceneOptions = {
     RenderMapSceneOptions,
     | "viewport"
     | "onNodePointerDown"
+    | "onResizeHandlePointerDown"
     | "presenceNodeIds"
     | "presenceEdgeChildIds"
     | "presenceNodes"
   > & {
     createNodePointerDownHandler: () => RenderMapSceneOptions["onNodePointerDown"];
+    createResizeHandlePointerDownHandler?: () => NonNullable<
+      RenderMapSceneOptions["onResizeHandlePointerDown"]
+    >;
   };
   /** presence 算出入力（RenderMapSceneOptions には混ぜない）。省略時は非完備扱い。 */
   presenceVisibility?: PresenceVisibilityInput | null;
@@ -57,6 +61,8 @@ export function useRenderedMapScene({
     siblingReorderSourceNodeId,
     siblingReorderIndicator,
     createNodePointerDownHandler,
+    createResizeHandlePointerDownHandler,
+    resizeHandlesEnabled = false,
     visibleNodeIds,
     highlightNodeIds,
     pinnedNodeIds,
@@ -147,6 +153,8 @@ export function useRenderedMapScene({
         ? undefined
         : (groupId, event) => onGroupPointerDownRef.current?.(groupId, event),
       onNodePointerDown: createNodePointerDownHandler(),
+      resizeHandlesEnabled,
+      onResizeHandlePointerDown: createResizeHandlePointerDownHandler?.(),
       viewport: renderedViewport,
       ...(presenceOptions ?? {}),
     });
@@ -174,6 +182,8 @@ export function useRenderedMapScene({
     siblingReorderSourceNodeId,
     siblingReorderIndicator,
     createNodePointerDownHandler,
+    createResizeHandlePointerDownHandler,
+    resizeHandlesEnabled,
     visibleNodeIds,
     highlightNodeIds,
     pinnedNodeIds,

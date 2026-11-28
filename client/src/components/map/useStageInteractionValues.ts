@@ -8,6 +8,8 @@ import type { Node } from "@/types/node";
 import type { LayoutSnapGesturePrefs } from "@/components/map/pixi/nodeMoveGesture";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
 
+type NodeRect = Pick<Node, "x" | "y" | "width" | "height">;
+
 type UseStageInteractionValuesOptions = {
   nodes: readonly Node[];
   visibleNodeIds?: ReadonlySet<number>;
@@ -17,6 +19,10 @@ type UseStageInteractionValuesOptions = {
   onBeginNodeMove: () => MapHistoryGroupLease;
   onMovePinnedNode?: (id: number, x: number, y: number) => void;
   onFinalizePinnedNodeMove?: () => boolean;
+  onBeginNodeResize?: (id: number) => void;
+  onPreviewNodeResize?: (id: number, next: NodeRect) => void;
+  onCommitNodeResize?: (id: number, next: NodeRect) => boolean;
+  onCancelNodeResize?: () => void;
   onConnectNodes: (parentId: number, childId: number) => void;
   layoutMode: NodeLayoutMode;
   onReorderSibling: (nodeId: number, request: SiblingReorderRequest) => void;
@@ -39,6 +45,10 @@ export function useStageInteractionValues({
   onBeginNodeMove,
   onMovePinnedNode,
   onFinalizePinnedNodeMove,
+  onBeginNodeResize,
+  onPreviewNodeResize,
+  onCommitNodeResize,
+  onCancelNodeResize,
   onConnectNodes,
   layoutMode,
   onReorderSibling,
@@ -54,6 +64,10 @@ export function useStageInteractionValues({
   const onBeginNodeMoveRef = useRef(onBeginNodeMove);
   const onMovePinnedNodeRef = useRef(onMovePinnedNode);
   const onFinalizePinnedNodeMoveRef = useRef(onFinalizePinnedNodeMove);
+  const onBeginNodeResizeRef = useRef(onBeginNodeResize);
+  const onPreviewNodeResizeRef = useRef(onPreviewNodeResize);
+  const onCommitNodeResizeRef = useRef(onCommitNodeResize);
+  const onCancelNodeResizeRef = useRef(onCancelNodeResize);
   const onConnectNodesRef = useRef(onConnectNodes);
   const layoutModeRef = useRef(layoutMode);
   const onReorderSiblingRef = useRef(onReorderSibling);
@@ -68,6 +82,10 @@ export function useStageInteractionValues({
     onBeginNodeMoveRef.current = onBeginNodeMove;
     onMovePinnedNodeRef.current = onMovePinnedNode;
     onFinalizePinnedNodeMoveRef.current = onFinalizePinnedNodeMove;
+    onBeginNodeResizeRef.current = onBeginNodeResize;
+    onPreviewNodeResizeRef.current = onPreviewNodeResize;
+    onCommitNodeResizeRef.current = onCommitNodeResize;
+    onCancelNodeResizeRef.current = onCancelNodeResize;
     onConnectNodesRef.current = onConnectNodes;
     layoutModeRef.current = layoutMode;
     onReorderSiblingRef.current = onReorderSibling;
@@ -81,6 +99,10 @@ export function useStageInteractionValues({
     onBeginNodeMove,
     onMovePinnedNode,
     onFinalizePinnedNodeMove,
+    onBeginNodeResize,
+    onPreviewNodeResize,
+    onCommitNodeResize,
+    onCancelNodeResize,
     onConnectNodes,
     layoutMode,
     onReorderSibling,
@@ -96,6 +118,10 @@ export function useStageInteractionValues({
     onBeginNodeMoveRef,
     onMovePinnedNodeRef,
     onFinalizePinnedNodeMoveRef,
+    onBeginNodeResizeRef,
+    onPreviewNodeResizeRef,
+    onCommitNodeResizeRef,
+    onCancelNodeResizeRef,
     onConnectNodesRef,
     layoutModeRef,
     onReorderSiblingRef,
