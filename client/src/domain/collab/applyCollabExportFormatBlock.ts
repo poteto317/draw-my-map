@@ -16,6 +16,7 @@ export type ExportFormatControlsLike = {
   json: ExportFormatControlSlot;
   png: ExportFormatControlSlot;
   svg: ExportFormatControlSlot;
+  html: ExportFormatControlSlot;
   print: ExportFormatControlSlot;
 };
 
@@ -35,6 +36,7 @@ export function applyCollabOutlineExportBlock<T extends ExportFormatControlsLike
     json: disabled,
     png: disabled,
     svg: disabled,
+    html: disabled,
     print: disabled,
   };
 }
