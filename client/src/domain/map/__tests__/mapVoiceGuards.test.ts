@@ -21,7 +21,7 @@ const base = {
 };
 
 describe("mapVoiceGuards", () => {
-  it("未対応ブラウザは拒否", () => {
+  it("Web Speech もサーバー STT も不可のとき拒否", () => {
     expect(resolveVoiceStartBlocked({ ...base, speechSupported: false })).toBe("unsupported");
     expect(voiceStartBlockedMessage("unsupported")).toBe(MAP_VOICE_MESSAGES.unsupported);
   });
