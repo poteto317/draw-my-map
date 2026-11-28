@@ -58,7 +58,7 @@ type StageInteractionOptions = {
   onMovePinnedNodeRef?: LatestValue<((id: number, x: number, y: number) => void) | undefined>;
   /** ピンドラッグ終了時の再配置（履歴 finish 前）。未定義ならピンは無操作 */
   onFinalizePinnedNodeMoveRef?: LatestValue<(() => boolean) | undefined>;
-  /** Task2 で useNodes 本実装。未定義ならリサイズ開始不可 */
+  /** 未定義ならリサイズ開始不可 */
   onBeginNodeResizeRef?: LatestValue<(id: number) => void>;
   onPreviewNodeResizeRef?: LatestValue<(id: number, next: NodeRect) => void>;
   onCommitNodeResizeRef?: LatestValue<(id: number, next: NodeRect) => boolean>;

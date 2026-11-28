@@ -45,7 +45,7 @@ type UseMapStageInteractionsOptions = {
   onReorderSibling: (nodeId: number, request: SiblingReorderRequest) => void;
   layoutSnapPrefs?: LayoutSnapGesturePrefs;
   shouldIgnorePointerDown?: () => boolean;
-  /** false のときノード移動・並べ替え・接続ドラッグを始めない（パンは別経路で有効） */
+  /** false のときノード移動・並べ替え・接続・リサイズドラッグを始めない（パンは別経路で有効） */
   structureEditEnabled?: boolean;
   onLongPressContextMenu?: (request: TouchLongPressContextRequest) => void;
 };
