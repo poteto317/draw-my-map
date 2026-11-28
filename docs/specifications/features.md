@@ -1,6 +1,6 @@
 # Draw My Map 全機能仕様・操作マニュアル
 
-本書は、**Draw My Map** が提供するすべての機能（Phase 0 〜 Phase 19、Phase 23、Phase 24、Phase 25、Phase 26、Phase 27（前半）、Phase 28、Phase 29、Phase 30（前半・068／069）、Phase 31（072／073）。枝の複製、枝のコピー＆ペースト、ノード検索と移動、枝の折りたたみ・展開、複数マップの保存・切り替え、箇条書きからの追加、OPML・CSV/TSV ファイルからの追加、兄弟ノードの順序変更、階層の上げ下げ、途中への親ノード挿入、ノードだけ削除、アウトライン表示・編集、Markdown・箇条書き・OPML・CSV/TSV 書き出し、保存状態常設表示、全マップ一括バックアップと追加復元、複数タブの編集競合検出、削除マップのゴミ箱、複数ノード選択、選択ノードの一括編集（重要度）、ラベルの一括置換、ノードの分割・統合、詳細メモ（Markdownプレビュー対応）、URLの添付、タグ、出典情報、全マップ横断検索、マップ間リンク、お気に入り・最近使用、フォルダー管理、被リンク一覧、リンク切れの検出、組み込みマップテンプレート、枝の部品ライブラリ、書き出し対象（全件／表示中／選択）、深さによる表示制限・一時強調・ノードピン・ミニマップ・ビューポートカリング、ツリー方向・配置間隔・手動整列と等間隔・グリッドスナップ・編集ロック、枝の別マップへの切り出し、マップのアーカイブ、親子以外の関連線・意味付け・グループ枠、放射状レイアウト・枝ごとの配置方向・位置固定付き自動配置、プレゼンテーションツアー・案内付き閲覧を含む）の詳細な動作仕様およびユーザー操作マニュアルです。
+本書は、**Draw My Map** が提供するすべての機能（Phase 0 〜 Phase 19、Phase 23、Phase 24、Phase 25、Phase 26、Phase 27（前半）、Phase 28、Phase 29、Phase 30（068／069／070）、Phase 31（072／073）。枝の複製、枝のコピー＆ペースト、ノード検索と移動、枝の折りたたみ・展開、複数マップの保存・切り替え、箇条書きからの追加、OPML・CSV/TSV・XMind・FreeMind ファイルからの追加、兄弟ノードの順序変更、階層の上げ下げ、途中への親ノード挿入、ノードだけ削除、アウトライン表示・編集、Markdown・箇条書き・OPML・CSV/TSV 書き出し、保存状態常設表示、全マップ一括バックアップと追加復元、複数タブの編集競合検出、削除マップのゴミ箱、複数ノード選択、選択ノードの一括編集（重要度）、ラベルの一括置換、ノードの分割・統合、詳細メモ（Markdownプレビュー対応）、URLの添付、タグ、出典情報、全マップ横断検索、マップ間リンク、お気に入り・最近使用、フォルダー管理、被リンク一覧、リンク切れの検出、組み込みマップテンプレート、枝の部品ライブラリ、書き出し対象（全件／表示中／選択）、深さによる表示制限・一時強調・ノードピン・ミニマップ・ビューポートカリング、ツリー方向・配置間隔・手動整列と等間隔・グリッドスナップ・編集ロック、枝の別マップへの切り出し、マップのアーカイブ、親子以外の関連線・意味付け・グループ枠、放射状レイアウト・枝ごとの配置方向・位置固定付き自動配置、プレゼンテーションツアー・案内付き閲覧を含む）の詳細な動作仕様およびユーザー操作マニュアルです。
 グラフィックス描画エンジン（Pixi.js）、ツリー構造計算アルゴリズム、解像度フィルタリング、データ永続化・エクスポート、AI イラスト生成パイプラインの実装に厳密に準拠しています。
 
 ---
@@ -41,7 +41,7 @@
 32. [枝の別マップ化とマップのアーカイブ（Phase 27 前半）](#32-枝の別マップ化とマップのアーカイブphase-27-前半)
 33. [関連線・意味付け・グループ枠（Phase 28）](#33-関連線意味付けグループ枠phase-28)
 34. [自動配置の拡張（Phase 29）](#34-自動配置の拡張phase-29)
-35. [OPML・CSV/TSV 交換（Phase 30 前半）](#35-opmlcsvtsv-交換phase-30-前半)
+35. [OPML・CSV/TSV・XMind・FreeMind 交換（Phase 30）](#35-opmlcsvtsvxmindfreemind-交換phase-30)
 36. [プレゼンテーションと案内（Phase 31）](#36-プレゼンテーションと案内phase-31)
 37. [学習と復習（Phase 35）](#37-学習と復習phase-35)
 38. [音声・タブレット・モバイル（Phase 36）](#38-音声タブレットモバイルphase-36)
@@ -89,7 +89,7 @@ Pixi.js による高速な 2D キャンバス描画と、React 19 による宣�
 | **Phase 27** | マップの分割・統合と全体俯瞰（進行中・前半。枝の別マップ化・アーカイブ） | ノードのコンテキストメニューから枝を別マップへ切り出し、元マップにマップ間リンク付きスタブを残す（058・32.1 節）。マップ一覧に「アーカイブ」タブと行の「アーカイブ」／「アーカイブ解除」、メタの `archivedAt`（060・28.5 節・32.2 節） |
 | **Phase 28** | 親子関係以外の表現（完了。関連線・意味付け・グループ枠） | 同マップ内の親子以外の関連線（061）、意味（依存／対立／参考／関連）と有向／無向（062）、ノード集合のグループ枠（063）を MapDocument V3 の文書級 `relations` / `groups` として実装（33 章）。コマンドパレットへの新操作掲載は非目標 |
 | **Phase 29** | 自動配置の拡張（完了。放射状・枝方向・位置固定） | 文書級 `layoutStyle`（直交／放射・064）・`branchLayouts`（枝ごとの方向・065）、ノード属性 `layoutPinned`（位置固定・066）を MapDocument V3 のまま追加（34 章）。コマンドパレットへの新操作掲載は非目標 |
-| **Phase 30** | 外部形式との交換（進行中・前半。OPML・CSV/TSV） | ヘッダー「OPML取り込み」「CSV・TSV取り込み」でファイルをプレビューして追加（068・069・35 章）。書き出し群に OPML・CSV・TSV を追加し、`ExportScope`（全件／表示中／選択）を共有（29.1 節）。067 PDF、070 他形式、071 HTML は対象外 |
+| **Phase 30** | 外部形式との交換（進行中。OPML・CSV/TSV・XMind・FreeMind） | ヘッダー「OPML取り込み」「CSV・TSV取り込み」「XMind取り込み」「FreeMind取り込み」でファイルをプレビューして追加（068・069・070・35 章）。書き出し群に OPML・CSV・TSV を追加し、`ExportScope`（全件／表示中／選択）を共有（29.1 節）。XMind／FreeMind は取り込みのみ。067 PDF、071 HTML は対象外 |
 | **Phase 31** | プレゼンテーションと案内（完了。072・073） | 文書級 `tour`（`MapViewSnapshot` ステップ列＋任意キャプション）の編集と再生（36 章）。ヘッダー「ツアー」「プレゼン開始」。再生中は編集・取込を抑止しパン・ズームは可。コマンドパレットへの新操作掲載は非目標 |
 | **Phase 35** | 学習と復習（完了。088・089） | 文書級 `learn`（開示済みノード ID・復習カード）とメモリ上の学習モード（37 章）。ヘッダー「学習」トグル・復習カードパネル。学習中は構造編集を抑止しプレゼンと相互排他。幅は実ラベルで維持 |
 | **Phase 36** | 音声・タブレット・モバイル（完了。090・091・092） | Web Speech API の音声入力（メモリ上 `listening`・確定で `insertForest`）、タッチのヒット拡大・長押しコンテキスト、狭幅（767px 以下）でアウトライン既定（38 章）。V3 に新フィールドなし |
@@ -3252,9 +3252,9 @@ Phase 29 の候補064（放射状レイアウト）・065（枝ごとの配置�
 
 - **検証範囲**: Jest（jsdom）で codec・policy・GC、`nodeRadialLayout` / 枝方向エンジン / ピン配置、inventory 代表経路のガード（様式・枝方向・ピン）、ヘッダー／コンテキスト UI などを検査。`npm run verify` で lint・typecheck・test・build を通します。実ブラウザ確認は未実施です。
 
-## 35. OPML・CSV/TSV 交換（Phase 30 前半）
+## 35. OPML・CSV/TSV・XMind・FreeMind 交換（Phase 30）
 
-Phase 30 の候補068（OPML 入出力）・069（CSV/TSV 入出力）の仕様です。MapDocument V3 のスキーマは変えず、ダウンロードとファイル取り込みのみです。PDF（067）・他マインドマップ形式（070）・単体 HTML（071）は対象外です。操作入口のガード正本は inventory（`docs/superpowers/specs/2026-11-24-phase30-opml-csv-exchange-inventory.md`）。
+Phase 30 の候補068（OPML 入出力）・069（CSV/TSV 入出力）・070（他のマインドマップ形式の取り込み）の仕様です。MapDocument V3 のスキーマは変えず、ダウンロードとファイル取り込みのみです。PDF（067）・単体 HTML（071）は対象外です。操作入口のガード正本は inventory（`docs/superpowers/specs/2026-11-24-phase30-opml-csv-exchange-inventory.md`）。070 の設計は `docs/superpowers/specs/2026-11-29-phase30-mindmap-import-design.md`。
 
 ### 35.1 書き出し（OPML・CSV・TSV）
 
@@ -3267,6 +3267,7 @@ Phase 30 の候補068（OPML 入出力）・069（CSV/TSV 入出力）の仕様�
 | OPML | `encodeOpml`。`<outline text="…">`＝`label`。`note` は `_note` 属性のみ（要素は書かない）。tags・links・座標等は書かない |
 | CSV/TSV | 固定列 `id,parentId,label,importance,note,tags`（ヘッダ必須）。`tags` は `;` 区切り。ファイル内 id は書き出し時の参照用 |
 | 通知 | 操作通知バーに `status`（成功）または `error`（失敗）。アウトライン書き出しの枠とは別系統 |
+| 非対応 | XMind／FreeMind の書き出しはしない（取り込みのみ） |
 
 ### 35.2 取り込み（OPML・CSV/TSV）
 
@@ -3282,14 +3283,29 @@ Phase 30 の候補068（OPML 入出力）・069（CSV/TSV 入出力）の仕様�
 | Undo | 成功は 1 Undo。不正／空ファイルはマップ非変更 |
 | 通知 | 成功は操作通知バーの専用枠（箇条書き取り込みの成功枠とは別）。失敗はダイアログ内 `alert` |
 
-### 35.3 永続化・非目標
+### 35.3 取り込み（XMind・FreeMind・候補070）
+
+| 項目 | 内容 |
+| :--- | :--- |
+| 入口 | ヘッダー「XMind取り込み」「FreeMind取り込み」（`ExchangeImportControl.tsx`）。OPML／CSV・TSV と同位置・同可視・同ガード |
+| 流れ | ファイル選択 → プレビュー（件数・警告・lossy 案内）→ 確定。`useExchangeImport` が状態を持ち、追加先・1 Undo・失敗時マップ非変更は 35.2 と同型 |
+| XMind | `.xmind`（ZIP）。**Zen / 2020+ の `content.json` のみ**。バイト読取（ZIP を text に載せない）。ZIP から `content.json` エントリのみ選択展開（他エントリは読まない）。旧 `content.xml` のみのファイルは拒否 |
+| XMind 木 | 先頭シート（index 0）の `rootTopic` から `children.attached` のみ再帰。`title`→`label`（欠落・非文字列は空）。`notes.plain.content`→`note`。`detached`／`summary`・HTML ノート・色・アイコン・座標等は取り込まない |
+| XMind 複数シート | 先頭のみ。残りがあれば警告。active シートは見ない |
+| FreeMind | `.mm`（XML、Freeplane 含む）。テキスト読取。`<node TEXT>` の親子 → 階層。`richcontent TYPE="NOTE"` の平文 → `note`。アイコン・色・タグ・座標等は取り込まない |
+| ノート長 | `note` が `NODE_NOTE_MAX_LENGTH` 超なら末尾を切って載せ、警告（ノードはスキップしない） |
+| 上限 | ファイルバイト ≤ `EXCHANGE_MAX_FILE_BYTES` →（XMind）展開後文字列／エントリ未圧縮サイズ ≤ `EXCHANGE_MAX_TEXT_LENGTH` → 件数 ≤ `EXCHANGE_MAX_ITEMS` |
+| 空・失敗 | sheets 空・rootTopic 無し・収集 0 件は `empty`。decode 失敗・空は insert しない（L-001／L-002） |
+| 挿入 | `decodeXmind`／`decodeFreemind` → `ForestItem[]` → `insertForest`（マップ上は新規採番） |
+
+### 35.4 永続化・非目標
 
 - **永続化**: 新しい `localStorage` キーは追加しません。往復はファイルとメモリ上のマップのみです。
-- **非目標**: PDF／印刷、Freemind 等、単体 HTML、カスタム属性列、コマンドパレットへの必須掲載。
+- **非目標**: PDF／印刷、単体 HTML、XMind／FreeMind の書き出し、XMind 旧 `content.xml`、MindManager 等ほか形式、複数シートの統合取込、カスタム属性列、コマンドパレットへの必須掲載。
 
-### 35.4 検証範囲
+### 35.5 検証範囲
 
-- **検証範囲**: Jest（jsdom）で `opmlCodec`・`csvTsvCodec`・`resolveExchangeExportNodes`・`useExchangeImport`・`useExchangeExport`・ヘッダー統合・inventory 代表経路を検査。`npm run verify` で lint・typecheck・test・build を通します。実ブラウザ確認は未実施です。
+- **検証範囲**: Jest（jsdom）で `opmlCodec`・`csvTsvCodec`・`xmindCodec`・`freemindCodec`・`parseExchangeContent`／`parseExchangeXmind`・`resolveExchangeExportNodes`・`useExchangeImport`・`useExchangeExport`・ヘッダー統合・inventory 代表経路を検査。`npm run verify` で lint・typecheck・test・build を通します。実ブラウザ確認は未実施です。
 
 ## 36. プレゼンテーションと案内（Phase 31）
 
