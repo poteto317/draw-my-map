@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useLatestRef } from "@/hooks/useLatestRef";
 
 export type UseSiblingReorderDragEscapeOptions = {
+  /** 進行中ジェスチャー判定。MapStage では hasActiveGesture（並べ替え・リサイズ等）を渡す */
   isSiblingReorderActive: () => boolean;
   cancelActiveGesture: () => void;
 };
