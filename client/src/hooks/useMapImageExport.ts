@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useMapHtmlExport } from "@/hooks/useMapHtmlExport";
 import { useMapPngExport } from "@/hooks/useMapPngExport";
 import { useMapSvgExport } from "@/hooks/useMapSvgExport";
 import type {
+  CreateHtmlExport,
   CreateSvgExport,
   DownloadImage,
   RasterizePng,
@@ -16,12 +18,15 @@ type UseMapImageExportOptions = {
   mapName: string;
   createSvgExport?: CreateSvgExport;
   downloadSvg?: DownloadImage;
+  createHtmlExport?: CreateHtmlExport;
+  downloadHtml?: DownloadImage;
   rasterizePng?: RasterizePng;
   downloadPng?: DownloadImage;
 };
 
 type UseMapImageExportResult = {
   exportSvg: () => void;
+  exportHtml: () => void;
   exportPng: () => Promise<void>;
   isExportingPng: boolean;
   notice: OperationNotice | null;
@@ -32,6 +37,8 @@ export function useMapImageExport({
   mapName,
   createSvgExport,
   downloadSvg,
+  createHtmlExport,
+  downloadHtml,
   rasterizePng,
   downloadPng,
 }: UseMapImageExportOptions): UseMapImageExportResult {
@@ -43,6 +50,13 @@ export function useMapImageExport({
     createSvgExport,
     downloadSvg,
   });
+  const exportHtml = useMapHtmlExport({
+    nodes,
+    mapName,
+    publishNotice: setNotice,
+    createHtmlExport,
+    downloadHtml,
+  });
   const { exportPng, isExportingPng } = useMapPngExport({
     nodes,
     mapName,
@@ -52,5 +66,5 @@ export function useMapImageExport({
     downloadPng,
   });
 
-  return { exportSvg, exportPng, isExportingPng, notice };
+  return { exportSvg, exportHtml, exportPng, isExportingPng, notice };
 }

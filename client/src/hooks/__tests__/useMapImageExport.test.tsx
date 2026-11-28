@@ -18,6 +18,7 @@ describe("useMapImageExport", () => {
 
     expect(result.current).toEqual({
       exportSvg: expect.any(Function),
+      exportHtml: expect.any(Function),
       exportPng: expect.any(Function),
       isExportingPng: false,
       notice: null,
@@ -65,6 +66,25 @@ describe("useMapImageExport", () => {
 
     expect(result.current.notice).toEqual({
       kind: "status", message: "SVGファイルを書き出しました。",
+    });
+  });
+
+  it("exportHtml が createHtmlExport(nodes, mapName) 経由で HTML をダウンロードし通知を共有する", () => {
+    const createHtmlExport = jest.fn(() => ({ html: "<!DOCTYPE html>" }));
+    const downloadHtml = jest.fn();
+    const { result } = renderHook(() => useMapImageExport({
+      nodes, mapName: "旅行", createHtmlExport, downloadHtml,
+    }));
+
+    act(() => result.current.exportHtml());
+
+    expect(createHtmlExport).toHaveBeenCalledWith(nodes, "旅行");
+    expect(downloadHtml).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "text/html;charset=utf-8" }),
+      expect.stringMatching(/^旅行-\d{8}-\d{6}\.html$/),
+    );
+    expect(result.current.notice).toEqual({
+      kind: "status", message: "HTMLファイルを書き出しました。",
     });
   });
 
