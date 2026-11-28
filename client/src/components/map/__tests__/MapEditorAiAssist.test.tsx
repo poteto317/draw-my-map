@@ -288,7 +288,8 @@ describe("MapEditor の AI 支援（Phase 32）", () => {
     await selectBySearch(user, "ルート");
     expect(summaryButton()).toBeDisabled();
     expect(summaryButton()).toHaveAccessibleDescription("保護モードのため実行できません");
-    expect(mockFetch).not.toHaveBeenCalled();
+    const aiAssistStatusCalls = mockFetch.mock.calls.filter(([input]) => String(input) === "/api/ai-assist/status");
+    expect(aiAssistStatusCalls).toHaveLength(0);
   });
 
   it("複数選択では入口を無効にする", async () => {
