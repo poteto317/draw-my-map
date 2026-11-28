@@ -4,7 +4,8 @@ import { isNodeTargetOperationBlocked } from "@/domain/map/mapCanvasSelectionGua
 import type { MapCanvasSelection } from "@/types/mapCanvasSelection";
 
 export const MAP_VOICE_MESSAGES = {
-  unsupported: "このブラウザでは音声入力を利用できません",
+  unsupported:
+    "この環境では音声入力を利用できません（ブラウザ非対応、またはサーバー音声認識が未設定の可能性があります）",
   protected: MAP_LEARN_MESSAGES.protected,
   conflict: MAP_LEARN_MESSAGES.conflict,
   externallyDeleted: MAP_LEARN_MESSAGES.externallyDeleted,
