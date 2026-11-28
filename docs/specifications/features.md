@@ -92,7 +92,7 @@ Pixi.js による高速な 2D キャンバス描画と、React 19 による宣�
 | **Phase 30** | 外部形式との交換（完了。OPML・CSV/TSV・XMind・FreeMind・PDF・単体 HTML） | ヘッダー「OPML取り込み」「CSV・TSV取り込み」「XMind取り込み」「FreeMind取り込み」でファイルをプレビューして追加（068・069・070・35 章）。書き出し群に OPML・CSV・TSV・PDF・`HTML書き出し` を追加し、`ExportScope`（全件／表示中／選択）を共有（29.1 節）。XMind／FreeMind は取り込みのみ。067 PDF・071 単体 HTML は 6.4 節 |
 | **Phase 31** | プレゼンテーションと案内（完了。072・073） | 文書級 `tour`（`MapViewSnapshot` ステップ列＋任意キャプション）の編集と再生（36 章）。ヘッダー「ツアー」「プレゼン開始」。再生中は編集・取込を抑止しパン・ズームは可。コマンドパレットへの新操作掲載は非目標 |
 | **Phase 35** | 学習と復習（完了。088・089） | 文書級 `learn`（開示済みノード ID・復習カード）とメモリ上の学習モード（37 章）。ヘッダー「学習」トグル・復習カードパネル。学習中は構造編集を抑止しプレゼンと相互排他。幅は実ラベルで維持 |
-| **Phase 36** | 音声・タブレット・モバイル（完了。090・091・092） | Web Speech API の音声入力（メモリ上 `listening`・確定で `insertForest`）、タッチのヒット拡大・長押しコンテキスト、狭幅（767px 以下）でアウトライン既定（38 章）。V3 に新フィールドなし |
+| **Phase 36** | 音声・タブレット・モバイル（完了。090・091・092・かんばん #60） | Web Speech API を優先し、非対応／失敗時はサーバー STT（OpenAI Whisper・`/api/stt/*`）へフォールバック（メモリ上 `listening`・確定で `insertForest`）。タッチのヒット拡大・長押しコンテキスト、狭幅（767px 以下）でアウトライン既定（38 章）。V3 に新フィールドなし |
 | **Phase 37** | 共有の基盤と閲覧公開（完了。094・095） | Google OAuth で所有者識別、D1／R2 上の公開スナップショット、閲覧専用トークンリンク（39 章）。MapDocument V3 に共有権限フィールドは足さない。ローカルメタは `draw-my-map.share-local-meta.v1` |
 | **Phase 38** | コメントと非同期の共同作業（進行中。096・097 完了、098 は未実装） | comment 権限の共有リンク、ノードごとのコメントスレッドと解決・再開（40 章）。コメントの正本は D1。MapDocument V3 とローカル保存は変えない |
 | **Phase 39** | リアルタイム共同編集（完了。099・100） | セッション中のみ Yjs + Durable Object で同時編集。edit リンクは `/collab/[token]`。presence（選択色・ビューポート枠）。単独編集は localStorage 正本のまま（41 章） |
@@ -3569,16 +3569,20 @@ Phase 35 の候補088（学習用の穴埋め表示）・089（復習カード�
 
 Phase 36 の候補090（音声入力）・091（タブレット向け操作）・092（スマートフォン向け簡易編集）の仕様です。`listening` は **メモリのみ**（永続化しない）。MapDocument V3 に音声専用フィールドは足しません。操作入口のガード正本は inventory（`docs/superpowers/specs/2026-11-26-phase36-voice-tablet-mobile-inventory.md`）。
 
-### 38.1 音声入力（090）
+### 38.1 音声入力（090・かんばん #60）
 
 | 項目 | 内容 |
 |------|------|
 | 入口 | ヘッダー「音声入力」トグル（`VoiceInputControl.tsx`）。コマンド `voice-input-start` / `voice-input-stop` |
-| 認識 | ブラウザ Web Speech API（`ja-JP` 既定）。`continuous: false`・`interimResults: true` でセッションをループ |
-| 取込 | 確定テキストを主選択 1 件の子、未選択時は新ルートとして `insertForest`（1 Undo） |
-| 開始拒否 | 保護・競合・外部削除・学習・プレゼン・ダイアログ／パレット・関連線／グループ選択など（`mapVoiceGuards.ts`） |
+| 利用可否 | `speechSupported` は **Web Speech 利用可 OR サーバー STT 利用可**（`voiceInputAvailability.ts`）。マウント時と開始直前に `GET /api/stt/status` で `available` を OR する。取得失敗・403 はサーバー経路なし |
+| 認識（優先） | ブラウザ Web Speech API（`ja-JP` 既定）。`continuous: false`・`interimResults: true` でセッションをループ |
+| 認識（フォールバック） | Web Speech 非対応、開始例外、または `onerror` の **`not-allowed` 以外**（`network` / `service-not-allowed` / `audio-capture` 等）で **同一 listening 内に 1 回だけ**サーバー経路へ切替。`not-allowed` はフォールバックしない。`aborted` とユーザー stop は切替しない |
+| サーバー経路 | `MediaRecorder` で 1 発話ごとに録音→`POST /api/stt/transcribe`（multipart `audio`）。最大 **15 秒**で自動 stop→POST。interim なし。OFF 時はバッファを捨て部分 POST しない |
+| 取込 | 確定テキストを主選択 1 件の子、未選択時は新ルートとして `insertForest`（1 Undo）。POST 失敗・空 transcript・取込拒否は **ノード非追加**（L-001） |
+| 開始拒否 | Web Speech も STT も不可のとき `unsupported`。保護・競合・外部削除・学習・プレゼン・共同編集・ダイアログ／パレット・関連線／グループ選択など（`mapVoiceGuards.ts`） |
 | 編集ロック | `listening` 中は構造編集・取込・AI 適用などを無効。排他状態へ入ったら認識を即停止 |
-| 中間結果 | ヘッダー近傍の一時表示のみ（ライブ通知は確定・エラー・停止に限る） |
+| 中間結果 | Web Speech 時のみヘッダー近傍の一時表示（サーバー経路は確定のみ）。ライブ通知は確定・エラー・停止に限る |
+| API・設定 | [api.md の 23 章](./api.md#23-サーバー-sttの-apiapistt)。`OPENAI_API_KEY`・任意 `STT_OPENAI_MODEL`・`STT_ALLOWED_HOSTS`（`.env.local`） |
 
 ### 38.2 タブレット向け操作（091）
 
