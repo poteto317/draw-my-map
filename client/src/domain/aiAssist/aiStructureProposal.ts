@@ -15,7 +15,7 @@ import {
 } from "@/domain/nodes/nodeAutoLayout";
 import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
 import { insertSiblingAfter } from "@/domain/nodes/insertSiblingAfter";
-import { layoutNodesIfHeightsChanged } from "@/domain/nodes/layoutNodesIfHeightsChanged";
+import { layoutNodesIfHeightsChanged } from "@/domain/nodes/layoutNodesIfChanged";
 import { moveNodeBranch } from "@/domain/nodes/nodeBranchMove";
 import {
   isSameNodeMergePlan,
