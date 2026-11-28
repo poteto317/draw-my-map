@@ -2,12 +2,12 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useSttAvailability } from "@/hooks/useSttAvailability";
 
-function mockFetch(available: boolean) {
+function mockFetch(available: boolean): jest.MockedFunction<typeof fetch> {
   return jest.fn().mockResolvedValue({
     ok: true,
     status: 200,
     text: async () => JSON.stringify({ available }),
-  }) as unknown as typeof fetch;
+  }) as jest.MockedFunction<typeof fetch>;
 }
 
 describe("useSttAvailability", () => {
