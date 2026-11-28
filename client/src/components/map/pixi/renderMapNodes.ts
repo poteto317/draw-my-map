@@ -35,7 +35,14 @@ import {
   type NodeKind,
 } from "@/types/nodeKind";
 import { createNodeHitArea } from "@/components/map/pixi/nodeHitArea";
+import {
+  appendNodeResizeHandles,
+  RESIZE_HANDLE_SIZE,
+  type ResizeHandlePointerDown,
+} from "@/components/map/pixi/renderNodeResizeHandles";
 import type { Container, FederatedPointerEvent, Graphics, Sprite, Text, Texture } from "pixi.js";
+
+export { RESIZE_HANDLE_SIZE };
 
 const NODE_LABEL_FILL = 0x27272a;
 const NODE_LABEL_UNDERLINE_STROKE_WIDTH = 1;
@@ -65,6 +72,12 @@ export type RenderMapNodesOptions = {
   illustrationTextures?: ReadonlyMap<string, Texture>;
   /** 未解決コメントスレッド数。0 のノードはキーを持たない。空 Map = 印なし。省略不可（L-060） */
   commentNodeCounts: ReadonlyMap<number, number>;
+  /**
+   * 単一選択かつ非 locked のとき 8 ハンドルを出す。省略時は false（既存描画を壊さない）。
+   * 保護モード／編集不可は呼び出し側で false にする。
+   */
+  resizeHandlesEnabled?: boolean;
+  onResizeHandlePointerDown?: ResizeHandlePointerDown;
 };
 
 const DRAGGED_NODE_ALPHA = 0.5;
@@ -313,12 +326,21 @@ export function renderMapNodes(
     const isLocked = node.locked === true;
     // Container の alpha は表示のフェードが使うので、子要素の alpha で半透明にする
     const contentAlpha = resolveNodeContentAlpha(node.id, options);
+    // ハンドルは Container 子のため、hitArea がノード矩形だけだと Pixi hitPrune で外側半分が死ぬ
+    const showResizeHandles = options.resizeHandlesEnabled === true
+      && !isLocked
+      && selectedIds.size === 1
+      && isSelected
+      && options.onResizeHandlePointerDown !== undefined;
     const container = new constructors.Container();
     container.alpha = isVisible ? 1 : 0;
     container.visible = isVisible;
     container.eventMode = isVisible ? "static" : "none";
     container.cursor = isVisible ? "pointer" : "default";
-    container.hitArea = createNodeHitArea(node);
+    container.hitArea = createNodeHitArea(
+      node,
+      showResizeHandles ? { extraPadding: RESIZE_HANDLE_SIZE / 2 } : undefined,
+    );
     container.on("pointerdown", (event: FederatedPointerEvent) => {
       options.onNodePointerDown(node.id, event);
     });
@@ -418,6 +440,16 @@ export function renderMapNodes(
       commentBadge.text.alpha = contentAlpha;
       container.addChild(commentBadge.circle);
       container.addChild(commentBadge.text);
+    }
+
+    // ハンドルは印より手前。単一選択・非 locked・編集可のときだけ
+    if (showResizeHandles) {
+      appendNodeResizeHandles(
+        container,
+        constructors,
+        node,
+        options.onResizeHandlePointerDown!,
+      );
     }
 
     stage.addChild(container);

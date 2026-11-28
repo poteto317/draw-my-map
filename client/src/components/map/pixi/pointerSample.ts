@@ -5,7 +5,9 @@ import type { FederatedPointerEvent } from "pixi.js";
 type PointerEventCoordinates = Pick<
   FederatedPointerEvent,
   "globalX" | "globalY" | "pointerId" | "pointerType"
->;
+> & {
+  shiftKey?: boolean;
+};
 
 export function hasFinitePointerCoordinates(sample: PointerSample): boolean {
   return Number.isFinite(sample.screen.x)
@@ -24,5 +26,6 @@ export function toPointerSample(
     pointerType: event.pointerType || "mouse",
     screen,
     world: screenToWorld(screen, viewport),
+    shiftKey: event.shiftKey === true,
   };
 }

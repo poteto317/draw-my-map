@@ -12,6 +12,7 @@ describe("toPointerSample", () => {
       pointerType: "pen",
       screen: { x: 120, y: 90 },
       world: { x: 50, y: 40 },
+      shiftKey: false,
     });
   });
 
@@ -22,5 +23,15 @@ describe("toPointerSample", () => {
       pointerId: 1,
       pointerType: "",
     }, { offsetX: 0, offsetY: 0, scale: 1 }).pointerType).toBe("mouse");
+  });
+
+  it("event.shiftKey を sample へ渡す", () => {
+    expect(toPointerSample({
+      globalX: 0,
+      globalY: 0,
+      pointerId: 1,
+      pointerType: "mouse",
+      shiftKey: true,
+    }, { offsetX: 0, offsetY: 0, scale: 1 }).shiftKey).toBe(true);
   });
 });

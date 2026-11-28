@@ -6,6 +6,7 @@ import {
   type MarqueeSelectionMode,
 } from "@/components/map/pixi/marqueeSelectGesture";
 import { createNodeMoveGesture } from "@/components/map/pixi/nodeMoveGesture";
+import { createNodeResizeGesture } from "@/components/map/pixi/nodeResizeGesture";
 import type { LatestValue, PointerGesture, PointerSample } from "@/components/map/pixi/pointerGesture";
 import { createPointerGestureSession } from "@/components/map/pixi/pointerGestureSession";
 import {
@@ -25,12 +26,15 @@ import { createTouchGestureCoordinator } from "@/components/map/pixi/touchGestur
 import { wrapBackgroundGesture } from "@/components/map/pixi/wrapBackgroundGesture";
 import type { SiblingReorderPreview } from "@/components/map/siblingReorderDropSlot";
 import type { MapHistoryGroupLease } from "@/domain/history/mapHistory";
+import type { ResizeHandle } from "@/domain/nodes/nodeResize";
 import type { SiblingReorderRequest } from "@/domain/nodes/nodeSiblingOrder";
 import { isApplePlatform as detectApplePlatform } from "@/domain/platform/isApplePlatform";
 import type { Node } from "@/types/node";
 import type { LayoutSnapGesturePrefs } from "@/components/map/pixi/nodeMoveGesture";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
 import type { Container, FederatedPointerEvent } from "pixi.js";
+
+type NodeRect = Pick<Node, "x" | "y" | "width" | "height">;
 
 export type { LatestValue } from "@/components/map/pixi/pointerGesture";
 export type { MarqueeRect, MarqueeSelectionMode };
@@ -54,6 +58,11 @@ type StageInteractionOptions = {
   onMovePinnedNodeRef?: LatestValue<((id: number, x: number, y: number) => void) | undefined>;
   /** ピンドラッグ終了時の再配置（履歴 finish 前）。未定義ならピンは無操作 */
   onFinalizePinnedNodeMoveRef?: LatestValue<(() => boolean) | undefined>;
+  /** Task2 で useNodes 本実装。未定義ならリサイズ開始不可 */
+  onBeginNodeResizeRef?: LatestValue<(id: number) => void>;
+  onPreviewNodeResizeRef?: LatestValue<(id: number, next: NodeRect) => void>;
+  onCommitNodeResizeRef?: LatestValue<(id: number, next: NodeRect) => boolean>;
+  onCancelNodeResizeRef?: LatestValue<() => void>;
   layoutSnapPrefsRef?: LatestValue<LayoutSnapGesturePrefs>;
   onConnectNodesRef: LatestValue<(parentId: number, childId: number) => void>;
   onConnectionTargetChangeRef: LatestValue<(id: number | null) => void>;
@@ -107,6 +116,10 @@ export function createStageInteractions({
   onBeginNodeMoveRef,
   onMovePinnedNodeRef,
   onFinalizePinnedNodeMoveRef,
+  onBeginNodeResizeRef,
+  onPreviewNodeResizeRef,
+  onCommitNodeResizeRef,
+  onCancelNodeResizeRef,
   layoutSnapPrefsRef,
   onConnectNodesRef,
   onConnectionTargetChangeRef,
@@ -398,6 +411,71 @@ export function createStageInteractions({
     };
   };
 
+  const handleResizeHandlePointerDown = (
+    bindingAtEntry: StageBinding,
+    nodeId: number,
+    handle: ResizeHandle,
+    event: FederatedPointerEvent,
+  ) => {
+    if (event.button !== 0 || shouldIgnorePointerDownRef?.current()) return;
+    if (!structureEditEnabled()) return;
+    if (
+      onBeginNodeResizeRef === undefined
+      || onPreviewNodeResizeRef === undefined
+      || onCommitNodeResizeRef === undefined
+      || onCancelNodeResizeRef === undefined
+    ) {
+      return;
+    }
+    if (
+      activeBinding !== bindingAtEntry
+      || !event.composedPath().some((target: unknown) => target === bindingAtEntry.stage)
+    ) {
+      return;
+    }
+
+    const sample = toPointerSample(event, viewportRef.current);
+    if (!hasFinitePointerCoordinates(sample)) return;
+    trackTouchPointerDown(sample);
+    if (!isNodeInteractive(nodeId)) {
+      if (pointerGestures.owns(sample.pointerId)) pointerGestures.cancel();
+      return;
+    }
+    if (touchGestures.pointerDown(sample)) {
+      pointerGestures.cancel();
+      return;
+    }
+
+    pointerGestures.cancel();
+    if (hasActiveGesture() || activeBinding !== bindingAtEntry || !isNodeInteractive(nodeId)) {
+      return;
+    }
+
+    const gesture = createNodeResizeGesture({
+      nodeId,
+      handle,
+      startSample: sample,
+      nodesRef,
+      onBeginNodeResizeRef,
+      onPreviewNodeResizeRef,
+      onCommitNodeResizeRef,
+      onCancelNodeResizeRef,
+      dragThreshold,
+    });
+    if (!gesture) return;
+
+    pointerGestures.start(sample.pointerId, gesture);
+  };
+
+  const createResizeHandlePointerDownHandler = () => {
+    const binding = activeBinding;
+
+    return (nodeId: number, handle: ResizeHandle, event: FederatedPointerEvent) => {
+      if (binding === null || activeBinding !== binding) return;
+      handleResizeHandlePointerDown(binding, nodeId, handle, event);
+    };
+  };
+
   const handlePointerMove = (event: FederatedPointerEvent) => {
     const sample = toPointerSample(event, viewportRef.current);
     if (!hasFinitePointerCoordinates(sample)) return;
@@ -527,6 +605,7 @@ export function createStageInteractions({
   return {
     bind,
     createNodePointerDownHandler,
+    createResizeHandlePointerDownHandler,
     cancelActiveGesture: cancelAllInteractions,
     hasActiveGesture,
     isSiblingReorderActive,
