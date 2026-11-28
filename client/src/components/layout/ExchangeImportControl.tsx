@@ -4,10 +4,14 @@ import type { ExchangeFormatEntry } from "@/domain/exchange/parseExchangeContent
 type ExchangeImportControlProps = {
   opmlExpanded: boolean;
   csvExpanded: boolean;
+  xmindExpanded: boolean;
+  freemindExpanded: boolean;
   disabled?: boolean;
   onOpen: (entry: ExchangeFormatEntry) => void;
   opmlButtonRef: Ref<HTMLButtonElement>;
   csvButtonRef: Ref<HTMLButtonElement>;
+  xmindButtonRef: Ref<HTMLButtonElement>;
+  freemindButtonRef: Ref<HTMLButtonElement>;
 };
 
 const buttonClassName =
@@ -22,10 +26,14 @@ function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
 export function ExchangeImportControl({
   opmlExpanded,
   csvExpanded,
+  xmindExpanded,
+  freemindExpanded,
   disabled = false,
   onOpen,
   opmlButtonRef,
   csvButtonRef,
+  xmindButtonRef,
+  freemindButtonRef,
 }: ExchangeImportControlProps) {
   return (
     <div className="flex shrink-0 gap-2" aria-label="取り込み">
@@ -52,6 +60,30 @@ export function ExchangeImportControl({
         onKeyDown={handleKeyDown}
       >
         CSV/TSV取り込み
+      </button>
+      <button
+        ref={xmindButtonRef}
+        type="button"
+        className={buttonClassName}
+        aria-haspopup="dialog"
+        aria-expanded={xmindExpanded}
+        disabled={disabled}
+        onClick={() => onOpen("xmind")}
+        onKeyDown={handleKeyDown}
+      >
+        XMind取り込み
+      </button>
+      <button
+        ref={freemindButtonRef}
+        type="button"
+        className={buttonClassName}
+        aria-haspopup="dialog"
+        aria-expanded={freemindExpanded}
+        disabled={disabled}
+        onClick={() => onOpen("freemind")}
+        onKeyDown={handleKeyDown}
+      >
+        FreeMind取り込み
       </button>
     </div>
   );
