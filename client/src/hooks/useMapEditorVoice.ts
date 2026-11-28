@@ -26,6 +26,7 @@ export type UseMapEditorVoiceOptions = {
   readonly exclusiveStopRequested: boolean;
   readonly adapterOptions?: CreateSpeechRecognitionAdapterOptions;
   readonly onListeningChange?: (listening: boolean) => void;
+  readonly fetchImpl?: typeof fetch;
 };
 
 export type UseMapEditorVoiceReturn = {
@@ -36,7 +37,7 @@ export type UseMapEditorVoiceReturn = {
   readonly canVoiceInputStart: boolean;
   readonly canVoiceInputStop: boolean;
   readonly handleVoiceToggle: () => void;
-  readonly startVoiceFromPalette: () => boolean;
+  readonly startVoiceFromPalette: () => Promise<boolean>;
   readonly stopVoiceFromPalette: () => boolean;
 };
 
@@ -52,6 +53,7 @@ export function useMapEditorVoice({
   exclusiveStopRequested,
   adapterOptions,
   onListeningChange,
+  fetchImpl,
 }: UseMapEditorVoiceOptions): UseMapEditorVoiceReturn {
   const { notice: voiceNotice, publishNotice, clearNotice } = useRevisionScopedNotice(documentRevision);
 
@@ -69,6 +71,8 @@ export function useMapEditorVoice({
     listening,
     interimTranscript,
     speechSupported,
+    webSpeechSupported,
+    refreshVoiceAvailability,
     start,
     stop,
     stopForExclusive,
@@ -85,6 +89,7 @@ export function useMapEditorVoice({
     onStoppedExclusive: () => {
       publishNotice({ kind: "status", message: MAP_VOICE_MESSAGES.stoppedExclusive });
     },
+    fetchImpl,
   });
   const stopRef = useLatestRef(stop);
   const stopForExclusiveRef = useLatestRef(stopForExclusive);
@@ -105,24 +110,27 @@ export function useMapEditorVoice({
   const canVoiceInputStart = voiceStartBlocked === null && !listening;
   const canVoiceInputStop = listening;
 
-  const startWithGuard = useCallback((): boolean => {
+  const startWithGuard = useCallback(async (): Promise<boolean> => {
     if (listening) return false;
+    const available = await refreshVoiceAvailability();
     const blocked = resolveVoiceStartBlocked({
       ...startGuard,
       listening: false,
-      speechSupported,
+      speechSupported: available,
     });
     if (blocked !== null) {
       publishNotice({ kind: "status", message: voiceStartBlockedMessage(blocked) });
       return false;
     }
-    if (!start()) {
-      publishNotice({ kind: "status", message: MAP_VOICE_MESSAGES.unsupported });
+    if (!(await start({ voiceInputAvailable: available }))) {
+      if (!webSpeechSupported) {
+        publishNotice({ kind: "status", message: MAP_VOICE_MESSAGES.unsupported });
+      }
       return false;
     }
     clearNotice();
     return true;
-  }, [clearNotice, listening, publishNotice, speechSupported, start, startGuard]);
+  }, [clearNotice, listening, publishNotice, refreshVoiceAvailability, start, startGuard, webSpeechSupported]);
 
   const stopWithClear = useCallback((): boolean => {
     if (!listening) return false;

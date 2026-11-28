@@ -4,6 +4,7 @@ import { useMapEditorVoice } from "@/hooks/useMapEditorVoice";
 import { MAP_VOICE_MESSAGES } from "@/domain/map/mapVoiceGuards";
 import { nodesSelection } from "@/domain/map/mapCanvasSelectionGuards";
 import type { BrowserSpeechRecognition } from "@/domain/voice/speechRecognitionAdapter";
+import { mockSttFetch } from "@/testing/mockSttFetch";
 
 function createRecognitionMock() {
   const handlers: { onresult: ((event: unknown) => void) | null; onend: (() => void) | null } = {
@@ -57,11 +58,12 @@ describe("useMapEditorVoice", () => {
         startGuard: baseStartGuard,
         exclusiveStopRequested,
         adapterOptions: { createInstance: () => recognition },
+        fetchImpl: mockSttFetch(),
       }),
       { initialProps: false },
     );
-    act(() => {
-      expect(result.current.startVoiceFromPalette()).toBe(true);
+    await act(async () => {
+      await expect(result.current.startVoiceFromPalette()).resolves.toBe(true);
     });
     act(() => {
       rerender(true);
@@ -72,7 +74,7 @@ describe("useMapEditorVoice", () => {
     });
   });
 
-  it("insert 失敗時は formatOutlineInsertFailure の文言を出す", () => {
+  it("insert 失敗時は formatOutlineInsertFailure の文言を出す", async () => {
     const recognition = createRecognitionMock();
     const insertForest = jest.fn<InsertForestResult, unknown[]>(() => ({
       ok: false,
@@ -88,14 +90,35 @@ describe("useMapEditorVoice", () => {
       startGuard: baseStartGuard,
       exclusiveStopRequested: false,
       adapterOptions: { createInstance: () => recognition },
+      fetchImpl: mockSttFetch(),
     }));
-    act(() => {
-      result.current.startVoiceFromPalette();
+    await act(async () => {
+      await result.current.startVoiceFromPalette();
     });
     act(() => {
       recognition.emitFinal("子ノード");
     });
     expect(result.current.voiceNotice?.kind).toBe("error");
     expect(result.current.voiceNotice?.message).toContain("追加できません");
+  });
+
+  it("Web Speech が無く STT が利用可能なら開始ガードは通る", async () => {
+    const fetchImpl = mockSttFetch(true);
+    const { result } = renderHook(() => useMapEditorVoice({
+      mapId: "map-1",
+      documentRevision: 1,
+      insertForest: jest.fn(() => ({ ok: true, rootId: 1, count: 1 })) as never,
+      selectNode: jest.fn(),
+      selectedNodeId: null,
+      selectedNodeIds: [],
+      startGuard: baseStartGuard,
+      exclusiveStopRequested: false,
+      adapterOptions: { createInstance: () => null },
+      fetchImpl,
+    }));
+    await waitFor(() => {
+      expect(result.current.canVoiceInputStart).toBe(true);
+      expect(result.current.voiceStartDisabledReason).toBeNull();
+    });
   });
 });

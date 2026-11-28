@@ -1739,7 +1739,11 @@ export function MapEditor({
       startLearn: () => startLearnFromPalette(),
       endLearn: () => endLearnFromPalette(),
       generateLearnCards: () => handleGenerateLearnReviewCards(),
-      startVoiceInput: () => startVoiceFromPalette(),
+      startVoiceInput: () => {
+        if (!canVoiceInputStart) return false;
+        void startVoiceFromPalette();
+        return true;
+      },
       stopVoiceInput: () => stopVoiceFromPalette(),
     });
   }, [
@@ -1747,7 +1751,7 @@ export function MapEditor({
     setFocusRootId, branchCollapse, effectiveUndo, effectiveRedo, duplication, outlineActions, nodeOnlyDeletion,
     nodeParentInsertion, moveSelectedSiblingUp, moveSelectedSiblingDown, indentSelected, outdentSelected,
     applyViewMode, endLearnFromPalette, handleGenerateLearnReviewCards, startLearnFromPalette,
-    startVoiceFromPalette, stopVoiceFromPalette,
+    canVoiceInputStart, startVoiceFromPalette, stopVoiceFromPalette,
   ]);
   const openDialogCommand = useCallback((id: CommandId) => {
     openCommandPaletteDialog(id, {
