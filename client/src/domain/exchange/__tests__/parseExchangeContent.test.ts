@@ -32,6 +32,14 @@ describe("parseExchangeContent の上限", () => {
     expect(parseExchangeContent(text, "opml", ",")).toEqual({ ok: false, reason: "too-long" });
   });
 
+  it("FreeMind でも文字数上限を先に判定する", () => {
+    const text = `<map>${"x".repeat(EXCHANGE_MAX_TEXT_LENGTH + 1)}</map>`;
+    expect(parseExchangeContent(text, "freemind", ",")).toEqual({
+      ok: false,
+      reason: "too-long",
+    });
+  });
+
   it("ノード件数が上限を超えると too-many-items で拒否する", () => {
     const rows = [`${CSV_HEADER}`];
     for (let i = 0; i < EXCHANGE_MAX_ITEMS + 1; i += 1) {

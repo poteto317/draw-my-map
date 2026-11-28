@@ -136,7 +136,8 @@ function extractContentJson(bytes: Uint8Array):
 
   const chosen = chooseContentJsonEntry(candidates);
   if (!chosen) return { ok: false, reason: "xmind-legacy" };
-  if (chosen.originalSize > EXCHANGE_MAX_TEXT_LENGTH) {
+  // originalSize は未圧縮バイト。文字数上限（TEXT_LENGTH）ではなく FILE_BYTES と比較する。
+  if (chosen.originalSize > EXCHANGE_MAX_FILE_BYTES) {
     return { ok: false, reason: "too-long" };
   }
 
