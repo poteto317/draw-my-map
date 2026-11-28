@@ -9,6 +9,7 @@ const base = {
   json: { enabled: true },
   png: { enabled: true },
   svg: { enabled: true },
+  html: { enabled: true },
   print: { enabled: true },
   extra: { enabled: true },
 };
@@ -26,6 +27,10 @@ describe("applyCollabOutlineExportBlock", () => {
       disabledReason: "共同編集中はこの操作をできません。",
     });
     expect(next.print.enabled).toBe(false);
+    expect(next.html).toEqual({
+      enabled: false,
+      disabledReason: "共同編集中はこの操作をできません。",
+    });
     expect(next.extra).toEqual({ enabled: true });
   });
 });
