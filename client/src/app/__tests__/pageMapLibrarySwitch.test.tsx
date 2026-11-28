@@ -153,12 +153,17 @@ async function openList(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function switchTo(user: ReturnType<typeof userEvent.setup>, name: string) {
-  const previousWorld = lastWorldContainer();
   const list = await openList(user);
+  // 一覧ダイアログ表示で shortcutsEnabled が落ち、resizeHandlesEnabled 変化により scene が
+  // 再生成される。マップ切替の待機はその後の world を基準にする（ダイアログ開閉と誤認しない）。
+  const previousWorld = lastWorldContainer();
   await user.click(list.getByRole("button", { name }));
   // 再マウントした MapStage が Pixi を初期化して新しいワールドを描くまで待ち、新しいステージの位置を固定する。
   // waitFor は fake timers を検出し、待つ間に fake clock を進めて act の外で予約された再描画を流す
-  await waitFor(() => expect(lastWorldContainer()).not.toBe(previousWorld));
+  await waitFor(() => {
+    expect(currentMapName()).toHaveTextContent(name);
+    expect(lastWorldContainer()).not.toBe(previousWorld);
+  });
   mockStageBounds(stageContainer());
   // ダイアログを閉じたクリックの直後の dblclick は、ダブルクリックの続きとして無視される。
   // 続けてキャンバスをダブルクリックするテストのために、タイマーは動かさず時計だけ時間窓の外へ進める

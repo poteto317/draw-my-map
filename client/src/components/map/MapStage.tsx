@@ -346,10 +346,9 @@ export function MapStage({
     onLongPressContextMenu: (request) => touchLongPressContextMenuRef.current(request),
   });
 
-  // shortcutsEnabled は含めない（ダイアログ表示のたびに scene 再生成すると
-  // lastWorldContainer 待機がマップ切替より先に満たされ結合テストが壊れる）。
-  // 開始不可は structureEditEnabled / shouldIgnorePointerDown 側で担保する。
-  const resizeHandlesEnabled = !isProtectedMode
+  // 編集不可（ダイアログ中など）はハンドル非表示。開始不可は structureEditEnabled でも担保。
+  const resizeHandlesEnabled = shortcutsEnabled
+    && !isProtectedMode
     && !hasMapConflict
     && !isExternallyDeleted
     && onBeginNodeResize !== undefined
