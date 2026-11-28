@@ -221,8 +221,11 @@ describe("マップの一覧のダイアログのキーボード操作", () => {
 
     await user.keyboard("{Escape}");
     expect(editorRoot()).not.toHaveAttribute("inert");
+    // ダイアログ閉で shortcutsEnabled 復帰 → scene 再生成。閉じた後の world でショートカットを検証する。
+    const worldAfterClose = lastWorldContainer()!;
+    const positionCallsAfterClose = worldAfterClose.position.set.mock.calls.length;
     fireEvent.keyDown(window, { key: "f" });
-    expect(world.position.set.mock.calls.length).toBeGreaterThan(positionCalls);
+    expect(worldAfterClose.position.set.mock.calls.length).toBeGreaterThan(positionCallsAfterClose);
     fireEvent.copy(document.body, { clipboardData });
     expect(clipboardData.setData).toHaveBeenCalled();
     fireEvent.keyDown(window, { key: "Delete" });
