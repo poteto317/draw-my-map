@@ -5,7 +5,7 @@ import {
 
 export const DEFAULT_WHEEL_ZOOM_SENSITIVITY = 0.0025;
 export const MIN_WHEEL_ZOOM_SENSITIVITY = 0.0005;
-export const MAX_WHEEL_ZOOM_SENSITIVITY = 0.006;
+export const MAX_WHEEL_ZOOM_SENSITIVITY = 0.012;
 export const WHEEL_ZOOM_SENSITIVITY_STEP = 0.0001;
 
 export type { DockLayoutPrefs };
