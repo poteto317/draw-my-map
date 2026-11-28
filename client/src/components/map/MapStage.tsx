@@ -131,6 +131,11 @@ type MapStageProps = {
   onMoveNode: (id: number, x: number, y: number) => void;
   // ドラッグの最初の有効な移動の直前に呼び、終了までの移動を1操作にまとめる
   onBeginNodeMove: () => MapHistoryGroupLease;
+  /** リサイズジェスチャ（history lease は useNodes 側） */
+  onBeginNodeResize?: (id: number) => void;
+  onPreviewNodeResize?: (id: number, next: Pick<Node, "x" | "y" | "width" | "height">) => void;
+  onCommitNodeResize?: (id: number, next: Pick<Node, "x" | "y" | "width" | "height">) => boolean;
+  onCancelNodeResize?: () => void;
   /** auto+ピンの座標ドラッグ（当該ノードのみ） */
   onMovePinnedNode?: (id: number, x: number, y: number) => void;
   /** ピンドラッグ終了時の再配置 */
@@ -215,6 +220,10 @@ export function MapStage({
   onUpdateLabel,
   onMoveNode,
   onBeginNodeMove,
+  onBeginNodeResize,
+  onPreviewNodeResize,
+  onCommitNodeResize,
+  onCancelNodeResize,
   onMovePinnedNode,
   onFinalizePinnedNodeMove,
   onSetNodeLayoutPinned,
@@ -302,6 +311,7 @@ export function MapStage({
     marqueeRect,
     siblingReorderPreview,
     createNodePointerDownHandler,
+    createResizeHandlePointerDownHandler,
     cancelActiveGesture,
     hasActiveGesture,
     isSiblingReorderActive,
@@ -320,6 +330,10 @@ export function MapStage({
     onBeginNodeMove,
     onMovePinnedNode,
     onFinalizePinnedNodeMove,
+    onBeginNodeResize,
+    onPreviewNodeResize,
+    onCommitNodeResize,
+    onCancelNodeResize,
     onConnectNodes,
     layoutMode,
     onReorderSibling,
@@ -331,6 +345,17 @@ export function MapStage({
     structureEditEnabled: shortcutsEnabled,
     onLongPressContextMenu: (request) => touchLongPressContextMenuRef.current(request),
   });
+
+  // shortcutsEnabled は含めない（ダイアログ表示のたびに scene 再生成すると
+  // lastWorldContainer 待機がマップ切替より先に満たされ結合テストが壊れる）。
+  // 開始不可は structureEditEnabled / shouldIgnorePointerDown 側で担保する。
+  const resizeHandlesEnabled = !isProtectedMode
+    && !hasMapConflict
+    && !isExternallyDeleted
+    && onBeginNodeResize !== undefined
+    && onPreviewNodeResize !== undefined
+    && onCommitNodeResize !== undefined
+    && onCancelNodeResize !== undefined;
 
   const supersededFocusSequence = useRef<number | null>(null);
   const supersedePendingFocus = useCallback(() => {
@@ -393,6 +418,10 @@ export function MapStage({
       siblingReorderSourceNodeId: siblingReorderPreview?.nodeId ?? null,
       siblingReorderIndicator: siblingReorderPreview?.indicator ?? null,
       createNodePointerDownHandler,
+      createResizeHandlePointerDownHandler: resizeHandlesEnabled
+        ? createResizeHandlePointerDownHandler
+        : undefined,
+      resizeHandlesEnabled,
       visibleNodeIds: effectiveVisibleNodeIds,
       highlightNodeIds,
       pinnedNodeIds,

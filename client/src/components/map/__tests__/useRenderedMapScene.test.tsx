@@ -145,6 +145,8 @@ describe("useRenderedMapScene", () => {
         selectedGroupId: null,
         onGroupPointerDown: undefined,
         onNodePointerDown,
+        onResizeHandlePointerDown: undefined,
+        resizeHandlesEnabled: false,
         viewport: INITIAL_VIEWPORT,
         learnDisplay: inactiveLearnDisplay,
       },
