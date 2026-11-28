@@ -1,6 +1,6 @@
 # Draw My Map API 仕様書
 
-本書は、**Draw My Map** におけるノードアイコン・イラスト生成エンドポイント（`POST /api/illustrations`）の詳細な API 仕様、内部アーキテクチャ、処理パイプライン、クライアント側画像処理、および本番公開に向けた運用・セキュリティ考慮事項をまとめた技術仕様書です。9〜19章ではクライアントAPIを、20章では AI 支援のエンドポイント（`/api/ai-assist/*`）、21章では学習と復習（Phase 35）のクライアント API、22章では共有コメント（Phase 38）の API を扱います。
+本書は、**Draw My Map** におけるノードアイコン・イラスト生成エンドポイント（`POST /api/illustrations`）の詳細な API 仕様、内部アーキテクチャ、処理パイプライン、クライアント側画像処理、および本番公開に向けた運用・セキュリティ考慮事項をまとめた技術仕様書です。9〜19章ではクライアントAPIを、20章では AI 支援のエンドポイント（`/api/ai-assist/*`）、21章では学習と復習（Phase 35）のクライアント API、22章では共有コメント（Phase 38）の API、23章ではサーバー STT（かんばん #60・`/api/stt/*`）を扱います。
 
 ---
 
@@ -28,6 +28,7 @@
 20. [AI 支援の API（`/api/ai-assist/*`）](#20-ai-支援の-apiapiai-assist)
 21. [学習と復習のクライアント API](#21-学習と復習のクライアントapi)
 22. [共有コメントの API（Phase 38）](#22-共有コメントの-apiphase-38)
+23. [サーバー STT の API（`/api/stt/*`）](#23-サーバー-sttの-apiapistt)
 
 ---
 
@@ -1386,3 +1387,68 @@ export function createShareCommentsApiClient(fetchImpl?: typeof fetch): ShareCom
 - `client/src/app/api/share/view/[token]/comment-threads/**`・`view/[token]/comments/[commentId]/route.ts`・`maps/[id]/comment-threads/**`・`maps/[id]/comments/[commentId]/route.ts`
 - `client/src/services/share/shareCommentsApiClient.ts`、変更 `shareApiClient.ts`・`d1Client.ts`
 - `client/src/domain/share/`（`shareLinkPermission.ts`・`shareComment.ts`・`shareCommentLimits.ts`・`normalizeShareCommentBody.ts`・`normalizeShareCommentAuthorName.ts`・`shareCommentCapabilities.ts`・`classifyShareCommentThreads.ts`・`shareCommentListMutations.ts`・`shareCommentMessages.ts`・`shareCommentOperationMessages.ts`・`shareCommentsOpenGuards.ts`）
+
+## 23. サーバー STT の API（`/api/stt/*`）
+
+かんばん #60（Phase 36 の Web Speech フォールバック）。OpenAI Whisper をサーバーから呼び、ブラウザは自分のサーバーの `/api/stt/*` だけを呼びます。取込契約（`insertForest`・1 Undo）は [features.md の 38.1 節](./features.md#381-音声入力090かんばん-60) です。環境変数は `client/.env.example` を参照します。
+
+### 23.1 エンドポイント
+
+```
+GET  /api/stt/status
+  200 { "available": true }
+  200 { "available": false }
+  403 { "error": "forbidden" }
+
+POST /api/stt/transcribe
+  multipart/form-data。フィールド名 `audio`（ファイル 1 件）
+  200 { "transcript": "..." }   — 前後空白は除去済み・空なら 400
+```
+
+- `GET /status` は `OPENAI_API_KEY` が読めるときだけ `available: true`（モデル ID や鍵の有無は返さない）。
+- `POST` の音声上限は **25 MiB**（`STT_MAX_AUDIO_BYTES`）。モデル既定は `whisper-1`（`STT_OPENAI_MODEL` で上書き可）。
+- ルートは `export const dynamic = "force-dynamic"` で、`handleSttStatusRequest`／`handleSttTranscribeRequest` に `env: process.env`（と rate limiter・transcriber）を渡すだけです。
+
+### 23.2 処理の順（`POST /transcribe`）
+
+`handleSttTranscribeRequest`（`client/src/server/stt/handleSttRequest.ts`）は次の順に処理します。
+
+0. **送信元の確認**（`checkAiAssistRequestOrigin`。`GET /status` も同型）:
+   - 許可リストは既定で `localhost`・`127.0.0.1`・`[::1]`。`STT_ALLOWED_HOSTS`（カンマ区切り）で足す（`readSttAllowedHosts`）。不許可 → 403 `forbidden`。
+   - `Sec-Fetch-Site`・`Origin` の扱いは AI 支援（20.2 節 0）と同型。
+   - POST だけ: `Content-Type` のメディア型が **`multipart/form-data` でない** → 403 `forbidden`。
+1. **サイズ（先読み）**: `Content-Length` が 25 MiB 超 → 413 `too-large`（本文を読まない）。
+2. **レート制限**: 同一 IP 相当キーで **20 回／分**（`STT_RATE_LIMIT`）。超過 → 429 `rate-limited`。
+3. **設定**: `readSttConfig(env)` が `null` → 503 `not-configured`。
+4. **本文読込**: `request.body` を 25 MiB まで読み、超過で打ち切り → 413 `too-large`。読込失敗 → 400 `invalid-request`。
+5. **multipart 解析**: `audio` フィールドが無い・文字列・解析失敗 → 400 `invalid-request`。
+6. **Whisper 呼び出し**: 失敗は 502 `upstream`（`SttError`）。
+7. **出力**: transcript が空白のみ → 400 `invalid-request`。成功は `{ transcript }`（trim 済み）。
+
+### 23.3 誤り
+
+誤りの応答の本文は `{ "error": "<code>" }` だけです。音声バイナリ・transcript 全文・API キーは含めません。サーバーログも種類と HTTP ステータス程度です。
+
+| code | HTTP | 主な原因 |
+|------|------|----------|
+| `forbidden` | 403 | 許可リストに無い `Host`、別サイトからの呼び出し（`Origin`・`Sec-Fetch-Site`）、POST で `Content-Type` が `multipart/form-data` でない |
+| `invalid-request` | 400 | multipart の形が不正、`audio` が無い、transcript が空／空白のみ、本文読込失敗 |
+| `too-large` | 413 | 音声が 25 MiB 超 |
+| `not-configured` | 503 | `OPENAI_API_KEY` が無い |
+| `rate-limited` | 429 | STT 用レート制限（20 回／分） |
+| `upstream` | 502 | Whisper の呼び出し失敗・想定外の例外 |
+
+クライアント（`client/src/services/stt/sttClient.ts`）は本文の `error` を誤りの種類に写し、読めないときは HTTP ステータスから決めます。`GET /status` で 403 のときは `available: false` として扱います。通信失敗は `network` です。
+
+### 23.4 公開時の注意
+
+- `/api/stt/*` には **認証はありません**（ローカル利用の前提）。`OPENAI_API_KEY` を設定したまま公開 URL にデプロイすると、許可した `Host` を名乗る呼び出しで Whisper を消費できます。
+- 送信元の確認はブラウザからの別サイト呼び出しと DNS rebinding を拒むためのもので、`curl` などの直接呼び出しは止めません。
+- 音声・文字起こし結果は **永続保存しません**（処理後破棄）。
+
+### 23.5 関連ソース
+
+- `client/src/server/stt/*`（`sttConfig.ts`・`sttErrors.ts`・`openaiWhisperTranscriber.ts`・`handleSttRequest.ts`・`createSttRouteDeps.ts`）
+- `client/src/app/api/stt/status/route.ts`・`transcribe/route.ts`
+- `client/src/services/stt/sttClient.ts`
+- `client/src/domain/voice/serverSttSession.ts`・`voiceInputAvailability.ts`
