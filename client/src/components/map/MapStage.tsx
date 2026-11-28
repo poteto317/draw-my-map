@@ -474,8 +474,9 @@ export function MapStage({
     if (!shortcutsEnabled) cancelActiveGesture();
   }, [shortcutsEnabled, cancelActiveGesture]);
 
+  // 並べ替えに加え、リサイズ等の進行中ジェスチャーも Escape で cancel（開始寸法へ戻す）
   useSiblingReorderDragEscape({
-    isSiblingReorderActive,
+    isSiblingReorderActive: hasActiveGesture,
     cancelActiveGesture,
   });
 

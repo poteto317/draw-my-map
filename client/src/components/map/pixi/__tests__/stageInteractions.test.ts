@@ -2425,5 +2425,26 @@ describe("createStageInteractions", () => {
 
       expect(onCancelNodeResizeRef.current).toHaveBeenCalledTimes(1);
     });
+
+    it("リサイズ中の cancelActiveGesture は cancel し、続く pointerup では commit しない", () => {
+      const { stage, handlers } = createStage();
+      const {
+        controller,
+        onCommitNodeResizeRef,
+        onCancelNodeResizeRef,
+      } = createController();
+      controller.bind(stage as never);
+
+      resizeHandlePointerDown(controller, 1, "e", pointer(120, 70));
+      handlers.pointermove?.(pointer(140, 70));
+      expect(controller.hasActiveGesture()).toBe(true);
+
+      controller.cancelActiveGesture();
+
+      expect(controller.hasActiveGesture()).toBe(false);
+      expect(onCancelNodeResizeRef.current).toHaveBeenCalledTimes(1);
+      handlers.pointerup?.(pointer(140, 70));
+      expect(onCommitNodeResizeRef.current).not.toHaveBeenCalled();
+    });
   });
 });

@@ -15,7 +15,8 @@ function createOptions(
 }
 
 describe("useSiblingReorderDragEscape", () => {
-  it("並べ替えの途中の Escape で中止し preventDefault する", () => {
+  // MapStage は isSiblingReorderActive に hasActiveGesture を渡す（並べ替え・リサイズ等）
+  it("進行中ジェスチャー判定が真の Escape で中止し preventDefault する", () => {
     const options = createOptions();
     renderHook(() => useSiblingReorderDragEscape(options));
 
@@ -25,7 +26,7 @@ describe("useSiblingReorderDragEscape", () => {
     expect(options.cancelActiveGesture).toHaveBeenCalledTimes(1);
   });
 
-  it("並べ替えの途中でなければ何もしない", () => {
+  it("進行中ジェスチャーが無ければ何もしない", () => {
     const options = createOptions({ isSiblingReorderActive: () => false });
     renderHook(() => useSiblingReorderDragEscape(options));
 
