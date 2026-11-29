@@ -1,7 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useLatestRef } from "@/hooks/useLatestRef";
+import { planVoiceNoteAppend } from "@/domain/nodes/nodeNote";
+import type { Node } from "@/types/node";
+import { isNodeTargetOperationBlocked } from "@/domain/map/mapCanvasSelectionGuards";
 import {
   MAP_VOICE_MESSAGES,
   resolveVoiceStartBlocked,
@@ -27,6 +30,9 @@ export type UseMapEditorVoiceOptions = {
   readonly adapterOptions?: CreateSpeechRecognitionAdapterOptions;
   readonly onListeningChange?: (listening: boolean) => void;
   readonly fetchImpl?: typeof fetch;
+  readonly previewNodeNote?: (id: number, note: string) => boolean;
+  readonly getCurrentState?: () => { nodes: readonly Node[] };
+  readonly noteEditorFocused?: boolean;
 };
 
 export type UseMapEditorVoiceReturn = {
@@ -39,6 +45,8 @@ export type UseMapEditorVoiceReturn = {
   readonly handleVoiceToggle: () => void;
   readonly startVoiceFromPalette: () => Promise<boolean>;
   readonly stopVoiceFromPalette: () => boolean;
+  readonly voiceDestination: "node" | "memo";
+  readonly setVoiceDestination: (destination: "node" | "memo") => void;
 };
 
 export function useMapEditorVoice({
@@ -54,8 +62,19 @@ export function useMapEditorVoice({
   adapterOptions,
   onListeningChange,
   fetchImpl,
+  previewNodeNote,
+  getCurrentState,
+  noteEditorFocused = false,
 }: UseMapEditorVoiceOptions): UseMapEditorVoiceReturn {
+  const [voiceDestination, setVoiceDestination] = useState<"node" | "memo">("node");
   const { notice: voiceNotice, publishNotice, clearNotice } = useRevisionScopedNotice(documentRevision);
+
+  const selectedNodeIdRef = useLatestRef(selectedNodeId);
+  const selectedNodeIdsRef = useLatestRef(selectedNodeIds);
+  const noteEditorFocusedRef = useLatestRef(noteEditorFocused);
+  const getCurrentStateRef = useLatestRef(getCurrentState);
+  const previewNodeNoteRef = useLatestRef(previewNodeNote);
+  const startGuardRef = useLatestRef(startGuard);
 
   const insertWithNotice = useCallback<VoiceInsertForest>((items, target) => {
     const result: InsertForestResult = insertForest(items, target);
@@ -66,6 +85,61 @@ export function useMapEditorVoice({
     }
     return result;
   }, [clearNotice, insertForest, publishNotice]);
+
+  const appendMemoTranscript = useCallback((text: string) => {
+    const { canvasSelection, relationPartnerOpen } = startGuardRef.current;
+    if (relationPartnerOpen || isNodeTargetOperationBlocked(canvasSelection)) {
+      publishNotice({ kind: "status", message: MAP_VOICE_MESSAGES.memoNeedsSingleSelection });
+      return;
+    }
+    const nodeId = selectedNodeIdRef.current;
+    const nodeIds = selectedNodeIdsRef.current;
+    if (nodeIds.length !== 1 || nodeId === null) {
+      publishNotice({ kind: "status", message: MAP_VOICE_MESSAGES.memoNeedsSingleSelection });
+      return;
+    }
+    if (noteEditorFocusedRef.current) {
+      publishNotice({ kind: "status", message: MAP_VOICE_MESSAGES.memoEditorFocused });
+      return;
+    }
+    const nodes = getCurrentStateRef.current?.().nodes;
+    if (nodes === undefined) {
+      publishNotice({ kind: "error", message: MAP_VOICE_MESSAGES.memoAppendFailed });
+      return;
+    }
+    const target = nodes.find((node) => node.id === nodeId);
+    if (target === undefined) {
+      publishNotice({ kind: "error", message: MAP_VOICE_MESSAGES.memoAppendFailed });
+      return;
+    }
+    const plan = planVoiceNoteAppend(target.note, text);
+    if (!plan.ok) {
+      if (plan.reason === "unchanged") return;
+      if (plan.reason === "note-too-long") {
+        publishNotice({ kind: "error", message: MAP_VOICE_MESSAGES.memoTooLong });
+      }
+      return;
+    }
+    const preview = previewNodeNoteRef.current;
+    if (preview === undefined) {
+      publishNotice({ kind: "error", message: MAP_VOICE_MESSAGES.memoAppendFailed });
+      return;
+    }
+    if (!preview(nodeId, plan.note)) {
+      publishNotice({ kind: "error", message: MAP_VOICE_MESSAGES.memoAppendFailed });
+      return;
+    }
+    clearNotice();
+  }, [
+    clearNotice,
+    getCurrentStateRef,
+    noteEditorFocusedRef,
+    previewNodeNoteRef,
+    publishNotice,
+    selectedNodeIdRef,
+    selectedNodeIdsRef,
+    startGuardRef,
+  ]);
 
   const {
     listening,
@@ -88,6 +162,8 @@ export function useMapEditorVoice({
     onStoppedExclusive: () => {
       publishNotice({ kind: "status", message: MAP_VOICE_MESSAGES.stoppedExclusive });
     },
+    voiceDestination,
+    onAppendMemoTranscript: appendMemoTranscript,
     fetchImpl,
   });
   const stopRef = useLatestRef(stop);
@@ -156,10 +232,13 @@ export function useMapEditorVoice({
     }
   }, [exclusiveStopRequested, listening, stopForExclusiveRef]);
 
+  /* eslint-disable react-hooks/set-state-in-effect -- mapId 変更時の listening 停止・destination リセット（#61・inventory V5） */
   useEffect(() => {
     clearNotice();
     stopRef.current();
+    setVoiceDestination("node");
   }, [mapId, clearNotice, stopRef]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => () => {
     stopRef.current();
@@ -176,5 +255,7 @@ export function useMapEditorVoice({
     handleVoiceToggle,
     startVoiceFromPalette: startWithGuard,
     stopVoiceFromPalette: stopWithClear,
+    voiceDestination,
+    setVoiceDestination,
   };
 }
