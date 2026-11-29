@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { NodeNoteSection, type NodeNoteViewMode } from "@/components/layout/NodeNoteSection";
+import {
+  NodeNoteSection,
+  type NodeNoteViewMode,
+} from "@/components/layout/NodeNoteSection";
 import type { MapHistoryGroupLease } from "@/domain/history/mapHistory";
 import { useNodeNoteEditing } from "@/hooks/useNodeNoteEditing";
 import type { Node } from "@/types/node";
@@ -12,6 +15,7 @@ type NodeNoteEditorProps = {
   onPreviewNote: (id: number, note: string) => boolean;
   onBeginNoteEdit: () => MapHistoryGroupLease;
   editDisabled?: boolean;
+  onNoteEditorFocusChange?: (focused: boolean) => void;
 };
 
 // 選択中のノードの詳細メモの編集。NodeDetailPanel が対象の ID と documentRevision を key にして作り直す
@@ -22,6 +26,7 @@ export function NodeNoteEditor({
   onPreviewNote,
   onBeginNoteEdit,
   editDisabled = false,
+  onNoteEditorFocusChange,
 }: NodeNoteEditorProps) {
   const [mode, setMode] = useState<NodeNoteViewMode>("edit");
   const editing = useNodeNoteEditing({
@@ -29,7 +34,9 @@ export function NodeNoteEditor({
     note: node.note,
     previewNote: onPreviewNote,
     beginGroup: onBeginNoteEdit,
+    onNoteEditorFocusChange,
   });
+
   return (
     <NodeNoteSection
       targetLabel={node.label}
