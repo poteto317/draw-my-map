@@ -3569,16 +3569,17 @@ Phase 35 の候補088（学習用の穴埋め表示）・089（復習カード�
 
 Phase 36 の候補090（音声入力）・091（タブレット向け操作）・092（スマートフォン向け簡易編集）の仕様です。`listening` は **メモリのみ**（永続化しない）。MapDocument V3 に音声専用フィールドは足しません。操作入口のガード正本は inventory（`docs/superpowers/specs/2026-11-26-phase36-voice-tablet-mobile-inventory.md`）。
 
-### 38.1 音声入力（090・かんばん #60）
+### 38.1 音声入力（090・かんばん #60 / #61）
 
 | 項目 | 内容 |
 |------|------|
-| 入口 | ヘッダー「音声入力」トグル（`VoiceInputControl.tsx`）。コマンド `voice-input-start` / `voice-input-stop` |
+| 入口 | ヘッダー「音声入力」トグルと **取り込み先** セレクト（`VoiceInputControl.tsx`）。コマンド `voice-input-start` / `voice-input-stop` |
+| 取り込み先 | `voiceDestination`: **`node`**（新しいノード・既定） / **`memo`**（選択ノードの詳細メモ末尾追記）。**メモリのみ**（永続化しない）。`mapId` 変更時は `node` にリセット。聞き取り中も変更可（次の確定から反映）。`disabled` はトグルと同型（`disabled && !voiceListening` 以外は操作可） |
 | 利用可否 | `speechSupported` は **Web Speech 利用可 OR サーバー STT 利用可**（`voiceInputAvailability.ts`）。マウント時と開始直前に `GET /api/stt/status` で `available` を OR する。取得失敗・403 はサーバー経路なし |
 | 認識（優先） | ブラウザ Web Speech API（`ja-JP` 既定）。`continuous: false`・`interimResults: true` でセッションをループ |
 | 認識（フォールバック） | Web Speech 非対応、開始例外、または `onerror` の **`not-allowed` 以外**（`network` / `service-not-allowed` / `audio-capture` 等）で **同一 listening 内に 1 回だけ**サーバー経路へ切替。`not-allowed` はフォールバックしない。`aborted` とユーザー stop は切替しない |
 | サーバー経路 | `MediaRecorder` で 1 発話ごとに録音→`POST /api/stt/transcribe`（multipart `audio`）。最大 **15 秒**で自動 stop→POST。interim なし。OFF 時はバッファを捨て部分 POST しない |
-| 取込 | 確定テキストを主選択 1 件の子、未選択時は新ルートとして `insertForest`（1 Undo）。POST 失敗・空 transcript・取込拒否は **ノード非追加**（L-001） |
+| 取込 | 空・空白のみの確定はスキップ（履歴・notice なし）。**`node`**: 主選択 1 件の子、未選択／複数は新ルートとして `insertForest`（1 Undo）。成功後は新ノードを選択。**`memo`**: 主選択ちょうど 1・メモ欄非フォーカス時のみ、保存済み `note` 末尾へ `NODE_NOTE_MERGE_JOINER` 区切りで追記（`previewNodeNote`・1 Undo）。選択不正・メモ欄フォーカス中・`NODE_NOTE_MAX_LENGTH` 超過・`previewNodeNote` 失敗は no-op＋notice（listening 維持）。メモ用 transcript は 80 文字ラベル上限を掛けない。POST 失敗・空 transcript は **ノード／メモとも非追加**（L-001） |
 | 開始拒否 | Web Speech も STT も不可のとき `unsupported`。保護・競合・外部削除・学習・プレゼン・共同編集・ダイアログ／パレット・関連線／グループ選択など（`mapVoiceGuards.ts`） |
 | 編集ロック | `listening` 中は構造編集・取込・AI 適用などを無効。排他状態へ入ったら認識を即停止 |
 | 中間結果 | Web Speech 時のみヘッダー近傍の一時表示（サーバー経路は確定のみ）。ライブ通知は確定・エラー・停止に限る |

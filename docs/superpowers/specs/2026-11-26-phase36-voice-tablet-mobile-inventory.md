@@ -36,7 +36,7 @@
 | 状態 | 識別子 | 根 `[data-map-id]` の `inert` | 編集ショートカット | パン・ズーム・折りたたみ（マップ） | 備考 |
 |------|--------|------------------------------|--------------------|-------------------------------------|------|
 | 通常 | `listening === false` かつ他ダイアログ `closed` かつ `learningActive === false` かつ `presentationPlayback.screen === "closed"` | `!editorShortcutsEnabled` 時のみ `inert`（既存） | `editorShortcutsEnabled` 真なら有効 | 有効 | 現行＋Phase 35 済み積 |
-| **listening 中** | `listening === true`（**メモリのみ・永続化しない**） | **`learningActive` 例外をコピーしない**＝`!editorShortcutsEnabled` なら **`inert` を付ける** | **編集系のみ停止**（積に `!listening` を追加。履歴・構造・パレット編集・取込・ラベル・AI 等） | **inert により到達困難になり得る**（学習中・再生中とは異なる。L-522／L-1211／プラン Task 1） | 音声トグル OFF・確定→`insertForest`・閲覧系の一部（§3 E6 等）は到達可 |
+| **listening 中** | `listening === true`（**メモリのみ・永続化しない**） | **`learningActive` 例外をコピーしない**＝`!editorShortcutsEnabled` なら **`inert` を付ける** | **編集系のみ停止**（積に `!listening` を追加。履歴・構造・パレット編集・取込・ラベル・AI 等） | **inert により到達困難になり得る**（学習中・再生中とは異なる。L-522／L-1211／プラン Task 1） | 音声トグル OFF・確定（V4）・取り込み先変更（V5）・閲覧系の一部（§3 E6 等）は到達可 |
 | **学習中** | `learningActive === true` | **`inert` を付けない**（Phase 35 §0 維持） | 編集系停止（`!learningActive`） | **有効** | 音声 **開始は拒否**（§0.1） |
 | **プレゼン中** | `presentationPlayback.screen === "playing"` | **`inert` なし**（Phase 31 維持） | 編集系停止 | **有効** | 音声 **開始は拒否** |
 | 学習＋プレゼン同時 | — | **到達不可** | — | — | Phase 35 相互排他維持 |
@@ -82,7 +82,7 @@ inert={!editorShortcutsEnabled && !playingPresentation && !learningActive}
 | 操作 | listening 中 | 備考 |
 |------|--------------|------|
 | トグル ON／OFF・パレット start/stop | start は no-op（既 ON）／stop **有効** | 設計 §7 |
-| 確定 final → `insertForest` | **有効**（空 final はスキップ） | 1 Undo・`VoiceNodeAddOutcome` |
+| 確定 final（V4） | **有効**（空 final はスキップ） | `node`→`insertForest` 1 Undo／`memo`→`previewNodeNote` 1 Undo（#61） |
 | 排他状態への遷移 | **即停止**＋通知 | 以降 final は追加しない |
 
 ---
@@ -94,7 +94,9 @@ inert={!editorShortcutsEnabled && !playingPresentation && !learningActive}
 | V1 | ヘッダー **音声入力** トグル ON | `voice-input-start` | メモリ `listening` | `VoiceInputControl.tsx`／`useVoiceInput.ts` |
 | V2 | トグル OFF／stop | `voice-input-stop` | メモリ | 同上 |
 | V3 | パレット「音声入力を開始／停止」 | 同上 | メモリ | `commandCatalog`／`resolveCommandAvailability` |
-| V4 | 認識 **確定**（`isFinal`）→ ノード追加 | （専用 ID なし・hook 内） | 文書（`insertForest` 1 Undo） | `useVoiceInput`＋`MapEditor` 渡し `insertForest` |
+| V4 | 認識 **確定**（`isFinal`） | （専用 ID なし・hook 内） | 文書（destination 次第 1 Undo） | `useVoiceInput`／`useMapEditorVoice`（`voiceDestination`） |
+| V5 | **取り込み先**セレクト変更 | （専用 ID なし） | メモリ `voiceDestination` のみ | `VoiceInputControl.tsx` |
+| V6 | `memo` 確定の拒否（選択不正・メモ欄フォーカス・上限等） | （V4 分岐） | 履歴なし（no-op＋notice） | `useMapEditorVoice` |
 
 ### 1.1 V×条件（正本マトリクス）
 
@@ -103,7 +105,9 @@ inert={!editorShortcutsEnabled && !playingPresentation && !learningActive}
 | V1 | 音声 start | **拒否** | **拒否** | **拒否** | **拒否** | **拒否（no-op）** | **拒否** | **拒否** | **拒否** | **有効** | **有効** | Web Speech 非対応でも **サーバー STT が利用可能なら開始可**（それ以外は **拒否**・L-001） |
 | V2 | 音声 stop | 有効 | 有効 | 有効 | 有効 | **有効**（ON 時のみ） | 有効 | 無関係 | 無関係 | 有効 | 有効 | 既 OFF は no-op |
 | V3 | パレット start/stop | V1 と同型 | 同左 | 同左 | 同左 | 同左 | 同左 | 同左 | 同左 | 同左 | 同左 | V1/V2 と同一状態機械 |
-| V4 | 確定→追加 | 有効※ | 有効※ | 有効※ | 有効※ | **有効**（ON かつ停止前） | **即停止**後は **拒否** | フォールバック **root** | フォールバック **root** | 有効 | 無関係 | ※開始拒否を通過後のみ。選択 1 件→child、それ以外→root（設計 §3.3） |
+| V4 | 確定（final） | 有効※ | 有効※ | 有効※ | 有効※ | **有効**（ON かつ停止前） | **即停止**後は **拒否** | `node`: 関連線時は child 不可→**root**／`memo`: **拒否**（notice） | `node`: グループ時は child 不可→**root**／`memo`: **拒否**（notice） | 有効 | 無関係 | ※開始拒否通過後。`voiceDestination=node`→`insertForest`（選択 1→child、他→root）。`memo`→主選択 1・`noteEditorFocused===false` で `previewNodeNote` 追記（#61 設計 §4） |
+| V5 | 取り込み先変更 | V1 と同型 | 同左 | 同左 | 同左 | **有効**（ON 時は常に可） | **有効**（open 中は停止後） | 無関係 | 無関係 | 有効 | 有効 | 文書変更なし。mapId 変更で `node` にリセット |
+| V6 | `memo` 拒否経路 | 有効※ | 有効※ | 有効※ | 有効※ | **有効**（listening 維持） | **即停止**後は **拒否** | **拒否** | **拒否** | 有効 | 無関係 | no-op＋notice。`suppressedAfterFailure` なし（#61） |
 
 ---
 
@@ -212,7 +216,7 @@ Phase 35 inventory §3 を **listening** 列付きで拡張。プレゼン専用
 |---|------|------|--------|--------|--------|-----------|------|
 | A1 | `voice.start`（`listening` 真） | **拒否** | **拒否** | **拒否** | **拒否** | no-op（既 ON） | メモリ・L-001 |
 | A2 | `voice.stop` | 有効 | 有効 | 有効 | 有効 | **有効** | メモリ |
-| A3 | 確定→`insertForest` | 有効※ | 有効※ | 有効※ | 有効※ | **有効** | 文書・§3.3 |
+| A3 | 確定（V4） | 有効※ | 有効※ | 有効※ | 有効※ | **有効** | `node`→`insertForest`／`memo`→`previewNodeNote`（#61） |
 | A4 | 排他入室→`stopListening` | — | — | **即停止** | **即停止** | — | 設計 §3.1 |
 
 `mapVoiceGuards.ts`（Task 1）で **操作ごとにガードをコピーせず** 先頭で共通判定（L-061）。`assertNodesEditable`／`learningActive`／`presentationPlayback`／`listening`／ダイアログ open／選択形を inventory 行と揃える。
@@ -232,7 +236,7 @@ Phase 35 inventory §3 を **listening** 列付きで拡張。プレゼン専用
 | U47 | `undo`／`redo` | 無効 | 無効 | 有効 | 有効 | **有効** | E14 |
 | U48 | `beginMoveHistory` | 無効 | 無効 | 無関係 | 無関係 | 無関係 | 内部 |
 
-音声ノード追加は **`insertForest` 経由（hook）**。`useNodes` 直接の mutator は listening 中 **呼ばない**（ガード＋UI 無効）。
+音声確定は hook 経由。**`node`** は **`insertForest`**。**`memo`** は **`previewNodeNote` のみ**（構造 mutator 非使用・#61）。それ以外の `useNodes` 直接 mutator は listening 中 **呼ばない**（ガード＋UI 無効）。
 
 ---
 
@@ -274,7 +278,7 @@ listening 中は `editorShortcutsEnabled === false` のため **C11–C24・C27�
 
 | 区分 | 行数（入口 ID 数） |
 |------|-------------------|
-| §1 V（V1–V4） | **4** |
+| §1 V（V1–V6） | **6** |
 | §2 T（T1–T2） | **2** |
 | §3 M（M1–M3） | **3** |
 | §4 E（E1–E18＋L35＋P31＋AI） | **23**（集約行含む） |
@@ -283,7 +287,7 @@ listening 中は `editorShortcutsEnabled === false` のため **C11–C24・C27�
 | §6 `useNodes` 要約 | **6** 行（U 集合） |
 | §7 voice 新規（N-V1–N-V2） | **2** |
 | §8 Phase25 抜粋 | **11** |
-| **新入口合計（V+T+M）** | **9** |
+| **新入口合計（V+T+M）** | **11** |
 | **listening ガード合計（概算・E+U+C+P+A+V）** | **≥130** |
 
 ---
@@ -294,7 +298,9 @@ listening 中は `editorShortcutsEnabled === false` のため **C11–C24・C27�
 
 - [x] V1 開始拒否（保護・競合・学習・再生・ダイアログ・関連線・グループ・未対応ブラウザ）
 - [x] V1 再 start no-op、V2 stop、排他入室即停止
-- [x] V4 `insertForest` 1 Undo・空 final スキップ・子／root フォールバック
+- [x] V4 destination 分岐（`node` `insertForest`／`memo` `previewNodeNote`）・空 final スキップ・子／root フォールバック（#61）
+- [x] V5 取り込み先セレクト・mapId リセット・listening 中変更可
+- [x] V6 `memo` 拒否 notice・listening 維持・`suppressedAfterFailure` なし
 - [x] `editorShortcutsEnabled` に `!listening`・**listening 中はヘッダー到達・編集本体 inert**（learning 例外はコピーしない）
 - [x] outline／map キー handler が listening 中無効（OR 緩和なし）
 - [x] §4.2 の E 行代表（E3–E11・E18・L35-N1・P31-N3・AI）RED/GREEN
