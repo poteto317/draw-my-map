@@ -71,7 +71,6 @@ export function useMapEditorVoice({
     listening,
     interimTranscript,
     speechSupported,
-    webSpeechSupported,
     refreshVoiceAvailability,
     start,
     stop,
@@ -123,14 +122,14 @@ export function useMapEditorVoice({
       return false;
     }
     if (!(await start({ voiceInputAvailable: available }))) {
-      if (!webSpeechSupported) {
+      if (!available) {
         publishNotice({ kind: "status", message: MAP_VOICE_MESSAGES.unsupported });
       }
       return false;
     }
     clearNotice();
     return true;
-  }, [clearNotice, listening, publishNotice, refreshVoiceAvailability, start, startGuard, webSpeechSupported]);
+  }, [clearNotice, listening, publishNotice, refreshVoiceAvailability, start, startGuard]);
 
   const stopWithClear = useCallback((): boolean => {
     if (!listening) return false;
