@@ -7,7 +7,10 @@ import { createMapHistoryLeaseSpy } from "@/testing/createTestMapHistoryLease";
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
-function setup(note: string | undefined = undefined) {
+function setup(
+  note: string | undefined = undefined,
+  options: { onNoteEditorFocusChange?: (focused: boolean) => void } = {},
+) {
   const previewNote = jest.fn<boolean, [number, string]>(() => true);
   const spy = createMapHistoryLeaseSpy();
   const view = renderHook(
@@ -16,6 +19,7 @@ function setup(note: string | undefined = undefined) {
       note: props.note,
       previewNote,
       beginGroup: spy.onBeginNodeMove,
+      onNoteEditorFocusChange: options.onNoteEditorFocusChange,
     }),
     { initialProps: { note } },
   );
@@ -115,6 +119,29 @@ describe("useNodeNoteEditing", () => {
       expect(previewNote).toHaveBeenCalledTimes(1);
       advance(1);
       expect(previewNote).toHaveBeenLastCalledWith(7, "v8");
+    });
+  });
+
+  describe("onNoteEditorFocusChange（音声メモ追記ガード）", () => {
+    it("onFocus と onBlur でフォーカス状態を通知する", () => {
+      const onNoteEditorFocusChange = jest.fn();
+      const { result } = setup(undefined, { onNoteEditorFocusChange });
+
+      act(() => { result.current.onFocus(); });
+      expect(onNoteEditorFocusChange).toHaveBeenLastCalledWith(true);
+
+      act(() => { result.current.onBlur(); });
+      expect(onNoteEditorFocusChange).toHaveBeenLastCalledWith(false);
+    });
+
+    it("有効なグループのアンマウントでフォーカスを偽に戻す", () => {
+      const onNoteEditorFocusChange = jest.fn();
+      const { result, unmount } = setup("元", { onNoteEditorFocusChange });
+      act(() => { result.current.onFocus(); });
+      onNoteEditorFocusChange.mockClear();
+
+      unmount();
+      expect(onNoteEditorFocusChange).toHaveBeenLastCalledWith(false);
     });
   });
 

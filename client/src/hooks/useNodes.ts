@@ -437,6 +437,8 @@ type UseNodesReturn = {
   cancelNodeResize: () => void;
   /** collab/poll の文書差し替えガード用（L-775） */
   isNodeResizeInProgress: () => boolean;
+  /** 確定済みの最新状態（UI 下書きを除く）。音声メモ追記など非構造更新の判定に使う */
+  getCurrentState: () => NodeMapState;
 };
 
 export function useNodes(): UseNodesReturn {
@@ -1513,5 +1515,6 @@ export function useNodes(): UseNodesReturn {
     commitNodeResize,
     cancelNodeResize,
     isNodeResizeInProgress,
+    getCurrentState,
   };
 }

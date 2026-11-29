@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useLatestRef } from "@/hooks/useLatestRef";
 import type { MapHistoryGroupLease } from "@/domain/history/mapHistory";
 import { NODE_NOTE_MAX_LENGTH } from "@/domain/nodes/nodeNote";
 import { getNodeNotePreviewDelay } from "@/hooks/nodeNotePreviewDelay";
@@ -16,6 +17,8 @@ export type UseNodeNoteEditingOptions = {
   previewNote: (id: number, note: string) => boolean;
   // useNodes.beginMoveHistory
   beginGroup: () => MapHistoryGroupLease;
+  /** 詳細メモ欄のフォーカス状態（例: 音声メモ追記ガード）。focus/blur とアンマウントで通知 */
+  onNoteEditorFocusChange?: (focused: boolean) => void;
 };
 
 export type NodeNoteEditing = {
@@ -33,7 +36,14 @@ export type NodeNoteEditing = {
 // 詳細メモのテキスト欄の下書き・途中反映・確定を受け持つ。フォーカスで履歴グループを始め、入力が止まるたびに
 // グループの中で反映し、blur で残りを反映してグループを閉じる（実変更があるときだけ1回の履歴になる）。
 // 対象の ID と documentRevision が変わったら、呼び出し側（NodeNoteEditor の key）が作り直す
-export function useNodeNoteEditing({ nodeId, note, previewNote, beginGroup }: UseNodeNoteEditingOptions): NodeNoteEditing {
+export function useNodeNoteEditing({
+  nodeId,
+  note,
+  previewNote,
+  beginGroup,
+  onNoteEditorFocusChange,
+}: UseNodeNoteEditingOptions): NodeNoteEditing {
+  const onNoteEditorFocusChangeRef = useLatestRef(onNoteEditorFocusChange);
   const [draft, setDraft] = useState<string | null>(null);
   // 同じイベントの中の連続操作でも最新を読むため、下書きは ref を正として state へ同じ値を渡す
   const draftRef = useRef<string | null>(null);
@@ -91,7 +101,8 @@ export function useNodeNoteEditing({ nodeId, note, previewNote, beginGroup }: Us
     leaseRef.current = beginGroup();
     baseNoteRef.current = note ?? "";
     pendingSinceRef.current = null;
-  }, [beginGroup, note]);
+    onNoteEditorFocusChangeRef.current?.(true);
+  }, [beginGroup, note, onNoteEditorFocusChangeRef]);
 
   const onChange = useCallback((value: string) => {
     replaceDraft(value);
@@ -104,7 +115,8 @@ export function useNodeNoteEditing({ nodeId, note, previewNote, beginGroup }: Us
     finishGroup();
     composingRef.current = false;
     replaceDraft(null);
-  }, [flush, finishGroup, replaceDraft]);
+    onNoteEditorFocusChangeRef.current?.(false);
+  }, [flush, finishGroup, onNoteEditorFocusChangeRef, replaceDraft]);
 
   const onKeyDown = useCallback((event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== "Escape") return;
@@ -147,7 +159,8 @@ export function useNodeNoteEditing({ nodeId, note, previewNote, beginGroup }: Us
       latestRef.current.previewNote(latestRef.current.nodeId, pending);
     }
     lease.finish();
-  }, []);
+    onNoteEditorFocusChangeRef.current?.(false);
+  }, [onNoteEditorFocusChangeRef]);
 
   const value = draft ?? note ?? "";
   return {
