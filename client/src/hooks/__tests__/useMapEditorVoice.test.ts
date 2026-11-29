@@ -121,4 +121,25 @@ describe("useMapEditorVoice", () => {
       expect(result.current.voiceStartDisabledReason).toBeNull();
     });
   });
+
+  it("STT 利用可でも開始に失敗したときは unsupported 通知を出さない", async () => {
+    const fetchImpl = mockSttFetch(true);
+    const { result } = renderHook(() => useMapEditorVoice({
+      mapId: "map-1",
+      documentRevision: 1,
+      insertForest: jest.fn(() => ({ ok: true, rootId: 1, count: 1 })) as never,
+      selectNode: jest.fn(),
+      selectedNodeId: null,
+      selectedNodeIds: [],
+      startGuard: baseStartGuard,
+      exclusiveStopRequested: false,
+      adapterOptions: { createInstance: () => null },
+      fetchImpl,
+    }));
+    await waitFor(() => expect(result.current.canVoiceInputStart).toBe(true));
+    await act(async () => {
+      await expect(result.current.startVoiceFromPalette()).resolves.toBe(false);
+    });
+    expect(result.current.voiceNotice?.message).not.toBe(MAP_VOICE_MESSAGES.unsupported);
+  });
 });
