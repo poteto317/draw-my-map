@@ -17,6 +17,10 @@ export const MAP_VOICE_MESSAGES = {
   stoppedExclusive: "他の操作のため音声入力を停止しました",
   listeningBlock: "音声入力中は使えません",
   recognitionError: "音声認識でエラーが発生しました。",
+  memoNeedsSingleSelection: "メモに追記するにはノードを 1 つ選んでください",
+  memoEditorFocused: "メモ編集中は音声からの追記ができません",
+  memoTooLong: "メモが長すぎるため追記できませんでした",
+  memoAppendFailed: "メモに追記できませんでした",
 } as const;
 
 export type VoiceStartFailureReason =
