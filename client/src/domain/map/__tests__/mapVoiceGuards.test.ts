@@ -49,6 +49,19 @@ describe("mapVoiceGuards", () => {
     expect(isVoiceStructureEditBlocked(false)).toBe(false);
   });
 
+  it("メモ追記用の notice 文言", () => {
+    expect(MAP_VOICE_MESSAGES.memoNeedsSingleSelection).toBe(
+      "メモに追記するにはノードを 1 つ選んでください",
+    );
+    expect(MAP_VOICE_MESSAGES.memoEditorFocused).toBe(
+      "メモ編集中は音声からの追記ができません",
+    );
+    expect(MAP_VOICE_MESSAGES.memoTooLong).toBe(
+      "メモが長すぎるため追記できませんでした",
+    );
+    expect(MAP_VOICE_MESSAGES.memoAppendFailed).toBe("メモに追記できませんでした");
+  });
+
   it("排他停止はモーダル・学習・プレゼンのいずれかで真", () => {
     expect(resolveVoiceExclusiveStopRequested({
       modalBlockingVoiceStart: false,
