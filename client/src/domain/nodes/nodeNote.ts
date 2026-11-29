@@ -61,6 +61,9 @@ export function planVoiceNoteAppend(
   if (note.length > NODE_NOTE_MAX_LENGTH) {
     return { ok: false, reason: "note-too-long" };
   }
+  if (note === "") {
+    return { ok: false, reason: "unchanged" };
+  }
   if (current !== undefined && note === current) {
     return { ok: false, reason: "unchanged" };
   }

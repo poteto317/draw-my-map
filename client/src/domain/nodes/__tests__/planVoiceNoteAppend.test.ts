@@ -44,6 +44,13 @@ describe("planVoiceNoteAppend", () => {
     });
   });
 
+  it("正規化後が空なら unchanged（空の ok:true note を出さない）", () => {
+    expect(planVoiceNoteAppend(undefined, "   ")).toEqual({
+      ok: false,
+      reason: "unchanged",
+    });
+  });
+
   it("normalizeNodeNote を通したうえで結合する（末尾サロゲート保護）", () => {
     const loneHigh = "\uD83D";
     const result = planVoiceNoteAppend(undefined, `途中${loneHigh}`);
