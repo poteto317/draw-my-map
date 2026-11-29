@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import type { InsertForestResult } from "@/hooks/useNodes";
 import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
+import { normalizeVoiceMemoTranscript } from "@/domain/voice/normalizeVoiceMemoTranscript";
 import { normalizeVoiceTranscript } from "@/domain/voice/normalizeVoiceTranscript";
 import {
   createSpeechRecognitionAdapter,
@@ -33,6 +34,8 @@ export type UseVoiceInputOptions = {
   readonly onInsertSuccess?: (rootId: number) => void;
   readonly onRecognitionError?: (message: string) => void;
   readonly onStoppedExclusive?: () => void;
+  readonly voiceDestination?: "node" | "memo";
+  readonly onAppendMemoTranscript?: (text: string) => void;
   readonly adapterOptions?: CreateSpeechRecognitionAdapterOptions;
   readonly fetchImpl?: typeof fetch;
   readonly serverSttDeps?: Partial<ServerSttSessionDeps>;
@@ -66,6 +69,8 @@ export function useVoiceInput({
   onInsertSuccess,
   onRecognitionError,
   onStoppedExclusive,
+  voiceDestination = "node",
+  onAppendMemoTranscript,
   adapterOptions,
   fetchImpl,
   serverSttDeps,
@@ -91,6 +96,8 @@ export function useVoiceInput({
 
   const speechSupported = resolveVoiceInputAvailable(webSpeechSupported, sttAvailable);
   const sttAvailableRef = useLatestRef(sttAvailable);
+  const voiceDestinationRef = useLatestRef(voiceDestination);
+  const onAppendMemoTranscriptRef = useLatestRef(onAppendMemoTranscript);
 
   const refreshVoiceAvailability = useCallback(async (): Promise<boolean> => {
     const available = await refreshSttAvailability();
@@ -103,6 +110,12 @@ export function useVoiceInput({
   }, []);
 
   const insertFromTranscript = useCallback((raw: string) => {
+    if (voiceDestinationRef.current === "memo") {
+      const text = normalizeVoiceMemoTranscript(raw);
+      if (text === null) return;
+      onAppendMemoTranscriptRef.current?.(text);
+      return;
+    }
     const label = normalizeVoiceTranscript(raw);
     if (label === null) return;
     const target = selectedNodeIds.length === 1 && selectedNodeId !== null
@@ -118,7 +131,15 @@ export function useVoiceInput({
     setSuppressedAfterFailure(false);
     selectNode(result.rootId);
     onInsertSuccess?.(result.rootId);
-  }, [insertForest, onInsertSuccess, selectNode, selectedNodeId, selectedNodeIds.length]);
+  }, [
+    insertForest,
+    onAppendMemoTranscriptRef,
+    onInsertSuccess,
+    selectNode,
+    selectedNodeId,
+    selectedNodeIds.length,
+    voiceDestinationRef,
+  ]);
 
   const insertFromTranscriptRef = useLatestRef(insertFromTranscript);
 

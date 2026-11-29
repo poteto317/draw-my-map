@@ -247,6 +247,152 @@ describe("useVoiceInput", () => {
     jest.useRealTimers();
   });
 
+  it("voiceDestination=memo のとき onAppendMemoTranscript のみで insertForest は呼ばない", async () => {
+    const recognition = createRecognitionMock();
+    const insertForest = jest.fn<InsertForestResult, unknown[]>(() => ({ ok: true, rootId: 9, count: 1 }));
+    const onAppendMemoTranscript = jest.fn();
+    const selectNode = jest.fn();
+    const longMemo = `${"あ".repeat(81)}尾`;
+    const { result } = renderHook(() => useVoiceInput({
+      selectedNodeId: 1,
+      selectedNodeIds: [1],
+      insertForest: insertForest as never,
+      selectNode,
+      voiceDestination: "memo",
+      onAppendMemoTranscript,
+      adapterOptions: { createInstance: () => recognition },
+      fetchImpl: mockSttFetch(),
+    }));
+    await act(async () => {
+      await result.current.start();
+    });
+    act(() => {
+      recognition.emitFinal(`  ${longMemo}  `);
+    });
+    expect(insertForest).not.toHaveBeenCalled();
+    expect(selectNode).not.toHaveBeenCalled();
+    expect(onAppendMemoTranscript).toHaveBeenCalledTimes(1);
+    expect(onAppendMemoTranscript).toHaveBeenCalledWith(longMemo);
+    expect(result.current.suppressedAfterFailure).toBe(false);
+  });
+
+  it("voiceDestination=memo で空白のみの確定はコールバックを呼ばない", async () => {
+    const recognition = createRecognitionMock();
+    const onAppendMemoTranscript = jest.fn();
+    const { result } = renderHook(() => useVoiceInput({
+      selectedNodeId: 1,
+      selectedNodeIds: [1],
+      insertForest: jest.fn(() => ({ ok: true, rootId: 1, count: 1 })) as never,
+      selectNode: jest.fn(),
+      voiceDestination: "memo",
+      onAppendMemoTranscript,
+      adapterOptions: { createInstance: () => recognition },
+      fetchImpl: mockSttFetch(),
+    }));
+    await act(async () => {
+      await result.current.start();
+    });
+    act(() => {
+      recognition.emitFinal("   ");
+    });
+    expect(onAppendMemoTranscript).not.toHaveBeenCalled();
+  });
+
+  it("listening 中の voiceDestination 切替が次の確定に反映される", async () => {
+    const recognition = createRecognitionMock();
+    const insertForest = jest.fn<InsertForestResult, unknown[]>(() => ({ ok: true, rootId: 5, count: 1 }));
+    const onAppendMemoTranscript = jest.fn();
+    const { result, rerender } = renderHook(
+      (props: { voiceDestination: "node" | "memo" }) => useVoiceInput({
+        selectedNodeId: null,
+        selectedNodeIds: [],
+        insertForest: insertForest as never,
+        selectNode: jest.fn(),
+        voiceDestination: props.voiceDestination,
+        onAppendMemoTranscript,
+        adapterOptions: { createInstance: () => recognition },
+        fetchImpl: mockSttFetch(),
+      }),
+      { initialProps: { voiceDestination: "node" as "node" | "memo" } },
+    );
+    await act(async () => {
+      await result.current.start();
+    });
+    rerender({ voiceDestination: "memo" });
+    act(() => {
+      recognition.emitFinal("メモ追記");
+    });
+    expect(insertForest).not.toHaveBeenCalled();
+    expect(onAppendMemoTranscript).toHaveBeenCalledWith("メモ追記");
+    rerender({ voiceDestination: "node" });
+    act(() => {
+      recognition.emitFinal("ノード");
+    });
+    expect(insertForest).toHaveBeenCalledWith(
+      [{ label: "ノード", parentIndex: null }],
+      { kind: "root" },
+    );
+  });
+
+  it("voiceDestination=node は現行どおり child/root で insertForest する", async () => {
+    const recognition = createRecognitionMock();
+    const insertForest = jest.fn<InsertForestResult, unknown[]>(() => ({ ok: true, rootId: 7, count: 1 }));
+    const onAppendMemoTranscript = jest.fn();
+    const { result } = renderHook(() => useVoiceInput({
+      selectedNodeId: 3,
+      selectedNodeIds: [3],
+      insertForest: insertForest as never,
+      selectNode: jest.fn(),
+      voiceDestination: "node",
+      onAppendMemoTranscript,
+      adapterOptions: { createInstance: () => recognition },
+      fetchImpl: mockSttFetch(),
+    }));
+    await act(async () => {
+      await result.current.start();
+    });
+    act(() => {
+      recognition.emitFinal("子");
+    });
+    expect(insertForest).toHaveBeenCalledWith(
+      [{ label: "子", parentIndex: null }],
+      { kind: "child", parentId: 3 },
+    );
+    expect(onAppendMemoTranscript).not.toHaveBeenCalled();
+  });
+
+  it("サーバー STT 確定で voiceDestination=memo のとき onAppendMemoTranscript のみ", async () => {
+    jest.useFakeTimers();
+    const transcribe = jest.fn().mockResolvedValue({ ok: true, transcript: "サーバーメモ" });
+    const { serverSttDeps, instances } = createServerSttMocks(transcribe);
+    const insertForest = jest.fn<InsertForestResult, unknown[]>(() => ({ ok: true, rootId: 3, count: 1 }));
+    const onAppendMemoTranscript = jest.fn();
+    const { result } = renderHook(() => useVoiceInput({
+      selectedNodeId: 1,
+      selectedNodeIds: [1],
+      insertForest: insertForest as never,
+      selectNode: jest.fn(),
+      voiceDestination: "memo",
+      onAppendMemoTranscript,
+      adapterOptions: { createInstance: () => null },
+      fetchImpl: mockSttFetch(true),
+      serverSttDeps,
+    }));
+    await waitFor(() => expect(result.current.speechSupported).toBe(true));
+    await act(async () => {
+      await expect(result.current.start()).resolves.toBe(true);
+    });
+    instances[0].triggerData(new Blob(["a"], { type: "audio/webm" }));
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(15_000);
+      await Promise.resolve();
+    });
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    expect(insertForest).not.toHaveBeenCalled();
+    expect(onAppendMemoTranscript).toHaveBeenCalledWith("サーバーメモ");
+    jest.useRealTimers();
+  });
+
   it("not-allowed はサーバー STT にフォールバックしない", async () => {
     const recognition = createRecognitionMock();
     const transcribe = jest.fn();
