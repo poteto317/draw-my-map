@@ -164,7 +164,7 @@ it("中央だけ切替え、outlineでは古いcanvasのキー/clipboard/context
   await switchTo("アウトライン");
   expect(document.body).not.toContainElement(oldStage);
   expect(stageContainer()).toBeNull();
-  expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  expect(screen.queryByRole("combobox", { name: "ノードを検索" })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "階層2・子B" }));
   expect(screen.getByRole("button", { name: "階層2・子B" })).toHaveAttribute("aria-pressed", "true");
   fireEvent.keyDown(window, { key: "Delete" });

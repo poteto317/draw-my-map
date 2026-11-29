@@ -372,6 +372,7 @@ export function MapEditor({
     attachIllustration,
     removeIllustration,
     previewNodeNote,
+    getCurrentState,
     addNodeLink,
     removeNodeLink,
     addNodeTag,
@@ -1261,6 +1262,7 @@ export function MapEditor({
   ]);
   const voiceInputButtonRef = useRef<HTMLButtonElement>(null);
   const shareButtonRef = useRef<HTMLButtonElement>(null);
+  const [noteEditorFocused, setNoteEditorFocused] = useState(false);
   const {
     listening,
     interimTranscript,
@@ -1271,6 +1273,8 @@ export function MapEditor({
     handleVoiceToggle,
     startVoiceFromPalette,
     stopVoiceFromPalette,
+    voiceDestination,
+    setVoiceDestination,
   } = useMapEditorVoice({
     mapId,
     documentRevision,
@@ -1281,6 +1285,9 @@ export function MapEditor({
     startGuard: voiceStartGuard,
     exclusiveStopRequested: voiceExclusiveStopRequested,
     onListeningChange: setVoiceListening,
+    previewNodeNote,
+    getCurrentState,
+    noteEditorFocused,
     onInsertSuccessInMap: (rootId) => {
       if (viewModeRef.current === "map") canvasFocus.issueRequest(rootId);
     },
@@ -1932,6 +1939,8 @@ export function MapEditor({
       }
       isNarrowViewport={isNarrowViewport}
       userChoseMapOnNarrow={userChoseMapOnNarrow}
+      voiceDestination={voiceDestination}
+      onVoiceDestinationChange={setVoiceDestination}
       buttonRef={voiceInputButtonRef}
     />
   );
@@ -2564,6 +2573,7 @@ export function MapEditor({
               storageMode={storageMode}
               onPreviewNote={previewNodeNote}
               onBeginNoteEdit={beginMoveHistory}
+              onNoteEditorFocusChange={setNoteEditorFocused}
               aiAssist={{
                 summary: aiAssist.summaryEntry,
                 importance: aiAssist.importanceEntry,
