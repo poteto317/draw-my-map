@@ -43,6 +43,30 @@ export function withNodeNote(node: Node, note: string | undefined): Node {
 // 1 ノードのメモを置き換える。note は正規化前の入力で、normalizeNodeNote を通した値で判定する。
 // 対象が無い・正規化後の値が今と同じ・正規化後の値が上限超過のときは null（何も変えない。無変更は履歴に積まない。L-135）。
 // メモなし（undefined）にするときは note のキーごと外す（withNodeNote）
+export type PlanVoiceNoteAppendResult =
+  | { ok: true; note: string }
+  | { ok: false; reason: "note-too-long" | "unchanged" };
+
+/** 音声メモ追記用の note を組み立てる（AI Assist 非依存。L-048 と append と同型） */
+export function planVoiceNoteAppend(
+  current: string | undefined,
+  transcript: string,
+): PlanVoiceNoteAppendResult {
+  if (current !== undefined && transcript === "") {
+    return { ok: false, reason: "unchanged" };
+  }
+  const raw =
+    current === undefined ? transcript : `${current}${NODE_NOTE_MERGE_JOINER}${transcript}`;
+  const note = normalizeNodeNote(raw) ?? "";
+  if (note.length > NODE_NOTE_MAX_LENGTH) {
+    return { ok: false, reason: "note-too-long" };
+  }
+  if (current !== undefined && note === current) {
+    return { ok: false, reason: "unchanged" };
+  }
+  return { ok: true, note };
+}
+
 export function replaceNodeNote(nodes: readonly Node[], id: number, note: string): Node[] | null {
   const target = nodes.find((node) => node.id === id);
   if (target === undefined) return null;
