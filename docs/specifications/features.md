@@ -3855,7 +3855,7 @@ awareness で `{ userId, displayName, color, selectedNodeIds, viewportCenter }` 
 - 音声の同時編集チャネル（[#79](https://scrum-board-ajs5phscdq-an.a.run.app/items/79?project=5)）— **非採用**（かんばん #79 クローズ）。共同編集セッション上の音声同時利用・音声チャネルは実装しない。単独編集の音声入力（Phase 36）は従来どおり。設計は `docs/superpowers/specs/2026-11-30-phase39-voice-collab-defer-design.md`
 - モバイル専用 UI（[#80](https://scrum-board-ajs5phscdq-an.a.run.app/items/80?project=5)）— **非採用**（かんばん #80 クローズ）。共同編集・presence 向けのモバイル専用レイアウト／ジェスチャ最適化は実装しない。レスポンシブ Web は維持。設計は `docs/superpowers/specs/2026-12-01-phase39-mobile-ui-defer-design.md`
 - 共同編集の監査ログ（[#81](https://scrum-board-ajs5phscdq-an.a.run.app/items/81?project=5)）— **非採用**（かんばん #81 クローズ）。セッション操作の監査ログ・閲覧 UI は実装しない（#77 コメント監査とは別）。設計は `docs/superpowers/specs/2026-12-01-phase39-collab-audit-defer-design.md`
-- エンドツーエンド暗号（[#82](https://scrum-board-jkcejsb6ka-an.a.run.app/items/82?project=5)）
+- エンドツーエンド暗号（[#82](https://scrum-board-ajs5phscdq-an.a.run.app/items/82?project=5)）— **非採用**（かんばん #82 クローズ）。Yjs／awareness の E2E 暗号は実装しない。転送は TLS。設計は `docs/superpowers/specs/2026-12-01-phase39-e2e-crypto-defer-design.md`
 - コメントのリアルタイム同期・ポーリング・OS／ブラウザ Notification API（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）— **非採用**（かんばん #83 クローズ）。手動再読込・開いたとき・自分の書込み直後のみ。設計は `docs/superpowers/specs/2026-11-30-phase39-comment-rt-defer-design.md`
 - ログインなし edit、PartyKit、OT / LWW 全文置換
 
