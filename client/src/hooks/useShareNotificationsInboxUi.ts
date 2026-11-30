@@ -21,7 +21,8 @@ export type ShareNotificationsInboxUi = {
   clearFocusThread: () => void;
   openInbox: () => void;
   closeInbox: () => void;
-  selectThread: (threadId: string) => void;
+  /** true = 選択成功。false = canSelectThread 拒否（フォーカスも閉じもしない） */
+  selectThread: (threadId: string) => boolean;
 };
 
 /**
@@ -48,11 +49,12 @@ export function useShareNotificationsInboxUi({
   }, []);
 
   const selectThread = useCallback(
-    (threadId: string) => {
-      if (canSelectThread !== undefined && !canSelectThread()) return;
+    (threadId: string): boolean => {
+      if (canSelectThread !== undefined && !canSelectThread()) return false;
       setFocusThreadId(threadId);
       setInboxOpen(false);
       afterSelectThread?.(threadId);
+      return true;
     },
     [canSelectThread, afterSelectThread],
   );

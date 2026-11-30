@@ -90,11 +90,13 @@ describe("useMapEditorNotifications", () => {
     expect(result.current.inboxOpen).toBe(false);
   });
 
-  it("selectThread でフォーカスを残しコメントを all で開き、入口塞ぎ時は何もしない", () => {
+  it("selectThread でフォーカスを残しコメントを all で開き、入口塞ぎ時は false を返し何もしない", () => {
     const { result, openCommentsDialog, rerender } = setup();
+    let opened = false;
     act(() => {
-      result.current.selectThread("th-9");
+      opened = result.current.selectThread("th-9");
     });
+    expect(opened).toBe(true);
     expect(result.current.focusThreadId).toBe("th-9");
     expect(result.current.inboxOpen).toBe(false);
     expect(openCommentsDialog).toHaveBeenCalledWith("all");
@@ -108,8 +110,9 @@ describe("useMapEditorNotifications", () => {
       openCommentsDialog,
     });
     act(() => {
-      result.current.selectThread("th-10");
+      opened = result.current.selectThread("th-10");
     });
+    expect(opened).toBe(false);
     expect(result.current.focusThreadId).toBe("th-9");
     expect(openCommentsDialog).not.toHaveBeenCalled();
   });

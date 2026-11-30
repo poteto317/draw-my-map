@@ -26,7 +26,8 @@ export type ShareNotificationsInboxProps = {
   expanded: boolean;
   onOpen: () => void;
   onClose: () => void;
-  onSelectThread: (threadId: string) => void;
+  /** false = 選択拒否（インボックスを閉じない・既読にしない） */
+  onSelectThread: (threadId: string) => boolean | void;
 };
 
 /**
