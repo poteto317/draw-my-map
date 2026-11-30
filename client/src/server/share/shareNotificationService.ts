@@ -6,10 +6,17 @@ import type {
   ShareNotificationsListValue,
   ShareNotificationsReadValue,
 } from "@/domain/share/shareNotification";
+import {
+  DEFAULT_SHARE_NOTIFICATION_PREFS,
+  shouldDeliverEmail,
+  shouldDeliverInApp,
+  type ShareNotificationPrefs,
+} from "@/domain/share/shareNotificationPrefs";
 import { buildNotificationSummary } from "@/domain/share/shareNotificationSummary";
 import type { ShareResult } from "@/domain/share/shareResult";
 import type { EmailSender } from "@/server/share/emailSender";
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
+import type { ShareNotificationPrefsStore } from "@/server/share/shareNotificationPrefsStore";
 import type { ShareNotificationStore } from "@/server/share/shareNotificationStore";
 import type { ShareUserEmailStore } from "@/server/share/shareUserEmailStore";
 
@@ -69,6 +76,13 @@ export type ShareNotificationService = {
     recipientUserId: string;
     ids?: readonly string[];
   }): Promise<ShareResult<ShareNotificationsReadValue>>;
+  /** GET notification-prefs。行無しは DEFAULT。userId は呼び出し側（セッション） */
+  getPrefs(userId: string): Promise<ShareResult<ShareNotificationPrefs>>;
+  /** PATCH notification-prefs。updatedAt は nowIso。userId は呼び出し側 */
+  upsertPrefs(
+    userId: string,
+    patch: Partial<ShareNotificationPrefs>,
+  ): Promise<ShareResult<ShareNotificationPrefs>>;
 };
 
 export type ShareNotificationServiceDeps = {
@@ -78,6 +92,13 @@ export type ShareNotificationServiceDeps = {
   createId?: () => string;
   emailDirectory?: Pick<ShareUserEmailStore, "getEmail">;
   emailSender?: EmailSender;
+  /**
+   * 未注入 → ゲート no-op＝すべて配信（L-001）。
+   * getPrefs／upsertPrefs API は upsertPrefs も必要（無いと storage-error）。
+   * insert ゲートは getPrefs のみ使う。
+   */
+  prefsStore?: Pick<ShareNotificationPrefsStore, "getPrefs"> &
+    Partial<Pick<ShareNotificationPrefsStore, "upsertPrefs">>;
 };
 
 const STORAGE_ERROR = { ok: false, reason: "storage-error" } as const;
@@ -123,11 +144,30 @@ export function createShareNotificationService(
 ): ShareNotificationService {
   const nowIso = deps.nowIso ?? (() => new Date().toISOString());
   const createId = deps.createId ?? (() => crypto.randomUUID());
-  const { commentStore, notificationStore, emailDirectory, emailSender } =
-    deps;
+  const {
+    commentStore,
+    notificationStore,
+    emailDirectory,
+    emailSender,
+    prefsStore,
+  } = deps;
+
+  /** 失敗・null・未注入は DEFAULT＝配信する（L-001）。INSERT 時キャッシュをメールに使わない */
+  async function resolvePrefsForDelivery(
+    userId: string,
+  ): Promise<ShareNotificationPrefs> {
+    if (!prefsStore) return DEFAULT_SHARE_NOTIFICATION_PREFS;
+    try {
+      const prefs = await prefsStore.getPrefs(userId);
+      return prefs ?? DEFAULT_SHARE_NOTIFICATION_PREFS;
+    } catch {
+      return DEFAULT_SHARE_NOTIFICATION_PREFS;
+    }
+  }
 
   async function sendEmailsBestEffort(args: {
     recipientUserIds: readonly string[];
+    kind: ShareNotificationKind;
     summary: string;
     shareUrl?: string | null;
   }): Promise<void> {
@@ -135,6 +175,9 @@ export function createShareNotificationService(
     const text = buildEmailText(args.summary, args.shareUrl);
     for (const recipientUserId of args.recipientUserIds) {
       try {
+        // メール直前に prefs を再取得（設計 §5）
+        const prefs = await resolvePrefsForDelivery(recipientUserId);
+        if (!shouldDeliverEmail(prefs, args.kind)) continue;
         const to = await emailDirectory.getEmail(recipientUserId);
         if (to === null) continue;
         await emailSender.send({
@@ -160,6 +203,7 @@ export function createShareNotificationService(
     shareUrl?: string | null;
   }): Promise<ShareResult<NotifySuccess>> {
     const writtenIds: string[] = [];
+    const deliveredRecipientIds: string[] = [];
     const createdAt = nowIso();
     const summary = buildNotificationSummary(
       args.kind,
@@ -168,6 +212,9 @@ export function createShareNotificationService(
     );
     try {
       for (const recipientUserId of args.recipientUserIds) {
+        const prefs = await resolvePrefsForDelivery(recipientUserId);
+        if (!shouldDeliverInApp(prefs, args.kind)) continue;
+
         const id = createId();
         await notificationStore.insert({
           id,
@@ -182,8 +229,9 @@ export function createShareNotificationService(
           createdAt,
         });
         writtenIds.push(id);
+        deliveredRecipientIds.push(recipientUserId);
       }
-      for (const recipientUserId of args.recipientUserIds) {
+      for (const recipientUserId of deliveredRecipientIds) {
         await notificationStore.trimToLimit(
           args.sharedMapId,
           recipientUserId,
@@ -199,7 +247,8 @@ export function createShareNotificationService(
     }
 
     await sendEmailsBestEffort({
-      recipientUserIds: args.recipientUserIds,
+      recipientUserIds: deliveredRecipientIds,
+      kind: args.kind,
       summary,
       shareUrl: args.shareUrl,
     });
@@ -333,6 +382,25 @@ export function createShareNotificationService(
           ids,
         });
         return { ok: true, value: result };
+      });
+    },
+
+    getPrefs(userId) {
+      return guardStorage(async () => {
+        if (!prefsStore) return STORAGE_ERROR;
+        const prefs = await prefsStore.getPrefs(userId);
+        return {
+          ok: true,
+          value: prefs ?? DEFAULT_SHARE_NOTIFICATION_PREFS,
+        };
+      });
+    },
+
+    upsertPrefs(userId, patch) {
+      return guardStorage(async () => {
+        if (!prefsStore?.upsertPrefs) return STORAGE_ERROR;
+        const prefs = await prefsStore.upsertPrefs(userId, patch, nowIso());
+        return { ok: true, value: prefs };
       });
     },
   };

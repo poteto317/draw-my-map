@@ -15,11 +15,16 @@ import type {
   ShareCommentStore,
   ShareCommentThreadRecord,
 } from "@/server/share/shareCommentStore";
+import {
+  DEFAULT_SHARE_NOTIFICATION_PREFS,
+  type ShareNotificationPrefs,
+} from "@/domain/share/shareNotificationPrefs";
 import type { EmailSender } from "@/server/share/emailSender";
 import {
   createShareNotificationService,
   type ShareNotificationService,
 } from "@/server/share/shareNotificationService";
+import type { ShareNotificationPrefsStore } from "@/server/share/shareNotificationPrefsStore";
 import type { ShareNotificationStore } from "@/server/share/shareNotificationStore";
 import { createShareService } from "@/server/share/shareService";
 import type { ShareUserEmailStore } from "@/server/share/shareUserEmailStore";
@@ -31,6 +36,7 @@ import {
   createMemoryShareNotificationStore,
   type MemoryShareNotificationStore,
 } from "@/server/share/testing/memoryShareNotificationStore";
+import { createMemoryShareNotificationPrefsStore } from "@/server/share/testing/memoryShareNotificationPrefsStore";
 import { createMemoryShareStore } from "@/server/share/testing/memoryShareStore";
 import { createMemoryShareUserEmailStore } from "@/server/share/testing/memoryShareUserEmailStore";
 import { createTestNode } from "@/testing/createTestNode";
@@ -98,6 +104,13 @@ function commentRecord(
   };
 }
 
+/** createShareNotificationService の prefsStore 型と揃える */
+type ShareNotificationServiceDepsPrefs = Pick<
+  ShareNotificationPrefsStore,
+  "getPrefs"
+> &
+  Partial<Pick<ShareNotificationPrefsStore, "upsertPrefs">>;
+
 function createNotificationService(args: {
   commentStore: ShareCommentStore;
   notificationStore: ShareNotificationStore;
@@ -105,6 +118,7 @@ function createNotificationService(args: {
   nowIso?: () => string;
   emailDirectory?: Pick<ShareUserEmailStore, "getEmail">;
   emailSender?: EmailSender;
+  prefsStore?: ShareNotificationServiceDepsPrefs;
 }): ShareNotificationService {
   let idSeq = 0;
   return createShareNotificationService({
@@ -114,7 +128,16 @@ function createNotificationService(args: {
     nowIso: args.nowIso ?? (() => "2026-11-30T12:00:00.000Z"),
     emailDirectory: args.emailDirectory,
     emailSender: args.emailSender,
+    prefsStore: args.prefsStore,
   });
+}
+
+async function seedPrefs(
+  prefsStore: ReturnType<typeof createMemoryShareNotificationPrefsStore>,
+  userId: string,
+  patch: Partial<ShareNotificationPrefs>,
+): Promise<void> {
+  await prefsStore.upsertPrefs(userId, patch, "2026-12-01T00:00:00.000Z");
 }
 
 function createRecordingSender(): EmailSender & {
@@ -699,6 +722,85 @@ describe("ShareNotificationService.listParticipants / listNotifications / markRe
   });
 });
 
+describe("ShareNotificationService.getPrefs / upsertPrefs", () => {
+  it("getPrefs: 行無しは DEFAULT。upsertPrefs は nowIso で更新しフル prefs を返す", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    const prefsStore = createMemoryShareNotificationPrefsStore();
+    const fixedNow = "2026-12-01T12:34:56.000Z";
+    const service = createNotificationService({
+      commentStore,
+      notificationStore,
+      prefsStore,
+      nowIso: () => fixedNow,
+    });
+
+    await expect(service.getPrefs(ALICE_ID)).resolves.toEqual({
+      ok: true,
+      value: DEFAULT_SHARE_NOTIFICATION_PREFS,
+    });
+
+    await expect(
+      service.upsertPrefs(ALICE_ID, { mutedAll: true, emailEnabled: false }),
+    ).resolves.toEqual({
+      ok: true,
+      value: {
+        ...DEFAULT_SHARE_NOTIFICATION_PREFS,
+        mutedAll: true,
+        emailEnabled: false,
+      },
+    });
+    await expect(prefsStore.getPrefs(ALICE_ID)).resolves.toEqual({
+      ...DEFAULT_SHARE_NOTIFICATION_PREFS,
+      mutedAll: true,
+      emailEnabled: false,
+    });
+    // 呼び出し側の userId のみ更新（他人は DEFAULT のまま）
+    await expect(service.getPrefs(BOB_ID)).resolves.toEqual({
+      ok: true,
+      value: DEFAULT_SHARE_NOTIFICATION_PREFS,
+    });
+  });
+
+  it("prefsStore 未注入・例外は storage-error（生メッセージなし）", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    const bare = createNotificationService({
+      commentStore,
+      notificationStore,
+    });
+    await expect(bare.getPrefs(ALICE_ID)).resolves.toEqual({
+      ok: false,
+      reason: "storage-error",
+    });
+    await expect(
+      bare.upsertPrefs(ALICE_ID, { mutedAll: true }),
+    ).resolves.toEqual({ ok: false, reason: "storage-error" });
+
+    const leaky = new Error("db down: secret-prefs-xyz");
+    const throwingPrefs: ShareNotificationPrefsStore = {
+      getPrefs: async () => {
+        throw leaky;
+      },
+      upsertPrefs: async () => {
+        throw leaky;
+      },
+    };
+    const failing = createNotificationService({
+      commentStore,
+      notificationStore,
+      prefsStore: throwingPrefs,
+    });
+    await expect(failing.getPrefs(ALICE_ID)).resolves.toEqual({
+      ok: false,
+      reason: "storage-error",
+    });
+    const upsert = await failing.upsertPrefs(ALICE_ID, { mutedAll: true });
+    expect(upsert).toEqual({ ok: false, reason: "storage-error" });
+    expect(JSON.stringify(upsert)).not.toContain("secret-prefs-xyz");
+  });
+});
+
 describe("ShareNotificationService メール best-effort 送信", () => {
   const EMAIL_SUBJECT = "Draw My Map: コメント通知";
   const SHARE_URL = "http://localhost:3000/share/plain-token";
@@ -1100,6 +1202,287 @@ describe("ShareNotificationService メール best-effort 送信", () => {
       notificationStore,
       emailDirectory,
       emailSender: sender,
+    });
+
+    const result = await service.notifyForReply({
+      sharedMapId,
+      threadId,
+      commentId: "c-carol-reply",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "返信です",
+      shareUrl: SHARE_URL,
+    });
+
+    expect(result).toEqual({ ok: false, reason: "storage-error" });
+    expect(sender.calls).toEqual([]);
+  });
+});
+
+describe("ShareNotificationService prefs ゲート", () => {
+  const SHARE_URL = "http://localhost:3000/share/plain-token";
+
+  async function setupReplyWithEmail(): Promise<{
+    commentStore: MemoryShareCommentStore;
+    notificationStore: MemoryShareNotificationStore;
+    prefsStore: ReturnType<typeof createMemoryShareNotificationPrefsStore>;
+    emailDirectory: ReturnType<typeof createMemoryShareUserEmailStore>;
+    sender: ReturnType<typeof createRecordingSender>;
+    sharedMapId: string;
+    threadId: string;
+  }> {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    const prefsStore = createMemoryShareNotificationPrefsStore();
+    const emailDirectory = createMemoryShareUserEmailStore();
+    const sender = createRecordingSender();
+    const { sharedMapId, threadId } = await seedReplyRecipients(commentStore);
+    await emailDirectory.upsert({
+      userId: ALICE_ID,
+      email: "alice@example.com",
+      updatedAt: "2026-11-30T12:00:00.000Z",
+    });
+    await emailDirectory.upsert({
+      userId: BOB_ID,
+      email: "bob@example.com",
+      updatedAt: "2026-11-30T12:00:00.000Z",
+    });
+    return {
+      commentStore,
+      notificationStore,
+      prefsStore,
+      emailDirectory,
+      sender,
+      sharedMapId,
+      threadId,
+    };
+  }
+
+  it("muted_all → INSERT 0・send 0", async () => {
+    const fx = await setupReplyWithEmail();
+    await seedPrefs(fx.prefsStore, ALICE_ID, { mutedAll: true });
+    await seedPrefs(fx.prefsStore, BOB_ID, { mutedAll: true });
+    const service = createNotificationService({
+      commentStore: fx.commentStore,
+      notificationStore: fx.notificationStore,
+      emailDirectory: fx.emailDirectory,
+      emailSender: fx.sender,
+      prefsStore: fx.prefsStore,
+    });
+
+    const result = await service.notifyForReply({
+      sharedMapId: fx.sharedMapId,
+      threadId: fx.threadId,
+      commentId: "c-carol-reply",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "返信です",
+      shareUrl: SHARE_URL,
+    });
+
+    expect(result).toEqual({ ok: true, value: { notificationIds: [] } });
+    expect(fx.notificationStore.rows).toEqual([]);
+    expect(fx.sender.calls).toEqual([]);
+  });
+
+  it("kind off（reply）→ その kind のみ skip", async () => {
+    const fx = await setupReplyWithEmail();
+    await seedPrefs(fx.prefsStore, ALICE_ID, { replyEnabled: false });
+    // Bob は DEFAULT（reply on）。mention は別経路のため reply だけ検証
+    const service = createNotificationService({
+      commentStore: fx.commentStore,
+      notificationStore: fx.notificationStore,
+      emailDirectory: fx.emailDirectory,
+      emailSender: fx.sender,
+      prefsStore: fx.prefsStore,
+    });
+
+    const result = await service.notifyForReply({
+      sharedMapId: fx.sharedMapId,
+      threadId: fx.threadId,
+      commentId: "c-carol-reply",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "返信です",
+      shareUrl: SHARE_URL,
+    });
+
+    expect(result).toEqual({ ok: true, value: { notificationIds: ["n-1"] } });
+    expect(fx.notificationStore.rows).toEqual([
+      expect.objectContaining({ recipientUserId: BOB_ID, kind: "reply" }),
+    ]);
+    expect(fx.sender.calls).toEqual([
+      expect.objectContaining({ to: "bob@example.com" }),
+    ]);
+  });
+
+  it("email_enabled=0 → INSERT あり・send 無し", async () => {
+    const fx = await setupReplyWithEmail();
+    await seedPrefs(fx.prefsStore, ALICE_ID, { emailEnabled: false });
+    await seedPrefs(fx.prefsStore, BOB_ID, { emailEnabled: false });
+    const service = createNotificationService({
+      commentStore: fx.commentStore,
+      notificationStore: fx.notificationStore,
+      emailDirectory: fx.emailDirectory,
+      emailSender: fx.sender,
+      prefsStore: fx.prefsStore,
+    });
+
+    const result = await service.notifyForReply({
+      sharedMapId: fx.sharedMapId,
+      threadId: fx.threadId,
+      commentId: "c-carol-reply",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "返信です",
+      shareUrl: SHARE_URL,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      value: { notificationIds: ["n-1", "n-2"] },
+    });
+    expect(fx.notificationStore.rows).toHaveLength(2);
+    expect(fx.sender.calls).toEqual([]);
+  });
+
+  it("INSERT 後・send 前に prefs を再取得し、muted／kind off なら send しない", async () => {
+    const fx = await setupReplyWithEmail();
+    const getPrefsCalls: string[] = [];
+    let aliceCalls = 0;
+    const prefsStore: Pick<ShareNotificationPrefsStore, "getPrefs"> = {
+      async getPrefs(userId) {
+        getPrefsCalls.push(userId);
+        if (userId === ALICE_ID) {
+          aliceCalls += 1;
+          // INSERT 前は配信可、メール直前の再取得では muted
+          if (aliceCalls === 1) {
+            return { ...DEFAULT_SHARE_NOTIFICATION_PREFS };
+          }
+          return { ...DEFAULT_SHARE_NOTIFICATION_PREFS, mutedAll: true };
+        }
+        return { ...DEFAULT_SHARE_NOTIFICATION_PREFS };
+      },
+    };
+    const service = createNotificationService({
+      commentStore: fx.commentStore,
+      notificationStore: fx.notificationStore,
+      emailDirectory: fx.emailDirectory,
+      emailSender: fx.sender,
+      prefsStore,
+    });
+
+    const result = await service.notifyForReply({
+      sharedMapId: fx.sharedMapId,
+      threadId: fx.threadId,
+      commentId: "c-carol-reply",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "返信です",
+      shareUrl: SHARE_URL,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(fx.notificationStore.rows).toHaveLength(2);
+    // Alice は再取得で muted → send 無し。Bob は send あり
+    expect(fx.sender.calls).toEqual([
+      expect.objectContaining({ to: "bob@example.com" }),
+    ]);
+    // INSERT 前とメール直前の両方で getPrefs（再取得をモックで検証）
+    expect(getPrefsCalls.filter((id) => id === ALICE_ID).length).toBeGreaterThanOrEqual(
+      2,
+    );
+    expect(getPrefsCalls.filter((id) => id === BOB_ID).length).toBeGreaterThanOrEqual(
+      2,
+    );
+  });
+
+  it("prefs null → 従来どおり両方（INSERT・send）", async () => {
+    const fx = await setupReplyWithEmail();
+    // 行無し = getPrefs null。DEFAULT 相当で両方配信
+    const service = createNotificationService({
+      commentStore: fx.commentStore,
+      notificationStore: fx.notificationStore,
+      emailDirectory: fx.emailDirectory,
+      emailSender: fx.sender,
+      prefsStore: fx.prefsStore,
+    });
+
+    const result = await service.notifyForReply({
+      sharedMapId: fx.sharedMapId,
+      threadId: fx.threadId,
+      commentId: "c-carol-reply",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "返信です",
+      shareUrl: SHARE_URL,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      value: { notificationIds: ["n-1", "n-2"] },
+    });
+    expect(fx.notificationStore.rows).toHaveLength(2);
+    expect(fx.sender.calls).toHaveLength(2);
+  });
+
+  it("getPrefs throw → 両方配信（L-001）", async () => {
+    const fx = await setupReplyWithEmail();
+    const prefsStore: Pick<ShareNotificationPrefsStore, "getPrefs"> = {
+      async getPrefs() {
+        throw new Error("prefs-db-down");
+      },
+    };
+    const service = createNotificationService({
+      commentStore: fx.commentStore,
+      notificationStore: fx.notificationStore,
+      emailDirectory: fx.emailDirectory,
+      emailSender: fx.sender,
+      prefsStore,
+    });
+
+    const result = await service.notifyForReply({
+      sharedMapId: fx.sharedMapId,
+      threadId: fx.threadId,
+      commentId: "c-carol-reply",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "返信です",
+      shareUrl: SHARE_URL,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      value: { notificationIds: ["n-1", "n-2"] },
+    });
+    expect(fx.notificationStore.rows).toHaveLength(2);
+    expect(fx.sender.calls).toHaveLength(2);
+  });
+
+  it("INSERT 失敗補償後は send なし（prefs 注入時も回帰）", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const base = createMemoryShareNotificationStore();
+    const notificationStore = failOnSecondInsert(base);
+    const prefsStore = createMemoryShareNotificationPrefsStore();
+    const emailDirectory = createMemoryShareUserEmailStore();
+    const sender = createRecordingSender();
+    const { sharedMapId, threadId } = await seedReplyRecipients(commentStore);
+    await emailDirectory.upsert({
+      userId: ALICE_ID,
+      email: "alice@example.com",
+      updatedAt: "2026-11-30T12:00:00.000Z",
+    });
+    await emailDirectory.upsert({
+      userId: BOB_ID,
+      email: "bob@example.com",
+      updatedAt: "2026-11-30T12:00:00.000Z",
+    });
+    const service = createNotificationService({
+      commentStore,
+      notificationStore,
+      emailDirectory,
+      emailSender: sender,
+      prefsStore,
     });
 
     const result = await service.notifyForReply({

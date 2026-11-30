@@ -8,6 +8,7 @@ import {
   type ShareCommentStore,
 } from "@/server/share/shareCommentStore";
 import type { ShareNotificationService } from "@/server/share/shareNotificationService";
+import type { ShareNotificationPrefsStore } from "@/server/share/shareNotificationPrefsStore";
 import {
   createCloudflareShareNotificationStore,
   type ShareNotificationStore,
@@ -46,6 +47,8 @@ export type ShareApiDeps = {
   commentStore?: ShareCommentStore;
   /** テスト用。省略時は d1 から生成 */
   notificationStore?: ShareNotificationStore;
+  /** 通知 prefs。フル型（GET／PATCH は upsertPrefs も使う）。省略時はゲート no-op */
+  prefsStore?: ShareNotificationPrefsStore;
   /** メール宛先。省略時は d1 から生成（通知サービス組み立て時） */
   emailStore?: ShareUserEmailStore;
   /** Resend 送信。省略・未設定時は送信 skip */
