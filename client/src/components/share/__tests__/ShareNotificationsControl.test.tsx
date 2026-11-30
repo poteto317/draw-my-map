@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ShareNotificationsControl } from "@/components/share/ShareNotificationsControl";
 import type { ShareNotificationView } from "@/domain/share/shareNotification";
+import { DEFAULT_SHARE_NOTIFICATION_PREFS } from "@/domain/share/shareNotificationPrefs";
 import { SHARE_NOTIFICATION_MESSAGES } from "@/domain/share/shareNotificationMessages";
 
 function notification(overrides: Partial<ShareNotificationView> = {}): ShareNotificationView {
@@ -37,6 +38,9 @@ describe("ShareNotificationsControl", () => {
         onMarkRead={jest.fn()}
         onMarkAllRead={jest.fn()}
         onSelectThread={onSelectThread}
+        prefs={DEFAULT_SHARE_NOTIFICATION_PREFS}
+        prefsLoading={false}
+        onChangePrefs={jest.fn()}
       />,
     );
     const control = screen.getByTestId("share-notifications-control");
@@ -57,6 +61,9 @@ describe("ShareNotificationsControl", () => {
         onMarkRead={jest.fn()}
         onMarkAllRead={jest.fn()}
         onSelectThread={onSelectThread}
+        prefs={DEFAULT_SHARE_NOTIFICATION_PREFS}
+        prefsLoading={false}
+        onChangePrefs={jest.fn()}
       />,
     );
     expect(screen.getByTestId("share-notifications-panel")).toBeInTheDocument();
@@ -85,6 +92,9 @@ describe("ShareNotificationsControl", () => {
         onMarkRead={onMarkRead}
         onMarkAllRead={jest.fn()}
         onSelectThread={onSelectThread}
+        prefs={DEFAULT_SHARE_NOTIFICATION_PREFS}
+        prefsLoading={false}
+        onChangePrefs={jest.fn()}
       />,
     );
     expect(screen.getByTestId("share-notifications-panel")).toBeInTheDocument();

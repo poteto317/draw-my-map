@@ -5,6 +5,7 @@ import type {
   ShareNotificationView,
   ShareNotificationsListState,
 } from "@/domain/share/shareNotification";
+import type { ShareNotificationPrefs } from "@/domain/share/shareNotificationPrefs";
 import type { OperationNotice } from "@/types/operationNotice";
 
 /**
@@ -17,8 +18,11 @@ export type ShareNotificationsInboxSource = {
   readonly notifications: readonly ShareNotificationView[];
   readonly notice: OperationNotice | null;
   readonly noticeSequence: number;
+  readonly prefs: ShareNotificationPrefs | null;
+  readonly prefsLoading: boolean;
   markRead: (ids: readonly string[]) => void | Promise<unknown>;
   markAllRead: () => void | Promise<unknown>;
+  savePrefs: (patch: Partial<ShareNotificationPrefs>) => void | Promise<unknown>;
 };
 
 export type ShareNotificationsInboxProps = {
@@ -58,6 +62,11 @@ export function ShareNotificationsInbox({
         void notifications.markAllRead();
       }}
       onSelectThread={onSelectThread}
+      prefs={notifications.prefs}
+      prefsLoading={notifications.prefsLoading}
+      onChangePrefs={(patch) => {
+        void notifications.savePrefs(patch);
+      }}
     />
   );
 }
