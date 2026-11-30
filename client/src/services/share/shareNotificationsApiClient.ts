@@ -4,6 +4,7 @@ import type {
   ShareNotificationsListValue,
   ShareNotificationsReadValue,
 } from "@/domain/share/shareNotification";
+import type { ShareNotificationPrefs } from "@/domain/share/shareNotificationPrefs";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { parseShareResult, resolveFetch } from "@/services/share/shareApiClient";
 import { shareCommentsBasePath } from "@/services/share/shareCommentsApiClient";
@@ -17,11 +18,26 @@ export type ShareNotificationsApiClient = {
   listParticipants(
     scope: ShareCommentsScope,
   ): Promise<ShareResult<ShareCommentParticipantsValue>>;
+  getNotificationPrefs(
+    scope: ShareCommentsScope,
+  ): Promise<ShareResult<ShareNotificationPrefs>>;
+  patchNotificationPrefs(
+    scope: ShareCommentsScope,
+    patch: Partial<ShareNotificationPrefs>,
+  ): Promise<ShareResult<ShareNotificationPrefs>>;
 };
 
 function jsonPost(body: unknown): RequestInit {
   return {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
+}
+
+function jsonPatch(body: unknown): RequestInit {
+  return {
+    method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   };
@@ -57,6 +73,17 @@ export function createShareNotificationsApiClient(
       return request(`${shareCommentsBasePath(scope)}/comment-participants`, {
         method: "GET",
       });
+    },
+    getNotificationPrefs(scope) {
+      return request(`${shareCommentsBasePath(scope)}/notification-prefs`, {
+        method: "GET",
+      });
+    },
+    patchNotificationPrefs(scope, patch) {
+      return request(
+        `${shareCommentsBasePath(scope)}/notification-prefs`,
+        jsonPatch(patch),
+      );
     },
   };
 }

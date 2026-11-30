@@ -6,8 +6,18 @@ import type {
   ShareNotificationsReadValue,
 } from "@/domain/share/shareNotification";
 import type { ShareCommentsScope } from "@/domain/share/shareComment";
+import {
+  DEFAULT_SHARE_NOTIFICATION_PREFS,
+  type ShareNotificationPrefs,
+} from "@/domain/share/shareNotificationPrefs";
 import { createShareNotificationsApiClient } from "@/services/share/shareNotificationsApiClient";
 import { shareCommentsBasePath } from "@/services/share/shareCommentsApiClient";
+
+const PREFS: ShareNotificationPrefs = {
+  ...DEFAULT_SHARE_NOTIFICATION_PREFS,
+  mutedAll: true,
+  emailEnabled: false,
+};
 
 const TOKEN_SCOPE: ShareCommentsScope = { kind: "token", token: "a/b?c" };
 const OWNER_SCOPE: ShareCommentsScope = { kind: "owner", sharedMapId: "sm/1?x" };
@@ -133,6 +143,51 @@ describe("createShareNotificationsApiClient", () => {
     });
   });
 
+  it.each([
+    ["token", TOKEN_SCOPE],
+    ["owner", OWNER_SCOPE],
+  ] as const)(
+    "getNotificationPrefs（%s）は GET {base}/notification-prefs で本文なし",
+    async (_label, scope) => {
+      const base = shareCommentsBasePath(scope);
+      const { calls, fetchImpl } = recordingFetch(() =>
+        jsonResponse({ ok: true, value: PREFS }),
+      );
+      const client = createShareNotificationsApiClient(fetchImpl);
+      await expect(client.getNotificationPrefs(scope)).resolves.toEqual({
+        ok: true,
+        value: PREFS,
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0].url).toBe(`${base}/notification-prefs`);
+      expect(calls[0].init?.method).toBe("GET");
+      expect(calls[0].init?.body).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ["token", TOKEN_SCOPE],
+    ["owner", OWNER_SCOPE],
+  ] as const)(
+    "patchNotificationPrefs（%s）は PATCH {base}/notification-prefs に JSON 本文",
+    async (_label, scope) => {
+      const base = shareCommentsBasePath(scope);
+      const { calls, fetchImpl } = recordingFetch(() =>
+        jsonResponse({ ok: true, value: PREFS }),
+      );
+      const client = createShareNotificationsApiClient(fetchImpl);
+      const patch = { mutedAll: true, replyEnabled: false };
+      await expect(client.patchNotificationPrefs(scope, patch)).resolves.toEqual({
+        ok: true,
+        value: PREFS,
+      });
+      expect(calls[0].url).toBe(`${base}/notification-prefs`);
+      expect(calls[0].init?.method).toBe("PATCH");
+      expect(headerOf(calls[0].init, "Content-Type")).toBe("application/json");
+      expect(JSON.parse(String(calls[0].init?.body))).toEqual(patch);
+    },
+  );
+
   it("fetch の例外はすべての操作で network-error", async () => {
     const fetchImpl = (async () => {
       throw new TypeError("Failed to fetch");
@@ -142,6 +197,10 @@ describe("createShareNotificationsApiClient", () => {
     await expect(client.list(TOKEN_SCOPE)).resolves.toEqual(networkError);
     await expect(client.markRead(TOKEN_SCOPE, { ids: ["n1"] })).resolves.toEqual(networkError);
     await expect(client.listParticipants(TOKEN_SCOPE)).resolves.toEqual(networkError);
+    await expect(client.getNotificationPrefs(TOKEN_SCOPE)).resolves.toEqual(networkError);
+    await expect(
+      client.patchNotificationPrefs(TOKEN_SCOPE, { mutedAll: true }),
+    ).resolves.toEqual(networkError);
   });
 
   it("JSON でない応答や ok の無い応答は invalid-response", async () => {
