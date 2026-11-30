@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ShareCommentsScope } from "@/domain/share/shareComment";
 import type { ShareNotificationView } from "@/domain/share/shareNotification";
+import { DEFAULT_SHARE_NOTIFICATION_PREFS } from "@/domain/share/shareNotificationPrefs";
 import type { ShareResult } from "@/domain/share/shareResult";
 import {
   useSharePanelNotifications,
@@ -43,6 +44,19 @@ function createApi(
         }>,
     ),
     listParticipants: jest.fn(async () => ({ ok: true, value: { participants: [] } })),
+    getNotificationPrefs: jest.fn(
+      async () =>
+        ({ ok: true, value: DEFAULT_SHARE_NOTIFICATION_PREFS }) as ShareResult<
+          typeof DEFAULT_SHARE_NOTIFICATION_PREFS
+        >,
+    ),
+    patchNotificationPrefs: jest.fn(
+      async (_scope, patch) =>
+        ({
+          ok: true,
+          value: { ...DEFAULT_SHARE_NOTIFICATION_PREFS, ...patch },
+        }) as ShareResult<typeof DEFAULT_SHARE_NOTIFICATION_PREFS>,
+    ),
     ...overrides,
   } as jest.Mocked<ShareNotificationsApiClient>;
 }

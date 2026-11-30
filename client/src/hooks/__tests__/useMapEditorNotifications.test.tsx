@@ -9,9 +9,17 @@ jest.mock("@/services/share/shareNotificationsApiClient", () => {
   const list = jest.fn();
   const markRead = jest.fn();
   const listParticipants = jest.fn();
+  const getNotificationPrefs = jest.fn();
+  const patchNotificationPrefs = jest.fn();
   return {
-    createShareNotificationsApiClient: () => ({ list, markRead, listParticipants }),
-    __mock: { list, markRead, listParticipants },
+    createShareNotificationsApiClient: () => ({
+      list,
+      markRead,
+      listParticipants,
+      getNotificationPrefs,
+      patchNotificationPrefs,
+    }),
+    __mock: { list, markRead, listParticipants, getNotificationPrefs, patchNotificationPrefs },
   };
 });
 
@@ -20,6 +28,8 @@ const apiMock = jest.requireMock<{
     list: jest.Mock;
     markRead: jest.Mock;
     listParticipants: jest.Mock;
+    getNotificationPrefs: jest.Mock;
+    patchNotificationPrefs: jest.Mock;
   };
 }>("@/services/share/shareNotificationsApiClient").__mock;
 
@@ -59,10 +69,37 @@ beforeEach(() => {
   apiMock.list.mockReset();
   apiMock.markRead.mockReset();
   apiMock.listParticipants.mockReset();
+  apiMock.getNotificationPrefs.mockReset();
+  apiMock.patchNotificationPrefs.mockReset();
   apiMock.list.mockResolvedValue({
     ok: true,
     value: { notifications: [notification()], unreadCount: 1 },
   } satisfies ShareResult<{ notifications: ShareNotificationView[]; unreadCount: number }>);
+  apiMock.getNotificationPrefs.mockResolvedValue({
+    ok: true,
+    value: {
+      mutedAll: false,
+      emailEnabled: true,
+      replyEnabled: true,
+      resolveEnabled: true,
+      reopenEnabled: true,
+      mentionEnabled: true,
+    },
+  });
+  apiMock.patchNotificationPrefs.mockImplementation(
+    async (_scope: unknown, patch: Record<string, boolean>) => ({
+      ok: true,
+      value: {
+        mutedAll: false,
+        emailEnabled: true,
+        replyEnabled: true,
+        resolveEnabled: true,
+        reopenEnabled: true,
+        mentionEnabled: true,
+        ...patch,
+      },
+    }),
+  );
 });
 
 describe("useMapEditorNotifications", () => {
