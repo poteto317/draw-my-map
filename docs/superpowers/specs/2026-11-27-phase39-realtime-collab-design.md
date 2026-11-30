@@ -13,11 +13,11 @@ ROADMAP: 候補099「リアルタイム共同編集」、候補100「参加者�
 - [#80 モバイル専用 UI](https://scrum-board-jkcejsb6ka-an.a.run.app/items/80?project=5)
 - [#81 共同編集の監査ログ](https://scrum-board-jkcejsb6ka-an.a.run.app/items/81?project=5)
 - [#82 エンドツーエンド暗号](https://scrum-board-jkcejsb6ka-an.a.run.app/items/82?project=5)
-- [#83 コメントのリアルタイム同期](https://scrum-board-jkcejsb6ka-an.a.run.app/items/83?project=5)
+- [#83 コメントのリアルタイム同期](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5) — **クローズ**（非採用。コメント／通知のリアルタイム同期・ポーリング・Notification API は実装しない。手動再読込等。`docs/superpowers/specs/2026-11-30-phase39-comment-rt-defer-design.md`）
 
 ## 決めたこと
 
-1. **範囲**: 099・100 を **1 PR** で実装する。コメントのリアルタイム化・ポーリングは非目標（#83）。共有スナップショットの自動更新・ポーリングは #68 **クローズ**（7B・7C 非採用）。常時クラウド正本（4B・4C）は #66 **クローズ**（非採用。セッション中 DO 正本は本 Phase 採用済み）。
+1. **範囲**: 099・100 を **1 PR** で実装する。コメントのリアルタイム化・ポーリングは #83 **クローズ**（非採用）。共有スナップショットの自動更新・ポーリングは #68 **クローズ**（7B・7C 非採用）。常時クラウド正本（4B・4C）は #66 **クローズ**（非採用。セッション中 DO 正本は本 Phase 採用済み）。
 2. **正本**: **共同編集セッション中だけ** Yjs 文書を **Durable Object ルーム**に置く。単独編集は従来どおり **localStorage 正本**。セッション終了時に MapDocument V3 へ写し、所有者のローカルと（共有中なら）明示 publish 可能なスナップショットへ反映する。
 3. **同期**: **Yjs（CRDT）**。OT・LWW 全文置換は採用しない。
 4. **トランスポート正本**: **Cloudflare Durable Objects（DO）+ WebSocket**。PartyKit は採用しない（同等概念の説明に出ても実装は DO）。Next.js Route Handlers はセッション開始・認可・スナップショット入出力と **短命参加チケット発行**に使い、Yjs バイナリ同期の常時接続は DO に寄せる。
@@ -38,7 +38,7 @@ ROADMAP: 候補099「リアルタイム共同編集」、候補100「参加者�
     - 認可付き Collab GET・チケット応答は成否とも `Cache-Control: private, no-store`（L-1232）。**401／429 を含む**失敗応答にも同ヘッダを付ける。
     - `/collab/[token]` は metadata `referrer: "no-referrer"` **および** 文書／HTML 応答ヘッダ `Referrer-Policy: no-referrer` の両方（L-1233）。
     - awareness・文書更新にもレート制限。転送は TLS。E2E 暗号は #82。
-11. **コメント**: 文書同期と分離。コメント API は Phase 38 のまま。リアルタイム化は #83。
+11. **コメント**: 文書同期と分離。コメント API は Phase 38 のまま。リアルタイム化は #83 **クローズ**（非採用）。
 12. **再接続**: 切断中は **入力を一時ブロック**（キューしない）。再接続中は **ticket 再発行 API**（短命 60 秒）で新しい ticket を取り直してから WS 再接続する。再接続成功で解除、**失敗（120 秒超脱落を含む）は UI `error`**＋notice（L-166）。切断から **ハード上限 120 秒**以内の再接続は Yjs 再同期。**120 秒を超えた切断はセッションから脱落**し、再参加が必要（長時間オフライン完全マージは #78）。意図的 leave／end 成功後は UI **`idle`**。
 13. **知見**: L-001 Result、L-002 欠落と空、L-003 検証→書込、L-060 必須 props、L-061、L-166、L-1230〜1233。
 
@@ -53,7 +53,7 @@ ROADMAP: 候補099「リアルタイム共同編集」、候補100「参加者�
 - 長時間オフラインの完全マージ（#78）。短時間の再接続は Yjs 再同期（決めたこと 12）
 - ポインタ座標の連続送信・マウスカーソル追従 UI
 - 音声同時編集（#79）、モバイル専用 UI（#80）、監査ログ（#81）、E2E 暗号（#82）
-- コメントのリアルタイム同期（#83）
+- コメントのリアルタイム同期（#83 **クローズ**・非採用）
 - ログインなし edit、Google 以外のログイン（#64）
 - OT / LWW 全文置換、PartyKit、Next 単体での大規模 WebSocket を同期正本にする設計
 
