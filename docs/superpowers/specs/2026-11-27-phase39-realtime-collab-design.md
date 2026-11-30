@@ -12,7 +12,7 @@ ROADMAP: 候補099「リアルタイム共同編集」、候補100「参加者�
 - [#79 音声の同時編集チャネル](https://scrum-board-ajs5phscdq-an.a.run.app/items/79?project=5) — **クローズ**（非採用。共同編集セッション上の音声チャネルは実装しない。単独編集の音声入力は Phase 36。`docs/superpowers/specs/2026-11-30-phase39-voice-collab-defer-design.md`）
 - [#80 モバイル専用 UI](https://scrum-board-ajs5phscdq-an.a.run.app/items/80?project=5) — **クローズ**（非採用。共同編集向けモバイル専用 UI は実装しない。レスポンシブ Web は維持。`docs/superpowers/specs/2026-12-01-phase39-mobile-ui-defer-design.md`）
 - [#81 共同編集の監査ログ](https://scrum-board-ajs5phscdq-an.a.run.app/items/81?project=5) — **クローズ**（非採用。セッション操作の監査ログは実装しない。#77 コメント監査とは別。`docs/superpowers/specs/2026-12-01-phase39-collab-audit-defer-design.md`）
-- [#82 エンドツーエンド暗号](https://scrum-board-jkcejsb6ka-an.a.run.app/items/82?project=5)
+- [#82 エンドツーエンド暗号](https://scrum-board-ajs5phscdq-an.a.run.app/items/82?project=5) — **クローズ**（非採用。Yjs／awareness の E2E 暗号は実装しない。転送は TLS。`docs/superpowers/specs/2026-12-01-phase39-e2e-crypto-defer-design.md`）
 - [#83 コメントのリアルタイム同期](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5) — **クローズ**（非採用。コメント／通知のリアルタイム同期・ポーリング・Notification API は実装しない。手動再読込等。`docs/superpowers/specs/2026-11-30-phase39-comment-rt-defer-design.md`）
 
 ## 決めたこと
@@ -37,7 +37,7 @@ ROADMAP: 候補099「リアルタイム共同編集」、候補100「参加者�
     - 発行する `wsUrl` / 絶対 URL の origin は **環境変数の許可オリジン**のみ（`x-forwarded-host` 無検証禁止。L-1231）。
     - 認可付き Collab GET・チケット応答は成否とも `Cache-Control: private, no-store`（L-1232）。**401／429 を含む**失敗応答にも同ヘッダを付ける。
     - `/collab/[token]` は metadata `referrer: "no-referrer"` **および** 文書／HTML 応答ヘッダ `Referrer-Policy: no-referrer` の両方（L-1233）。
-    - awareness・文書更新にもレート制限。転送は TLS。E2E 暗号は #82。
+    - awareness・文書更新にもレート制限。転送は TLS。E2E 暗号は #82 **クローズ**（非採用）。
 11. **コメント**: 文書同期と分離。コメント API は Phase 38 のまま。リアルタイム化は #83 **クローズ**（非採用）。
 12. **再接続**: 切断中は **入力を一時ブロック**（キューしない）。再接続中は **ticket 再発行 API**（短命 60 秒）で新しい ticket を取り直してから WS 再接続する。再接続成功で解除、**失敗（120 秒超脱落を含む）は UI `error`**＋notice（L-166）。切断から **ハード上限 120 秒**以内の再接続は Yjs 再同期。**120 秒を超えた切断はセッションから脱落**し、再参加が必要（長時間オフライン完全マージは #78 **クローズ**・非採用）。意図的 leave／end 成功後は UI **`idle`**。
 13. **知見**: L-001 Result、L-002 欠落と空、L-003 検証→書込、L-060 必須 props、L-061、L-166、L-1230〜1233。
@@ -52,7 +52,7 @@ ROADMAP: 候補099「リアルタイム共同編集」、候補100「参加者�
 - 保存のたび自動公開・ポーリング同期（#68 **クローズ**・7B・7C 非採用）
 - 長時間オフラインの完全マージ（#78 **クローズ**・非採用）。短時間の再接続は Yjs 再同期（決めたこと 12）
 - ポインタ座標の連続送信・マウスカーソル追従 UI
-- 音声の同時編集チャネル（#79 **クローズ**・非採用）。モバイル専用 UI（#80 **クローズ**・非採用）。監査ログ（#81 **クローズ**・非採用）。E2E 暗号（#82）
+- 音声の同時編集チャネル（#79 **クローズ**・非採用）。モバイル専用 UI（#80 **クローズ**・非採用）。監査ログ（#81 **クローズ**・非採用）。E2E 暗号（#82 **クローズ**・非採用）
 - コメントのリアルタイム同期（#83 **クローズ**・非採用）
 - ログインなし edit、Google 以外のログイン（#64）
 - OT / LWW 全文置換、PartyKit、Next 単体での大規模 WebSocket を同期正本にする設計
@@ -287,6 +287,7 @@ Task 0 で別紙 inventory を作り、少なくとも次を表にする（実�
 - 共同編集セッション上の音声同時チャネルは提供しない（#79 **クローズ**・非採用）。単独編集の音声入力は Phase 36。
 - 共同編集向けモバイル専用 UI は提供しない（#80 **クローズ**・非採用）。レスポンシブ Web は維持。
 - 共同編集セッションの操作監査ログは提供しない（#81 **クローズ**・非採用。#77 コメント監査とは別）。
+- Yjs／awareness のエンドツーエンド暗号は提供しない（#82 **クローズ**・非採用。転送は TLS）。
 - Next と DO でチケット署名鍵を共有する必要がある。
 - コメント・学習・プレゼン等との交差は inventory で塞ぐ。
 - 新規ノード ID は `meta.nextId` increment。衝突する seed は開始拒否（§4.3）。
