@@ -14,7 +14,7 @@ ROADMAP: 候補096「ノードへのコメント」、候補097「コメント�
 - [#74 未ログイン（匿名）でのコメント投稿](https://scrum-board-ajs5phscdq-an.a.run.app/items/74?project=5) — **クローズ**（非採用。未ログイン（匿名）でのコメント投稿・通知受信は実装しない。書込みは Google ログイン必須。`docs/superpowers/specs/2026-11-30-phase38-anon-comments-defer-design.md`）
 - [#75 閲覧シェルでのコメント先ノードへの移動](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5) — **クローズ**（非採用。選択・中央表示・パン・折りたたみの自動展開は実装しない。選択強調のみ。閲覧・所有者シェルとも。`docs/superpowers/specs/2026-11-30-phase38-comment-navigate-defer-design.md`）
 - [#76 コメント先ノード ID の再利用の検出](https://scrum-board-ajs5phscdq-an.a.run.app/items/76?project=5) — **クローズ**（非採用。検出・自動切り離しは実装しない。`node_label_snapshot` 併記のみ。`docs/superpowers/specs/2026-11-30-phase38-node-id-reuse-defer-design.md`）
-- [#77 コメントの監査ログ・削除の取り消し](https://scrum-board-jkcejsb6ka-an.a.run.app/items/77?project=5)
+- [#77 コメントの監査ログ・削除の取り消し](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5) — **クローズ**（非採用。コメントの監査ログ・削除の取り消しは実装しない。物理削除のみ。`docs/superpowers/specs/2026-11-30-phase38-audit-log-defer-design.md`）
 - コメントのリアルタイム更新・ポーリングは [#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)。Google 以外のログインは既存の [#64](https://scrum-board-ajs5phscdq-an.a.run.app/items/64?project=5)
 
 ## 決めたこと

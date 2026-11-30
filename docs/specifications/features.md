@@ -94,7 +94,7 @@ Pixi.js による高速な 2D キャンバス描画と、React 19 による宣�
 | **Phase 35** | 学習と復習（完了。088・089） | 文書級 `learn`（開示済みノード ID・復習カード）とメモリ上の学習モード（37 章）。ヘッダー「学習」トグル・復習カードパネル。学習中は構造編集を抑止しプレゼンと相互排他。幅は実ラベルで維持 |
 | **Phase 36** | 音声・タブレット・モバイル（完了。090・091・092・かんばん #60–#62） | Web Speech API を優先し、非対応／失敗時はサーバー STT（OpenAI Whisper・`/api/stt/*`）へフォールバック（メモリ上 `listening`・確定で `insertForest`）。タッチのヒット拡大・長押しコンテキスト、粗ポインタ＋ノード主選択 1 の簡易フローティングツールバー（#62）、狭幅（767px 以下）でアウトライン既定（38 章）。V3 に新フィールドなし |
 | **Phase 37** | 共有の基盤と閲覧公開（完了。094・095） | Google OAuth で所有者識別、D1／R2 上の公開スナップショット、閲覧専用トークンリンク（39 章）。MapDocument V3 に共有権限フィールドは足さない。ローカルメタは `draw-my-map.share-local-meta.v1` |
-| **Phase 38** | コメントと非同期の共同作業（進行中。096・097・098 完了、次は見送り #77 以降） | comment 権限の共有リンク、ノードごとのコメントスレッドと解決・再開、アプリ内の変更通知・メンション（40 章）。コメントと通知の正本は D1。MapDocument V3 とローカル保存は変えない |
+| **Phase 38** | コメントと非同期の共同作業（進行中。096・097・098 完了、#71–#77 非採用クローズ済み（未実装の見送りは #89・#90・#83）） | comment 権限の共有リンク、ノードごとのコメントスレッドと解決・再開、アプリ内の変更通知・メンション（40 章）。コメントと通知の正本は D1。MapDocument V3 とローカル保存は変えない |
 | **Phase 39** | リアルタイム共同編集（完了。099・100） | セッション中のみ Yjs + Durable Object で同時編集。edit リンクは `/collab/[token]`。presence（選択色・ビューポート枠）。単独編集は localStorage 正本のまま（41 章） |
 
 ### 1.2 アプリケーション画面レイアウト
@@ -3801,7 +3801,7 @@ Phase 38 の候補096（ノードへのコメント）・097（コメントの�
 - Google 以外のログイン（Magic Link・パスワード・所有者ログインなし、2B・2C・2D。[#64](https://scrum-board-ajs5phscdq-an.a.run.app/items/64?project=5)）— **非採用**（かんばん #64 クローズ）。所有者認証の正本は Google OAuth のみ（39.1 節）
 - コメントからノードへの移動（選択・中央表示・パン・折りたたみの自動展開。[#75](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5)）— **非採用**（かんばん #75 クローズ）。選択強調のみ。閲覧・所有者シェルとも。所有者ダイアログにノードへ移動ボタンなし。通知一覧は threadId フォーカスのみ（ノードへ移動しない）。設計は `docs/superpowers/specs/2026-11-30-phase38-comment-navigate-defer-design.md`
 - ノード ID の再利用の検出（[#76](https://scrum-board-ajs5phscdq-an.a.run.app/items/76?project=5)）— **非採用**（かんばん #76 クローズ）。検出・自動切り離しはしない。`node_label_snapshot` 併記のみ。設計は `docs/superpowers/specs/2026-11-30-phase38-node-id-reuse-defer-design.md`
-- コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5)）
+- コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5)）— **非採用**（かんばん #77 クローズ）。物理削除のみ。設計は `docs/superpowers/specs/2026-11-30-phase38-audit-log-defer-design.md`
 - 未共有マップ・ローカルだけのノードへのコメント、スレッド丸ごとの削除
 - コメントのリアルタイム同期・ポーリング・OS／ブラウザ Notification API（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）。文書の同時編集は Phase 39（41 章）
 - マップ編集そのもの（ノード追加など）の変更通知、通知の削除 UI・既読の取り消し
