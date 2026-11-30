@@ -89,7 +89,7 @@ inert={!editorShortcutsEnabled && !playingPresentation && !learningActive}
 
 ## 1. 設計 §6 新入口 — V（音声・Task 1）
 
-| # | 入口 | コマンド ID（追加） | 関与 | 実装（予定） |
+| # | 入口 | コマンド ID（追加） | 関与 | 実装（参照） |
 |---|------|---------------------|------|----------------|
 | V1 | ヘッダー **音声入力** トグル ON | `voice-input-start` | メモリ `listening` | `VoiceInputControl.tsx`／`useVoiceInput.ts` |
 | V2 | トグル OFF／stop | `voice-input-stop` | メモリ | 同上 |
@@ -113,7 +113,7 @@ inert={!editorShortcutsEnabled && !playingPresentation && !learningActive}
 
 ## 2. 設計 §4 新入口 — T（タブレット・Task 2）
 
-| # | 入口 | 関与 | 実装（予定） |
+| # | 入口 | 関与 | 実装（参照） |
 |---|------|------|----------------|
 | T1 | タッチ時ノード **ヒットパディング**（8–12 logical px） | 閲覧（選択・ドラッグの当たり） | Pixi hit test／`stageInteractions` |
 | T2 | タッチ **長押し** → コンテキストメニュー | 閲覧＋既存メニュー | long-press timer／coordinator 優先順位 |
@@ -145,7 +145,9 @@ listening・学習・再生は **T1・T2** の **ブロッカーにしない**�
 
 ## 3. 設計 §5 新入口 — M（狭幅・Task 3）
 
-| # | 入口 | 関与 | 実装（予定） |
+**5B・5C（かんばん #63・2026-11-30 クローズ）**: **5B** 専用ルート新設は**非採用**。編集は単一ルート（`/`）＋狭幅アウトライン既定。**5C** 製品方針の正本は `docs/specifications/features.md` Phase 36 `### 38.3`（下表 M1/M2 は入口マップ。`userChoseMapOnNarrow` 後は幅往復で強制切替しない）。プレゼン開始時の map 自動切替は M 系の対象外（既存）。
+
+| # | 入口 | 関与 | 実装（参照） |
 |---|------|------|----------------|
 | M1 | 狭幅進入時 **outline 既定** | メモリ `viewMode`／`userChoseMapOnNarrow` | `useNarrowViewport.ts`／`MapEditor` `applyViewMode` |
 | M2 | 狭幅で **マップ手動切替** | 同上（フラグ立て） | `changeViewMode` 配線 |
