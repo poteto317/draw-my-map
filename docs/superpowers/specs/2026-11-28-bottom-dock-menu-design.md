@@ -5,7 +5,7 @@ ROADMAP: ロードマップ外（新 Phase は切らない）。完了後に「�
 
 見送り（かんばん Todo）:
 
-- [#88 下部 Dock: モバイル専用 UI](https://scrum-board-ajs5phscdq-an.a.run.app/items/88?project=5)（狭幅は横スクロール＋オーバーフローのみ。専用モバイル UI は非目標）
+- [#88 下部 Dock: モバイル専用 UI](https://scrum-board-ajs5phscdq-an.a.run.app/items/88?project=5) — **クローズ**（非採用。狭幅は横スクロール＋「その他」オーバーフローのみ。専用モバイル UI は実装しない。`docs/superpowers/specs/2026-12-01-bottom-dock-mobile-defer-design.md`）
 
 ## 決めたこと
 
@@ -23,7 +23,7 @@ ROADMAP: ロードマップ外（新 Phase は切らない）。完了後に「�
 6. **カスタマイズ UI**: Dock 上の「カスタマイズ」からダイアログ。チェック（表示）と並べ替え（上下ボタン）。「既定に戻す」で既定セットへ。ダイアログは L-408・L-060 を守る。
 7. **文言の移設**: 新規ルート **`/help`**。内容は (a) レイアウト操作ヒント、(b) コピー／貼り付け案内、(c) 折りたたみ補足（`NodeCollapseControl` の常時説明文を含む）。編集シェルからは (a)(b)(c) の常時テキストをすべて削除する。`/help` へのリンクは **薄い上部バーに 1 つだけ**（Dock には置かない）。
 8. **コマンドパレット**: 現状維持（Ctrl/Cmd+K）。入口ボタンは Dock スロット `commandPalette`。catalog 必須化は非目標。
-9. **狭幅**: Dock は横スクロールを優先し、なおはみ出す分は「その他」。専用モバイル UI は #88。`voiceInput` も Dock（primary 残置しない）。
+9. **狭幅**: Dock は横スクロールを優先し、なおはみ出す分は「その他」。専用モバイル UI は #88 **クローズ**（非採用）。`voiceInput` も Dock（primary 残置しない）。
 10. **アウトライン表示**: 下部 Dock を共用。規則は次の **1 本**: `outlineVisible === false` または `requiresMapView === true` のスロットはアウトライン中 **DOM に出さない**（disabled 表示は使わない）。マップ表示中に既存理由で押せない場合のみ `disabled`（L-058）。
 11. **スロット登録**: 決めたこと 3 の ID を **Dock スロット定義表**（domain）に登録。MapEditor は ID → 制御の配線のみ。未知の保存 ID は読込時に落とす。
 12. **operationNotices**: `header-operations-scroll` 削除後は **薄い上部バー直下**（primary の次行、全幅）に残す。Dock には入れない。
@@ -36,7 +36,7 @@ ROADMAP: ロードマップ外（新 Phase は切らない）。完了後に「�
 
 ## 2. 非目標
 
-- 専用モバイル UI（#88）
+- 専用モバイル UI（#88 **クローズ**・非採用）
 - ショートカットキーのカスタマイズ
 - コマンドパレットへの全ヘッダー操作の強制 catalog 化
 - テーマ／色の Dock スキン変更、フローティング円形 FAB のみの UI
