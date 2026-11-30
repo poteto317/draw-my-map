@@ -94,7 +94,7 @@ Pixi.js による高速な 2D キャンバス描画と、React 19 による宣�
 | **Phase 35** | 学習と復習（完了。088・089） | 文書級 `learn`（開示済みノード ID・復習カード）とメモリ上の学習モード（37 章）。ヘッダー「学習」トグル・復習カードパネル。学習中は構造編集を抑止しプレゼンと相互排他。幅は実ラベルで維持 |
 | **Phase 36** | 音声・タブレット・モバイル（完了。090・091・092・かんばん #60–#62） | Web Speech API を優先し、非対応／失敗時はサーバー STT（OpenAI Whisper・`/api/stt/*`）へフォールバック（メモリ上 `listening`・確定で `insertForest`）。タッチのヒット拡大・長押しコンテキスト、粗ポインタ＋ノード主選択 1 の簡易フローティングツールバー（#62）、狭幅（767px 以下）でアウトライン既定（38 章）。V3 に新フィールドなし |
 | **Phase 37** | 共有の基盤と閲覧公開（完了。094・095） | Google OAuth で所有者識別、D1／R2 上の公開スナップショット、閲覧専用トークンリンク（39 章）。MapDocument V3 に共有権限フィールドは足さない。ローカルメタは `draw-my-map.share-local-meta.v1` |
-| **Phase 38** | コメントと非同期の共同作業（進行中。096・097・098 完了、次は見送り #75 以降） | comment 権限の共有リンク、ノードごとのコメントスレッドと解決・再開、アプリ内の変更通知・メンション（40 章）。コメントと通知の正本は D1。MapDocument V3 とローカル保存は変えない |
+| **Phase 38** | コメントと非同期の共同作業（進行中。096・097・098 完了、次は見送り #76 以降） | comment 権限の共有リンク、ノードごとのコメントスレッドと解決・再開、アプリ内の変更通知・メンション（40 章）。コメントと通知の正本は D1。MapDocument V3 とローカル保存は変えない |
 | **Phase 39** | リアルタイム共同編集（完了。099・100） | セッション中のみ Yjs + Durable Object で同時編集。edit リンクは `/collab/[token]`。presence（選択色・ビューポート枠）。単独編集は localStorage 正本のまま（41 章） |
 
 ### 1.2 アプリケーション画面レイアウト
@@ -3749,7 +3749,7 @@ Phase 38 の候補096（ノードへのコメント）・097（コメントの�
 |---|---|
 | view リンク | コメント UI を一切出さない（パネル・バッジ・ノード選択・ログイン導線なし）。コメント API も呼ばない |
 | comment リンク | 「コメント」パネル（`md` 以上は右の幅 360px の列、狭い画面ではマップの下）。見出し・「再読み込み」・選択中のノードのラベル（未選択なら「ノードを選ぶとコメントを書けます」）。未ログインは一覧を読めて「Google でログイン」（戻り先は同じ `/share/[token]`）。ログイン後は選択ノードへの新規スレッド、未解決スレッドへの返信、能力に応じた解決・再開・削除。マップでは未解決スレッドのあるノードの左下に件数バッジ（所有者と同じ） |
-| ノードの選択 | マップはノードを押して 4px 以内で離すと選択（それより動かすとパン）。アウトラインは行の「コメント」ボタン（未解決があれば「コメント n」も出す）。パネルのスレッドの「このノードを選択」で選択強調だけ行い、折りたたみの展開やパンはしない（[#75](https://scrum-board-jkcejsb6ka-an.a.run.app/items/75?project=5)） |
+| ノードの選択 | マップはノードを押して 4px 以内で離すと選択（それより動かすとパン）。アウトラインは行の「コメント」ボタン（未解決があれば「コメント n」も出す）。パネルのスレッドの「このノードを選択」で選択強調だけ行い、折りたたみの展開やパンはしない（中央表示・パン・折りたたみの自動展開は [#75](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5) 非採用クローズ） |
 
 閲覧シェルは所有者用の `MapCommentsDialog`・`CommentsControl`・`NodeCommentsSection`・`useMapEditorComments` を import せず、所有者用 API も呼びません。
 
@@ -3784,7 +3784,7 @@ Phase 38 の候補096（ノードへのコメント）・097（コメントの�
 
 | 場所 | 内容 |
 |---|---|
-| 所有者 | ヘッダー「コメント」の隣に未読バッジ付きの通知入口。一覧から項目を選ぶとコメントダイアログで対応 `threadId` をフォーカス（ノードへ移動は [#75](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5) のまま非目標） |
+| 所有者 | ヘッダー「コメント」の隣に未読バッジ付きの通知入口。一覧から項目を選ぶとコメントダイアログで対応 `threadId` をフォーカス（ノードへ移動は [#75](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5) 非採用クローズ） |
 | 閲覧（comment リンク） | コメントパネル見出し横に同様の入口。view リンクでは通知 UI を出さない |
 | メンション入力 | composer に注意「@表示名 で参加者に知らせます。同名が複数いると通知されません。」と、参加者一覧からのオートコンプリート |
 
@@ -3799,7 +3799,7 @@ Phase 38 の候補096（ノードへのコメント）・097（コメントの�
 - view リンクでのコメント閲覧・通知 UI（[#73](https://scrum-board-ajs5phscdq-an.a.run.app/items/73?project=5)）— **非採用**（かんばん #73 クローズ）。view リンクではコメント／通知 UI 未マウント・API 404。設計は `docs/superpowers/specs/2026-11-30-phase38-view-comments-defer-design.md`
 - 未ログイン（匿名）投稿・通知受信（[#74](https://scrum-board-ajs5phscdq-an.a.run.app/items/74?project=5)）— **非採用**（かんばん #74 クローズ）。投稿・返信・解決・削除と通知受信は Google ログイン必須のまま。設計は `docs/superpowers/specs/2026-11-30-phase38-anon-comments-defer-design.md`
 - Google 以外のログイン（Magic Link・パスワード・所有者ログインなし、2B・2C・2D。[#64](https://scrum-board-ajs5phscdq-an.a.run.app/items/64?project=5)）— **非採用**（かんばん #64 クローズ）。所有者認証の正本は Google OAuth のみ（39.1 節）
-- コメントからノードへの移動（選択・中央表示・パン・折りたたみの自動展開。[#75](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5)）
+- コメントからノードへの移動（選択・中央表示・パン・折りたたみの自動展開。[#75](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5)）— **非採用**（かんばん #75 クローズ）。選択強調のみ。閲覧・所有者シェルとも。所有者ダイアログにノードへ移動ボタンなし。通知一覧は threadId フォーカスのみ（ノードへ移動しない）。設計は `docs/superpowers/specs/2026-11-30-phase38-comment-navigate-defer-design.md`
 - ノード ID の再利用の検出（[#76](https://scrum-board-ajs5phscdq-an.a.run.app/items/76?project=5)）
 - コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5)）
 - 未共有マップ・ローカルだけのノードへのコメント、スレッド丸ごとの削除
