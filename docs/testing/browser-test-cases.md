@@ -3025,7 +3025,7 @@ Z節は同一ブラウザの複数タブで Draw My Map を開いた際の実ブ
 
 ## AP. 共有の基盤と閲覧公開（Phase 37・候補094・095）
 
-前提: `docs/setup/share-setup.md` どおり Google OAuth と `CF_SHARE_*` が `.env.local` に入り、D1／R2 が使えること。実ブラウザ確認は未実施（Jest / jsdom と `npm run verify` のみ）。見送りのうち #64・#65 は文書で非採用クローズ済み。#66–#69（クラウド正本・招待限定・自動同期等。comment は Phase 38）は対象外。
+前提: `docs/setup/share-setup.md` どおり Google OAuth と `CF_SHARE_*` が `.env.local` に入り、D1／R2 が使えること。実ブラウザ確認は未実施（Jest / jsdom と `npm run verify` のみ）。見送りのうち #64・#65・#66（4B・4C 常時クラウド正本）は文書で非採用クローズ済み。#67–#69（招待限定・自動同期等。comment は Phase 38）は対象外。
 
 ### AP-01 Google でログインして共有を開始【高】
 
@@ -3117,7 +3117,7 @@ Z節は同一ブラウザの複数タブで Draw My Map を開いた際の実ブ
 
 ## AR. リアルタイム共同編集（Phase 39・候補099・100）
 
-前提: AP 節の前提に加え、`docs/setup/share-setup.md` の 4.3 節（`collab_sessions`／`collab_participants`）、4.2 節で `share_links.permission` に `'edit'` を含む CHECK、4.4 節（Durable Object と `TICKET_SECRET`／`SERVICE_SECRET` の鍵共有）、および `.env.local` の `CF_COLLAB_*` が揃っていること。実 DO・実ブラウザでの確認は未実施（Jest / jsdom と `npm run verify` のみ）。見送り（#66 クラウド正本、#68 ポーリング、#78–#83）は対象外。ポインタ軌跡は非目標。
+前提: AP 節の前提に加え、`docs/setup/share-setup.md` の 4.3 節（`collab_sessions`／`collab_participants`）、4.2 節で `share_links.permission` に `'edit'` を含む CHECK、4.4 節（Durable Object と `TICKET_SECRET`／`SERVICE_SECRET` の鍵共有）、および `.env.local` の `CF_COLLAB_*` が揃っていること。実 DO・実ブラウザでの確認は未実施（Jest / jsdom と `npm run verify` のみ）。見送り（#66 常時クラウド正本は非採用クローズ済み、#68 ポーリング、#78–#83）は対象外。ポインタ軌跡は非目標。
 
 ### AR-01 2 ブラウザで同時編集する【高】
 
