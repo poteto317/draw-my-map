@@ -3,7 +3,7 @@
 対象カード: [スクラム #43](https://scrum-board-jkcejsb6ka-an.a.run.app/items/43?project=5)「Phase 38: コメントと非同期の共同作業」  
 ROADMAP: 候補096「ノードへのコメント」、候補097「コメントの解決管理」  
 棚卸し（既存実装・入口インベントリ）: `docs/superpowers/specs/2026-11-27-phase38-comments-inventory.md`  
-前提: `docs/superpowers/specs/2026-11-26-phase37-share-view-link-design.md`（共有基盤）。Phase 37 で見送った #69「comment 権限・UI」の内容は本 Phase の範囲に含まれる。
+前提: `docs/superpowers/specs/2026-11-26-phase37-share-view-link-design.md`（共有基盤）。かんばん #69「comment 権限・UI」（Phase 37 見送り・代替 5B）は Phase 38 で実装済みとしてクローズ済み。本 Phase の 096・097 がその正本である。
 
 見送り:
 
