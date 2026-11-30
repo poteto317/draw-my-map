@@ -15,7 +15,8 @@ ROADMAP: 候補096「ノードへのコメント」、候補097「コメント�
 - [#75 閲覧シェルでのコメント先ノードへの移動](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5) — **クローズ**（非採用。選択・中央表示・パン・折りたたみの自動展開は実装しない。選択強調のみ。閲覧・所有者シェルとも。`docs/superpowers/specs/2026-11-30-phase38-comment-navigate-defer-design.md`）
 - [#76 コメント先ノード ID の再利用の検出](https://scrum-board-ajs5phscdq-an.a.run.app/items/76?project=5) — **クローズ**（非採用。検出・自動切り離しは実装しない。`node_label_snapshot` 併記のみ。`docs/superpowers/specs/2026-11-30-phase38-node-id-reuse-defer-design.md`）
 - [#77 コメントの監査ログ・削除の取り消し](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5) — **クローズ**（非採用。コメントの監査ログ・削除の取り消しは実装しない。物理削除のみ。`docs/superpowers/specs/2026-11-30-phase38-audit-log-defer-design.md`）
-- コメントのリアルタイム更新・ポーリングは [#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)。Google 以外のログインは既存の [#64](https://scrum-board-ajs5phscdq-an.a.run.app/items/64?project=5)
+- [#83 コメントのリアルタイム同期](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5) — **クローズ**（非採用。リアルタイム同期・ポーリング・Notification API は実装しない。手動再読込・開いたとき・自分の書込み直後のみ。`docs/superpowers/specs/2026-11-30-phase39-comment-rt-defer-design.md`）
+- Google 以外のログインは既存の [#64](https://scrum-board-ajs5phscdq-an.a.run.app/items/64?project=5)（非採用クローズ済み）
 
 ## 決めたこと
 
@@ -30,7 +31,7 @@ ROADMAP: 候補096「ノードへのコメント」、候補097「コメント�
 9. **削除は物理削除**（推奨で決定）。投稿者が消したい本文をサーバーに残さない。最後のコメントが消えたスレッドも消す。
 10. **解決済みスレッドへの返信は拒否**（409 `thread-resolved`）。先に再開する（推奨で決定）。
 11. **所有者の編集画面**: ヘッダー「コメント」からダイアログで一覧・投稿・返信・解決・削除を行う。印は **マップ上の未解決件数バッジ**と **右パネルのコメント節**（推奨で決定）。
-12. **更新の取り込み**: **手動の「再読み込み」と、ダイアログを開いたとき・自分の書込み直後**だけ取り直す。ポーリング・リアルタイム更新はしない（#83 見送り）。
+12. **更新の取り込み**: **手動の「再読み込み」と、ダイアログを開いたとき・自分の書込み直後**だけ取り直す。ポーリング・リアルタイム更新はしない（#83 **非採用クローズ**）。
 13. **上限**: 本文 **2,000 文字**（UTF-16 のコード単位。既存 `NODE_NOTE_MAX_LENGTH` と同じ数え方）、マップあたり **スレッド 200 件・コメント 1,000 件**、スレッドあたり **コメント 50 件**、書込みリクエスト本文 **16 KiB**（推奨で決定）。
 
 ## 1. 目的
@@ -40,7 +41,7 @@ ROADMAP: 候補096「ノードへのコメント」、候補097「コメント�
 ## 2. 非目標
 
 - 変更通知・メンション（098。別カードへ見送り）
-- リアルタイム更新・ポーリング・プッシュ通知（#83。Phase 39 の文書同期とは別）
+- リアルタイム更新・ポーリング・プッシュ通知（#83 **非採用クローズ**。Phase 39 の文書同期とは別。`docs/superpowers/specs/2026-11-30-phase39-comment-rt-defer-design.md`）
 - ローカル文書（MapDocument / localStorage）へのコメント保存、コメントの JSON・OPML・画像への書き出し
 - 未共有マップへのコメント、ローカルだけのノードへのコメント（公開スナップショットに無いノードには投稿できない）
 - コメントの編集、入れ子の返信、リアクション、添付、Markdown・リンクの描画
