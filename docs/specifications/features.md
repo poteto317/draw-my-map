@@ -3827,7 +3827,7 @@ Phase 39 の候補099（リアルタイム共同編集）・100（参加者の�
 - **同時接続上限**: 8（超過は 429）。
 - **Undo**: Yjs UndoManager で自操作のみ。他者操作は自分の Undo で消さない。
 - **タブ競合**: セッション中は既存タブ競合ガードを無効化（21 章）。セッション外は従来どおり。
-- **再接続**: 切断中は入力を一時ブロック（キューしない）。**2 分以内**の再接続は Yjs 再同期。**2 分超**はセッション脱落→再参加が必要（長時間オフライン完全マージは #78）。
+- **再接続**: 切断中は入力を一時ブロック（キューしない）。**2 分以内**の再接続は Yjs 再同期。**2 分超**はセッション脱落→再参加が必要（長時間オフラインの完全マージは [#78](https://scrum-board-ajs5phscdq-an.a.run.app/items/78?project=5) で**非採用クローズ**。オフライン差分の自動マージはしない）。
 - **全員切断**: 最後の接続切断から TTL 5 分でルーム破棄。可能な範囲で成果物を退避。
 
 ### 41.2 presence（100）
@@ -3850,7 +3850,7 @@ awareness で `{ userId, displayName, color, selectedNodeIds, viewportCenter }` 
 
 - 常時クラウド正本化・共有時クラウド必須（4B・4C。[#66](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5)）— **非採用**（かんばん #66 クローズ）。単独編集の正本は localStorage（39.4 節）。セッション中 DO 正本は本 Phase 採用済みで 4B/4C 対象外
 - 保存のたび自動公開・ポーリング同期（7B・7C。[#68](https://scrum-board-ajs5phscdq-an.a.run.app/items/68?project=5)）— **非採用**（かんばん #68 クローズ）。正本は明示「共有を更新」（7A。39.2 節）
-- 長時間オフラインの完全マージ（[#78](https://scrum-board-jkcejsb6ka-an.a.run.app/items/78?project=5)）
+- 長時間オフラインの完全マージ（[#78](https://scrum-board-ajs5phscdq-an.a.run.app/items/78?project=5)）— **非採用**（かんばん #78 クローズ）。2 分超は脱落・再参加。短時間再接続の Yjs 再同期は本 Phase 採用済み。設計は `docs/superpowers/specs/2026-11-30-phase39-offline-merge-defer-design.md`
 - ポインタ軌跡、音声同時編集（[#79](https://scrum-board-jkcejsb6ka-an.a.run.app/items/79?project=5)）、モバイル専用 UI（[#80](https://scrum-board-jkcejsb6ka-an.a.run.app/items/80?project=5)）
 - 共同編集の監査ログ（[#81](https://scrum-board-jkcejsb6ka-an.a.run.app/items/81?project=5)）、E2E 暗号（[#82](https://scrum-board-jkcejsb6ka-an.a.run.app/items/82?project=5)）
 - コメントのリアルタイム同期・ポーリング・OS／ブラウザ Notification API（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）— **非採用**（かんばん #83 クローズ）。手動再読込・開いたとき・自分の書込み直後のみ。設計は `docs/superpowers/specs/2026-11-30-phase39-comment-rt-defer-design.md`
