@@ -16,6 +16,7 @@ type NodeNoteEditorProps = {
   onBeginNoteEdit: () => MapHistoryGroupLease;
   editDisabled?: boolean;
   onNoteEditorFocusChange?: (focused: boolean) => void;
+  noteFocusRequestToken?: number;
 };
 
 // 選択中のノードの詳細メモの編集。NodeDetailPanel が対象の ID と documentRevision を key にして作り直す
@@ -27,6 +28,7 @@ export function NodeNoteEditor({
   onBeginNoteEdit,
   editDisabled = false,
   onNoteEditorFocusChange,
+  noteFocusRequestToken,
 }: NodeNoteEditorProps) {
   const [mode, setMode] = useState<NodeNoteViewMode>("edit");
   const editing = useNodeNoteEditing({
@@ -44,6 +46,7 @@ export function NodeNoteEditor({
       editing={editDisabled ? null : editing}
       mode={mode}
       onModeChange={setMode}
+      noteFocusRequestToken={noteFocusRequestToken}
     />
   );
 }

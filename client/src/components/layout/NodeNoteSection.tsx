@@ -1,10 +1,12 @@
 import { useId, useRef, type KeyboardEvent } from "react";
+import { useNoteFocusRequestToken } from "@/hooks/useNoteFocusRequestToken";
 import { NodeNoteMarkdown } from "@/components/layout/NodeNoteMarkdown";
 import { getNodeDisplayLabel } from "@/domain/nodes/nodeDisplayLabel";
 import { NODE_NOTE_MAX_LENGTH, formatNodeNoteLength } from "@/domain/nodes/nodeNote";
 import type { NodeNoteEditing } from "@/hooks/useNodeNoteEditing";
 
-export type NodeNoteViewMode = "edit" | "preview";
+export type { NodeNoteFocusViewMode as NodeNoteViewMode } from "@/domain/nodes/noteFocusRequestToken";
+import type { NodeNoteFocusViewMode as NodeNoteViewMode } from "@/domain/nodes/noteFocusRequestToken";
 
 type NodeNoteSectionProps = {
   // 対象ノードのラベル。未選択のときは null
@@ -15,6 +17,8 @@ type NodeNoteSectionProps = {
   editing: NodeNoteEditing | null;
   mode?: NodeNoteViewMode;
   onModeChange?: (mode: NodeNoteViewMode) => void;
+  /** 前回値より増加したとき（初回マウント時の同一値は除く）編集タブへ切り替え、edit モードになってから textarea にフォーカスする */
+  noteFocusRequestToken?: number;
 };
 
 const TAB_BASE_CLASS =
@@ -22,13 +26,14 @@ const TAB_BASE_CLASS =
 const ACTIVE_TAB_CLASS = `${TAB_BASE_CLASS} bg-blue-600 text-white`;
 const INACTIVE_TAB_CLASS = `${TAB_BASE_CLASS} bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-600`;
 
-// 詳細メモの表示だけを受け持つ（状態と副作用は持たない。ID と要素参照にだけ useId / useRef を使う）。値とハンドラは NodeNoteEditor が渡す
+// 詳細メモの表示を受け持つ。フォーカス要求 token の副作用は useNoteFocusRequestToken に委譲。値とハンドラは NodeNoteEditor が渡す
 export function NodeNoteSection({
   targetLabel,
   selectionCount,
   editing,
   mode = "edit",
   onModeChange,
+  noteFocusRequestToken,
 }: NodeNoteSectionProps) {
   const headingId = useId();
   const textareaId = useId();
@@ -43,6 +48,13 @@ export function NodeNoteSection({
 
   const length = editing?.length ?? 0;
   const activeMode: NodeNoteViewMode = editing === null ? "edit" : mode;
+  useNoteFocusRequestToken({
+    noteFocusRequestToken,
+    editing,
+    activeMode,
+    onModeChange,
+    textareaRef,
+  });
 
   // プレビューへ切り替える際、textarea にフォーカスが残っていれば先に blur して未反映の下書きを確定させる（L-473）
   const selectMode = (nextMode: NodeNoteViewMode) => {

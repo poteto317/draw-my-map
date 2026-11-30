@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { FALLBACK_NODE_LABEL } from "@/config/nodeLabel";
-import { NodeNoteSection } from "@/components/layout/NodeNoteSection";
+import { NodeNoteSection, type NodeNoteViewMode } from "@/components/layout/NodeNoteSection";
 import type { NodeNoteEditing } from "@/hooks/useNodeNoteEditing";
 
 function editing(overrides: Partial<NodeNoteEditing> = {}): NodeNoteEditing {
@@ -242,6 +243,74 @@ describe("NodeNoteSection", () => {
     fireEvent.click(screen.getByRole("tab", { name: "編集" }));
     expect(onModeChange).toHaveBeenCalledTimes(1);
     expect(onModeChange).toHaveBeenLastCalledWith("edit");
+  });
+
+  function FocusTokenHarness({ token }: { token?: number }) {
+    const [mode, setMode] = useState<NodeNoteViewMode>("preview");
+    return (
+      <NodeNoteSection
+        targetLabel="a"
+        selectionCount={1}
+        editing={editing()}
+        mode={mode}
+        onModeChange={setMode}
+        noteFocusRequestToken={token}
+      />
+    );
+  }
+
+  it("noteFocusRequestToken が増えると編集タブへ切り替えて textarea にフォーカスする", () => {
+    const { rerender } = render(<FocusTokenHarness token={1} />);
+    expect(screen.getByRole("tab", { name: "プレビュー" })).toHaveAttribute("aria-selected", "true");
+
+    rerender(<FocusTokenHarness token={2} />);
+
+    expect(screen.getByRole("tab", { name: "編集" })).toHaveAttribute("aria-selected", "true");
+    expect(box()).toHaveFocus();
+  });
+
+  it("初回マウントで token が渡されても focus しない", () => {
+    const focusSpy = jest.spyOn(HTMLTextAreaElement.prototype, "focus");
+    render(<FocusTokenHarness token={3} />);
+
+    expect(screen.getByRole("tab", { name: "プレビュー" })).toHaveAttribute("aria-selected", "true");
+    expect(focusSpy).not.toHaveBeenCalled();
+    focusSpy.mockRestore();
+  });
+
+  it("editing が null（読取専用）でも token 増加で textarea.focus を試行する", () => {
+    const focusSpy = jest.spyOn(HTMLTextAreaElement.prototype, "focus");
+    const { rerender } = render(
+      <NodeNoteSection
+        targetLabel="a"
+        selectionCount={1}
+        editing={null}
+        noteFocusRequestToken={0}
+      />,
+    );
+    expect(focusSpy).not.toHaveBeenCalled();
+
+    rerender(
+      <NodeNoteSection
+        targetLabel="a"
+        selectionCount={1}
+        editing={null}
+        noteFocusRequestToken={1}
+      />,
+    );
+
+    expect(focusSpy).toHaveBeenCalled();
+    expect(box()).toBeDisabled();
+    focusSpy.mockRestore();
+  });
+
+  it("noteFocusRequestToken が undefined から数値になっても編集タブへ切り替えて textarea にフォーカスする", () => {
+    const { rerender } = render(<FocusTokenHarness />);
+
+    rerender(<FocusTokenHarness token={1} />);
+
+    expect(screen.getByRole("tab", { name: "編集" })).toHaveAttribute("aria-selected", "true");
+    expect(box()).toHaveFocus();
   });
 
   it("textarea にフォーカスがある状態でプレビュータブを押すと、先に onBlur を呼んでから onModeChange('preview') を呼ぶ（L-473）", () => {

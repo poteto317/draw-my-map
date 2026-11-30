@@ -68,6 +68,7 @@ type NodeDetailPanelProps = {
   onPreviewNote: (id: number, note: string) => boolean;
   onBeginNoteEdit: () => MapHistoryGroupLease;
   onNoteEditorFocusChange?: (focused: boolean) => void;
+  noteFocusRequestToken?: number;
   /** 「AI支援」の節（Phase 32）。MapEditor が useAiAssistDialog の入口の可否と開く関数を渡す */
   aiAssist: AiAssistSectionProps;
   onAddTag: (id: number, input: string) => AddNodeTagOutcome;
@@ -124,6 +125,7 @@ export function NodeDetailPanel({
   onPreviewNote,
   onBeginNoteEdit,
   onNoteEditorFocusChange,
+  noteFocusRequestToken,
   aiAssist,
   onAddTag,
   onRemoveTag,
@@ -207,6 +209,7 @@ export function NodeDetailPanel({
           onBeginNoteEdit={onBeginNoteEdit}
           onNoteEditorFocusChange={onNoteEditorFocusChange}
           editDisabled={attributeEditDisabled}
+          noteFocusRequestToken={noteFocusRequestToken}
         />
       )}
       {nonNodeDetailVisible ? null : <AiAssistSection {...aiAssist} />}
