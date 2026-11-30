@@ -7,6 +7,7 @@ import type {
   ShareNotificationView,
   ShareNotificationsListState,
 } from "@/domain/share/shareNotification";
+import type { ShareNotificationPrefs } from "@/domain/share/shareNotificationPrefs";
 import { SHARE_NOTIFICATION_MESSAGES } from "@/domain/share/shareNotificationMessages";
 import type { OperationNotice } from "@/types/operationNotice";
 
@@ -28,6 +29,9 @@ export type ShareNotificationsControlProps = {
    * インボックス閉鎖は呼び出し側（useShareNotificationsInboxUi）の責務。
    */
   onSelectThread: (threadId: string) => boolean | void;
+  prefs: ShareNotificationPrefs | null;
+  prefsLoading: boolean;
+  onChangePrefs: (patch: Partial<ShareNotificationPrefs>) => void | Promise<void>;
 };
 
 const buttonClassName =
@@ -51,6 +55,9 @@ export function ShareNotificationsControl({
   onMarkRead,
   onMarkAllRead,
   onSelectThread,
+  prefs,
+  prefsLoading,
+  onChangePrefs,
 }: ShareNotificationsControlProps) {
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -122,6 +129,9 @@ export function ShareNotificationsControl({
             onMarkRead={onMarkRead}
             onMarkAllRead={onMarkAllRead}
             onSelectThread={onSelectThread}
+            prefs={prefs}
+            prefsLoading={prefsLoading}
+            onChangePrefs={onChangePrefs}
           />
         </div>
       )}

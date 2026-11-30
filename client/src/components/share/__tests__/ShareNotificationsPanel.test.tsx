@@ -5,6 +5,10 @@ import {
   type ShareNotificationsPanelProps,
 } from "@/components/share/ShareNotificationsPanel";
 import type { ShareNotificationView } from "@/domain/share/shareNotification";
+import {
+  DEFAULT_SHARE_NOTIFICATION_PREFS,
+  type ShareNotificationPrefs,
+} from "@/domain/share/shareNotificationPrefs";
 import { SHARE_NOTIFICATION_MESSAGES } from "@/domain/share/shareNotificationMessages";
 import type { OperationNotice } from "@/types/operationNotice";
 
@@ -34,6 +38,9 @@ function stubProps(
     onMarkRead: jest.fn(async () => undefined),
     onMarkAllRead: jest.fn(async () => undefined),
     onSelectThread: jest.fn(),
+    prefs: DEFAULT_SHARE_NOTIFICATION_PREFS,
+    prefsLoading: false,
+    onChangePrefs: jest.fn(async () => undefined),
     ...overrides,
   };
 }
@@ -169,6 +176,123 @@ describe("ShareNotificationsPanel", () => {
     expect(await screen.findByTestId("share-notifications-notice")).toHaveTextContent(
       SHARE_NOTIFICATION_MESSAGES.markReadFailed,
     );
+  });
+
+  describe("通知設定（設計 §7 トグル極性）", () => {
+    it("ON/OFF が prefs の boolean と一致し、切替で onChangePrefs に対応 patch を渡す", async () => {
+      const user = userEvent.setup();
+      const onChangePrefs = jest.fn(async () => undefined);
+      const prefs: ShareNotificationPrefs = {
+        mutedAll: false,
+        emailEnabled: true,
+        replyEnabled: true,
+        resolveEnabled: false,
+        reopenEnabled: true,
+        mentionEnabled: false,
+      };
+      render(<ShareNotificationsPanel {...stubProps({ prefs, onChangePrefs })} />);
+
+      const mute = screen.getByRole("checkbox", {
+        name: SHARE_NOTIFICATION_MESSAGES.prefsMuteAll,
+      });
+      const reply = screen.getByRole("checkbox", {
+        name: SHARE_NOTIFICATION_MESSAGES.prefsReply,
+      });
+      const resolve = screen.getByRole("checkbox", {
+        name: SHARE_NOTIFICATION_MESSAGES.prefsResolve,
+      });
+      const reopen = screen.getByRole("checkbox", {
+        name: SHARE_NOTIFICATION_MESSAGES.prefsReopen,
+      });
+      const mention = screen.getByRole("checkbox", {
+        name: SHARE_NOTIFICATION_MESSAGES.prefsMention,
+      });
+      const email = screen.getByRole("checkbox", {
+        name: SHARE_NOTIFICATION_MESSAGES.prefsEmail,
+      });
+
+      expect(mute).not.toBeChecked();
+      expect(reply).toBeChecked();
+      expect(resolve).not.toBeChecked();
+      expect(reopen).toBeChecked();
+      expect(mention).not.toBeChecked();
+      expect(email).toBeChecked();
+
+      await user.click(mute);
+      expect(onChangePrefs).toHaveBeenCalledWith({ mutedAll: true });
+      await user.click(reply);
+      expect(onChangePrefs).toHaveBeenCalledWith({ replyEnabled: false });
+      await user.click(resolve);
+      expect(onChangePrefs).toHaveBeenCalledWith({ resolveEnabled: true });
+      await user.click(email);
+      expect(onChangePrefs).toHaveBeenCalledWith({ emailEnabled: false });
+    });
+
+    it("初回 prefsLoading 中（prefs null）は読み込み表示しトグルを出さない", () => {
+      render(
+        <ShareNotificationsPanel
+          {...stubProps({ prefs: null, prefsLoading: true })}
+        />,
+      );
+      expect(screen.getByTestId("share-notifications-prefs")).toBeInTheDocument();
+      expect(screen.getByText(SHARE_NOTIFICATION_MESSAGES.prefsLoading)).toBeInTheDocument();
+      expect(
+        screen.queryByRole("checkbox", { name: SHARE_NOTIFICATION_MESSAGES.prefsMuteAll }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("prefs がある再読込中はトグルを残し disabled にする", () => {
+      render(
+        <ShareNotificationsPanel
+          {...stubProps({
+            prefs: DEFAULT_SHARE_NOTIFICATION_PREFS,
+            prefsLoading: true,
+          })}
+        />,
+      );
+      expect(
+        screen.queryByText(SHARE_NOTIFICATION_MESSAGES.prefsLoading),
+      ).not.toBeInTheDocument();
+      const mute = screen.getByRole("checkbox", {
+        name: SHARE_NOTIFICATION_MESSAGES.prefsMuteAll,
+      });
+      expect(mute).toBeInTheDocument();
+      expect(mute).toBeDisabled();
+    });
+
+    it("prefs が null で読込完了後は節ごと出さない（失敗は notice）", () => {
+      render(
+        <ShareNotificationsPanel
+          {...stubProps({ prefs: null, prefsLoading: false })}
+        />,
+      );
+      expect(screen.queryByTestId("share-notifications-prefs")).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(SHARE_NOTIFICATION_MESSAGES.prefsSectionTitle),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(SHARE_NOTIFICATION_MESSAGES.prefsLoading),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("checkbox", { name: SHARE_NOTIFICATION_MESSAGES.prefsMuteAll }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("prefs 保存失敗 notice は通知パネル枠（share-notifications-notice）に出す（L-166）", async () => {
+      const notice: OperationNotice = {
+        kind: "error",
+        message: SHARE_NOTIFICATION_MESSAGES.prefsSaveFailed,
+      };
+      render(
+        <ShareNotificationsPanel
+          {...stubProps({ notice, noticeSequence: 4 })}
+        />,
+      );
+      expect(await screen.findByTestId("share-notifications-notice")).toHaveTextContent(
+        SHARE_NOTIFICATION_MESSAGES.prefsSaveFailed,
+      );
+      expect(screen.queryByTestId("share-comments-notice")).not.toBeInTheDocument();
+    });
   });
 });
 

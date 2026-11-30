@@ -2,10 +2,12 @@
 
 import { useId } from "react";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
+import { ShareNotificationPrefsSection } from "@/components/share/ShareNotificationPrefsSection";
 import type {
   ShareNotificationView,
   ShareNotificationsListState,
 } from "@/domain/share/shareNotification";
+import type { ShareNotificationPrefs } from "@/domain/share/shareNotificationPrefs";
 import { SHARE_NOTIFICATION_MESSAGES } from "@/domain/share/shareNotificationMessages";
 import type { OperationNotice } from "@/types/operationNotice";
 
@@ -22,6 +24,9 @@ export type ShareNotificationsPanelProps = {
    * void / true は成功扱い。
    */
   onSelectThread: (threadId: string) => boolean | void;
+  prefs: ShareNotificationPrefs | null;
+  prefsLoading: boolean;
+  onChangePrefs: (patch: Partial<ShareNotificationPrefs>) => void | Promise<void>;
 };
 
 const markButtonClassName =
@@ -32,6 +37,7 @@ const itemButtonClassName =
 /**
  * 通知インボックス一覧（所有者ヘッダー／閲覧コメントパネル共用）。
  * 操作の成否はここに出し、コメント操作の ShareNoticeState とは相互クリアしない（L-166）。
+ * 配信設定 UI は ShareNotificationPrefsSection に委譲する。
  */
 export function ShareNotificationsPanel({
   listState,
@@ -42,6 +48,9 @@ export function ShareNotificationsPanel({
   onMarkRead,
   onMarkAllRead,
   onSelectThread,
+  prefs,
+  prefsLoading,
+  onChangePrefs,
 }: ShareNotificationsPanelProps) {
   const headingId = useId();
   const shownNotice = useReannouncedNotice(noticeSequence, notice);
@@ -160,6 +169,12 @@ export function ShareNotificationsPanel({
       )}
 
       {renderBody()}
+
+      <ShareNotificationPrefsSection
+        prefs={prefs}
+        prefsLoading={prefsLoading}
+        onChangePrefs={onChangePrefs}
+      />
     </section>
   );
 }
