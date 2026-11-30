@@ -15,6 +15,7 @@ import { requireOwner, type ShareSession } from "@/domain/share/shareSession";
 import { loadCurrentShareDocument } from "@/server/share/loadCurrentShareDocument";
 import { resolveShareLinkByToken } from "@/server/share/resolveShareLinkByToken";
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
+import type { ShareNotificationStore } from "@/server/share/shareNotificationStore";
 import type {
   ShareLinkRecord,
   SharedMapRecord,
@@ -27,6 +28,7 @@ export type { ShareListItem };
 export type ShareServiceDeps = {
   store: ShareStore;
   commentStore: ShareCommentStore;
+  notificationStore: ShareNotificationStore;
   tokenSecret: string;
   publicOrigin: string;
   nowIso?: () => string;
@@ -100,8 +102,10 @@ async function requireOwnedLink(
   return { ok: true, value: { link, map } };
 }
 
-/** Phase 38 の DDL 未実行（コメントの表が無い）だけは許容し、それ以外の失敗は投げ直す */
-async function ignoreMissingCommentTables(run: () => Promise<void>): Promise<void> {
+/** Phase 38 の DDL 未実行（コメント／通知の表が無い）だけは許容し、それ以外の失敗は投げ直す */
+async function ignoreMissingOptionalShareTables(
+  run: () => Promise<void>,
+): Promise<void> {
   try {
     await run();
   } catch (error) {
@@ -119,7 +123,8 @@ export function createShareService(deps: ShareServiceDeps) {
   const nowIso = deps.nowIso ?? (() => new Date().toISOString());
   const createId = deps.createId ?? defaultId;
   const createToken = deps.createToken ?? defaultToken;
-  const { store, commentStore, tokenSecret, publicOrigin } = deps;
+  const { store, commentStore, notificationStore, tokenSecret, publicOrigin } =
+    deps;
 
   return {
     async listMaps(session: ShareSession): Promise<ShareResult<ShareListItem[]>> {
@@ -432,8 +437,15 @@ export function createShareService(deps: ShareServiceDeps) {
         }
         await store.deleteLinksByMap(mapId);
         await store.deleteRevisionsByMap(mapId);
-        await ignoreMissingCommentTables(() => commentStore.deleteCommentsByMap(mapId));
-        await ignoreMissingCommentTables(() => commentStore.deleteThreadsByMap(mapId));
+        await ignoreMissingOptionalShareTables(() =>
+          commentStore.deleteCommentsByMap(mapId),
+        );
+        await ignoreMissingOptionalShareTables(() =>
+          commentStore.deleteThreadsByMap(mapId),
+        );
+        await ignoreMissingOptionalShareTables(() =>
+          notificationStore.deleteBySharedMapId(mapId),
+        );
         await store.deleteMap(mapId);
         return { ok: true, value: { sharedMapId: mapId } };
       } catch {

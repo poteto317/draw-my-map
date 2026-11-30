@@ -243,5 +243,37 @@ export function createMemoryShareCommentStore(
       guard("deleteThreadsByMap");
       removeWhere(threads, (t) => t.sharedMapId === sharedMapId);
     },
+
+    async listParticipants(sharedMapId) {
+      guard("listParticipants");
+      const latestByUser = new Map<
+        string,
+        { displayName: string; createdAt: string; id: string }
+      >();
+      for (const c of comments) {
+        if (c.sharedMapId !== sharedMapId) continue;
+        const prev = latestByUser.get(c.authorUserId);
+        if (
+          !prev ||
+          c.createdAt > prev.createdAt ||
+          (c.createdAt === prev.createdAt && c.id > prev.id)
+        ) {
+          latestByUser.set(c.authorUserId, {
+            displayName: c.authorName,
+            createdAt: c.createdAt,
+            id: c.id,
+          });
+        }
+      }
+      return [...latestByUser.entries()]
+        .map(([userId, { displayName }]) => ({ userId, displayName }))
+        .sort((a, b) => {
+          if (a.displayName !== b.displayName) {
+            return a.displayName < b.displayName ? -1 : 1;
+          }
+          if (a.userId !== b.userId) return a.userId < b.userId ? -1 : 1;
+          return 0;
+        });
+    },
   };
 }
