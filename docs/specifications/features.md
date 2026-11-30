@@ -3851,7 +3851,9 @@ awareness で `{ userId, displayName, color, selectedNodeIds, viewportCenter }` 
 - 常時クラウド正本化・共有時クラウド必須（4B・4C。[#66](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5)）— **非採用**（かんばん #66 クローズ）。単独編集の正本は localStorage（39.4 節）。セッション中 DO 正本は本 Phase 採用済みで 4B/4C 対象外
 - 保存のたび自動公開・ポーリング同期（7B・7C。[#68](https://scrum-board-ajs5phscdq-an.a.run.app/items/68?project=5)）— **非採用**（かんばん #68 クローズ）。正本は明示「共有を更新」（7A。39.2 節）
 - 長時間オフラインの完全マージ（[#78](https://scrum-board-ajs5phscdq-an.a.run.app/items/78?project=5)）— **非採用**（かんばん #78 クローズ）。2 分超は脱落・再参加。短時間再接続の Yjs 再同期は本 Phase 採用済み。設計は `docs/superpowers/specs/2026-11-30-phase39-offline-merge-defer-design.md`
-- ポインタ軌跡、音声同時編集（[#79](https://scrum-board-jkcejsb6ka-an.a.run.app/items/79?project=5)）、モバイル専用 UI（[#80](https://scrum-board-jkcejsb6ka-an.a.run.app/items/80?project=5)）
+- ポインタ軌跡（連続送信・マウスカーソル追従 UI。ROADMAP の「カーソル」は選択位置・視点の意味）
+- 音声の同時編集チャネル（[#79](https://scrum-board-ajs5phscdq-an.a.run.app/items/79?project=5)）— **非採用**（かんばん #79 クローズ）。共同編集セッション上の音声同時利用・音声チャネルは実装しない。単独編集の音声入力（Phase 36）は従来どおり。設計は `docs/superpowers/specs/2026-11-30-phase39-voice-collab-defer-design.md`
+- モバイル専用 UI（[#80](https://scrum-board-jkcejsb6ka-an.a.run.app/items/80?project=5)）
 - 共同編集の監査ログ（[#81](https://scrum-board-jkcejsb6ka-an.a.run.app/items/81?project=5)）、E2E 暗号（[#82](https://scrum-board-jkcejsb6ka-an.a.run.app/items/82?project=5)）
 - コメントのリアルタイム同期・ポーリング・OS／ブラウザ Notification API（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）— **非採用**（かんばん #83 クローズ）。手動再読込・開いたとき・自分の書込み直後のみ。設計は `docs/superpowers/specs/2026-11-30-phase39-comment-rt-defer-design.md`
 - ログインなし edit、PartyKit、OT / LWW 全文置換
