@@ -3812,7 +3812,7 @@ Jest（jsdom）で本文の正規化・能力判定・分類、コメント／�
 
 ## 41. リアルタイム共同編集（Phase 39）
 
-Phase 39 の候補099（リアルタイム共同編集）・100（参加者の選択位置・カーソル表示）の仕様です。設計は `docs/superpowers/specs/2026-11-27-phase39-realtime-collab-design.md`。単独編集は従来どおり `localStorage` 正本です。**共同編集セッション中だけ** Yjs 文書を Cloudflare Durable Object（DO）ルームに置き、終了時に MapDocument V3 へ写します。常時クラウド正本（4B・4C）は非採用でかんばん #66 をクローズしました（39.4 節）。共有スナップショットの自動更新・ポーリング（7B・7C）は非採用でかんばん #68 をクローズしました（39.2 節）。コメントのリアルタイム化・ポーリングは **非採用**（かんばん [#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5) クローズ）。手動再読込等は 40 章。
+Phase 39 の候補099（リアルタイム共同編集）・100（参加者の選択位置・カーソル表示）の仕様です。設計は `docs/superpowers/specs/2026-11-27-phase39-realtime-collab-design.md`。単独編集は従来どおり `localStorage` 正本です。**共同編集セッション中だけ** Yjs 文書を Cloudflare Durable Object（DO）ルームに置き、終了時に MapDocument V3 へ写します。常時クラウド正本（4B・4C）は非採用でかんばん #66 をクローズしました（39.4 節）。共有スナップショットの自動更新・ポーリング（7B・7C）は非採用でかんばん #68 をクローズしました（39.2 節）。コメントのリアルタイム同期・ポーリング・OS／ブラウザ Notification API（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）は **非採用**（かんばん #83 クローズ）。手動再読込・開いたとき・自分の書込み直後のみ（40 章）。設計は `docs/superpowers/specs/2026-11-30-phase39-comment-rt-defer-design.md`。
 
 ### 41.1 正本の切替と ACL
 
