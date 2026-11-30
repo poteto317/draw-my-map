@@ -18,6 +18,10 @@ import {
   SHARE_NOTIFICATION_MESSAGES,
 } from "@/domain/share/shareNotificationMessages";
 import {
+  isShareNotificationPrefs,
+  type ShareNotificationPrefs,
+} from "@/domain/share/shareNotificationPrefs";
+import {
   clearShareNotice,
   createEmptyShareNotice,
   publishShareError,
@@ -50,6 +54,9 @@ export type ShareNotificationsController = {
   reload: () => Promise<void>;
   markRead: (ids: readonly string[]) => Promise<ShareResult<ShareNotificationsReadValue>>;
   markAllRead: () => Promise<ShareResult<ShareNotificationsReadValue>>;
+  prefs: ShareNotificationPrefs | null;
+  prefsLoading: boolean;
+  savePrefs: (patch: Partial<ShareNotificationPrefs>) => Promise<void>;
   notice: OperationNotice | null;
   noticeSequence: number;
 };
@@ -61,10 +68,19 @@ type ListSnapshot = {
   readonly unreadCount: number;
 };
 
+type PrefsSnapshot = {
+  readonly key: string;
+  readonly prefs: ShareNotificationPrefs | null;
+  readonly prefsLoading: boolean;
+};
+
 /**
  * 通知一覧の取得と既読（I/O・状態）。形チェックと既読マージは domain の純関数へ委譲。
  * 世代（generationKey）と一覧の要求番号の両方で古い応答を捨てる（L-037 / L-040）。
- * ok のときだけ一覧・未読を差し替える（L-001）。成否は ShareNoticeState、インボックス行は載せない（L-166）。
+ * ok のときだけ一覧・未読を差し替える（L-001）。prefs も同様に、読込済み後の失敗は残して notice のみ。
+ * 成否は ShareNoticeState、インボックス行は載せない（L-166）。
+ * prefs の notice も同じ通知枠（コメント ShareNotice とは相互クリアしない。L-166）。
+ * savePrefs 成功時は prefs 要求番号を進め、並行の 2 回目は busy notice（沈黙拒否しない）。
  */
 export function useShareNotifications({
   generationKey,
@@ -87,6 +103,11 @@ export function useShareNotifications({
     notifications: [],
     unreadCount: 0,
   }));
+  const [prefsSnapshot, setPrefsSnapshot] = useState<PrefsSnapshot>(() => ({
+    key: generationKey,
+    prefs: null,
+    prefsLoading: false,
+  }));
   const [noticeState, setNoticeState] = useState<ShareNoticeState>(createEmptyShareNotice);
 
   if (snapshot.key !== generationKey) {
@@ -96,17 +117,25 @@ export function useShareNotifications({
       notifications: [],
       unreadCount: 0,
     });
+    setPrefsSnapshot({
+      key: generationKey,
+      prefs: null,
+      prefsLoading: false,
+    });
     setNoticeState(clearShareNotice);
   }
 
   const generationRef = useRef(0);
   const listRequestSeqRef = useRef(0);
+  const prefsRequestSeqRef = useRef(0);
   /** 書込み中の世代番号（null = 無し）。前の主体の書込みで新しい主体を拒否しない */
   const writeInFlightGenerationRef = useRef<number | null>(null);
+  const prefsWriteInFlightGenerationRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     generationRef.current += 1;
     listRequestSeqRef.current += 1;
+    prefsRequestSeqRef.current += 1;
   }, [generationKey]);
 
   const canFetch = scope !== null && enabled;
@@ -159,6 +188,36 @@ export function useShareNotifications({
     [resolveClient],
   );
 
+  const fetchPrefs = useCallback(
+    async (target: ShareCommentsScope): Promise<void> => {
+      const generation = generationRef.current;
+      prefsRequestSeqRef.current += 1;
+      const requestSeq = prefsRequestSeqRef.current;
+      setPrefsSnapshot((prev) => ({ ...prev, prefsLoading: true }));
+      const result = await resolveClient().getNotificationPrefs(target);
+      if (generation !== generationRef.current || requestSeq !== prefsRequestSeqRef.current) {
+        return;
+      }
+      if (result.ok && isShareNotificationPrefs(result.value)) {
+        setPrefsSnapshot((prev) => ({
+          ...prev,
+          prefs: result.value,
+          prefsLoading: false,
+        }));
+        return;
+      }
+      // L-001: 読み込み済みなら prefs を残し notice のみ。未読込／世代リセット後は null のまま
+      setPrefsSnapshot((prev) => ({
+        ...prev,
+        prefsLoading: false,
+      }));
+      setNoticeState((prev) =>
+        publishShareError(prev, SHARE_NOTIFICATION_MESSAGES.prefsLoadFailed),
+      );
+    },
+    [resolveClient],
+  );
+
   useEffect(() => {
     if (!canFetch || scope === null) return;
     void (async () => {
@@ -166,18 +225,22 @@ export function useShareNotifications({
       if (next === null) return;
       applyFetchResult(next);
     })();
-  }, [scope, generationKey, enabled, canFetch, fetchList, applyFetchResult]);
+    void (async () => {
+      await fetchPrefs(scope);
+    })();
+  }, [scope, generationKey, enabled, canFetch, fetchList, fetchPrefs, applyFetchResult]);
 
   // 手動再読み込み・書込み成功直後は enabled に依らず取り直す（バッジ用。パネル閉じ中でも可）
+  // list / prefs の両方を待ち、await reload() で prefsLoading・notice まで落ち着かせる
   const reload = useCallback(async (): Promise<void> => {
     if (scope === null) return;
     setSnapshot((prev) =>
       prev.listState === "ready" ? prev : { ...prev, listState: "loading", notifications: [], unreadCount: 0 },
     );
-    const next = await fetchList(scope);
+    const [next] = await Promise.all([fetchList(scope), fetchPrefs(scope)]);
     if (next === null) return;
     applyFetchResult(next);
-  }, [scope, fetchList, applyFetchResult]);
+  }, [scope, fetchList, fetchPrefs, applyFetchResult]);
 
   const runMarkRead = useCallback(
     async (
@@ -234,6 +297,44 @@ export function useShareNotifications({
     [runMarkRead],
   );
 
+  const savePrefs = useCallback(
+    async (patch: Partial<ShareNotificationPrefs>): Promise<void> => {
+      if (scope === null) return;
+      const generation = generationRef.current;
+      if (prefsWriteInFlightGenerationRef.current === generation) {
+        setNoticeState((prev) =>
+          publishShareError(prev, SHARE_NOTIFICATION_MESSAGES.prefsSaveBusy),
+        );
+        return;
+      }
+      prefsWriteInFlightGenerationRef.current = generation;
+      setNoticeState(clearShareNotice);
+      let result: ShareResult<ShareNotificationPrefs>;
+      try {
+        result = await resolveClient().patchNotificationPrefs(scope, patch);
+      } finally {
+        if (prefsWriteInFlightGenerationRef.current === generation) {
+          prefsWriteInFlightGenerationRef.current = null;
+        }
+      }
+      if (generation !== generationRef.current) return;
+      if (!result.ok || !isShareNotificationPrefs(result.value)) {
+        setNoticeState((prev) =>
+          publishShareError(prev, SHARE_NOTIFICATION_MESSAGES.prefsSaveFailed),
+        );
+        return;
+      }
+      // 書込み前に始まった prefs GET の応答で、この結果を上書きさせない（L-040）
+      prefsRequestSeqRef.current += 1;
+      setPrefsSnapshot((prev) => ({
+        ...prev,
+        prefs: result.value,
+        prefsLoading: false,
+      }));
+    },
+    [resolveClient, scope],
+  );
+
   const current = snapshot.key === generationKey ? snapshot : null;
   const storedListState = current?.listState ?? "idle";
   const listState: ShareNotificationsListState =
@@ -243,6 +344,8 @@ export function useShareNotifications({
     current !== null
     && (current.listState === "ready" || current.listState === "error");
 
+  const currentPrefs = prefsSnapshot.key === generationKey ? prefsSnapshot : null;
+
   return {
     listState,
     notifications: showList ? current.notifications : [],
@@ -250,6 +353,9 @@ export function useShareNotifications({
     reload,
     markRead,
     markAllRead,
+    prefs: currentPrefs?.prefs ?? null,
+    prefsLoading: currentPrefs?.prefsLoading ?? false,
+    savePrefs,
     notice: noticeState.notice,
     noticeSequence: noticeState.sequence,
   };

@@ -5,7 +5,15 @@ import type {
   ShareNotificationsListValue,
   ShareNotificationsReadValue,
 } from "@/domain/share/shareNotification";
+import {
+  DEFAULT_SHARE_NOTIFICATION_PREFS,
+  type ShareNotificationPrefs,
+} from "@/domain/share/shareNotificationPrefs";
 import { SHARE_NOTIFICATION_MESSAGES } from "@/domain/share/shareNotificationMessages";
+import {
+  createEmptyShareNotice,
+  publishShareError,
+} from "@/domain/share/shareNotice";
 import type { ShareResult } from "@/domain/share/shareResult";
 import {
   useShareNotifications,
@@ -66,6 +74,20 @@ function createApi(
     ),
     listParticipants: jest.fn(
       async () => ({ ok: true, value: { participants: [] } }),
+    ),
+    getNotificationPrefs: jest.fn(
+      async () =>
+        ({
+          ok: true,
+          value: DEFAULT_SHARE_NOTIFICATION_PREFS,
+        }) as ShareResult<ShareNotificationPrefs>,
+    ),
+    patchNotificationPrefs: jest.fn(
+      async (_scope, patch) =>
+        ({
+          ok: true,
+          value: { ...DEFAULT_SHARE_NOTIFICATION_PREFS, ...patch },
+        }) as ShareResult<ShareNotificationPrefs>,
     ),
     ...overrides,
   } as jest.Mocked<ShareNotificationsApiClient>;
@@ -497,6 +519,280 @@ describe("useShareNotifications", () => {
       expect(api.markRead).not.toHaveBeenCalled();
       expect(result.current.notice).toBe(previousNotice);
       expect(result.current.noticeSequence).toBe(previousSequence);
+    });
+  });
+
+  describe("notification prefs", () => {
+    it("enabled と scope が揃うと prefs を取得する", async () => {
+      const prefs: ShareNotificationPrefs = {
+        ...DEFAULT_SHARE_NOTIFICATION_PREFS,
+        mutedAll: true,
+      };
+      const api = createApi({
+        getNotificationPrefs: jest.fn(
+          async () => ({ ok: true, value: prefs }) as ShareResult<ShareNotificationPrefs>,
+        ),
+      });
+      const { result } = renderNotifications({ api });
+      await waitFor(() => expect(result.current.prefs).toEqual(prefs));
+      expect(api.getNotificationPrefs).toHaveBeenCalledWith(OWNER_SCOPE);
+      expect(result.current.prefsLoading).toBe(false);
+    });
+
+    it("prefs 取得中は prefsLoading で prefs は null", async () => {
+      const pending = deferred<ShareResult<ShareNotificationPrefs>>();
+      const api = createApi({
+        getNotificationPrefs: jest.fn(() => pending.promise),
+      });
+      const { result } = renderNotifications({ api });
+      await waitFor(() => expect(result.current.prefsLoading).toBe(true));
+      expect(result.current.prefs).toBeNull();
+
+      await act(async () => {
+        pending.resolve({ ok: true, value: DEFAULT_SHARE_NOTIFICATION_PREFS });
+      });
+      await waitFor(() => expect(result.current.prefsLoading).toBe(false));
+      expect(result.current.prefs).toEqual(DEFAULT_SHARE_NOTIFICATION_PREFS);
+    });
+
+    it("初回 prefs 取得失敗は notice（sequence）を進め prefs は null のまま", async () => {
+      const api = createApi({
+        getNotificationPrefs: jest.fn(
+          async () =>
+            ({ ok: false, reason: "storage-error" }) as ShareResult<ShareNotificationPrefs>,
+        ),
+      });
+      const { result } = renderNotifications({ api });
+      await waitFor(() => expect(result.current.listState).toBe("ready"));
+      await waitFor(() => expect(result.current.prefsLoading).toBe(false));
+      expect(result.current.prefs).toBeNull();
+      expect(result.current.notice).toEqual({
+        kind: "error",
+        message: SHARE_NOTIFICATION_MESSAGES.prefsLoadFailed,
+      });
+      expect(result.current.noticeSequence).toBeGreaterThan(0);
+    });
+
+    it("読み込み済み後の prefs 取得失敗は直前の prefs を残し notice のみ（L-001）", async () => {
+      const api = createApi();
+      const { result } = renderNotifications({ api });
+      await waitFor(() => expect(result.current.prefs).toEqual(DEFAULT_SHARE_NOTIFICATION_PREFS));
+      const previous = result.current.prefs;
+
+      api.getNotificationPrefs.mockResolvedValueOnce({
+        ok: false,
+        reason: "storage-error",
+      });
+      await act(async () => {
+        await result.current.reload();
+      });
+      expect(result.current.prefs).toBe(previous);
+      expect(result.current.prefsLoading).toBe(false);
+      expect(result.current.notice).toEqual({
+        kind: "error",
+        message: SHARE_NOTIFICATION_MESSAGES.prefsLoadFailed,
+      });
+    });
+
+    it("await reload() は prefs 取得完了まで待ち prefsLoading / notice を落ち着かせる", async () => {
+      const api = createApi();
+      const { result } = renderNotifications({ api });
+      await waitFor(() => expect(result.current.prefs).toEqual(DEFAULT_SHARE_NOTIFICATION_PREFS));
+
+      const pendingPrefs = deferred<ShareResult<ShareNotificationPrefs>>();
+      const pendingList = deferred<ShareResult<ShareNotificationsListValue>>();
+      api.getNotificationPrefs.mockImplementationOnce(() => pendingPrefs.promise);
+      api.list.mockImplementationOnce(() => pendingList.promise);
+
+      let reloadPromise!: Promise<void>;
+      act(() => {
+        reloadPromise = result.current.reload();
+      });
+      await waitFor(() => expect(result.current.prefsLoading).toBe(true));
+
+      let reloadSettled = false;
+      const tracked = reloadPromise.then(() => {
+        reloadSettled = true;
+      });
+
+      await act(async () => {
+        pendingList.resolve({ ok: true, value: listValue() });
+      });
+      // list だけ終わっても reload は prefs 待ちのまま
+      await Promise.resolve();
+      expect(reloadSettled).toBe(false);
+      expect(result.current.prefsLoading).toBe(true);
+
+      await act(async () => {
+        pendingPrefs.resolve({
+          ok: false,
+          reason: "storage-error",
+        });
+        await tracked;
+      });
+      expect(result.current.prefsLoading).toBe(false);
+      expect(result.current.prefs).toEqual(DEFAULT_SHARE_NOTIFICATION_PREFS);
+      expect(result.current.notice).toEqual({
+        kind: "error",
+        message: SHARE_NOTIFICATION_MESSAGES.prefsLoadFailed,
+      });
+    });
+
+    it("prefs 取得失敗後の reload は prefs も取り直し成功で復帰する", async () => {
+      const api = createApi({
+        getNotificationPrefs: jest
+          .fn()
+          .mockResolvedValueOnce({
+            ok: false,
+            reason: "storage-error",
+          } as ShareResult<ShareNotificationPrefs>)
+          .mockResolvedValue({
+            ok: true,
+            value: DEFAULT_SHARE_NOTIFICATION_PREFS,
+          } as ShareResult<ShareNotificationPrefs>),
+      });
+      const { result } = renderNotifications({ api });
+      await waitFor(() => expect(result.current.prefsLoading).toBe(false));
+      expect(result.current.prefs).toBeNull();
+      expect(result.current.notice?.message).toBe(
+        SHARE_NOTIFICATION_MESSAGES.prefsLoadFailed,
+      );
+
+      await act(async () => {
+        await result.current.reload();
+      });
+      expect(result.current.prefs).toEqual(DEFAULT_SHARE_NOTIFICATION_PREFS);
+      expect(result.current.prefsLoading).toBe(false);
+      expect(api.getNotificationPrefs).toHaveBeenCalledTimes(2);
+      expect(result.current.notice).toBeNull();
+    });
+
+    it("savePrefs 成功で prefs を差し替え、失敗は notice のみで prefs を残す", async () => {
+      const api = createApi();
+      const { result } = renderNotifications({ api });
+      await waitFor(() => expect(result.current.prefs).toEqual(DEFAULT_SHARE_NOTIFICATION_PREFS));
+
+      await act(async () => {
+        await result.current.savePrefs({ mutedAll: true });
+      });
+      expect(api.patchNotificationPrefs).toHaveBeenCalledWith(OWNER_SCOPE, { mutedAll: true });
+      expect(result.current.prefs?.mutedAll).toBe(true);
+      expect(result.current.notice).toBeNull();
+
+      api.patchNotificationPrefs.mockResolvedValueOnce({
+        ok: false,
+        reason: "storage-error",
+      });
+      const previous = result.current.prefs;
+      const sequence = result.current.noticeSequence;
+      await act(async () => {
+        await result.current.savePrefs({ emailEnabled: false });
+      });
+      expect(result.current.prefs).toBe(previous);
+      expect(result.current.notice).toEqual({
+        kind: "error",
+        message: SHARE_NOTIFICATION_MESSAGES.prefsSaveFailed,
+      });
+      expect(result.current.noticeSequence).toBeGreaterThan(sequence);
+    });
+
+    it("再読み込み中に savePrefs が成功し、後から届いた古い prefs GET は捨てる（L-040）", async () => {
+      const api = createApi();
+      const { result } = renderNotifications({ api });
+      await waitFor(() => expect(result.current.prefs).toEqual(DEFAULT_SHARE_NOTIFICATION_PREFS));
+
+      const stale = deferred<ShareResult<ShareNotificationPrefs>>();
+      api.getNotificationPrefs.mockImplementationOnce(() => stale.promise);
+      let reloadPromise!: Promise<void>;
+      act(() => {
+        reloadPromise = result.current.reload();
+      });
+      await act(async () => {
+        await result.current.savePrefs({ mutedAll: true });
+      });
+      expect(result.current.prefs?.mutedAll).toBe(true);
+
+      await act(async () => {
+        stale.resolve({
+          ok: true,
+          value: { ...DEFAULT_SHARE_NOTIFICATION_PREFS, mutedAll: false },
+        });
+        await reloadPromise;
+      });
+      expect(result.current.prefs?.mutedAll).toBe(true);
+    });
+
+    it("同じ世代の並行 savePrefs は 2 回目を拒否し busy notice を出す", async () => {
+      const pending = deferred<ShareResult<ShareNotificationPrefs>>();
+      const api = createApi({
+        patchNotificationPrefs: jest.fn(() => pending.promise),
+      });
+      const { result } = renderNotifications({ api });
+      await waitFor(() => expect(result.current.prefs).toEqual(DEFAULT_SHARE_NOTIFICATION_PREFS));
+
+      let firstPromise!: Promise<void>;
+      act(() => {
+        firstPromise = result.current.savePrefs({ mutedAll: true });
+      });
+      await act(async () => {
+        await result.current.savePrefs({ emailEnabled: false });
+      });
+      expect(api.patchNotificationPrefs).toHaveBeenCalledTimes(1);
+      expect(result.current.notice).toEqual({
+        kind: "error",
+        message: SHARE_NOTIFICATION_MESSAGES.prefsSaveBusy,
+      });
+
+      await act(async () => {
+        pending.resolve({
+          ok: true,
+          value: { ...DEFAULT_SHARE_NOTIFICATION_PREFS, mutedAll: true },
+        });
+        await firstPromise;
+      });
+      expect(result.current.prefs?.mutedAll).toBe(true);
+      expect(result.current.prefs?.emailEnabled).toBe(true);
+    });
+
+    /**
+     * L-166: prefs / 通知の ShareNoticeState は hook 内の独立 state。
+     * コメント操作の ShareNoticeState は別コントローラ（useShareCommentsController 等）が持つため、
+     * 通知側の clear／publish はコメント notice オブジェクトを共有・書き換えない。
+     * Panel 側は share-notifications-notice 枠のみ（ShareNotificationsPanel.test でも確認）。
+     */
+    it("prefs の notice は通知用 state に閉じ、外部コメント ShareNotice を消さない（L-166）", async () => {
+      const commentNotice = publishShareError(
+        createEmptyShareNotice(),
+        "コメントの操作に失敗しました。",
+      );
+      const api = createApi({
+        getNotificationPrefs: jest
+          .fn()
+          .mockResolvedValueOnce({
+            ok: false,
+            reason: "storage-error",
+          } as ShareResult<ShareNotificationPrefs>)
+          .mockResolvedValue({
+            ok: true,
+            value: DEFAULT_SHARE_NOTIFICATION_PREFS,
+          } as ShareResult<ShareNotificationPrefs>),
+      });
+      const { result } = renderNotifications({ api });
+      await waitFor(() =>
+        expect(result.current.notice?.message).toBe(
+          SHARE_NOTIFICATION_MESSAGES.prefsLoadFailed,
+        ),
+      );
+      expect(commentNotice.notice?.message).toBe("コメントの操作に失敗しました。");
+      expect(commentNotice.sequence).toBe(1);
+
+      // 通知側の再取得で notice をクリアしてもコメント側は触らない
+      await act(async () => {
+        await result.current.reload();
+      });
+      await waitFor(() => expect(result.current.notice).toBeNull());
+      expect(commentNotice.notice?.message).toBe("コメントの操作に失敗しました。");
+      expect(commentNotice.sequence).toBe(1);
     });
   });
 });
