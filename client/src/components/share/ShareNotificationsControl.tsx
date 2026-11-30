@@ -23,7 +23,10 @@ export type ShareNotificationsControlProps = {
   noticeSequence: number;
   onMarkRead: (ids: readonly string[]) => void | Promise<void>;
   onMarkAllRead: () => void | Promise<void>;
-  /** false = 選択拒否（インボックスを閉じない）。void / true は成功 */
+  /**
+   * false = 選択拒否（既読にしない）。void / true は成功。
+   * インボックス閉鎖は呼び出し側（useShareNotificationsInboxUi）の責務。
+   */
   onSelectThread: (threadId: string) => boolean | void;
 };
 
@@ -118,12 +121,7 @@ export function ShareNotificationsControl({
             noticeSequence={noticeSequence}
             onMarkRead={onMarkRead}
             onMarkAllRead={onMarkAllRead}
-            onSelectThread={(threadId) => {
-              const opened = onSelectThread(threadId);
-              if (opened === false) return false;
-              onClose();
-              return true;
-            }}
+            onSelectThread={onSelectThread}
           />
         </div>
       )}

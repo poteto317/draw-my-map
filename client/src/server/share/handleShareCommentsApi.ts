@@ -12,18 +12,14 @@ import type {
   CommentAccess,
   ShareCommentService,
 } from "@/server/share/shareCommentService";
+import { processShareCommentWriteRateLimiter } from "@/server/share/shareRateLimit";
+import { shareResultResponse } from "@/server/share/shareResponses";
 import {
-  processShareCommentWriteRateLimiter,
-  processShareOwnerRateLimiter,
-  processShareViewRateLimiter,
-  shareOwnerRateKey,
-  shareViewRateKeys,
-} from "@/server/share/shareRateLimit";
-import {
-  SHARE_PRIVATE_NO_STORE,
-  shareResultResponse,
-  withViewResponseHeaders,
-} from "@/server/share/shareResponses";
+  isJsonContentType,
+  respond,
+  takeScopeRateLimit,
+  withScopeHeaders,
+} from "@/server/share/shareScopeHttp";
 
 /** 作成で許すキー。表示名系（authorName / displayName など）は受け取らない（L-1032） */
 const CREATE_THREAD_KEYS: ReadonlySet<string> = new Set(["nodeId", "body"]);
@@ -37,43 +33,6 @@ const UNAUTHENTICATED = { ok: false, reason: "unauthenticated" } as const;
 
 function resolveCommentService(deps: ShareApiDeps): ShareCommentService {
   return createShareCommentServiceFromApiDeps(deps);
-}
-
-/** 応答ヘッダー: 成否とも他人のコメントを中間キャッシュに残さない。トークン経路は Referer も止める */
-function withScopeHeaders(
-  scope: ShareCommentsScope,
-  response: Response,
-): Response {
-  if (scope.kind === "token") return withViewResponseHeaders(response);
-  response.headers.set("Cache-Control", SHARE_PRIVATE_NO_STORE);
-  return response;
-}
-
-function respond<T>(
-  scope: ShareCommentsScope,
-  result: ShareResult<T>,
-): Response {
-  return withScopeHeaders(scope, shareResultResponse(result));
-}
-
-/** 判定順 1: 経路のレート制限（トークン経路は閲覧と同じ枠、所有者経路は所有者 API と同じ枠） */
-async function takeScopeRateLimit(
-  request: Request,
-  scope: ShareCommentsScope,
-  deps: ShareApiDeps,
-): Promise<boolean> {
-  if (scope.kind === "token") {
-    const limiter = deps.viewRateLimiter ?? processShareViewRateLimiter;
-    const [ipKey, tokenKey] = shareViewRateKeys(
-      clientIpFromRequest(request),
-      scope.token,
-      deps.tokenSecret,
-    );
-    return limiter.take(ipKey) && limiter.take(tokenKey);
-  }
-  const session = await deps.getSession();
-  const limiter = deps.ownerRateLimiter ?? processShareOwnerRateLimiter;
-  return limiter.take(shareOwnerRateKey(session));
 }
 
 /** 判定順 3: 書込みの枠。resolveAccess で 404 / 401 を確定した後にだけ取る */
@@ -121,11 +80,6 @@ async function handleCommentRequest<T>(
   return outcome instanceof Response
     ? withScopeHeaders(scope, outcome)
     : respond(scope, outcome);
-}
-
-function isJsonContentType(request: Request): boolean {
-  const mediaType = (request.headers.get("content-type") ?? "").split(";")[0];
-  return mediaType.trim().toLowerCase() === "application/json";
 }
 
 /** 判定順 4: Content-Type → サイズ（413）→ JSON オブジェクト・許すキー（400） */

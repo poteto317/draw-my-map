@@ -7,10 +7,7 @@ import type {
   ShareNotificationsReadValue,
 } from "@/domain/share/shareNotification";
 import type { ShareResult } from "@/domain/share/shareResult";
-import {
-  clientIpFromRequest,
-  type ShareApiDeps,
-} from "@/server/share/handleShareApi";
+import type { ShareApiDeps } from "@/server/share/handleShareApi";
 import {
   createShareCommentServiceFromApiDeps,
   createShareNotificationServiceFromApiDeps,
@@ -21,17 +18,13 @@ import type {
   ShareCommentService,
 } from "@/server/share/shareCommentService";
 import type { ShareNotificationService } from "@/server/share/shareNotificationService";
+import { shareResultResponse } from "@/server/share/shareResponses";
 import {
-  processShareOwnerRateLimiter,
-  processShareViewRateLimiter,
-  shareOwnerRateKey,
-  shareViewRateKeys,
-} from "@/server/share/shareRateLimit";
-import {
-  SHARE_PRIVATE_NO_STORE,
-  shareResultResponse,
-  withViewResponseHeaders,
-} from "@/server/share/shareResponses";
+  isJsonContentType,
+  respond,
+  takeScopeRateLimit,
+  withScopeHeaders,
+} from "@/server/share/shareScopeHttp";
 
 /** 既読 body で許すキー（ids のみ。表示名系は受け取らない） */
 const MARK_READ_KEYS: ReadonlySet<string> = new Set(["ids"]);
@@ -50,42 +43,6 @@ function resolveNotificationService(
   deps: ShareApiDeps,
 ): ShareNotificationService {
   return createShareNotificationServiceFromApiDeps(deps);
-}
-
-function withScopeHeaders(
-  scope: ShareCommentsScope,
-  response: Response,
-): Response {
-  if (scope.kind === "token") return withViewResponseHeaders(response);
-  response.headers.set("Cache-Control", SHARE_PRIVATE_NO_STORE);
-  return response;
-}
-
-function respond<T>(
-  scope: ShareCommentsScope,
-  result: ShareResult<T>,
-): Response {
-  return withScopeHeaders(scope, shareResultResponse(result));
-}
-
-/** 一覧と同じ読み取り枠（書込み枠は取らない） */
-async function takeScopeRateLimit(
-  request: Request,
-  scope: ShareCommentsScope,
-  deps: ShareApiDeps,
-): Promise<boolean> {
-  if (scope.kind === "token") {
-    const limiter = deps.viewRateLimiter ?? processShareViewRateLimiter;
-    const [ipKey, tokenKey] = shareViewRateKeys(
-      clientIpFromRequest(request),
-      scope.token,
-      deps.tokenSecret,
-    );
-    return limiter.take(ipKey) && limiter.take(tokenKey);
-  }
-  const session = await deps.getSession();
-  const limiter = deps.ownerRateLimiter ?? processShareOwnerRateLimiter;
-  return limiter.take(shareOwnerRateKey(session));
 }
 
 /**
@@ -120,11 +77,6 @@ async function handleNotificationRequest<T>(
   return outcome instanceof Response
     ? withScopeHeaders(scope, outcome)
     : respond(scope, outcome);
-}
-
-function isJsonContentType(request: Request): boolean {
-  const mediaType = (request.headers.get("content-type") ?? "").split(";")[0];
-  return mediaType.trim().toLowerCase() === "application/json";
 }
 
 function isStringArray(value: unknown): value is string[] {
