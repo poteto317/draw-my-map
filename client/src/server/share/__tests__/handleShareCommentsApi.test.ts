@@ -24,6 +24,7 @@ import {
   type ShareCommentService,
 } from "@/server/share/shareCommentService";
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
+import { createShareNotificationService } from "@/server/share/shareNotificationService";
 import {
   createShareRateLimiter,
   SHARE_COMMENT_WRITE_RATE_LIMIT,
@@ -37,6 +38,7 @@ import {
   createMemoryShareCommentStore,
   type MemoryShareCommentStore,
 } from "@/server/share/testing/memoryShareCommentStore";
+import { createMemoryShareNotificationStore } from "@/server/share/testing/memoryShareNotificationStore";
 import {
   createMemoryShareStore,
   unusedClients,
@@ -122,10 +124,12 @@ async function shareMap(
 async function setup(): Promise<Fixture> {
   const store = createMemoryShareStore();
   const commentStore = createMemoryShareCommentStore();
+  const notificationStore = createMemoryShareNotificationStore();
   let shareSeq = 0;
   const shareService = createShareService({
     store,
     commentStore,
+    notificationStore,
     tokenSecret: SECRET,
     publicOrigin: "http://localhost:3000",
     nowIso: () => "2026-11-26T00:00:00.000Z",
@@ -153,6 +157,7 @@ async function setup(): Promise<Fixture> {
       publicOrigin: "http://localhost:3000",
       store,
       commentStore,
+      notificationStore,
       // テストごとに新しい窓にする（プロセス共有の limiter をテスト間で使い切らない）
       ownerRateLimiter: createShareRateLimiter(SHARE_OWNER_RATE_LIMIT),
       viewRateLimiter: createShareRateLimiter(SHARE_VIEW_RATE_LIMIT),
@@ -584,6 +589,10 @@ describe("コメント API: 判定順", () => {
     const real = createShareCommentService({
       store: f.store,
       commentStore: f.commentStore,
+      notificationService: createShareNotificationService({
+        commentStore: f.commentStore,
+        notificationStore: createMemoryShareNotificationStore(),
+      }),
       tokenSecret: SECRET,
       getSession: async () => OWNER_SESSION,
       getCommenter: async () => OWNER_COMMENTER,
