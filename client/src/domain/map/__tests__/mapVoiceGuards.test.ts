@@ -4,6 +4,7 @@ import {
   voiceStartBlockedMessage,
   isVoiceStructureEditBlocked,
   resolveVoiceExclusiveStopRequested,
+  resolveVoiceInputControlDisabled,
 } from "@/domain/map/mapVoiceGuards";
 import { groupSelection, nodesSelection, relationSelection } from "@/domain/map/mapCanvasSelectionGuards";
 
@@ -60,6 +61,29 @@ describe("mapVoiceGuards", () => {
       "メモが長すぎるため追記できませんでした",
     );
     expect(MAP_VOICE_MESSAGES.memoAppendFailed).toBe("メモに追記できませんでした");
+  });
+
+  it("音声トグル disabled は listening 中 false、それ以外は start/collab 理由で true", () => {
+    expect(resolveVoiceInputControlDisabled({
+      listening: true,
+      voiceStartDisabledReason: "blocked",
+      collabVoiceBlocked: null,
+    })).toBe(false);
+    expect(resolveVoiceInputControlDisabled({
+      listening: false,
+      voiceStartDisabledReason: null,
+      collabVoiceBlocked: null,
+    })).toBe(false);
+    expect(resolveVoiceInputControlDisabled({
+      listening: false,
+      voiceStartDisabledReason: "blocked",
+      collabVoiceBlocked: null,
+    })).toBe(true);
+    expect(resolveVoiceInputControlDisabled({
+      listening: false,
+      voiceStartDisabledReason: null,
+      collabVoiceBlocked: "collab",
+    })).toBe(true);
   });
 
   it("排他停止はモーダル・学習・プレゼンのいずれかで真", () => {

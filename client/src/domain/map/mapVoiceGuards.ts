@@ -111,3 +111,13 @@ export function resolveVoiceExclusiveStopRequested(input: {
     || input.learningActive
     || input.playingPresentation;
 }
+
+/** 音声トグルボタン disabled（listening 中は停止できるよう false） */
+export function resolveVoiceInputControlDisabled(input: {
+  readonly listening: boolean;
+  readonly voiceStartDisabledReason: string | null;
+  readonly collabVoiceBlocked: string | null;
+}): boolean {
+  if (input.listening) return false;
+  return input.voiceStartDisabledReason !== null || input.collabVoiceBlocked !== null;
+}
