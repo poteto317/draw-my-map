@@ -2,7 +2,7 @@
 
 import type { TaskProgress } from "@/domain/nodes/nodeTaskProgress";
 import type { LearnLabelDisplayContext } from "@/domain/map/mapLearnMode";
-import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { fitViewportToNodes, isValidScreenSize, type ScreenSize, type Viewport } from "@/components/map/mapViewport";
 import { NodeContextMenu } from "@/components/map/NodeContextMenu";
 import {
@@ -177,6 +177,8 @@ type MapStageProps = {
   isProtectedMode?: boolean;
   hasMapConflict?: boolean;
   isExternallyDeleted?: boolean;
+  /** ノードコンテキストメニューの開閉。閉じる／アンマウント時は false */
+  onContextMenuOpenChange?: (open: boolean) => void;
   // false の間（ダイアログ表示中など）は、キーボード・クリップボードのショートカットとメニューを閉じる操作を止める
   shortcutsEnabled: boolean;
   wheelZoomSensitivity?: number;
@@ -256,6 +258,7 @@ export function MapStage({
   isProtectedMode = false,
   hasMapConflict = false,
   isExternallyDeleted = false,
+  onContextMenuOpenChange,
   shortcutsEnabled,
   wheelZoomSensitivity = DEFAULT_WHEEL_ZOOM_SENSITIVITY,
   layoutSnapPrefs = { ...DEFAULT_LAYOUT_SNAP_PREFS, enabled: false },
@@ -745,6 +748,12 @@ export function MapStage({
   };
 
   const menu = contextMenu.menu;
+  useEffect(() => {
+    onContextMenuOpenChange?.(menu !== null);
+    return () => {
+      onContextMenuOpenChange?.(false);
+    };
+  }, [menu, onContextMenuOpenChange]);
   const menuNode = menu === null ? undefined : nodes.find((node) => node.id === menu.nodeId);
   const guardInput = {
     viewMode: "map" as const,

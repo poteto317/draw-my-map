@@ -1,6 +1,6 @@
 const inactiveLearnDisplay = { learningActive: false, revealedNodeIds: new Set<number>() };
 
-import { act, fireEvent } from "@testing-library/react";
+import { act, fireEvent, waitFor } from "@testing-library/react";
 import { MapStage } from "@/components/map/MapStage";
 import { NODE_CONTEXT_MENU_SIZE } from "@/components/map/nodeContextMenuLayout";
 import {
@@ -515,6 +515,77 @@ describe("MapStage context menu double-click activation", () => {
 
     expect(onDoubleClick).toHaveBeenCalledTimes(1);
     nowSpy.mockRestore();
+  });
+});
+
+describe("MapStage onContextMenuOpenChange", () => {
+  it("メニューを開くと onContextMenuOpenChange(true) を呼ぶ", async () => {
+    const onContextMenuOpenChange = jest.fn();
+    await renderReady(
+      <MapStage
+        learnDisplay={inactiveLearnDisplay} taskProgress={new Map()}
+        {...defaultProps}
+        nodes={sampleNodes}
+        onGenerateIllustration={jest.fn()}
+        onContextMenuOpenChange={onContextMenuOpenChange}
+      />,
+    );
+    const container = document.querySelector(".cursor-crosshair") as HTMLElement;
+    mockStageBounds(container);
+
+    onContextMenuOpenChange.mockClear();
+    fireEvent.contextMenu(container, { clientX: 100, clientY: 60 });
+
+    await waitFor(() => {
+      expect(onContextMenuOpenChange).toHaveBeenCalledWith(true);
+    });
+  });
+
+  it("メニューを閉じると onContextMenuOpenChange(false) を呼ぶ", async () => {
+    const onContextMenuOpenChange = jest.fn();
+    const { getByRole, queryByRole } = await renderReady(
+      <MapStage
+        learnDisplay={inactiveLearnDisplay} taskProgress={new Map()}
+        {...defaultProps}
+        nodes={sampleNodes}
+        onGenerateIllustration={jest.fn()}
+        onContextMenuOpenChange={onContextMenuOpenChange}
+      />,
+    );
+    const container = document.querySelector(".cursor-crosshair") as HTMLElement;
+    mockStageBounds(container);
+    fireEvent.contextMenu(container, { clientX: 100, clientY: 60 });
+    await waitFor(() => expect(onContextMenuOpenChange).toHaveBeenCalledWith(true));
+    onContextMenuOpenChange.mockClear();
+
+    fireEvent.focusOut(getByRole("menuitem"), { relatedTarget: document.body });
+
+    await waitFor(() => {
+      expect(queryByRole("menu")).not.toBeInTheDocument();
+      expect(onContextMenuOpenChange).toHaveBeenCalledWith(false);
+    });
+  });
+
+  it("アンマウント時に onContextMenuOpenChange(false) を呼ぶ", async () => {
+    const onContextMenuOpenChange = jest.fn();
+    const { unmount } = await renderReady(
+      <MapStage
+        learnDisplay={inactiveLearnDisplay} taskProgress={new Map()}
+        {...defaultProps}
+        nodes={sampleNodes}
+        onGenerateIllustration={jest.fn()}
+        onContextMenuOpenChange={onContextMenuOpenChange}
+      />,
+    );
+    const container = document.querySelector(".cursor-crosshair") as HTMLElement;
+    mockStageBounds(container);
+    fireEvent.contextMenu(container, { clientX: 100, clientY: 60 });
+    await waitFor(() => expect(onContextMenuOpenChange).toHaveBeenCalledWith(true));
+    onContextMenuOpenChange.mockClear();
+
+    unmount();
+
+    expect(onContextMenuOpenChange).toHaveBeenCalledWith(false);
   });
 });
 
