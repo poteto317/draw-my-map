@@ -34,6 +34,11 @@ export type CommentAccess = {
   } | null;
   readonly isOwner: boolean;
   readonly via: "token" | "owner";
+  /**
+   * メール内リンク用の絶対 URL。トークン経路のみ `{publicOrigin}/share/{token}`。
+   * 所有者経路・origin 欠落時は null（リンク行省略）。
+   */
+  readonly shareUrl: string | null;
 };
 
 export type ShareCommentServiceDeps = {
@@ -44,6 +49,8 @@ export type ShareCommentServiceDeps = {
   tokenSecret: string;
   getSession: () => Promise<ShareSession>;
   getCommenter: () => Promise<ShareCommenter | null>;
+  /** トークン経路の shareUrl 組み立て用。無ければ shareUrl は null */
+  publicOrigin?: string;
   nowIso?: () => string;
   createId?: () => string;
 };
@@ -161,6 +168,14 @@ function toThreadView(
   };
 }
 
+function buildTokenShareUrl(
+  publicOrigin: string | undefined,
+  token: string,
+): string | null {
+  if (typeof publicOrigin !== "string" || publicOrigin.length === 0) return null;
+  return `${publicOrigin.replace(/\/$/, "")}/share/${token}`;
+}
+
 export function createShareCommentService(
   deps: ShareCommentServiceDeps,
 ): ShareCommentService {
@@ -173,6 +188,7 @@ export function createShareCommentService(
     tokenSecret,
     getSession,
     getCommenter,
+    publicOrigin,
   } = deps;
 
   async function resolveTokenAccess(
@@ -197,6 +213,7 @@ export function createShareCommentService(
         actor: toActor(commenter),
         isOwner: commenter !== null && commenter.userId === map.ownerUserId,
         via: "token",
+        shareUrl: buildTokenShareUrl(publicOrigin, token),
       },
     };
   }
@@ -223,6 +240,7 @@ export function createShareCommentService(
         actor: toActor(commenter),
         isOwner: true,
         via: "owner",
+        shareUrl: null,
       },
     };
   }
@@ -292,6 +310,7 @@ export function createShareCommentService(
         actorUserId: actor.userId,
         actorName: actor.displayName,
         didTransition,
+        shareUrl: access.shareUrl,
       };
       const notified =
         kind === "resolve"
@@ -438,6 +457,7 @@ export function createShareCommentService(
           actorUserId: actor.userId,
           actorName: actor.displayName,
           body: body.value,
+          shareUrl: access.shareUrl,
         });
         if (!notified.ok) {
           await compensateCommentWrite(sharedMapId, threadId, commentId, {
@@ -483,6 +503,7 @@ export function createShareCommentService(
           actorUserId: actor.userId,
           actorName: actor.displayName,
           body: body.value,
+          shareUrl: access.shareUrl,
         };
         const replyNotify = await notificationService.notifyForReply(notifyArgs);
         if (!replyNotify.ok) {

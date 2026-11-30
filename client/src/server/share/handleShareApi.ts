@@ -1,6 +1,7 @@
 import { isRecord } from "@/domain/shared/unknownRecord";
 import type { ShareCommenter, ShareSession } from "@/domain/share/shareSession";
 import { readJsonBody, SHARE_MAX_BODY_BYTES } from "@/server/share/shareBody";
+import type { EmailSender } from "@/server/share/emailSender";
 import type { ShareCommentService } from "@/server/share/shareCommentService";
 import {
   createCloudflareShareCommentStore,
@@ -27,6 +28,7 @@ import {
   createCloudflareShareStore,
   type ShareStore,
 } from "@/server/share/shareStore";
+import type { ShareUserEmailStore } from "@/server/share/shareUserEmailStore";
 import type { D1Client } from "@/services/share/d1Client";
 import type { R2Client } from "@/services/share/r2Client";
 
@@ -44,6 +46,10 @@ export type ShareApiDeps = {
   commentStore?: ShareCommentStore;
   /** テスト用。省略時は d1 から生成 */
   notificationStore?: ShareNotificationStore;
+  /** メール宛先。省略時は d1 から生成（通知サービス組み立て時） */
+  emailStore?: ShareUserEmailStore;
+  /** Resend 送信。省略・未設定時は送信 skip */
+  emailSender?: EmailSender;
   service?: ShareService;
   /** テスト用。省略時は store・commentStore から生成 */
   commentService?: ShareCommentService;

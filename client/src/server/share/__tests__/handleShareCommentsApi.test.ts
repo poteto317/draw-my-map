@@ -602,7 +602,13 @@ describe("コメント API: 判定順", () => {
       ...real,
       resolveAccess: async () => ({
         ok: true,
-        value: { map, actor: null, isOwner: false, via: "token" },
+        value: {
+          map,
+          actor: null,
+          isOwner: false,
+          via: "token",
+          shareUrl: null,
+        },
       }),
     };
     const writeLimiter = recordingLimiter();
