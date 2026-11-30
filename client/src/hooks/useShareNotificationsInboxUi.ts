@@ -28,6 +28,7 @@ export type ShareNotificationsInboxUi = {
 /**
  * 通知インボックスの開閉・スレッドフォーカス状態。
  * 所有者シェルと閲覧パネルで共通（差分は canOpen / canSelectThread / afterSelectThread）。
+ * 選択成功時の閉鎖はここだけが正本（Control は閉じない）。
  */
 export function useShareNotificationsInboxUi({
   canOpen,

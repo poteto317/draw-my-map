@@ -35,7 +35,10 @@ export type UseShareNotificationsOptions = {
   generationKey: string;
   /** null の間は取得もしない（一覧は idle） */
   scope: ShareCommentsScope | null;
-  /** false の間は取得しない。パネル／ダイアログを開いたとき true にする想定 */
+  /**
+   * false の間は自動取得しない。
+   * 未読バッジ用は scope が揃えば true（常時取得）。インボックスを開いたときの再取得は reload。
+   */
   enabled: boolean;
   api?: ShareNotificationsApiClient;
 };
@@ -108,18 +111,37 @@ export function useShareNotifications({
 
   const canFetch = scope !== null && enabled;
 
+  type FetchOutcome =
+    | { kind: "apply"; listState: "ready"; value: ShareNotificationsListValue }
+    | { kind: "fail"; reason: string };
+
+  /** L-001: ok のときだけ差し替え。ready 保持中の失敗は list を壊さず notice のみ */
+  const applyFetchResult = useCallback((next: FetchOutcome): void => {
+    if (next.kind === "apply") {
+      setSnapshot((prev) => ({
+        ...prev,
+        listState: "ready",
+        notifications: next.value.notifications,
+        unreadCount: next.value.unreadCount,
+      }));
+      return;
+    }
+    setSnapshot((prev) =>
+      prev.listState === "ready"
+        ? prev
+        : { ...prev, listState: "error", notifications: [], unreadCount: 0 },
+    );
+    setNoticeState((prev) =>
+      publishShareError(prev, shareNotificationListFailureMessage(next.reason)),
+    );
+  }, []);
+
   /**
    * 一覧を取りに行き、適用する内容を返す。開始時の世代と要求番号が今と違えば null（捨てる）。
    * 失敗時は list を差し替えないため、呼び出し側が notice だけ更新する。
    */
   const fetchList = useCallback(
-    async (
-      target: ShareCommentsScope,
-    ): Promise<
-      | { kind: "apply"; listState: "ready"; value: ShareNotificationsListValue }
-      | { kind: "fail"; reason: string }
-      | null
-    > => {
+    async (target: ShareCommentsScope): Promise<FetchOutcome | null> => {
       const generation = generationRef.current;
       listRequestSeqRef.current += 1;
       const requestSeq = listRequestSeqRef.current;
@@ -142,25 +164,9 @@ export function useShareNotifications({
     void (async () => {
       const next = await fetchList(scope);
       if (next === null) return;
-      if (next.kind === "apply") {
-        setSnapshot((prev) => ({
-          ...prev,
-          listState: "ready",
-          notifications: next.value.notifications,
-          unreadCount: next.value.unreadCount,
-        }));
-        return;
-      }
-      setSnapshot((prev) =>
-        prev.listState === "ready"
-          ? prev
-          : { ...prev, listState: "error", notifications: [], unreadCount: 0 },
-      );
-      setNoticeState((prev) =>
-        publishShareError(prev, shareNotificationListFailureMessage(next.reason)),
-      );
+      applyFetchResult(next);
     })();
-  }, [scope, generationKey, enabled, canFetch, fetchList]);
+  }, [scope, generationKey, enabled, canFetch, fetchList, applyFetchResult]);
 
   // 手動再読み込み・書込み成功直後は enabled に依らず取り直す（バッジ用。パネル閉じ中でも可）
   const reload = useCallback(async (): Promise<void> => {
@@ -170,24 +176,8 @@ export function useShareNotifications({
     );
     const next = await fetchList(scope);
     if (next === null) return;
-    if (next.kind === "apply") {
-      setSnapshot((prev) => ({
-        ...prev,
-        listState: "ready",
-        notifications: next.value.notifications,
-        unreadCount: next.value.unreadCount,
-      }));
-      return;
-    }
-    setSnapshot((prev) =>
-      prev.listState === "ready"
-        ? prev
-        : { ...prev, listState: "error", notifications: [], unreadCount: 0 },
-    );
-    setNoticeState((prev) =>
-      publishShareError(prev, shareNotificationListFailureMessage(next.reason)),
-    );
-  }, [scope, fetchList]);
+    applyFetchResult(next);
+  }, [scope, fetchList, applyFetchResult]);
 
   const runMarkRead = useCallback(
     async (

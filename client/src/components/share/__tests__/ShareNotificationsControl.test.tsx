@@ -19,11 +19,11 @@ function notification(overrides: Partial<ShareNotificationView> = {}): ShareNoti
 }
 
 describe("ShareNotificationsControl", () => {
-  it("未読バッジを出し、開くと一覧を見せ、項目選択で閉じる", async () => {
+  it("未読バッジを出し、開くと一覧を見せ、項目選択は onSelectThread に委譲（閉じは呼び出し側）", async () => {
     const user = userEvent.setup();
     const onOpen = jest.fn();
     const onClose = jest.fn();
-    const onSelectThread = jest.fn();
+    const onSelectThread = jest.fn(() => true);
     const { rerender } = render(
       <ShareNotificationsControl
         expanded={false}
@@ -62,7 +62,8 @@ describe("ShareNotificationsControl", () => {
     expect(screen.getByTestId("share-notifications-panel")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /返信あり/ }));
     expect(onSelectThread).toHaveBeenCalledWith("th-1");
-    expect(onClose).toHaveBeenCalled();
+    // 選択成功時の閉鎖は inbox UI hook の正本。Control は onClose しない
+    expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText(SHARE_NOTIFICATION_MESSAGES.markAllRead)).toBeInTheDocument();
   });
 

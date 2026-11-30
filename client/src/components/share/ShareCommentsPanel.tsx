@@ -56,9 +56,25 @@ export type ShareCommentsPanelProps = {
   onLogin: () => void;
   /** 通知 API の scope。null なら通知 UI をマウントしない（view 経路など） */
   notificationsScope?: ShareCommentsScope | null;
+  /**
+   * 通知一覧の世代キー。省略時は scope から導出（token / sharedMapId）。
+   * 投稿者切替を世代に含めたい閲覧シェルは明示渡す。
+   */
   notificationsGenerationKey?: string;
   notificationsApi?: ShareNotificationsApiClient;
 };
+
+/** scope があるとき非空の世代キーを返す（明示 key 優先、なければ scope から導出） */
+function resolveNotificationsGenerationKey(
+  scope: ShareCommentsScope | null,
+  explicit: string | undefined,
+): string {
+  if (explicit !== undefined && explicit.length > 0) return explicit;
+  if (scope === null) return "";
+  return scope.kind === "token"
+    ? JSON.stringify(["token", scope.token])
+    : JSON.stringify(["owner", scope.sharedMapId]);
+}
 
 const reloadButtonClassName = "shrink-0 rounded-md bg-zinc-100 px-2 py-1 text-xs text-zinc-700 transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60";
 const loginButtonClassName = "self-start rounded-md bg-blue-600 px-3 py-1 text-sm text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600";
@@ -77,7 +93,7 @@ export function ShareCommentsPanel({
   onSelectNode,
   onLogin,
   notificationsScope = null,
-  notificationsGenerationKey = "",
+  notificationsGenerationKey,
   notificationsApi,
 }: ShareCommentsPanelProps) {
   const headingId = useId();
@@ -87,9 +103,13 @@ export function ShareCommentsPanel({
   const shownNotice = useReannouncedNotice(comments.noticeSequence, comments.notice);
 
   const notificationsEnabled = notificationsScope !== null && signedIn && sessionStatus === "ready";
+  const resolvedNotificationsGenerationKey = resolveNotificationsGenerationKey(
+    notificationsScope,
+    notificationsGenerationKey,
+  );
   // 見出し横バッジ用に、ログイン済みなら一覧を取る。インボックス開閉は hook に閉じる。
   const panelNotifications = useSharePanelNotifications({
-    generationKey: notificationsGenerationKey,
+    generationKey: resolvedNotificationsGenerationKey,
     scope: notificationsScope,
     enabled: notificationsEnabled,
     api: notificationsApi,
