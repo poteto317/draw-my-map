@@ -39,6 +39,11 @@ export type ShareCommentThreadListProps = {
   onResolve: (threadId: string) => Promise<ShareResult<ShareCommentThreadView>>;
   onReopen: (threadId: string) => Promise<ShareResult<ShareCommentThreadView>>;
   onDeleteComment: (threadId: string, commentId: string) => Promise<ShareResult<ShareCommentDeleteValue>>;
+  /** 通知などからフォーカスしたいスレッド。消費したら onFocusThreadConsumed を呼ぶ */
+  focusThreadId?: string | null;
+  onFocusThreadConsumed?: () => void;
+  /** 渡したときだけ返信 composer にメンション候補を出す */
+  mentionDisplayNames?: readonly string[];
 };
 
 const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", { dateStyle: "medium", timeStyle: "short" });
@@ -85,6 +90,9 @@ export function ShareCommentThreadList({
   onResolve,
   onReopen,
   onDeleteComment,
+  focusThreadId = null,
+  onFocusThreadConsumed,
+  mentionDisplayNames,
 }: ShareCommentThreadListProps) {
   const orphanedHeadingId = useId();
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -97,6 +105,7 @@ export function ShareCommentThreadList({
   const [confirmingCommentId, setConfirmingCommentId] = useState<string | null>(null);
   const actionInFlightRef = useRef(false);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const resolvedDetailsRef = useRef<HTMLDetailsElement>(null);
   const { registerHeading, registerDeleteButton, requestFocus } = useCommentThreadFocus({
     busy,
     listHeadingRef,
@@ -105,6 +114,16 @@ export function ShareCommentThreadList({
   useLayoutEffect(() => {
     if (confirmingCommentId !== null) cancelButtonRef.current?.focus();
   }, [confirmingCommentId]);
+
+  useLayoutEffect(() => {
+    if (focusThreadId === null) return;
+    const inResolved = sections.resolved.some((item) => item.id === focusThreadId);
+    if (inResolved && resolvedDetailsRef.current !== null) {
+      resolvedDetailsRef.current.open = true;
+    }
+    requestFocus({ kind: "thread", candidates: [focusThreadId] });
+    onFocusThreadConsumed?.();
+  }, [focusThreadId, sections.resolved, requestFocus, onFocusThreadConsumed]);
 
   /** 解決・再開・削除の二重実行を同期フラグで止める（L-653） */
   const runAction = async <T,>(
@@ -319,6 +338,7 @@ export function ShareCommentThreadList({
             submitLabel={SHARE_COMMENT_MESSAGES.reply}
             disabled={busy}
             ariaLabel={`${SHARE_COMMENT_MESSAGES.reply}（${labelText}）`}
+            mentionDisplayNames={mentionDisplayNames}
           />
         )}
       </article>
@@ -331,7 +351,7 @@ export function ShareCommentThreadList({
         <div className="flex flex-col gap-2">{sections.open.map((item) => renderThread(item, false))}</div>
       )}
       {sections.resolved.length > 0 && (
-        <details className="flex flex-col gap-2">
+        <details ref={resolvedDetailsRef} className="flex flex-col gap-2">
           <summary className="cursor-pointer text-sm font-medium text-zinc-800 dark:text-zinc-100">
             {`${SHARE_COMMENT_MESSAGES.resolvedSection}（${sections.resolved.length}）`}
           </summary>

@@ -103,6 +103,8 @@ function ShareViewerPageInner({ token }: ShareViewerPageProps) {
       selectedNodeId={selectedCommentNodeId}
       onSelectNode={setSelectedCommentNodeId}
       onLogin={() => void signIn("google", { redirectTo: window.location.pathname })}
+      notificationsScope={{ kind: "token", token }}
+      notificationsGenerationKey={JSON.stringify([token, session.commenter?.userId ?? null])}
     />
   ) : null;
 

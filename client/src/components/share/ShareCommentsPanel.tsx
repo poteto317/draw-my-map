@@ -1,11 +1,13 @@
 "use client";
 
-import { useId, useMemo, useRef } from "react";
+import { useCallback, useId, useMemo, useRef } from "react";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import { ShareCommentComposer } from "@/components/share/ShareCommentComposer";
 import { ShareCommentThreadList } from "@/components/share/ShareCommentThreadList";
+import { ShareNotificationsInbox } from "@/components/share/ShareNotificationsInbox";
 import { toShareCommentThreadSections } from "@/components/share/shareCommentThreadSections";
 import { useNodeKeyedDrafts } from "@/components/share/useNodeKeyedDrafts";
+import { wrapShareWriteOnSuccess } from "@/components/share/wrapShareWriteOnSuccess";
 import type { ClassifiedShareCommentThreads } from "@/domain/share/classifyShareCommentThreads";
 import { normalizeShareCommentNodeLabel } from "@/domain/share/normalizeShareCommentNodeLabel";
 import type {
@@ -13,10 +15,14 @@ import type {
   ShareCommentListValue,
   ShareCommentsListState,
   ShareCommentThreadView,
+  ShareCommentsScope,
 } from "@/domain/share/shareComment";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";
 import type { ShareResult } from "@/domain/share/shareResult";
+import { useShareMentionCandidates } from "@/hooks/useShareMentionCandidates";
+import { useSharePanelNotifications } from "@/hooks/useSharePanelNotifications";
 import type { OperationNotice } from "@/types/operationNotice";
+import type { ShareNotificationsApiClient } from "@/services/share/shareNotificationsApiClient";
 
 /**
  * パネルが使うコメントの状態と操作（閲覧シェルの useShareViewerComments の戻り値が構造的に満たす）。
@@ -48,6 +54,10 @@ export type ShareCommentsPanelProps = {
   onSelectNode: (nodeId: number) => void;
   /** 未ログイン時のログイン導線。認証の手段は呼び出し側が決める */
   onLogin: () => void;
+  /** 通知 API の scope。null なら通知 UI をマウントしない（view 経路など） */
+  notificationsScope?: ShareCommentsScope | null;
+  notificationsGenerationKey?: string;
+  notificationsApi?: ShareNotificationsApiClient;
 };
 
 const reloadButtonClassName = "shrink-0 rounded-md bg-zinc-100 px-2 py-1 text-xs text-zinc-700 transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60";
@@ -66,6 +76,9 @@ export function ShareCommentsPanel({
   selectedNodeId,
   onSelectNode,
   onLogin,
+  notificationsScope = null,
+  notificationsGenerationKey = "",
+  notificationsApi,
 }: ShareCommentsPanelProps) {
   const headingId = useId();
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -73,15 +86,65 @@ export function ShareCommentsPanel({
   const sections = useMemo(() => toShareCommentThreadSections(classified), [classified]);
   const shownNotice = useReannouncedNotice(comments.noticeSequence, comments.notice);
 
+  const notificationsEnabled = notificationsScope !== null && signedIn && sessionStatus === "ready";
+  // 見出し横バッジ用に、ログイン済みなら一覧を取る。インボックス開閉は hook に閉じる。
+  const panelNotifications = useSharePanelNotifications({
+    generationKey: notificationsGenerationKey,
+    scope: notificationsScope,
+    enabled: notificationsEnabled,
+    api: notificationsApi,
+  });
+  const {
+    controller: notifications,
+    inboxOpen: notificationsOpen,
+    focusThreadId,
+    clearFocusThread,
+    openInbox: openNotifications,
+    closeInbox: closeNotifications,
+    selectThread: selectNotificationThread,
+    reload: reloadNotifications,
+  } = panelNotifications;
+
   const { listState, value, busy } = comments;
   const canPost = sessionStatus === "ready" && signedIn && value !== null && value.viewer.canPost;
+  const { displayNames: mentionDisplayNames, reload: reloadMentions } = useShareMentionCandidates({
+    scope: notificationsEnabled ? notificationsScope : null,
+    enabled: canPost,
+    api: notificationsApi,
+  });
+
+  const afterWriteSuccess = useCallback(() => {
+    void reloadNotifications();
+    reloadMentions();
+  }, [reloadNotifications, reloadMentions]);
+  const createThread = useMemo(
+    () => wrapShareWriteOnSuccess(comments.createThread, afterWriteSuccess),
+    [comments.createThread, afterWriteSuccess],
+  );
+  const reply = useMemo(
+    () => wrapShareWriteOnSuccess(comments.reply, afterWriteSuccess),
+    [comments.reply, afterWriteSuccess],
+  );
+  const resolve = useMemo(
+    () => wrapShareWriteOnSuccess(comments.resolve, afterWriteSuccess),
+    [comments.resolve, afterWriteSuccess],
+  );
+  const reopen = useMemo(
+    () => wrapShareWriteOnSuccess(comments.reopen, afterWriteSuccess),
+    [comments.reopen, afterWriteSuccess],
+  );
+  const deleteComment = useMemo(
+    () => wrapShareWriteOnSuccess(comments.deleteComment, afterWriteSuccess),
+    [comments.deleteComment, afterWriteSuccess],
+  );
+
   const selectedLabel = selectedNodeId !== null && nodeLabelById.has(selectedNodeId)
     ? normalizeShareCommentNodeLabel(nodeLabelById.get(selectedNodeId) ?? "")
     : null;
   const threadCount = sections.open.length + sections.resolved.length + sections.orphaned.length;
 
   const submitNewThread = async (nodeId: number, body: string) => {
-    const result = await comments.createThread(nodeId, body);
+    const result = await createThread(nodeId, body);
     if (result.ok) newThreadDrafts.setDraft(nodeId, "");
     return result;
   };
@@ -117,6 +180,7 @@ export function ShareCommentsPanel({
         submitLabel={SHARE_COMMENT_MESSAGES.submit}
         disabled={busy}
         ariaLabel={`${SHARE_COMMENT_MESSAGES.title}（${selectedLabel}）`}
+        mentionDisplayNames={notificationsEnabled ? mentionDisplayNames : undefined}
       />
     );
   };
@@ -147,10 +211,13 @@ export function ShareCommentsPanel({
           busy={busy}
           listHeadingRef={listHeadingRef}
           onSelectThreadNode={onSelectNode}
-          onReply={comments.reply}
-          onResolve={comments.resolve}
-          onReopen={comments.reopen}
-          onDeleteComment={comments.deleteComment}
+          onReply={reply}
+          onResolve={resolve}
+          onReopen={reopen}
+          onDeleteComment={deleteComment}
+          focusThreadId={focusThreadId}
+          onFocusThreadConsumed={clearFocusThread}
+          mentionDisplayNames={notificationsEnabled ? mentionDisplayNames : undefined}
         />
       </>
     );
@@ -163,20 +230,33 @@ export function ShareCommentsPanel({
       className="flex flex-col gap-3 p-4"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2
-          id={headingId}
-          ref={listHeadingRef}
-          tabIndex={-1}
-          className="text-base font-semibold text-zinc-900"
-        >
-          {SHARE_COMMENT_MESSAGES.title}
-        </h2>
+        <div className="flex min-w-0 items-center gap-2">
+          <h2
+            id={headingId}
+            ref={listHeadingRef}
+            tabIndex={-1}
+            className="text-base font-semibold text-zinc-900"
+          >
+            {SHARE_COMMENT_MESSAGES.title}
+          </h2>
+          {notificationsEnabled && (
+            <ShareNotificationsInbox
+              notifications={notifications}
+              expanded={notificationsOpen}
+              onOpen={openNotifications}
+              onClose={closeNotifications}
+              onSelectThread={selectNotificationThread}
+            />
+          )}
+        </div>
         <button
           type="button"
           className={reloadButtonClassName}
           disabled={sessionStatus === "loading" || listState === "loading"}
           onClick={() => {
             void comments.reload();
+            if (notificationsEnabled) void reloadNotifications();
+            reloadMentions();
           }}
         >
           {SHARE_COMMENT_MESSAGES.reload}

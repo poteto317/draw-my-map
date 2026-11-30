@@ -229,10 +229,13 @@ describe("ShareViewerPage", () => {
         await Promise.resolve();
       });
       expect(screen.queryByTestId("share-comments-panel")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("share-notifications-control")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("share-notifications-panel")).not.toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "アウトライン" }));
       expect(screen.queryByRole("button", { name: /コメント/ })).not.toBeInTheDocument();
       expect(screen.queryByText(/^コメント/)).not.toBeInTheDocument();
       expect(calls.map((call) => call.url)).toEqual(["/api/share/view/tok-c"]);
+      expect(calls.every((call) => !call.url.includes("/notifications"))).toBe(true);
     });
 
     it("comment リンクではパネルと一覧が出て、本文・表示名はテキストのまま描く", async () => {

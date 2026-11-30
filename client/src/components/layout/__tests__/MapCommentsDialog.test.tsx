@@ -13,6 +13,7 @@ import type {
 } from "@/domain/share/shareComment";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";
 import { shareCommentOperationFailureMessage } from "@/domain/share/shareCommentOperationMessages";
+import { SHARE_NOTIFICATION_MESSAGES } from "@/domain/share/shareNotificationMessages";
 import type { ShareResult } from "@/domain/share/shareResult";
 import type { ShareSession } from "@/domain/share/shareSession";
 import { useMapEditorComments, type MapEditorComments } from "@/hooks/useMapEditorComments";
@@ -297,6 +298,45 @@ describe("MapCommentsDialog", () => {
       thread({ id: "t2", nodeId: 2, nodeLabelSnapshot: "子ノード", createdAt: "2026-11-27T02:00:00.000Z", comments: [comment({ id: "c2", body: "子の本文" })] }),
     ];
 
+    it("focusThreadId が付いたら消費前に絞り込みをすべてへ切り替え、対象スレッドへフォーカスする", () => {
+      const t1 = thread({ id: "t1", nodeId: 1, comments: [comment({ body: "根の本文" })] });
+      const t2 = thread({
+        id: "t2",
+        nodeId: 2,
+        nodeLabelSnapshot: "子ノード",
+        createdAt: "2026-11-27T02:00:00.000Z",
+        comments: [comment({ id: "c2", body: "子の本文" })],
+      });
+      const classified = {
+        attached: new Map<number, readonly ShareCommentThreadView[]>([
+          [1, [t1]],
+          [2, [t2]],
+        ]),
+        orphaned: [],
+      };
+      const onFocusThreadConsumed = jest.fn();
+      const base = stubProps({
+        comments: stubComments({
+          value: { threads: [t1, t2], viewer: { signedIn: true, canPost: true, isOwner: true } },
+          classified,
+        }),
+        initialFilter: "selected",
+        selectedNodeId: 1,
+        onFocusThreadConsumed,
+      });
+      const { rerender } = render(<MapCommentsDialog {...base} focusThreadId={null} />);
+      expect(within(dialog()).getByRole("radio", { name: SHARE_COMMENT_MESSAGES.filterSelected })).toBeChecked();
+      expect(within(dialog()).queryByText("子の本文")).not.toBeInTheDocument();
+
+      rerender(<MapCommentsDialog {...base} focusThreadId="t2" />);
+
+      // useEffect だと子の useLayoutEffect が先に消費するため、同期切替でないとフォーカスが外れる
+      expect(within(dialog()).getByRole("radio", { name: SHARE_COMMENT_MESSAGES.filterAll })).toBeChecked();
+      expect(within(dialog()).getByText("子の本文")).toBeInTheDocument();
+      expect(document.activeElement).toHaveAttribute("data-thread-id", "t2");
+      expect(onFocusThreadConsumed).toHaveBeenCalledTimes(1);
+    });
+
     it("initialFilter が all なら全スレッド、選択中のノードへ切り替えるとそのノードのスレッドだけ", async () => {
       const user = userEvent.setup();
       await renderReady({ api: createApi(THREADS), initialFilter: "all", initialSelectedNodeId: 2 });
@@ -337,6 +377,52 @@ describe("MapCommentsDialog", () => {
     await renderReady({ api: createApi(), initialFilter: "selected", initialSelectedNodeId: 1 });
     const notice = within(dialog()).getByText(SHARE_COMMENT_MESSAGES.nameVisibilityNotice);
     expect(notice.compareDocumentPosition(newThreadBox("根ノード")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("notificationsScope が無いときはメンション注意文を出さない", () => {
+    const classified = {
+      attached: new Map<number, readonly ShareCommentThreadView[]>([[1, []]]),
+      orphaned: [],
+    };
+    render(
+      <MapCommentsDialog
+        {...stubProps({
+          comments: stubComments({ classified }),
+          initialFilter: "selected",
+          selectedNodeId: 1,
+          notificationsScope: null,
+        })}
+      />,
+    );
+    expect(within(dialog()).queryByText(SHARE_NOTIFICATION_MESSAGES.mentionHint)).not.toBeInTheDocument();
+  });
+
+  it("notificationsScope があるときはメンション注意文を出す", () => {
+    const fetchMock = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, value: { participants: [] } }),
+    }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      const classified = {
+        attached: new Map<number, readonly ShareCommentThreadView[]>([[1, []]]),
+        orphaned: [],
+      };
+      render(
+        <MapCommentsDialog
+          {...stubProps({
+            comments: stubComments({ classified }),
+            initialFilter: "selected",
+            selectedNodeId: 1,
+            notificationsScope: { kind: "owner", sharedMapId: "shared-1" },
+          })}
+        />,
+      );
+      expect(within(dialog()).getByText(SHARE_NOTIFICATION_MESSAGES.mentionHint)).toBeInTheDocument();
+    } finally {
+      delete (globalThis as { fetch?: typeof fetch }).fetch;
+    }
   });
 
   it("invalid-node の失敗は固定文言を通知に出し、下書きを残す", async () => {

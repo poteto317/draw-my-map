@@ -1,0 +1,68 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { ShareNotificationsControl } from "@/components/share/ShareNotificationsControl";
+import type { ShareNotificationView } from "@/domain/share/shareNotification";
+import { SHARE_NOTIFICATION_MESSAGES } from "@/domain/share/shareNotificationMessages";
+
+function notification(overrides: Partial<ShareNotificationView> = {}): ShareNotificationView {
+  return {
+    id: "n1",
+    kind: "reply",
+    actorName: "山田",
+    summary: "山田さんが返信しました",
+    threadId: "th-1",
+    commentId: "c-1",
+    createdAt: "2026-11-30T00:00:00.000Z",
+    readAt: null,
+    ...overrides,
+  };
+}
+
+describe("ShareNotificationsControl", () => {
+  it("未読バッジを出し、開くと一覧を見せ、項目選択で閉じる", async () => {
+    const user = userEvent.setup();
+    const onOpen = jest.fn();
+    const onClose = jest.fn();
+    const onSelectThread = jest.fn();
+    const { rerender } = render(
+      <ShareNotificationsControl
+        expanded={false}
+        unreadCount={2}
+        onOpen={onOpen}
+        onClose={onClose}
+        listState="ready"
+        notifications={[notification()]}
+        notice={null}
+        noticeSequence={0}
+        onMarkRead={jest.fn()}
+        onMarkAllRead={jest.fn()}
+        onSelectThread={onSelectThread}
+      />,
+    );
+    const control = screen.getByTestId("share-notifications-control");
+    expect(within(control).getByTestId("share-notifications-unread-badge")).toHaveTextContent("2");
+    await user.click(within(control).getByRole("button", { name: /通知/ }));
+    expect(onOpen).toHaveBeenCalled();
+
+    rerender(
+      <ShareNotificationsControl
+        expanded
+        unreadCount={2}
+        onOpen={onOpen}
+        onClose={onClose}
+        listState="ready"
+        notifications={[notification({ summary: "返信あり" })]}
+        notice={null}
+        noticeSequence={0}
+        onMarkRead={jest.fn()}
+        onMarkAllRead={jest.fn()}
+        onSelectThread={onSelectThread}
+      />,
+    );
+    expect(screen.getByTestId("share-notifications-panel")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /返信あり/ }));
+    expect(onSelectThread).toHaveBeenCalledWith("th-1");
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.getByText(SHARE_NOTIFICATION_MESSAGES.markAllRead)).toBeInTheDocument();
+  });
+});

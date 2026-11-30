@@ -1,6 +1,6 @@
 "use client";
 
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";
 
@@ -10,6 +10,10 @@ type CommentsControlProps = {
   disabledReason?: string;
   onOpen: () => void;
   buttonRef?: Ref<HTMLButtonElement>;
+  /**
+   * コメントボタンの隣（通知入口など）。view 経路や未共有では渡さない。
+   */
+  trailing?: ReactNode;
 };
 
 const buttonClassName =
@@ -22,25 +26,29 @@ export function CommentsControl({
   disabledReason,
   onOpen,
   buttonRef,
+  trailing,
 }: CommentsControlProps) {
   const label = disabled && disabledReason
     ? `${SHARE_COMMENT_MESSAGES.title}（${disabledReason}）`
     : SHARE_COMMENT_MESSAGES.title;
 
   return (
-    <button
-      ref={buttonRef}
-      type="button"
-      className={buttonClassName}
-      aria-haspopup="dialog"
-      aria-expanded={expanded}
-      aria-label={label}
-      title={disabled ? disabledReason : undefined}
-      disabled={disabled}
-      onClick={onOpen}
-      onKeyDown={preventRepeatedActivationClick}
-    >
-      {SHARE_COMMENT_MESSAGES.title}
-    </button>
+    <div className="flex items-center gap-1" data-testid="comments-control">
+      <button
+        ref={buttonRef}
+        type="button"
+        className={buttonClassName}
+        aria-haspopup="dialog"
+        aria-expanded={expanded}
+        aria-label={label}
+        title={disabled ? disabledReason : undefined}
+        disabled={disabled}
+        onClick={onOpen}
+        onKeyDown={preventRepeatedActivationClick}
+      >
+        {SHARE_COMMENT_MESSAGES.title}
+      </button>
+      {trailing}
+    </div>
   );
 }
