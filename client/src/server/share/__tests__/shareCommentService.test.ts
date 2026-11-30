@@ -163,6 +163,7 @@ async function setup(
         tokenSecret: SECRET,
         getSession: async () => ctx.session,
         getCommenter: async () => ctx.commenter,
+        publicOrigin: "http://localhost:3000",
         nowIso: now,
         createId: () => `c-${++idSeq}`,
       });
@@ -385,6 +386,7 @@ describe("ShareCommentService.resolveAccess（トークン経路）", () => {
         actor: null,
         isOwner: false,
         via: "token",
+        shareUrl: `http://localhost:3000/share/${fx.mapA.commentToken}`,
       }),
     });
   });

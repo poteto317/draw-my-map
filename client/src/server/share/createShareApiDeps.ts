@@ -6,6 +6,8 @@ import {
   type ShareSession,
 } from "@/domain/share/shareSession";
 import type { ShareApiDeps } from "@/server/share/handleShareApi";
+import type { EmailSender } from "@/server/share/emailSender";
+import { createResendEmailSender } from "@/server/share/resendEmailSender";
 import {
   createShareCommentService,
   type ShareCommentService,
@@ -13,6 +15,8 @@ import {
 import { createCloudflareShareCommentStore } from "@/server/share/shareCommentStore";
 import {
   createShareClientsFromConfig,
+  isShareEmailDeliveryEnabled,
+  readShareEmailEnvConfig,
   readShareEnvConfig,
   resolveSharePublicOrigin,
 } from "@/server/share/shareConfig";
@@ -27,6 +31,8 @@ import {
   processShareViewRateLimiter,
 } from "@/server/share/shareRateLimit";
 import { createCloudflareShareStore } from "@/server/share/shareStore";
+import { createCloudflareShareUserEmailStore } from "@/server/share/shareUserEmailStore";
+import { wrapShareProvidersWithEmailUpsert } from "@/server/share/shareEmailUpsertProviders";
 
 export async function sessionFromAuth(): Promise<ShareSession> {
   const session = await auth();
@@ -51,11 +57,15 @@ export function createShareNotificationServiceFromApiDeps(
     deps.commentStore ?? createCloudflareShareCommentStore(deps.d1);
   const notificationStore =
     deps.notificationStore ?? createCloudflareShareNotificationStore(deps.d1);
+  const emailStore =
+    deps.emailStore ?? createCloudflareShareUserEmailStore(deps.d1);
   return createShareNotificationService({
     commentStore,
     notificationStore,
     nowIso: deps.nowIso,
     createId: deps.createId,
+    emailDirectory: emailStore,
+    emailSender: deps.emailSender,
   });
 }
 
@@ -83,6 +93,7 @@ export function createShareCommentServiceFromApiDeps(
     tokenSecret: deps.tokenSecret,
     getSession: deps.getSession,
     getCommenter: deps.getCommenter,
+    publicOrigin: deps.publicOrigin,
     nowIso: deps.nowIso,
     createId: deps.createId,
   });
@@ -96,14 +107,33 @@ export function createShareApiDepsFromEnv(
   const config = readShareEnvConfig(env);
   if (!config) return null;
   const { d1, r2 } = createShareClientsFromConfig(config);
-
-  return {
+  const emailConfig = readShareEmailEnvConfig(env);
+  const emailStore = createCloudflareShareUserEmailStore(d1);
+  // 未設定時は emailSender を未注入にし、通知側は getEmail ループごと skip（設計 §依存の欠落）
+  const emailSender: EmailSender | undefined = isShareEmailDeliveryEnabled(
+    emailConfig,
+  )
+    ? createResendEmailSender({
+        apiKey: emailConfig.apiKey,
+        from: emailConfig.from,
+        enabled: emailConfig.enabled,
+      })
+    : undefined;
+  const providers = wrapShareProvidersWithEmailUpsert({
     getSession: sessionFromAuth,
     getCommenter: commenterFromAuth,
+    emailStore,
+  });
+
+  return {
+    getSession: providers.getSession,
+    getCommenter: providers.getCommenter,
     d1,
     r2,
     tokenSecret: config.tokenSecret,
     publicOrigin: resolveSharePublicOrigin(env, request),
+    emailStore,
+    emailSender,
     // プロセス共有リミッタ（リクエストごとに新規 create しない）
     ownerRateLimiter: processShareOwnerRateLimiter,
     viewRateLimiter: processShareViewRateLimiter,
