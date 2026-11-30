@@ -1,6 +1,14 @@
 "use client";
 
-import { useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
 import {
   listFocusableElements,
@@ -14,11 +22,14 @@ import {
   toShareCommentThreadSectionsForNode,
 } from "@/components/share/shareCommentThreadSections";
 import { useNodeKeyedDrafts } from "@/components/share/useNodeKeyedDrafts";
+import { wrapShareWriteOnSuccess } from "@/components/share/wrapShareWriteOnSuccess";
+import type { ShareCommentsScope } from "@/domain/share/shareComment";
 import { normalizeShareCommentNodeLabel } from "@/domain/share/normalizeShareCommentNodeLabel";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";
 import { SHARE_MESSAGES } from "@/domain/share/shareMessages";
 import type { ShareSession } from "@/domain/share/shareSession";
 import type { MapEditorComments } from "@/hooks/useMapEditorComments";
+import { useShareMentionCandidates } from "@/hooks/useShareMentionCandidates";
 
 export type MapCommentsDialogFilter = "selected" | "all";
 
@@ -35,6 +46,13 @@ export type MapCommentsDialogProps = {
   onLogin: () => void;
   onClose: () => void;
   dialogMouseClickedAtRef: RefObject<number | null>;
+  /** 通知クリックでフォーカスするスレッド。消費したら onFocusThreadConsumed */
+  focusThreadId?: string | null;
+  onFocusThreadConsumed?: () => void;
+  /** メンション候補取得用。null なら候補なし */
+  notificationsScope?: ShareCommentsScope | null;
+  /** コメント書込み成功後に通知一覧を取り直す */
+  onNotificationsReload?: () => void;
 };
 
 const EMPTY_SECTIONS = { open: [], resolved: [], orphaned: [] } as const;
@@ -54,13 +72,23 @@ export function MapCommentsDialog({
   onLogin,
   onClose,
   dialogMouseClickedAtRef,
+  focusThreadId = null,
+  onFocusThreadConsumed,
+  notificationsScope = null,
+  onNotificationsReload,
 }: MapCommentsDialogProps) {
   const headingId = useId();
   const filterName = useId();
   const overlayRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
-  const [filter, setFilter] = useState<MapCommentsDialogFilter>(initialFilter);
+  const [filter, setFilter] = useState<MapCommentsDialogFilter>(
+    focusThreadId !== null ? "all" : initialFilter,
+  );
+  // ShareCommentThreadList の useLayoutEffect が focus を消費する前に「すべて」へ合わせる（描画同期。useEffect だと遅い）
+  if (focusThreadId !== null && filter !== "all") {
+    setFilter("all");
+  }
   const newThreadDrafts = useNodeKeyedDrafts();
   const { clearNotice } = comments;
 
@@ -82,6 +110,34 @@ export function MapCommentsDialog({
   const sessionPending = shareSessionStatus === "loading";
   const loggedIn = !sessionPending && shareSession !== null;
   const canPost = loggedIn && value !== null && value.viewer.canPost;
+  const { displayNames: mentionDisplayNames, reload: reloadMentions } = useShareMentionCandidates({
+    scope: notificationsScope,
+    enabled: canPost && notificationsScope !== null,
+  });
+  const afterWriteSuccess = useCallback(() => {
+    onNotificationsReload?.();
+    reloadMentions();
+  }, [onNotificationsReload, reloadMentions]);
+  const createThread = useMemo(
+    () => wrapShareWriteOnSuccess(comments.createThread, afterWriteSuccess),
+    [comments.createThread, afterWriteSuccess],
+  );
+  const reply = useMemo(
+    () => wrapShareWriteOnSuccess(comments.reply, afterWriteSuccess),
+    [comments.reply, afterWriteSuccess],
+  );
+  const resolve = useMemo(
+    () => wrapShareWriteOnSuccess(comments.resolve, afterWriteSuccess),
+    [comments.resolve, afterWriteSuccess],
+  );
+  const reopen = useMemo(
+    () => wrapShareWriteOnSuccess(comments.reopen, afterWriteSuccess),
+    [comments.reopen, afterWriteSuccess],
+  );
+  const deleteComment = useMemo(
+    () => wrapShareWriteOnSuccess(comments.deleteComment, afterWriteSuccess),
+    [comments.deleteComment, afterWriteSuccess],
+  );
   const selectedLabel = selectedNodeId !== null && nodeLabelById.has(selectedNodeId)
     ? normalizeShareCommentNodeLabel(nodeLabelById.get(selectedNodeId) ?? "")
     : null;
@@ -94,7 +150,7 @@ export function MapCommentsDialog({
   const threadCount = sections.open.length + sections.resolved.length + sections.orphaned.length;
 
   const submitNewThread = async (nodeId: number, body: string) => {
-    const result = await comments.createThread(nodeId, body);
+    const result = await createThread(nodeId, body);
     if (result.ok) newThreadDrafts.setDraft(nodeId, "");
     return result;
   };
@@ -109,6 +165,7 @@ export function MapCommentsDialog({
         submitLabel={SHARE_COMMENT_MESSAGES.submit}
         disabled={busy}
         ariaLabel={`${SHARE_COMMENT_MESSAGES.title}（${selectedLabel}）`}
+        mentionDisplayNames={notificationsScope !== null ? mentionDisplayNames : undefined}
       />
     );
   };
@@ -150,10 +207,13 @@ export function MapCommentsDialog({
           busy={busy}
           listHeadingRef={listHeadingRef}
           onSelectThreadNode={null}
-          onReply={comments.reply}
-          onResolve={comments.resolve}
-          onReopen={comments.reopen}
-          onDeleteComment={comments.deleteComment}
+          onReply={reply}
+          onResolve={resolve}
+          onReopen={reopen}
+          onDeleteComment={deleteComment}
+          focusThreadId={focusThreadId}
+          onFocusThreadConsumed={onFocusThreadConsumed}
+          mentionDisplayNames={notificationsScope !== null ? mentionDisplayNames : undefined}
         />
       </>
     );
@@ -234,6 +294,8 @@ export function MapCommentsDialog({
             disabled={sessionPending || listState === "loading"}
             onClick={() => {
               void comments.reload();
+              onNotificationsReload?.();
+              reloadMentions();
             }}
           >
             {SHARE_COMMENT_MESSAGES.reload}

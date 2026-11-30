@@ -56,6 +56,8 @@ jest.mock("@/domain/voice/speechRecognitionAdapter", () => {
 const SHARED_MAP_ID = "sm-1";
 const OWNER: ShareSession = { userId: "u1", email: "a@example.com", displayName: null };
 const COMMENTS_URL = `/api/share/maps/${SHARED_MAP_ID}/comment-threads`;
+const NOTIFICATIONS_URL = `/api/share/maps/${SHARED_MAP_ID}/notifications`;
+const NOTIFICATIONS_READ_URL = `${NOTIFICATIONS_URL}/read`;
 
 const baseNodesJson = JSON.stringify({
   version: 3,
@@ -303,7 +305,7 @@ describe("MapEditor のコメント配線（Phase 38・L-060）", () => {
     expect(within(dialog).getByRole("radio", { name: SHARE_COMMENT_MESSAGES.filterSelected })).toBeChecked();
   });
 
-  it("学習中はヘッダーと右パネルの入口を理由付きで無効にする", async () => {
+  it("学習中はヘッダーと右パネルの入口を理由付きで無効にするが、通知は使える", async () => {
     const user = userEvent.setup();
     const storage = createTestStorageSession({ initialJson: baseNodesJson });
     markShared(storage.session.mapId);
@@ -316,9 +318,71 @@ describe("MapEditor のコメント配線（Phase 38・L-060）", () => {
     expect(commentsButton()).toHaveAttribute("title", reason);
     expect(openNodeCommentsButton()).toBeDisabled();
     expect(openNodeCommentsButton()).toHaveAttribute("title", reason);
+    expect(screen.getByRole("button", { name: /^通知/ })).toBeEnabled();
   });
 
-  it("プレゼン再生中はヘッダーと右パネルの入口を理由付きで無効にする", async () => {
+  it("学習中に通知のスレッドを選んでもコメントダイアログを開かず、終了後もスレッドへフォーカスしない", async () => {
+    const user = userEvent.setup();
+    const thread = openThread(1);
+    respondList([thread]);
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === COMMENTS_URL) {
+        return { ok: listResponse.status < 400, status: listResponse.status, json: async () => listResponse.body };
+      }
+      if (url === NOTIFICATIONS_URL && (init?.method === undefined || init.method === "GET")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            value: {
+              notifications: [{
+                id: "n1",
+                kind: "reply",
+                actorName: "山田",
+                summary: "山田さんが返信しました",
+                threadId: thread.id,
+                commentId: `c-${thread.nodeId}`,
+                createdAt: "2026-11-30T00:00:00.000Z",
+                readAt: null,
+              }],
+              unreadCount: 1,
+            },
+          }),
+        };
+      }
+      if (url === NOTIFICATIONS_READ_URL) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, value: { readIds: ["n1"], unreadCount: 0 } }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, value: [] }) };
+    });
+
+    const storage = createTestStorageSession({ initialJson: baseNodesJson });
+    markShared(storage.session.mapId);
+    await renderEditor({ storage });
+    selectRootNode();
+    await screen.findByRole("region", { name: SHARE_COMMENT_MESSAGES.title });
+    await user.click(screen.getByRole("button", { name: "学習を開始" }));
+
+    await user.click(screen.getByRole("button", { name: /^通知/ }));
+    const panel = await screen.findByTestId("share-notifications-panel");
+    await user.click(within(panel).getByRole("button", { name: "山田さんが返信しました" }));
+    expect(screen.queryByTestId("map-comments-dialog")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "学習を終了" }));
+    expect(commentsButton()).toBeEnabled();
+    await user.click(commentsButton());
+    const dialog = commentsDialog();
+    expect(within(dialog).getByText("確認してください")).toBeInTheDocument();
+    expect(document.activeElement).not.toHaveAttribute("data-thread-id", thread.id);
+  });
+
+  it("プレゼン再生中はヘッダーと右パネルの入口を理由付きで無効にするが、通知は使える", async () => {
     const storage = createTestStorageSession({ initialJson: jsonWithTour() });
     markShared(storage.session.mapId);
     await renderEditor({ storage });
@@ -330,6 +394,7 @@ describe("MapEditor のコメント配線（Phase 38・L-060）", () => {
     expect(commentsButton()).toHaveAttribute("title", reason);
     expect(openNodeCommentsButton()).toBeDisabled();
     expect(openNodeCommentsButton()).toHaveAttribute("title", reason);
+    expect(screen.getByRole("button", { name: /^通知/ })).toBeEnabled();
   });
 
   it("保護モードでも開ける", async () => {

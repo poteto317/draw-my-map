@@ -125,6 +125,7 @@ import { CommentsControl } from "@/components/layout/CommentsControl";
 import { CollabControl } from "@/components/layout/CollabControl";
 import { CollabPublishConfirmDialog } from "@/components/layout/CollabPublishConfirmDialog";
 import { MapCommentsDialog, type MapCommentsDialogFilter } from "@/components/layout/MapCommentsDialog";
+import { ShareNotificationsInbox } from "@/components/share/ShareNotificationsInbox";
 import { ShareControl } from "@/components/layout/ShareControl";
 import { ShareDialog } from "@/components/layout/ShareDialog";
 import { TourEditorControl } from "@/components/layout/TourEditorControl";
@@ -158,6 +159,7 @@ import { nodeMapStateFromDocument } from "@/domain/persistence/mapDocumentState"
 import { useMapEditorLearn } from "@/hooks/useMapEditorLearn";
 import { useMapEditorComments } from "@/hooks/useMapEditorComments";
 import { useMapEditorCommentsDialog } from "@/hooks/useMapEditorCommentsDialog";
+import { useMapEditorNotifications } from "@/hooks/useMapEditorNotifications";
 import { useMapEditorCollab } from "@/hooks/useMapEditorCollab";
 import { useMapEditorShare } from "@/hooks/useMapEditorShare";
 import { useMapEditorVoice } from "@/hooks/useMapEditorVoice";
@@ -1388,6 +1390,24 @@ export function MapEditor({
     showCommentsDialog(initialFilter);
   }, [commentsControlDisabledReason, showCommentsDialog]);
   const openNodeComments = useCallback(() => openComments("selected"), [openComments]);
+  const mapNotifications = useMapEditorNotifications({
+    mapId,
+    sharedMapId,
+    userId: shareSessionStatus === "ready" && shareSession !== null ? shareSession.userId : null,
+    commentsEntryBlocked: commentsControlDisabledReason !== null,
+    openCommentsDialog: showCommentsDialog,
+  });
+  const {
+    scope: notificationsScope,
+    inboxOpen: notificationsOpen,
+    focusThreadId: focusCommentThreadId,
+    clearFocusThread,
+    controller: shareNotifications,
+    openInbox: openNotifications,
+    closeInbox: closeNotifications,
+    selectThread: selectNotificationThread,
+    reload: reloadShareNotifications,
+  } = mapNotifications;
   const crossFeatureLocks = useMemo(
     () => resolveMapEditorCrossFeatureLocks({
       learningActive,
@@ -2348,6 +2368,17 @@ export function MapEditor({
         disabledReason={commentsControlDisabledReason ?? undefined}
         onOpen={() => openComments("all")}
         buttonRef={commentsDialog.buttonRef}
+        trailing={
+          notificationsScope !== null ? (
+            <ShareNotificationsInbox
+              notifications={shareNotifications}
+              expanded={notificationsOpen}
+              onOpen={openNotifications}
+              onClose={closeNotifications}
+              onSelectThread={selectNotificationThread}
+            />
+          ) : null
+        }
       />
     ),
   } as const;
@@ -3053,6 +3084,10 @@ export function MapEditor({
           onLogin={onShareLogin}
           onClose={commentsDialog.close}
           dialogMouseClickedAtRef={dialogMouseClickedAtRef}
+          focusThreadId={focusCommentThreadId}
+          onFocusThreadConsumed={clearFocusThread}
+          notificationsScope={notificationsScope}
+          onNotificationsReload={reloadShareNotifications}
         />
       )}
       <CollabPublishConfirmDialog
