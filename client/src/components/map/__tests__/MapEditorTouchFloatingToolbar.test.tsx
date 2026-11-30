@@ -236,6 +236,7 @@ describe("MapEditor touch floating toolbar", () => {
     expect(screen.getByRole("button", { name: "音声入力を停止" })).toBeInTheDocument();
 
     const toolbar = screen.getByTestId("touch-floating-toolbar");
+    expect(toolbar.closest("[inert]")).toBeNull();
     await user.click(within(toolbar).getByRole("button", { name: "停止" }));
 
     expect(screen.getByRole("button", { name: "音声入力" })).toBeInTheDocument();
