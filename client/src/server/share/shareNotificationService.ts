@@ -8,8 +8,12 @@ import type {
 } from "@/domain/share/shareNotification";
 import { buildNotificationSummary } from "@/domain/share/shareNotificationSummary";
 import type { ShareResult } from "@/domain/share/shareResult";
+import type { EmailSender } from "@/server/share/emailSender";
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
 import type { ShareNotificationStore } from "@/server/share/shareNotificationStore";
+import type { ShareUserEmailStore } from "@/server/share/shareUserEmailStore";
+
+const EMAIL_SUBJECT = "Draw My Map: コメント通知";
 
 export type NotifyForCommentArgs = {
   sharedMapId: string;
@@ -18,6 +22,8 @@ export type NotifyForCommentArgs = {
   actorUserId: string;
   actorName: string;
   body: string;
+  /** 絶対 URL。無ければメールのリンク行を省略 */
+  shareUrl?: string | null;
 };
 
 export type NotifyForStatusArgs = {
@@ -26,6 +32,8 @@ export type NotifyForStatusArgs = {
   actorUserId: string;
   actorName: string;
   didTransition: boolean;
+  /** 絶対 URL。無ければメールのリンク行を省略 */
+  shareUrl?: string | null;
 };
 
 export type NotifySuccess = {
@@ -68,6 +76,8 @@ export type ShareNotificationServiceDeps = {
   notificationStore: ShareNotificationStore;
   nowIso?: () => string;
   createId?: () => string;
+  emailDirectory?: Pick<ShareUserEmailStore, "getEmail">;
+  emailSender?: EmailSender;
 };
 
 const STORAGE_ERROR = { ok: false, reason: "storage-error" } as const;
@@ -101,12 +111,42 @@ async function distinctThreadAuthorIds(
   return distinctCommentAuthorIds(comments, actorUserId);
 }
 
+function buildEmailText(summary: string, shareUrl?: string | null): string {
+  if (typeof shareUrl === "string" && shareUrl.length > 0) {
+    return `${summary}\n\n${shareUrl}`;
+  }
+  return summary;
+}
+
 export function createShareNotificationService(
   deps: ShareNotificationServiceDeps,
 ): ShareNotificationService {
   const nowIso = deps.nowIso ?? (() => new Date().toISOString());
   const createId = deps.createId ?? (() => crypto.randomUUID());
-  const { commentStore, notificationStore } = deps;
+  const { commentStore, notificationStore, emailDirectory, emailSender } =
+    deps;
+
+  async function sendEmailsBestEffort(args: {
+    recipientUserIds: readonly string[];
+    summary: string;
+    shareUrl?: string | null;
+  }): Promise<void> {
+    if (!emailDirectory || !emailSender) return;
+    const text = buildEmailText(args.summary, args.shareUrl);
+    for (const recipientUserId of args.recipientUserIds) {
+      try {
+        const to = await emailDirectory.getEmail(recipientUserId);
+        if (to === null) continue;
+        await emailSender.send({
+          to,
+          subject: EMAIL_SUBJECT,
+          text,
+        });
+      } catch {
+        // メール失敗は握りつぶす（L-001）
+      }
+    }
+  }
 
   async function insertForRecipients(args: {
     sharedMapId: string;
@@ -117,6 +157,7 @@ export function createShareNotificationService(
     kind: ShareNotificationKind;
     bodyExcerpt?: string;
     recipientUserIds: readonly string[];
+    shareUrl?: string | null;
   }): Promise<ShareResult<NotifySuccess>> {
     const writtenIds: string[] = [];
     const createdAt = nowIso();
@@ -148,7 +189,6 @@ export function createShareNotificationService(
           recipientUserId,
         );
       }
-      return { ok: true, value: { notificationIds: writtenIds } };
     } catch {
       try {
         await notificationStore.deleteByIds(writtenIds);
@@ -157,6 +197,13 @@ export function createShareNotificationService(
       }
       return STORAGE_ERROR;
     }
+
+    await sendEmailsBestEffort({
+      recipientUserIds: args.recipientUserIds,
+      summary,
+      shareUrl: args.shareUrl,
+    });
+    return { ok: true, value: { notificationIds: writtenIds } };
   }
 
   async function notifyStatus(
@@ -179,6 +226,7 @@ export function createShareNotificationService(
         actorName: args.actorName,
         kind,
         recipientUserIds: recipients,
+        shareUrl: args.shareUrl,
       });
     } catch {
       return STORAGE_ERROR;
@@ -203,6 +251,7 @@ export function createShareNotificationService(
           kind: "reply",
           bodyExcerpt: args.body,
           recipientUserIds: recipients,
+          shareUrl: args.shareUrl,
         });
       } catch {
         return STORAGE_ERROR;
@@ -226,6 +275,7 @@ export function createShareNotificationService(
           kind: "mention",
           bodyExcerpt: args.body,
           recipientUserIds: mentioned.map((p) => p.userId),
+          shareUrl: args.shareUrl,
         });
       } catch {
         return STORAGE_ERROR;

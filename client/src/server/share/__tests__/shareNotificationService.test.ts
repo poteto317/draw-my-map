@@ -15,18 +15,24 @@ import type {
   ShareCommentStore,
   ShareCommentThreadRecord,
 } from "@/server/share/shareCommentStore";
+import type { EmailSender } from "@/server/share/emailSender";
 import {
   createShareNotificationService,
   type ShareNotificationService,
 } from "@/server/share/shareNotificationService";
 import type { ShareNotificationStore } from "@/server/share/shareNotificationStore";
 import { createShareService } from "@/server/share/shareService";
-import { createMemoryShareCommentStore } from "@/server/share/testing/memoryShareCommentStore";
+import type { ShareUserEmailStore } from "@/server/share/shareUserEmailStore";
+import {
+  createMemoryShareCommentStore,
+  type MemoryShareCommentStore,
+} from "@/server/share/testing/memoryShareCommentStore";
 import {
   createMemoryShareNotificationStore,
   type MemoryShareNotificationStore,
 } from "@/server/share/testing/memoryShareNotificationStore";
 import { createMemoryShareStore } from "@/server/share/testing/memoryShareStore";
+import { createMemoryShareUserEmailStore } from "@/server/share/testing/memoryShareUserEmailStore";
 import { createTestNode } from "@/testing/createTestNode";
 
 const SECRET = "test-token-secret";
@@ -97,6 +103,8 @@ function createNotificationService(args: {
   notificationStore: ShareNotificationStore;
   createId?: () => string;
   nowIso?: () => string;
+  emailDirectory?: Pick<ShareUserEmailStore, "getEmail">;
+  emailSender?: EmailSender;
 }): ShareNotificationService {
   let idSeq = 0;
   return createShareNotificationService({
@@ -104,7 +112,62 @@ function createNotificationService(args: {
     notificationStore: args.notificationStore,
     createId: args.createId ?? (() => `n-${++idSeq}`),
     nowIso: args.nowIso ?? (() => "2026-11-30T12:00:00.000Z"),
+    emailDirectory: args.emailDirectory,
+    emailSender: args.emailSender,
   });
+}
+
+function createRecordingSender(): EmailSender & {
+  calls: Array<{ to: string; subject: string; text: string }>;
+} {
+  const calls: Array<{ to: string; subject: string; text: string }> = [];
+  return {
+    calls,
+    async send(input) {
+      calls.push(input);
+      return { ok: true };
+    },
+  };
+}
+
+async function seedReplyRecipients(
+  commentStore: MemoryShareCommentStore,
+): Promise<{
+  sharedMapId: string;
+  threadId: string;
+}> {
+  const sharedMapId = "m1";
+  const threadId = "t1";
+  commentStore.threads.push(
+    threadRecord({ id: threadId, sharedMapId, createdByUserId: ALICE_ID }),
+  );
+  commentStore.comments.push(
+    commentRecord({
+      id: "c-alice",
+      threadId,
+      sharedMapId,
+      authorUserId: ALICE_ID,
+      authorName: "Alice",
+    }),
+    commentRecord({
+      id: "c-bob",
+      threadId,
+      sharedMapId,
+      authorUserId: BOB_ID,
+      authorName: "Bob",
+      createdAt: "2026-11-20T00:01:00.000Z",
+    }),
+    commentRecord({
+      id: "c-carol-reply",
+      threadId,
+      sharedMapId,
+      authorUserId: CAROL_ID,
+      authorName: "Carol",
+      body: "返信です",
+      createdAt: "2026-11-20T00:02:00.000Z",
+    }),
+  );
+  return { sharedMapId, threadId };
 }
 
 /** 2 件目の insert で失敗するラッパ（途中失敗の再現） */
@@ -636,6 +699,424 @@ describe("ShareNotificationService.listParticipants / listNotifications / markRe
   });
 });
 
+describe("ShareNotificationService メール best-effort 送信", () => {
+  const EMAIL_SUBJECT = "Draw My Map: コメント通知";
+  const SHARE_URL = "http://localhost:3000/share/plain-token";
+
+  it("通知成功後、recipient ごとに send 1 回（要約一致・sub/他人 email 無し）", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    const emailDirectory = createMemoryShareUserEmailStore();
+    const sender = createRecordingSender();
+    const { sharedMapId, threadId } = await seedReplyRecipients(commentStore);
+    await emailDirectory.upsert({
+      userId: ALICE_ID,
+      email: "alice@example.com",
+      updatedAt: "2026-11-30T12:00:00.000Z",
+    });
+    await emailDirectory.upsert({
+      userId: BOB_ID,
+      email: "bob@example.com",
+      updatedAt: "2026-11-30T12:00:00.000Z",
+    });
+    const service = createNotificationService({
+      commentStore,
+      notificationStore,
+      emailDirectory,
+      emailSender: sender,
+    });
+
+    const result = await service.notifyForReply({
+      sharedMapId,
+      threadId,
+      commentId: "c-carol-reply",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "返信です",
+      shareUrl: SHARE_URL,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      value: { notificationIds: ["n-1", "n-2"] },
+    });
+    expect(sender.calls).toHaveLength(2);
+    const summary = buildNotificationSummary("reply", "Carol", "返信です");
+    expect(sender.calls).toEqual(
+      expect.arrayContaining([
+        {
+          to: "alice@example.com",
+          subject: EMAIL_SUBJECT,
+          text: expect.stringContaining(summary),
+        },
+        {
+          to: "bob@example.com",
+          subject: EMAIL_SUBJECT,
+          text: expect.stringContaining(summary),
+        },
+      ]),
+    );
+    // 本文に sub / 他人 email を載せない
+    for (const call of sender.calls) {
+      expect(call.text).not.toContain(ALICE_ID);
+      expect(call.text).not.toContain(BOB_ID);
+      expect(call.text).not.toContain(CAROL_ID);
+    }
+    const aliceCall = sender.calls.find((c) => c.to === "alice@example.com")!;
+    const bobCall = sender.calls.find((c) => c.to === "bob@example.com")!;
+    expect(aliceCall.text).not.toContain("bob@example.com");
+    expect(bobCall.text).not.toContain("alice@example.com");
+  });
+
+  it("shareUrl あり → text にその URL／なし・null → リンク行なし", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    const emailDirectory = createMemoryShareUserEmailStore();
+    await emailDirectory.upsert({
+      userId: ALICE_ID,
+      email: "alice@example.com",
+      updatedAt: "2026-11-30T12:00:00.000Z",
+    });
+    commentStore.threads.push(threadRecord({ id: "t1", sharedMapId: "m1" }));
+    commentStore.comments.push(
+      commentRecord({
+        id: "c1",
+        threadId: "t1",
+        sharedMapId: "m1",
+        authorUserId: ALICE_ID,
+      }),
+      commentRecord({
+        id: "c2",
+        threadId: "t1",
+        sharedMapId: "m1",
+        authorUserId: BOB_ID,
+        authorName: "Bob",
+        createdAt: "2026-11-20T00:01:00.000Z",
+      }),
+    );
+
+    const withUrl = createRecordingSender();
+    await createNotificationService({
+      commentStore,
+      notificationStore,
+      emailDirectory,
+      emailSender: withUrl,
+    }).notifyForReply({
+      sharedMapId: "m1",
+      threadId: "t1",
+      commentId: "c2",
+      actorUserId: BOB_ID,
+      actorName: "Bob",
+      body: "返信",
+      shareUrl: SHARE_URL,
+    });
+    expect(withUrl.calls).toHaveLength(1);
+    expect(withUrl.calls[0]!.text).toContain(SHARE_URL);
+
+    notificationStore.rows.splice(0, notificationStore.rows.length);
+    const withoutUrl = createRecordingSender();
+    await createNotificationService({
+      commentStore,
+      notificationStore,
+      emailDirectory,
+      emailSender: withoutUrl,
+    }).notifyForReply({
+      sharedMapId: "m1",
+      threadId: "t1",
+      commentId: "c2",
+      actorUserId: BOB_ID,
+      actorName: "Bob",
+      body: "返信",
+    });
+    expect(withoutUrl.calls).toHaveLength(1);
+    expect(withoutUrl.calls[0]!.text).not.toMatch(/https?:\/\//);
+
+    notificationStore.rows.splice(0, notificationStore.rows.length);
+    const nullUrl = createRecordingSender();
+    await createNotificationService({
+      commentStore,
+      notificationStore,
+      emailDirectory,
+      emailSender: nullUrl,
+    }).notifyForReply({
+      sharedMapId: "m1",
+      threadId: "t1",
+      commentId: "c2",
+      actorUserId: BOB_ID,
+      actorName: "Bob",
+      body: "返信",
+      shareUrl: null,
+    });
+    expect(nullUrl.calls).toHaveLength(1);
+    expect(nullUrl.calls[0]!.text).not.toMatch(/https?:\/\//);
+  });
+
+  it("getEmail null → send しない", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    const emailDirectory = createMemoryShareUserEmailStore();
+    const sender = createRecordingSender();
+    const { sharedMapId, threadId } = await seedReplyRecipients(commentStore);
+    // Alice のみ登録。Bob は null
+    await emailDirectory.upsert({
+      userId: ALICE_ID,
+      email: "alice@example.com",
+      updatedAt: "2026-11-30T12:00:00.000Z",
+    });
+    const service = createNotificationService({
+      commentStore,
+      notificationStore,
+      emailDirectory,
+      emailSender: sender,
+    });
+
+    const result = await service.notifyForReply({
+      sharedMapId,
+      threadId,
+      commentId: "c-carol-reply",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "返信です",
+      shareUrl: SHARE_URL,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(sender.calls).toEqual([
+      {
+        to: "alice@example.com",
+        subject: EMAIL_SUBJECT,
+        text: expect.any(String),
+      },
+    ]);
+  });
+
+  it("send { ok:false } でも insert 結果は ok", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    const emailDirectory = createMemoryShareUserEmailStore();
+    await emailDirectory.upsert({
+      userId: ALICE_ID,
+      email: "alice@example.com",
+      updatedAt: "2026-11-30T12:00:00.000Z",
+    });
+    commentStore.threads.push(threadRecord({ id: "t1", sharedMapId: "m1" }));
+    commentStore.comments.push(
+      commentRecord({
+        id: "c1",
+        threadId: "t1",
+        sharedMapId: "m1",
+        authorUserId: ALICE_ID,
+      }),
+      commentRecord({
+        id: "c2",
+        threadId: "t1",
+        sharedMapId: "m1",
+        authorUserId: BOB_ID,
+        authorName: "Bob",
+        createdAt: "2026-11-20T00:01:00.000Z",
+      }),
+    );
+    const service = createNotificationService({
+      commentStore,
+      notificationStore,
+      emailDirectory,
+      emailSender: {
+        async send() {
+          return { ok: false, reason: "resend-http-401" };
+        },
+      },
+    });
+
+    const result = await service.notifyForReply({
+      sharedMapId: "m1",
+      threadId: "t1",
+      commentId: "c2",
+      actorUserId: BOB_ID,
+      actorName: "Bob",
+      body: "返信",
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      value: { notificationIds: ["n-1"] },
+    });
+    expect(notificationStore.rows).toHaveLength(1);
+  });
+
+  it("send が throw／reject しても insert 結果は ok", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    const emailDirectory = createMemoryShareUserEmailStore();
+    await emailDirectory.upsert({
+      userId: ALICE_ID,
+      email: "alice@example.com",
+      updatedAt: "2026-11-30T12:00:00.000Z",
+    });
+    commentStore.threads.push(threadRecord({ id: "t1", sharedMapId: "m1" }));
+    commentStore.comments.push(
+      commentRecord({
+        id: "c1",
+        threadId: "t1",
+        sharedMapId: "m1",
+        authorUserId: ALICE_ID,
+      }),
+      commentRecord({
+        id: "c2",
+        threadId: "t1",
+        sharedMapId: "m1",
+        authorUserId: BOB_ID,
+        authorName: "Bob",
+        createdAt: "2026-11-20T00:01:00.000Z",
+      }),
+    );
+
+    const throwing = createNotificationService({
+      commentStore,
+      notificationStore,
+      emailDirectory,
+      emailSender: {
+        async send() {
+          throw new Error("boom");
+        },
+      },
+    });
+    await expect(
+      throwing.notifyForReply({
+        sharedMapId: "m1",
+        threadId: "t1",
+        commentId: "c2",
+        actorUserId: BOB_ID,
+        actorName: "Bob",
+        body: "返信",
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      value: { notificationIds: ["n-1"] },
+    });
+
+    notificationStore.rows.splice(0, notificationStore.rows.length);
+    const rejecting = createNotificationService({
+      commentStore,
+      notificationStore,
+      emailDirectory,
+      emailSender: {
+        async send() {
+          return Promise.reject(new Error("network"));
+        },
+      },
+    });
+    await expect(
+      rejecting.notifyForReply({
+        sharedMapId: "m1",
+        threadId: "t1",
+        commentId: "c2",
+        actorUserId: BOB_ID,
+        actorName: "Bob",
+        body: "返信",
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      value: { notificationIds: ["n-1"] },
+    });
+  });
+
+  it("emailDirectory / emailSender 未注入 → send なし", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    const sender = createRecordingSender();
+    const emailDirectory = createMemoryShareUserEmailStore();
+    await emailDirectory.upsert({
+      userId: ALICE_ID,
+      email: "alice@example.com",
+      updatedAt: "2026-11-30T12:00:00.000Z",
+    });
+    commentStore.threads.push(threadRecord({ id: "t1", sharedMapId: "m1" }));
+    commentStore.comments.push(
+      commentRecord({
+        id: "c1",
+        threadId: "t1",
+        sharedMapId: "m1",
+        authorUserId: ALICE_ID,
+      }),
+      commentRecord({
+        id: "c2",
+        threadId: "t1",
+        sharedMapId: "m1",
+        authorUserId: BOB_ID,
+        authorName: "Bob",
+        createdAt: "2026-11-20T00:01:00.000Z",
+      }),
+    );
+
+    await createNotificationService({
+      commentStore,
+      notificationStore,
+      emailDirectory,
+    }).notifyForReply({
+      sharedMapId: "m1",
+      threadId: "t1",
+      commentId: "c2",
+      actorUserId: BOB_ID,
+      actorName: "Bob",
+      body: "返信",
+    });
+    expect(sender.calls).toEqual([]);
+
+    notificationStore.rows.splice(0, notificationStore.rows.length);
+    await createNotificationService({
+      commentStore,
+      notificationStore,
+      emailSender: sender,
+    }).notifyForReply({
+      sharedMapId: "m1",
+      threadId: "t1",
+      commentId: "c2",
+      actorUserId: BOB_ID,
+      actorName: "Bob",
+      body: "返信",
+    });
+    expect(sender.calls).toEqual([]);
+  });
+
+  it("INSERT 失敗→補償後は send を呼ばない", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const base = createMemoryShareNotificationStore();
+    const notificationStore = failOnSecondInsert(base);
+    const emailDirectory = createMemoryShareUserEmailStore();
+    const sender = createRecordingSender();
+    const { sharedMapId, threadId } = await seedReplyRecipients(commentStore);
+    await emailDirectory.upsert({
+      userId: ALICE_ID,
+      email: "alice@example.com",
+      updatedAt: "2026-11-30T12:00:00.000Z",
+    });
+    await emailDirectory.upsert({
+      userId: BOB_ID,
+      email: "bob@example.com",
+      updatedAt: "2026-11-30T12:00:00.000Z",
+    });
+    const service = createNotificationService({
+      commentStore,
+      notificationStore,
+      emailDirectory,
+      emailSender: sender,
+    });
+
+    const result = await service.notifyForReply({
+      sharedMapId,
+      threadId,
+      commentId: "c-carol-reply",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "返信です",
+      shareUrl: SHARE_URL,
+    });
+
+    expect(result).toEqual({ ok: false, reason: "storage-error" });
+    expect(sender.calls).toEqual([]);
+  });
+});
+
 describe("ShareCommentService × ShareNotificationService 結合", () => {
   type Fixture = {
     sharedMapId: string;
@@ -703,6 +1184,7 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
           tokenSecret: SECRET,
           getSession: async () => OWNER_SESSION,
           getCommenter: async () => ctx.commenter,
+          publicOrigin: "http://localhost:3000",
           nowIso: () =>
             `2026-11-30T12:00:${String(time++).padStart(2, "0")}.000Z`,
           createId: () => `c-${++idSeq}`,
