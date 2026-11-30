@@ -3,11 +3,11 @@
 対象: [かんばん #63](https://scrum-board-ajs5phscdq-an.a.run.app/items/63?project=5)  
 親: Phase 36（#41）候補092 の代替 **5B・5C**
 
-## 決めたこと（推奨）
+## 決めたこと
 
 1. **5B 専用ルート新設はしない**（今回も見送りのままクローズ）。既存の単一編集ルート（`/`）＋狭幅アウトライン既定で足りる。
 2. **5C の製品方針（既に実装済み）を文書で正本化する**:
-   - 狭幅に入ったとき、`viewMode === "map"` かつ `userChoseMapOnNarrow === false` なら **一度だけ** `outline` へ既定切替する（Phase 36 M1）。
+   - `userChoseMapOnNarrow === false` かつ `viewMode === "map"` の狭幅進入のたびに `outline` へ既定切替する（Phase 36 M1）。
    - ユーザーが狭幅でマップを選んだあとは、幅の往復で outline に戻さない／狭→広でマップへ強制復帰しない（M2）。
    - **含めない**: プレゼン開始時の map への自動切替（既存）。「マップは常にユーザー明示切替のみ」とは書かない。
 3. **実装コードの振る舞い変更はしない。** 文書と ROADMAP で方針を正本化し、既存 Jest（`useNarrowViewport` / `MapEditorNarrowViewport`）を回帰の正本とする。AO-03 は手動ケース（未実施）であり「実装済み」と混同しない。
