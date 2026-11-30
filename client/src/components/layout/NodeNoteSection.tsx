@@ -5,8 +5,9 @@ import { getNodeDisplayLabel } from "@/domain/nodes/nodeDisplayLabel";
 import { NODE_NOTE_MAX_LENGTH, formatNodeNoteLength } from "@/domain/nodes/nodeNote";
 import type { NodeNoteEditing } from "@/hooks/useNodeNoteEditing";
 
-export type { NodeNoteFocusViewMode as NodeNoteViewMode } from "@/domain/nodes/noteFocusRequestToken";
-import type { NodeNoteFocusViewMode as NodeNoteViewMode } from "@/domain/nodes/noteFocusRequestToken";
+import type { NodeNoteFocusViewMode } from "@/domain/nodes/noteFocusRequestToken";
+
+export type NodeNoteViewMode = NodeNoteFocusViewMode;
 
 type NodeNoteSectionProps = {
   // 対象ノードのラベル。未選択のときは null
