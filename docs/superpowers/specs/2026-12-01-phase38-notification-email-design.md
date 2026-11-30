@@ -1,5 +1,7 @@
 # コメント通知のメール配信（#89）設計
 
+> 注記: ミュート・配信設定は [#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5) で実装（正本は `docs/superpowers/specs/2026-12-01-phase38-notification-mute-design.md`）。本設計時点の非目標表は書き換えない。
+
 日付: 2026-12-01  
 かんばん: [#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)  
 親: [#70 / 候補098](https://scrum-board-ajs5phscdq-an.a.run.app/items/70?project=5)  

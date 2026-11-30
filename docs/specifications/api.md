@@ -1226,7 +1226,7 @@ export function resolveLearnLabelDisplay(
 
 ## 22. 共有コメント・変更通知の API（Phase 38）
 
-Phase 38（候補096・097・098）。Phase 37 の共有 API（`/api/share/*`）の上に、ノードコメントとアプリ内通知の Route Handlers を足します。機能仕様は `features.md` の 40 章、設計は `docs/superpowers/specs/2026-11-27-phase38-comments-design.md`（§8）と `docs/superpowers/specs/2026-11-30-phase38-notifications-mentions-design.md`（§5）、D1 の準備は `docs/setup/share-setup.md` の 4.1・4.1a・4.2 節です。新しい環境変数はありません。
+Phase 38（候補096・097・098・メール配信 #89・ミュート #90）。Phase 37 の共有 API（`/api/share/*`）の上に、ノードコメントとアプリ内通知の Route Handlers を足します。機能仕様は `features.md` の 40 章、設計は `docs/superpowers/specs/2026-11-27-phase38-comments-design.md`（§8）と `docs/superpowers/specs/2026-11-30-phase38-notifications-mentions-design.md`（§5）・`docs/superpowers/specs/2026-12-01-phase38-notification-email-design.md`・`docs/superpowers/specs/2026-12-01-phase38-notification-mute-design.md`、D1 の準備は `docs/setup/share-setup.md` の 4.1・4.1a・4.1b（`share_user_emails`）・4.1c（`share_notification_prefs`・#90）・4.2 節です。メール配信（#89）用の `EMAIL_*` 以外に新しい環境変数はありません。
 
 ### 22.1 既存の共有 API の変更
 
@@ -1235,7 +1235,7 @@ Phase 38（候補096・097・098）。Phase 37 の共有 API（`/api/share/*`）
 | POST | `/api/share/maps/:id/links` | 本文の `permission` に `"comment"` を許す（省略時は `"view"`。それ以外は 400 `invalid-permission`）。成功値 `ShareLinkIssued` に `permission` |
 | POST | `/api/share/links/:id/reissue` | 旧リンクの権限を引き継ぐ（未知の権限の旧リンクは 404）。成功値に `permission`（クライアントはこの値を正とする） |
 | GET | `/api/share/maps` | 変更なし（各リンクの `permission` は既に返している） |
-| DELETE | `/api/share/maps/:id` | マップ削除の直前に `share_notifications` → `share_comments` → `share_comment_threads` を `shared_map_id` で削除。D1 のエラーが `no such table` のときだけ削除済みとみなして進む。それ以外は 502 `storage-error` |
+| DELETE | `/api/share/maps/:id` | マップ削除の直前に `share_notifications` → `share_comments` → `share_comment_threads` を `shared_map_id` で削除。ユーザー単位の `share_user_emails`・`share_notification_prefs`（4.1b・4.1c）は消さない。D1 のエラーが `no such table` のときだけ削除済みとみなして進む。それ以外は 502 `storage-error` |
 | GET | `/api/share/view/:token` | 成功値を `{ documentJson, permission }` にする（comment リンクでも文書の取得は同じ） |
 
 クライアント: `ShareApiClient.createLink(sharedMapId, permission)`（既存の呼び出しは `"view"` を明示）、`viewByToken` の成功値は `{ documentJson; permission }`。`planShareViewLoad` は `ready` に `permission` を持たせ、未知の値は読み込み失敗にします。
@@ -1255,8 +1255,10 @@ Phase 38（候補096・097・098）。Phase 37 の共有 API（`/api/share/*`）
 | GET | `{base}/comment-participants` | — | `{ participants: { displayName: string }[] }`（表示名昇順・同一名は重複のまま。未ログインは空配列） |
 | GET | `{base}/notifications` | — | `{ notifications: ShareNotificationView[], unreadCount: number }`（ログイン必須） |
 | POST | `{base}/notifications/read` | `{ ids?: string[] }` | `{ readIds: string[], unreadCount: number }`（ログイン必須。`ids` 省略または空なら当該マップの自分宛をすべて既読。範囲外は無視） |
+| GET | `{base}/notification-prefs` | — | `ShareNotificationPrefs`（#90。ログイン必須。Auth セッションの自分の prefs のみ。行無しはすべて配信の既定。email / `sub` は出さない） |
+| PATCH | `{base}/notification-prefs` | `Partial<ShareNotificationPrefs>`（各値は boolean のみ） | `ShareNotificationPrefs`（#90。ログイン必須。許可キー以外・非 boolean・email / `sub` は 400 `invalid-request`） |
 
-コメント書込み API の成功値の形は変えない（通知は別 GET で取る）。書込み成功後、クライアントは notifications を再取得する。`comment-participants` / `notifications` / `notifications/read` は既存の読み取りレート枠（書込み枠はコメント投稿系のみ）。
+コメント書込み API の成功値の形は変えない（通知は別 GET で取る）。書込み成功後、クライアントは notifications を再取得する。`comment-participants` / `notifications` / `notifications/read` / `notification-prefs`（GET）は既存の読み取りレート枠（書込み枠はコメント投稿系と prefs の PATCH）。所有者経路（`/api/share/maps/:id/...`）とトークン経路（comment 権限の `/api/share/view/:token/...`）の両方。view 権限リンクではコメント／通知と同様に不可。
 
 - 本文の検証: JSON オブジェクトで、許すキーは作成が `nodeId`・`body`、返信が `body` だけ。余計なキー（`authorName`・`displayName` などの表示名系を含む）は 400 `invalid-request`。表示名はサーバーがセッションから設定する。
 - `nodeId` は数値型の安全な正整数だけ（文字列の数字・0・小数は `invalid-request`）。`body` は文字列で、`normalizeShareCommentBody` を通らなければ 400 `invalid-comment`。
@@ -1390,14 +1392,14 @@ export function createShareCommentsApiClient(fetchImpl?: typeof fetch): ShareCom
 
 ### 22.8 関連ソース
 
-- `client/src/server/share/`（`shareCommentStore.ts`・`shareCommentService.ts`・`shareNotificationStore.ts`・`shareNotificationService.ts`・`handleShareCommentsApi.ts`・`handleShareNotificationsApi.ts`・`resolveShareLinkByToken.ts`・`loadCurrentShareDocument.ts`・`testing/memoryShareCommentStore.ts`・`testing/memoryShareNotificationStore.ts`、変更 `shareService.ts`・`handleShareApi.ts`・`shareResponses.ts`・`shareRateLimit.ts`・`createShareApiDeps.ts`）
-- `client/src/app/api/share/view/[token]/comment-threads/**`・`view/[token]/comments/[commentId]/route.ts`・`view/[token]/comment-participants/route.ts`・`view/[token]/notifications/**`・`maps/[id]/comment-threads/**`・`maps/[id]/comments/[commentId]/route.ts`・`maps/[id]/comment-participants/route.ts`・`maps/[id]/notifications/**`
+- `client/src/server/share/`（`shareCommentStore.ts`・`shareCommentService.ts`・`shareNotificationStore.ts`・`shareNotificationService.ts`・`shareNotificationPrefsStore.ts`・`handleShareCommentsApi.ts`・`handleShareNotificationsApi.ts`・`handleShareNotificationPrefsApi.ts`・`resolveShareLinkByToken.ts`・`loadCurrentShareDocument.ts`・`testing/memoryShareCommentStore.ts`・`testing/memoryShareNotificationStore.ts`・`testing/memoryShareNotificationPrefsStore.ts`、変更 `shareService.ts`・`handleShareApi.ts`・`shareResponses.ts`・`shareRateLimit.ts`・`createShareApiDeps.ts`）
+- `client/src/app/api/share/view/[token]/comment-threads/**`・`view/[token]/comments/[commentId]/route.ts`・`view/[token]/comment-participants/route.ts`・`view/[token]/notifications/**`・`view/[token]/notification-prefs/route.ts`・`maps/[id]/comment-threads/**`・`maps/[id]/comments/[commentId]/route.ts`・`maps/[id]/comment-participants/route.ts`・`maps/[id]/notifications/**`・`maps/[id]/notification-prefs/route.ts`
 - `client/src/services/share/shareCommentsApiClient.ts`・`shareNotificationsApiClient.ts`、変更 `shareApiClient.ts`・`d1Client.ts`
-- `client/src/domain/share/`（`shareLinkPermission.ts`・`shareComment.ts`・`shareCommentLimits.ts`・`normalizeShareCommentBody.ts`・`normalizeShareCommentAuthorName.ts`・`shareCommentCapabilities.ts`・`classifyShareCommentThreads.ts`・`shareCommentListMutations.ts`・`shareCommentMessages.ts`・`shareCommentOperationMessages.ts`・`shareCommentsOpenGuards.ts`・`shareNotification.ts`・`parseShareMentions.ts`・`shareNotificationSummary.ts`・`shareNotificationMessages.ts`）
+- `client/src/domain/share/`（`shareLinkPermission.ts`・`shareComment.ts`・`shareCommentLimits.ts`・`normalizeShareCommentBody.ts`・`normalizeShareCommentAuthorName.ts`・`shareCommentCapabilities.ts`・`classifyShareCommentThreads.ts`・`shareCommentListMutations.ts`・`shareCommentMessages.ts`・`shareCommentOperationMessages.ts`・`shareCommentsOpenGuards.ts`・`shareNotification.ts`・`shareNotificationPrefs.ts`・`parseShareMentions.ts`・`shareNotificationSummary.ts`・`shareNotificationMessages.ts`）
 
-### 22.9 変更通知・メンション（候補098）
+### 22.9 変更通知・メンション（候補098）・ミュート（#90）
 
-`ShareNotificationView` と関連の成功値（`domain/share/shareNotification.ts`）:
+`ShareNotificationView` と関連の成功値（`domain/share/shareNotification.ts`）および配信設定（`domain/share/shareNotificationPrefs.ts`）:
 
 ```typescript
 export type ShareNotificationKind = "reply" | "resolve" | "reopen" | "mention";
@@ -1426,12 +1428,23 @@ export type ShareNotificationsReadValue = {
 export type ShareCommentParticipantsValue = {
   readonly participants: readonly { readonly displayName: string }[];
 };
+
+/** ユーザー単位（D1 `share_notification_prefs`・4.1c）。API 入出力はすべて boolean */
+export type ShareNotificationPrefs = {
+  mutedAll: boolean;
+  emailEnabled: boolean;
+  replyEnabled: boolean;
+  resolveEnabled: boolean;
+  reopenEnabled: boolean;
+  mentionEnabled: boolean;
+};
 ```
 
-- Google の `sub`・メール・内部 `userId` はどの応答にも含めない（participants も `displayName` のみ）。
-- 通知の INSERT はコメント書込み成功後に同じリクエスト内で行い、失敗時は書いた通知行を消してからコメント／ステータスを補償する（`storage-error`）。
+- Google の `sub`・メール・内部 `userId` はどの応答にも含めない（participants も `displayName` のみ。prefs も email / `sub` なし）。
+- 通知の INSERT はコメント書込み成功後に同じリクエスト内で行い、失敗時は書いた通知行を消してからコメント／ステータスを補償する（`storage-error`）。INSERT 前に `share_notification_prefs` でゲートする（`muted_all` または種類 off ならアプリ内もメールも skip。`email_enabled=0` なら INSERT あり・メールだけ skip。prefs 読取失敗は配信側に倒す）。
 - resolve / reopen の通知はステータスが実際に遷移したときだけ作る（冪等成功では増えない）。
-- クライアント: `services/share/shareNotificationsApiClient.ts`（`list` / `markRead` / `listParticipants` → `ShareResult`）。hook `hooks/useShareNotifications.ts` は `ok` のときだけ一覧・未読・既読を差し替え、操作成否は `ShareNoticeState`（インボックス行は載せない）。
+- GET／PATCH `.../notification-prefs` は Auth セッションの自分だけ（所有者経路・トークン comment 経路）。PATCH 本文は上記キーのサブセット（boolean のみ）。
+- クライアント: `services/share/shareNotificationsApiClient.ts`（`list` / `markRead` / `listParticipants` / `getNotificationPrefs` / `patchNotificationPrefs` → `ShareResult`）。hook `hooks/useShareNotifications.ts` は `ok` のときだけ一覧・未読・既読・prefs を差し替え、操作成否は `ShareNoticeState`（インボックス行は載せない）。
 
 ## 23. サーバー STT の API（`/api/stt/*`）
 
