@@ -8,7 +8,7 @@ ROADMAP: 候補096「ノードへのコメント」、候補097「コメント�
 見送り:
 
 - [#70 変更通知・メンション](https://scrum-board-jkcejsb6ka-an.a.run.app/items/70?project=5)（候補098）
-- [#71 コメントのローカル保存・書き出し](https://scrum-board-jkcejsb6ka-an.a.run.app/items/71?project=5)
+- [#71 コメントのローカル保存・書き出し](https://scrum-board-ajs5phscdq-an.a.run.app/items/71?project=5) — **クローズ**（非採用。MapDocument／localStorage へのコメント保存と JSON・OPML・画像へのコメント書き出しは実装しない。`docs/superpowers/specs/2026-11-30-phase38-local-comments-defer-design.md`）
 - [#72 コメントの編集・入れ子返信・リアクション・添付・Markdown 描画](https://scrum-board-jkcejsb6ka-an.a.run.app/items/72?project=5)
 - [#73 閲覧リンク（view）でのコメント閲覧](https://scrum-board-jkcejsb6ka-an.a.run.app/items/73?project=5)
 - [#74 未ログイン（匿名）でのコメント投稿](https://scrum-board-jkcejsb6ka-an.a.run.app/items/74?project=5)

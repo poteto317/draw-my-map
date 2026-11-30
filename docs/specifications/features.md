@@ -94,7 +94,7 @@ Pixi.js による高速な 2D キャンバス描画と、React 19 による宣�
 | **Phase 35** | 学習と復習（完了。088・089） | 文書級 `learn`（開示済みノード ID・復習カード）とメモリ上の学習モード（37 章）。ヘッダー「学習」トグル・復習カードパネル。学習中は構造編集を抑止しプレゼンと相互排他。幅は実ラベルで維持 |
 | **Phase 36** | 音声・タブレット・モバイル（完了。090・091・092・かんばん #60–#62） | Web Speech API を優先し、非対応／失敗時はサーバー STT（OpenAI Whisper・`/api/stt/*`）へフォールバック（メモリ上 `listening`・確定で `insertForest`）。タッチのヒット拡大・長押しコンテキスト、粗ポインタ＋ノード主選択 1 の簡易フローティングツールバー（#62）、狭幅（767px 以下）でアウトライン既定（38 章）。V3 に新フィールドなし |
 | **Phase 37** | 共有の基盤と閲覧公開（完了。094・095） | Google OAuth で所有者識別、D1／R2 上の公開スナップショット、閲覧専用トークンリンク（39 章）。MapDocument V3 に共有権限フィールドは足さない。ローカルメタは `draw-my-map.share-local-meta.v1` |
-| **Phase 38** | コメントと非同期の共同作業（進行中。096・097・098 完了、次は見送り #71 以降） | comment 権限の共有リンク、ノードごとのコメントスレッドと解決・再開、アプリ内の変更通知・メンション（40 章）。コメントと通知の正本は D1。MapDocument V3 とローカル保存は変えない |
+| **Phase 38** | コメントと非同期の共同作業（進行中。096・097・098 完了、次は見送り #72 以降） | comment 権限の共有リンク、ノードごとのコメントスレッドと解決・再開、アプリ内の変更通知・メンション（40 章）。コメントと通知の正本は D1。MapDocument V3 とローカル保存は変えない |
 | **Phase 39** | リアルタイム共同編集（完了。099・100） | セッション中のみ Yjs + Durable Object で同時編集。edit リンクは `/collab/[token]`。presence（選択色・ビューポート枠）。単独編集は localStorage 正本のまま（41 章） |
 
 ### 1.2 アプリケーション画面レイアウト
@@ -3794,7 +3794,7 @@ Phase 38 の候補096（ノードへのコメント）・097（コメントの�
 
 - コメント通知のメール配信（[#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)）
 - コメント通知のミュート・種類別 on/off・配信設定（[#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)）
-- コメントのローカル保存・JSON・OPML・画像への書き出し（[#71](https://scrum-board-ajs5phscdq-an.a.run.app/items/71?project=5)）
+- コメントのローカル保存・JSON・OPML・画像への書き出し（[#71](https://scrum-board-ajs5phscdq-an.a.run.app/items/71?project=5)）— **非採用**（かんばん #71 クローズ）。コメント本文・スレッドは MapDocument／localStorage に載せない。JSON・OPML・画像の書き出しは現行どおり MapDocument のみ（コメントを含めない）。設計は `docs/superpowers/specs/2026-11-30-phase38-local-comments-defer-design.md`
 - コメントの編集・入れ子の返信・リアクション・添付・Markdown 描画（[#72](https://scrum-board-ajs5phscdq-an.a.run.app/items/72?project=5)）
 - view リンクでのコメント閲覧・通知 UI（[#73](https://scrum-board-ajs5phscdq-an.a.run.app/items/73?project=5)）
 - 未ログイン（匿名）投稿・通知受信（[#74](https://scrum-board-ajs5phscdq-an.a.run.app/items/74?project=5)）
