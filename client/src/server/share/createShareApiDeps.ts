@@ -24,6 +24,7 @@ import {
   createShareNotificationService,
   type ShareNotificationService,
 } from "@/server/share/shareNotificationService";
+import { createCloudflareShareNotificationPrefsStore } from "@/server/share/shareNotificationPrefsStore";
 import { createCloudflareShareNotificationStore } from "@/server/share/shareNotificationStore";
 import {
   processShareCommentWriteRateLimiter,
@@ -66,6 +67,8 @@ export function createShareNotificationServiceFromApiDeps(
     createId: deps.createId,
     emailDirectory: emailStore,
     emailSender: deps.emailSender,
+    // フル型（get+upsert）。ゲートは getPrefs のみ。無ければゲート no-op
+    prefsStore: deps.prefsStore,
   });
 }
 
@@ -109,6 +112,7 @@ export function createShareApiDepsFromEnv(
   const { d1, r2 } = createShareClientsFromConfig(config);
   const emailConfig = readShareEmailEnvConfig(env);
   const emailStore = createCloudflareShareUserEmailStore(d1);
+  const prefsStore = createCloudflareShareNotificationPrefsStore(d1);
   // 未設定時は emailSender を未注入にし、通知側は getEmail ループごと skip（設計 §依存の欠落）
   const emailSender: EmailSender | undefined = isShareEmailDeliveryEnabled(
     emailConfig,
@@ -132,6 +136,7 @@ export function createShareApiDepsFromEnv(
     r2,
     tokenSecret: config.tokenSecret,
     publicOrigin: resolveSharePublicOrigin(env, request),
+    prefsStore,
     emailStore,
     emailSender,
     // プロセス共有リミッタ（リクエストごとに新規 create しない）

@@ -26,6 +26,7 @@ import {
   unusedClients,
 } from "@/server/share/testing/memoryShareStore";
 import { createMemoryShareUserEmailStore } from "@/server/share/testing/memoryShareUserEmailStore";
+import { createMemoryShareNotificationPrefsStore } from "@/server/share/testing/memoryShareNotificationPrefsStore";
 import {
   createMapDocument,
   serializeMapDocument,
@@ -68,6 +69,7 @@ describe("createShareApiDeps wiring（email・shareUrl）", () => {
     const commentStore = createMemoryShareCommentStore();
     const notificationStore = createMemoryShareNotificationStore();
     const emailStore = createMemoryShareUserEmailStore();
+    const prefsStore = createMemoryShareNotificationPrefsStore();
     const clients = unusedClients();
     let shareSeq = 0;
     let idSeq = 0;
@@ -123,6 +125,7 @@ describe("createShareApiDeps wiring（email・shareUrl）", () => {
         commentStore,
         notificationStore,
         emailStore,
+        prefsStore,
         emailSender,
         ownerRateLimiter: createShareRateLimiter(SHARE_OWNER_RATE_LIMIT),
         viewRateLimiter: createShareRateLimiter(SHARE_VIEW_RATE_LIMIT),
@@ -143,6 +146,7 @@ describe("createShareApiDeps wiring（email・shareUrl）", () => {
       commentStore,
       notificationStore,
       emailStore,
+      prefsStore,
       emailSender,
       sends,
       sharedMapId: created.value.sharedMapId,
@@ -363,7 +367,7 @@ describe("createShareApiDeps wiring（email・shareUrl）", () => {
     );
   });
 
-  it("共有解除は share_notifications を消すが share_user_emails は消さない", async () => {
+  it("共有解除は share_notifications を消すが share_user_emails と share_notification_prefs は消さない", async () => {
     const f = await setup();
     await f.emailStore.upsert({
       userId: OWNER_ID,
@@ -375,6 +379,11 @@ describe("createShareApiDeps wiring（email・shareUrl）", () => {
       email: ALICE_EMAIL,
       updatedAt: "2026-12-01T00:00:00.000Z",
     });
+    await f.prefsStore.upsertPrefs(
+      ALICE_ID,
+      { mutedAll: true, emailEnabled: false },
+      "2026-12-01T00:00:00.000Z",
+    );
     await f.notificationStore.insert({
       id: "n1",
       sharedMapId: f.sharedMapId,
@@ -397,12 +406,21 @@ describe("createShareApiDeps wiring（email・shareUrl）", () => {
     );
     expect(response.status).toBe(200);
     expect(f.notificationStore.rows).toEqual([]);
-    // 解除で notifications は消えるが emails は残り、DELETE も走らない
+    // 解除で notifications は消えるが emails / prefs は残り、DELETE も走らない
     expect(
       f.emailStore.rows.map((r) => ({ userId: r.userId, email: r.email })),
     ).toEqual([
       { userId: OWNER_ID, email: OWNER_EMAIL },
       { userId: ALICE_ID, email: ALICE_EMAIL },
+    ]);
+    expect(
+      f.prefsStore.rows.map((r) => ({
+        userId: r.userId,
+        mutedAll: r.prefs.mutedAll,
+        emailEnabled: r.prefs.emailEnabled,
+      })),
+    ).toEqual([
+      { userId: ALICE_ID, mutedAll: true, emailEnabled: false },
     ]);
   });
 });
