@@ -3188,7 +3188,7 @@ Z節は同一ブラウザの複数タブで Draw My Map を開いた際の実ブ
 
 ## AS. 下部 Dock・カスタマイズ・ヘルプ（#49）
 
-前提: マップ編集画面（`/`）。専用モバイル UI（#88）は対象外。実ブラウザ確認は未実施（Jest / jsdom と `npm run verify` のみ）。
+前提: マップ編集画面（`/`）。専用モバイル UI（[#88](https://scrum-board-ajs5phscdq-an.a.run.app/items/88?project=5)）は**非採用クローズ**済みで対象外。実ブラウザ確認は未実施（Jest / jsdom と `npm run verify` のみ）。
 
 ### AS-01 薄い上部バーと下部 Dock【高】
 
