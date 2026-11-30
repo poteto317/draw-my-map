@@ -1211,7 +1211,7 @@ AI（Claude API・OpenAI API）に枝の要約と重要度を提案させ、利�
 - **サーバー**（`server/share/`）: `readShareEnvConfig`（`CF_SHARE_*`、トークン秘密は `CF_SHARE_TOKEN_SECRET` または `AUTH_SECRET`）、D1／R2 クライアント配線、`handleShareApi`／`shareService`、レート制限、404 統一。
 - **API**: `GET/POST /api/share/maps`、`POST .../publish`・`.../links`、`POST /api/share/links/:id/revoke|reissue`、`DELETE /api/share/maps/:id`、`GET /api/share/view/:token`（失効・不明は 404）。
 - **UI**: ヘッダー `ShareControl`／`ShareDialog`（必須 props・Result。一覧は `loading`／`ready`／`error`）。ローカルキャッシュは `draw-my-map.share-local-meta.v1`。閲覧は `/share/[token]` の `ShareViewer`（読み取り専用 Pixi＋折りたたみアウトライン）。`MapEditor`・書き出し・共有操作はマウントしない。
-- **非目標**: Magic Link／パスワード（#64 クローズ）、Supabase／Firebase・自前 Postgres・リンク内巨大スナップショット（#65 クローズ。正本は D1／R2）、クラウド正本化（#66）、招待限定・パスワード付きリンク（#67）、自動公開・ポーリング（#68）、comment（#69／Phase 38 で実装）、複数人のリアルタイム edit（Phase 39 で実装）。
+- **非目標**: Magic Link／パスワード（#64 クローズ）、Supabase／Firebase・自前 Postgres・リンク内巨大スナップショット（#65 クローズ。正本は D1／R2）、常時クラウド正本（4B・4C。#66 クローズ。正本は localStorage＋明示 publish）、招待限定・パスワード付きリンク（#67）、自動公開・ポーリング（#68）、comment（#69／Phase 38 で実装）、複数人のリアルタイム edit（Phase 39 で実装）。
 
 ## ノードコメントと解決管理（Phase 38・候補096・097）
 
@@ -1234,7 +1234,7 @@ AI（Claude API・OpenAI API）に枝の要約と重要度を提案させ、利�
 - **クライアント**（`services/collab/`・`hooks/useMapEditorCollab`）: WS 接続、awareness、セッション終了後の localStorage 反映。共有中なら任意の publish 確認（自動 publish しない）。
 - **UI**: ヘッダー `CollabControl`（接続状態・参加者名・色・開始／退出／終了）。所有者は `/`、参加者は `/collab/[token]`（Referrer-Policy: no-referrer）。presence は他者選択の輪郭色とビューポート枠（ポインタ軌跡なし）。`/share/[token]` には共同編集 UI を載せない。
 - **共有リンク**: `POST .../links` で `permission=edit` を許可（URL `/collab/[token]`）。
-- **非目標**: #66 / #68 / #78–#83（クラウド正本・ポーリング・長時間オフライン完全マージ・音声・モバイル専用 UI・監査ログ・E2E・コメント RT）。
+- **非目標**: 常時クラウド正本（4B・4C。#66 クローズ）、#68 / #78–#83（ポーリング・長時間オフライン完全マージ・音声・モバイル専用 UI・監査ログ・E2E・コメント RT）。
 
 ## 学習と復習（Phase 35・候補088・089）
 

@@ -274,10 +274,10 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 
 ## 7. 対象外（見送り）
 
-Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック共有保存先）は文書で非採用クローズ済み。#66–#69 などは未実装（comment 権限は Phase 38、リアルタイム共同編集は Phase 39）。
+Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック共有保存先）・#66（4B・4C 常時クラウド正本）は文書で非採用クローズ済み。#67–#69 などは未実装（comment 権限は Phase 38、リアルタイム共同編集は Phase 39）。
 
 - Magic Link / パスワードアカウント / 所有者無ログイン
-- Supabase 等の他スタックは #65 で非採用クローズ。クラウドを編集の正本にする運用（常時クラウド正本は [#66](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5)）
+- Supabase 等の他スタックは #65 で非採用クローズ。常時クラウド正本（4B・4C）は [#66](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5) で**非採用クローズ**（編集正本は localStorage）
 - 招待限定・パスワード付き閲覧リンク、有効期限設定 UI
 - 保存のたびの自動公開・ポーリング同期（[#68](https://scrum-board-jkcejsb6ka-an.a.run.app/items/68?project=5)）
 
@@ -295,7 +295,7 @@ Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック�
 
 次は Phase 39 では実装しません。
 
-- 常時クラウド正本化（[#66](https://scrum-board-jkcejsb6ka-an.a.run.app/items/66?project=5)）
+- 常時クラウド正本化（4B・4C。[#66](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5) で**非採用クローズ**）
 - 保存のたび自動公開・ポーリング（[#68](https://scrum-board-jkcejsb6ka-an.a.run.app/items/68?project=5)）
 - 長時間オフラインの完全マージ（[#78](https://scrum-board-jkcejsb6ka-an.a.run.app/items/78?project=5)）
 - 音声の同時編集チャネル（[#79](https://scrum-board-jkcejsb6ka-an.a.run.app/items/79?project=5)）
