@@ -3612,7 +3612,7 @@ Jest（jsdom）で `mapVoiceGuards`・`useVoiceInput`／`useMapEditorVoice`・�
 
 ## 39. 共有の基盤と閲覧公開（Phase 37）
 
-Phase 37 の候補094（共有権限・公開範囲）・095（閲覧専用リンク）の仕様です。編集の正本は従来どおりブラウザの `localStorage`（MapLibrary）。公開の正本はサーバー上のスナップショット（R2）とメタ（D1）です。MapDocument V3 に共有権限フィールドは足しません。認証の見送り **2B・2C・2D**（Magic Link／パスワードアカウント／所有者ログインなし）は **非採用**でかんばん #64 をクローズしました（39.1 節）。共有保存先の見送り **3B・3C・3D**（Supabase／Firebase・自前 Postgres・リンク内巨大スナップショット）は **非採用**でかんばん #65 をクローズしました（39.3 節）。正本は Next.js Route Handlers から Cloudflare D1＋R2 のみです。その他の見送り（かんばん #66–#69）のクラウド正本化、招待限定・パスワード付きリンク、自動更新・ポーリングは未実装です。comment 権限（#69）は Phase 38 で実装しました（40 章）。
+Phase 37 の候補094（共有権限・公開範囲）・095（閲覧専用リンク）の仕様です。編集の正本は従来どおりブラウザの `localStorage`（MapLibrary）。公開の正本はサーバー上のスナップショット（R2）とメタ（D1）です。MapDocument V3 に共有権限フィールドは足しません。認証の見送り **2B・2C・2D**（Magic Link／パスワードアカウント／所有者ログインなし）は **非採用**でかんばん #64 をクローズしました（39.1 節）。共有保存先の見送り **3B・3C・3D**（Supabase／Firebase・自前 Postgres・リンク内巨大スナップショット）は **非採用**でかんばん #65 をクローズしました（39.3 節）。正本は Next.js Route Handlers から Cloudflare D1＋R2 のみです。ローカル正本の見送り **4B・4C**（ログイン後の常時クラウド正本・共有 ON 時のクラウド編集正本）は **非採用**でかんばん #66 をクローズしました（39.4 節）。その他の見送り（かんばん #67–#69）の招待限定・パスワード付きリンク、自動更新・ポーリングは未実装です。comment 権限（#69）は Phase 38 で実装しました（40 章）。
 
 ### 39.1 所有者認証と権限（094）
 
@@ -3661,7 +3661,14 @@ Phase 37 の候補094（共有権限・公開範囲）・095（閲覧専用リ�
 
 共有用 Cloudflare 資格情報はイラスト用 `CLOUDFLARE_*` と別名（`CF_SHARE_*`）。手順は [share-setup.md](../setup/share-setup.md)。
 
-### 39.4 検証範囲
+### 39.4 ローカル正本とクラウド（見送り 4B・4C）
+
+| 項目 | 内容 |
+|------|------|
+| 正本（編集） | ブラウザの **`localStorage`（MapLibrary）**（4A＝現行）。共有は所有者が明示アップロード／「共有を更新」したスナップショットのみがクラウド（D1／R2）正本 |
+| 見送り（4B・4C） | **非採用**（かんばん [#66](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5) クローズ）。ログイン後の常時クラウド編集正本（4B）・共有 ON 時にローカル編集を常時クラウドへ同期してクラウドを編集正本にする案（4C）は実装しない。設計は `docs/superpowers/specs/2026-11-30-cloud-canonical-defer-design.md` |
+
+### 39.5 検証範囲
 
 Jest（jsdom）でトークンハッシュ・権限・共有 API（モックストレージ）・`ShareDialog`／`ShareViewer`・`MapEditor` 共有配線を検査し、`npm run verify` を通します。実ブラウザ確認は未実施（[browser-test-cases.md の AP 節](../testing/browser-test-cases.md)）。
 
@@ -3772,7 +3779,7 @@ Jest（jsdom）で本文の正規化・能力判定・分類、コメントス�
 
 ## 41. リアルタイム共同編集（Phase 39）
 
-Phase 39 の候補099（リアルタイム共同編集）・100（参加者の選択位置・カーソル表示）の仕様です。設計は `docs/superpowers/specs/2026-11-27-phase39-realtime-collab-design.md`。単独編集は従来どおり `localStorage` 正本です。**共同編集セッション中だけ** Yjs 文書を Cloudflare Durable Object（DO）ルームに置き、終了時に MapDocument V3 へ写します。コメントのリアルタイム化・常時クラウド正本・ポーリングは非目標（#66 / #68 / #83）。
+Phase 39 の候補099（リアルタイム共同編集）・100（参加者の選択位置・カーソル表示）の仕様です。設計は `docs/superpowers/specs/2026-11-27-phase39-realtime-collab-design.md`。単独編集は従来どおり `localStorage` 正本です。**共同編集セッション中だけ** Yjs 文書を Cloudflare Durable Object（DO）ルームに置き、終了時に MapDocument V3 へ写します。常時クラウド正本（4B・4C）は非採用でかんばん #66 をクローズしました（39.4 節）。コメントのリアルタイム化・ポーリングは非目標（#68 / #83）。
 
 ### 41.1 正本の切替と ACL
 
@@ -3808,7 +3815,7 @@ awareness で `{ userId, displayName, color, selectedNodeIds, viewportCenter }` 
 
 ### 41.4 非目標
 
-- 常時クラウド正本化・共有時クラウド必須（[#66](https://scrum-board-jkcejsb6ka-an.a.run.app/items/66?project=5)）
+- 常時クラウド正本化・共有時クラウド必須（4B・4C。[#66](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5)）— **非採用**（かんばん #66 クローズ）。単独編集の正本は localStorage（39.4 節）。セッション中 DO 正本は本 Phase 採用済みで 4B/4C 対象外
 - 保存のたび自動公開・ポーリング同期（[#68](https://scrum-board-jkcejsb6ka-an.a.run.app/items/68?project=5)）
 - 長時間オフラインの完全マージ（[#78](https://scrum-board-jkcejsb6ka-an.a.run.app/items/78?project=5)）
 - ポインタ軌跡、音声同時編集（[#79](https://scrum-board-jkcejsb6ka-an.a.run.app/items/79?project=5)）、モバイル専用 UI（[#80](https://scrum-board-jkcejsb6ka-an.a.run.app/items/80?project=5)）
