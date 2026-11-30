@@ -11,7 +11,7 @@ ROADMAP: 候補096「ノードへのコメント」、候補097「コメント�
 - [#71 コメントのローカル保存・書き出し](https://scrum-board-ajs5phscdq-an.a.run.app/items/71?project=5) — **クローズ**（非採用。MapDocument／localStorage へのコメント保存と JSON・OPML・画像へのコメント書き出しは実装しない。`docs/superpowers/specs/2026-11-30-phase38-local-comments-defer-design.md`）
 - [#72 コメントの編集・入れ子返信・リアクション・添付・Markdown 描画](https://scrum-board-ajs5phscdq-an.a.run.app/items/72?project=5) — **クローズ**（非採用。編集・入れ子返信・リアクション・添付・Markdown 描画は実装しない。1 段返信・プレーンテキストのみ。`docs/superpowers/specs/2026-11-30-phase38-comment-rich-defer-design.md`）
 - [#73 閲覧リンク（view）でのコメント閲覧](https://scrum-board-ajs5phscdq-an.a.run.app/items/73?project=5) — **クローズ**（非採用。view リンクでのコメント閲覧・投稿・通知 UI は実装しない。UI 未マウント・API 404。`docs/superpowers/specs/2026-11-30-phase38-view-comments-defer-design.md`）
-- [#74 未ログイン（匿名）でのコメント投稿](https://scrum-board-jkcejsb6ka-an.a.run.app/items/74?project=5)
+- [#74 未ログイン（匿名）でのコメント投稿](https://scrum-board-ajs5phscdq-an.a.run.app/items/74?project=5) — **クローズ**（非採用。未ログイン（匿名）でのコメント投稿・通知受信は実装しない。書込みは Google ログイン必須。`docs/superpowers/specs/2026-11-30-phase38-anon-comments-defer-design.md`）
 - [#75 閲覧シェルでのコメント先ノードへの移動](https://scrum-board-jkcejsb6ka-an.a.run.app/items/75?project=5)
 - [#76 コメント先ノード ID の再利用の検出](https://scrum-board-jkcejsb6ka-an.a.run.app/items/76?project=5)
 - [#77 コメントの監査ログ・削除の取り消し](https://scrum-board-jkcejsb6ka-an.a.run.app/items/77?project=5)
