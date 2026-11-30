@@ -9,7 +9,7 @@ ROADMAP: 候補099「リアルタイム共同編集」、候補100「参加者�
 - [#66 クラウド正本化・共有時クラウド必須](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5)（代替 4B・4C）— **クローズ**（常時クラウド正本は非採用。本 Phase はセッション中のみ DO 正本。`docs/superpowers/specs/2026-11-30-cloud-canonical-defer-design.md`）
 - [#68 共有の自動更新・ポーリング同期](https://scrum-board-ajs5phscdq-an.a.run.app/items/68?project=5) — **クローズ**（7B・7C 非採用。共有スナップショット R2 の自動更新・ポーリング。`docs/superpowers/specs/2026-11-30-share-auto-sync-defer-design.md`）
 - [#78 長時間オフラインの完全マージ](https://scrum-board-ajs5phscdq-an.a.run.app/items/78?project=5) — **クローズ**（非採用。長時間オフライン編集の完全マージは実装しない。2 分超は脱落・再参加。`docs/superpowers/specs/2026-11-30-phase39-offline-merge-defer-design.md`）
-- [#79 音声の同時編集チャネル](https://scrum-board-jkcejsb6ka-an.a.run.app/items/79?project=5)
+- [#79 音声の同時編集チャネル](https://scrum-board-ajs5phscdq-an.a.run.app/items/79?project=5) — **クローズ**（非採用。共同編集セッション上の音声チャネルは実装しない。単独編集の音声入力は Phase 36。`docs/superpowers/specs/2026-11-30-phase39-voice-collab-defer-design.md`）
 - [#80 モバイル専用 UI](https://scrum-board-jkcejsb6ka-an.a.run.app/items/80?project=5)
 - [#81 共同編集の監査ログ](https://scrum-board-jkcejsb6ka-an.a.run.app/items/81?project=5)
 - [#82 エンドツーエンド暗号](https://scrum-board-jkcejsb6ka-an.a.run.app/items/82?project=5)
@@ -52,7 +52,7 @@ ROADMAP: 候補099「リアルタイム共同編集」、候補100「参加者�
 - 保存のたび自動公開・ポーリング同期（#68 **クローズ**・7B・7C 非採用）
 - 長時間オフラインの完全マージ（#78 **クローズ**・非採用）。短時間の再接続は Yjs 再同期（決めたこと 12）
 - ポインタ座標の連続送信・マウスカーソル追従 UI
-- 音声同時編集（#79）、モバイル専用 UI（#80）、監査ログ（#81）、E2E 暗号（#82）
+- 音声の同時編集チャネル（#79 **クローズ**・非採用）。モバイル専用 UI（#80）、監査ログ（#81）、E2E 暗号（#82）
 - コメントのリアルタイム同期（#83 **クローズ**・非採用）
 - ログインなし edit、Google 以外のログイン（#64）
 - OT / LWW 全文置換、PartyKit、Next 単体での大規模 WebSocket を同期正本にする設計
@@ -284,6 +284,7 @@ Task 0 で別紙 inventory を作り、少なくとも次を表にする（実�
 - 接続チケット寿命は **60 秒固定**（claims に `iat` 無し。`exp = floor(nowSec)+60`）。DO は共有署名鍵でローカル検証（CollabAPI への毎回照会なし）。再接続は **ticket 再発行 API** で短命 ticket を取り直す。
 - 再接続脱落は切断から **ハード上限 120 秒**（失敗時 UI `error`。leave／end 成功は UI `idle`）。
 - 長時間オフラインの完全マージは保証しない（#78 **クローズ**・非採用）。
+- 共同編集セッション上の音声同時チャネルは提供しない（#79 **クローズ**・非採用）。単独編集の音声入力は Phase 36。
 - Next と DO でチケット署名鍵を共有する必要がある。
 - コメント・学習・プレゼン等との交差は inventory で塞ぐ。
 - 新規ノード ID は `meta.nextId` increment。衝突する seed は開始拒否（§4.3）。
