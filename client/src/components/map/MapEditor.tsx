@@ -162,9 +162,14 @@ import { useMapEditorCollab } from "@/hooks/useMapEditorCollab";
 import { useMapEditorShare } from "@/hooks/useMapEditorShare";
 import { useMapEditorVoice } from "@/hooks/useMapEditorVoice";
 import { useNarrowViewport } from "@/hooks/useNarrowViewport";
+import { usePointerCoarse } from "@/hooks/usePointerCoarse";
+import { isDocumentBlocked } from "@/domain/map/mapDocumentEditGuards";
+import { shouldShowTouchFloatingToolbar } from "@/domain/map/touchFloatingToolbarVisibility";
+import { TouchFloatingToolbar } from "@/components/layout/TouchFloatingToolbar";
 import {
   MAP_VOICE_MESSAGES,
   resolveVoiceExclusiveStopRequested,
+  resolveVoiceInputControlDisabled,
 } from "@/domain/map/mapVoiceGuards";
 import { useLearnRevealKeyboard } from "@/hooks/useLearnRevealKeyboard";
 import { resolveOutlineParentCandidate } from "@/components/layout/outlineParentCandidate";
@@ -1263,6 +1268,9 @@ export function MapEditor({
   const voiceInputButtonRef = useRef<HTMLButtonElement>(null);
   const shareButtonRef = useRef<HTMLButtonElement>(null);
   const [noteEditorFocused, setNoteEditorFocused] = useState(false);
+  const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const [noteFocusRequestToken, setNoteFocusRequestToken] = useState(0);
+  const pointerCoarse = usePointerCoarse();
   const {
     listening,
     interimTranscript,
@@ -1439,6 +1447,29 @@ export function MapEditor({
     && !learningActive
     && !listening
     && collabInputBlocked === null;
+  const storageBlocked = isDocumentBlocked({
+    isProtectedMode,
+    hasConflict: hasMapConflict,
+    isExternallyDeleted: isMapExternallyDeleted,
+  });
+  const canvasSelectionIsNodes = canvasSelection.type === "nodes";
+  const voiceInputControlDisabled = resolveVoiceInputControlDisabled({
+    listening,
+    voiceStartDisabledReason,
+    collabVoiceBlocked,
+  });
+  const showTouchFloatingToolbar = shouldShowTouchFloatingToolbar({
+    viewMode,
+    selectedNodeId,
+    selectedNodeIdsLength: selectedNodeIds.length,
+    canvasSelectionIsNodes,
+    pointerCoarse,
+    editorModalsBlockEditing,
+    learningActive,
+    playingPresentation,
+    storageBlocked,
+    contextMenuOpen,
+  });
   const collabActive = collab.collabSession.status === "active";
   const effectiveCanUndo = collabActive ? collab.canYjsUndo : canUndo;
   const effectiveCanRedo = collabActive ? collab.canYjsRedo : canRedo;
@@ -1933,10 +1964,7 @@ export function MapEditor({
       voiceListening={listening}
       interimTranscript={interimTranscript}
       onVoiceToggle={handleVoiceToggle}
-      disabled={
-        (voiceStartDisabledReason !== null && !listening)
-        || (collabVoiceBlocked !== null && !listening)
-      }
+      disabled={voiceInputControlDisabled}
       isNarrowViewport={isNarrowViewport}
       userChoseMapOnNarrow={userChoseMapOnNarrow}
       voiceDestination={voiceDestination}
@@ -2520,6 +2548,7 @@ export function MapEditor({
                 wheelZoomSensitivity={uiPrefs.wheelZoomSensitivity}
                 layoutSnapPrefs={layoutSnapPrefs}
                 dialogMouseClickedAtRef={dialogMouseClickedAtRef}
+                onContextMenuOpenChange={setContextMenuOpen}
               />
               {viewportFrame !== null && (
                 <Minimap
@@ -2628,10 +2657,26 @@ export function MapEditor({
               commentSummary={selectedNodeId === null ? null : comments.summaryForNode(selectedNodeId)}
               onOpenNodeComments={sharedMapId === null ? null : openNodeComments}
               openNodeCommentsDisabledReason={commentsBlockedReason}
+              noteFocusRequestToken={noteFocusRequestToken}
             />
           )}
         />
         </div>
+        {showTouchFloatingToolbar && (
+          <TouchFloatingToolbar
+            structureDisabled={!editorShortcutsEnabled}
+            deleteDisabled={!editorShortcutsEnabled || !nodeOnlyDeletion.canDelete}
+            voiceDisabled={voiceInputControlDisabled}
+            listening={listening}
+            onAddChild={() => {
+              if (selectedNodeId !== null) addChildNodeExpanding(selectedNodeId);
+            }}
+            onDelete={() => nodeOnlyDeletion.deleteSelected()}
+            onDetail={() => setNoteFocusRequestToken((t) => t + 1)}
+            onVoice={handleVoiceToggle}
+            onMore={openCommandPalette}
+          />
+        )}
         <EditorDock
           slots={dockSlots}
           onCustomize={dockCustomize.openCustomize}
