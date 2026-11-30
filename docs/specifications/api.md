@@ -1258,7 +1258,7 @@ Phase 38（候補096・097・098・メール配信 #89・ミュート #90）。P
 | GET | `{base}/notification-prefs` | — | `ShareNotificationPrefs`（#90。ログイン必須。Auth セッションの自分の prefs のみ。行無しはすべて配信の既定。email / `sub` は出さない） |
 | PATCH | `{base}/notification-prefs` | `Partial<ShareNotificationPrefs>`（各値は boolean のみ） | `ShareNotificationPrefs`（#90。ログイン必須。許可キー以外・非 boolean・email / `sub` は 400 `invalid-request`） |
 
-コメント書込み API の成功値の形は変えない（通知は別 GET で取る）。書込み成功後、クライアントは notifications を再取得する。`comment-participants` / `notifications` / `notifications/read` / `notification-prefs`（GET）は既存の読み取りレート枠（書込み枠はコメント投稿系と prefs の PATCH）。所有者経路（`/api/share/maps/:id/...`）とトークン経路（comment 権限の `/api/share/view/:token/...`）の両方。view 権限リンクではコメント／通知と同様に不可。
+コメント書込み API の成功値の形は変えない（通知は別 GET で取る）。書込み成功後、クライアントは notifications を再取得する。`comment-participants` / `notifications` / `notifications/read` / `notification-prefs`（GET／PATCH）は既存の読み取りレート枠のみ（notifications ハンドラと同型。書込み枠はコメント投稿系だけ）。所有者経路（`/api/share/maps/:id/...`）とトークン経路（comment 権限の `/api/share/view/:token/...`）の両方。view 権限リンクではコメント／通知と同様に不可。
 
 - 本文の検証: JSON オブジェクトで、許すキーは作成が `nodeId`・`body`、返信が `body` だけ。余計なキー（`authorName`・`displayName` などの表示名系を含む）は 400 `invalid-request`。表示名はサーバーがセッションから設定する。
 - `nodeId` は数値型の安全な正整数だけ（文字列の数字・0・小数は `invalid-request`）。`body` は文字列で、`normalizeShareCommentBody` を通らなければ 400 `invalid-comment`。
