@@ -274,10 +274,10 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 
 ## 7. 対象外（見送り）
 
-次は Phase 37 では実装しません（かんばん #64–#69 など。comment 権限は Phase 38、リアルタイム共同編集は Phase 39 で実装）。
+Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック共有保存先）は文書で非採用クローズ済み。#66–#69 などは未実装（comment 権限は Phase 38、リアルタイム共同編集は Phase 39）。
 
 - Magic Link / パスワードアカウント / 所有者無ログイン
-- Supabase 等の他スタック、クラウドを編集の正本にする運用（常時クラウド正本は [#66](https://scrum-board-jkcejsb6ka-an.a.run.app/items/66?project=5)）
+- Supabase 等の他スタックは #65 で非採用クローズ。クラウドを編集の正本にする運用（常時クラウド正本は [#66](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5)）
 - 招待限定・パスワード付き閲覧リンク、有効期限設定 UI
 - 保存のたびの自動公開・ポーリング同期（[#68](https://scrum-board-jkcejsb6ka-an.a.run.app/items/68?project=5)）
 
