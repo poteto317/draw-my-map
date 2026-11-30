@@ -94,7 +94,7 @@ Pixi.js による高速な 2D キャンバス描画と、React 19 による宣�
 | **Phase 35** | 学習と復習（完了。088・089） | 文書級 `learn`（開示済みノード ID・復習カード）とメモリ上の学習モード（37 章）。ヘッダー「学習」トグル・復習カードパネル。学習中は構造編集を抑止しプレゼンと相互排他。幅は実ラベルで維持 |
 | **Phase 36** | 音声・タブレット・モバイル（完了。090・091・092・かんばん #60–#62） | Web Speech API を優先し、非対応／失敗時はサーバー STT（OpenAI Whisper・`/api/stt/*`）へフォールバック（メモリ上 `listening`・確定で `insertForest`）。タッチのヒット拡大・長押しコンテキスト、粗ポインタ＋ノード主選択 1 の簡易フローティングツールバー（#62）、狭幅（767px 以下）でアウトライン既定（38 章）。V3 に新フィールドなし |
 | **Phase 37** | 共有の基盤と閲覧公開（完了。094・095） | Google OAuth で所有者識別、D1／R2 上の公開スナップショット、閲覧専用トークンリンク（39 章）。MapDocument V3 に共有権限フィールドは足さない。ローカルメタは `draw-my-map.share-local-meta.v1` |
-| **Phase 38** | コメントと非同期の共同作業（進行中。096・097・098 完了。#71–#77・#83 非採用クローズ済み。未実装の見送りはメール #89・ミュート #90） | comment 権限の共有リンク、ノードごとのコメントスレッドと解決・再開、アプリ内の変更通知・メンション（40 章）。コメントと通知の正本は D1。MapDocument V3 とローカル保存は変えない |
+| **Phase 38** | コメントと非同期の共同作業（進行中。096・097・098・メール配信 #89 完了。#71–#77・#83 非採用クローズ済み。未実装の見送りはミュート #90） | comment 権限の共有リンク、ノードごとのコメントスレッドと解決・再開、アプリ内の変更通知・メンションと Resend 経由のメール配信（40 章）。コメントと通知の正本は D1。MapDocument V3 とローカル保存は変えない |
 | **Phase 39** | リアルタイム共同編集（完了。099・100） | セッション中のみ Yjs + Durable Object で同時編集。edit リンクは `/collab/[token]`。presence（選択色・ビューポート枠）。単独編集は localStorage 正本のまま（41 章） |
 
 ### 1.2 アプリケーション画面レイアウト
@@ -3679,7 +3679,7 @@ Jest（jsdom）でトークンハッシュ・権限・共有 API（モックス�
 
 ## 40. ノードコメント・解決管理・変更通知（Phase 38）
 
-Phase 38 の候補096（ノードへのコメント）・097（コメントの解決管理）・098（変更通知・メンション）の仕様です。39 章の共有基盤（Google ログイン・D1・トークンリンク）の上に作り、コメントの正本はサーバーの D1（`share_comment_threads`・`share_comments`）、通知の正本は同 D1 の `share_notifications` です。ローカルの MapDocument・MapLibrary・`draw-my-map.share-local-meta.v1` には何も書きません。設計は `docs/superpowers/specs/2026-11-27-phase38-comments-design.md` と `docs/superpowers/specs/2026-11-30-phase38-notifications-mentions-design.md`、入口の正本は棚卸し `docs/superpowers/specs/2026-11-27-phase38-comments-inventory.md` の第 2 部です。D1 の準備は [share-setup.md](../setup/share-setup.md) の 4.1・4.1a・4.2 節です。
+Phase 38 の候補096（ノードへのコメント）・097（コメントの解決管理）・098（変更通知・メンション）と、コメント通知のメール配信（[#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)）の仕様です。39 章の共有基盤（Google ログイン・D1・トークンリンク）の上に作り、コメントの正本はサーバーの D1（`share_comment_threads`・`share_comments`）、通知の正本は同 D1 の `share_notifications`、宛先メールは同 D1 の `share_user_emails` です。ローカルの MapDocument・MapLibrary・`draw-my-map.share-local-meta.v1` には何も書きません。設計は `docs/superpowers/specs/2026-11-27-phase38-comments-design.md` と `docs/superpowers/specs/2026-11-30-phase38-notifications-mentions-design.md`・`docs/superpowers/specs/2026-12-01-phase38-notification-email-design.md`、入口の正本は棚卸し `docs/superpowers/specs/2026-11-27-phase38-comments-inventory.md` の第 2 部です。D1 の準備は [share-setup.md](../setup/share-setup.md) の 4.1・4.1a・4.1b・4.2 節です。
 
 ### 40.1 権限と投稿者
 
@@ -3764,9 +3764,9 @@ Phase 38 の候補096（ノードへのコメント）・097（コメントの�
 
 - 「共有を解除」はマップの削除の直前に通知・コメント・スレッドを物理削除する。コメント用／通知用テーブルがまだ無い D1（Phase 38 の DDL 未実行）でも、`no such table` だけを許容して共有解除を最後まで進める。それ以外の D1 エラーは共有解除の失敗（502）。
 
-### 40.7 変更通知・メンション（候補098）
+### 40.7 変更通知・メンション（候補098）・メール配信（#89）
 
-アプリ内の未読インボックスで、返信・解決・再開・@メンションを関係者へ知らせます。配信はアプリ内のみです（メールは [#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)、ミュート・配信設定は [#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)。ポーリング／プッシュ・Notification API は [#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5) で**非採用クローズ**）。
+アプリ内の未読インボックスで、返信・解決・再開・@メンションを関係者へ知らせます。アプリ内通知の INSERT に成功した直後、宛先ユーザーの登録済みメールへ Resend 経由でプレーンテキストを **best-effort** 配信します（[#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5) 実装済み）。ミュート・種類別 on/off・配信設定は [#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)（未実装の見送り）。ポーリング／プッシュ・Notification API は [#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5) で**非採用クローズ**。
 
 | 項目 | 内容 |
 |------|------|
@@ -3775,7 +3775,8 @@ Phase 38 の候補096（ノードへのコメント）・097（コメントの�
 | 参加者ディレクトリ | 当該マップの `share_comments` に 1 件以上残している人だけ。未投稿の所有者は候補にもメンション解決にも載せない |
 | メンション解決 | サーバーが本文の `@表示名` をパース。照合は各参加者の最新コメントの `author_name` との完全一致（候補が重なるときは最長一致を優先）。ちょうど 1 人のときだけ通知。0 人・2 人以上はそのメンションについて通知を作らず投稿は成功。クライアントは `userId` / `sub` を送らない |
 | 保存 | D1 `share_notifications`。コメント正本・MapDocument は変えない。`(recipient, shared_map_id)` ごと上限 500 件。要約は UTF-16 で 120 まで |
-| 補償 | 通知 INSERT 失敗時は、このリクエストで書いた通知行をすべて消してからコメント／ステータスを補償し `storage-error`（コメントだけ残さない） |
+| 補償 | 通知 INSERT 失敗時は、このリクエストで書いた通知行をすべて消してからコメント／ステータスを補償し `storage-error`（コメントだけ残さない）。補償のあとにメールは送らない |
+| メール配信（#89） | 通知 1 行につきメール 1 通。件名・本文要約はアプリ内と同じ `buildNotificationSummary`。リンクは `{CF_SHARE_PUBLIC_ORIGIN}/share/{token}` のみ（トークン経路で渡せるとき。取れなければリンク行省略。所有者向け編集 URL は書かない）。宛先は D1 `share_user_emails`（Auth セッションの email を認証成功時に upsert。リクエスト本文の email は受理しない）。未設定・宛先不明・送信失敗・upsert 失敗はコメント／アプリ内通知の `ShareResult` を変えない。応答・一覧に email / `sub` は出さない。共有解除で `share_notifications` は消すが `share_user_emails` は消さない |
 | 取り込み | 手動再読み込み・ダイアログ／パネルを開いたとき・自分の書込み直後。ポーリングはしない |
 | 既読 | 1 件既読と「すべて既読」。`ids` 省略または空なら当該マップの自分宛をすべて既読。範囲外の ID は無視。削除 UI・既読の取り消しは無い |
 | 操作 notice との分離 | 永続インボックスは一覧 UI のみ。取得・既読・投稿の成否は既存 `ShareNoticeState`。相互クリアしない |
@@ -3792,8 +3793,7 @@ Phase 38 の候補096（ノードへのコメント）・097（コメントの�
 
 ### 40.8 非目標
 
-- コメント通知のメール配信（[#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)）
-- コメント通知のミュート・種類別 on/off・配信設定（[#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)）
+- コメント通知のミュート・種類別 on/off・配信設定（[#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)）— 未実装の見送り。メール配信（[#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)）は 40.7 節どおり実装済み
 - コメントのローカル保存・JSON・OPML・画像への書き出し（[#71](https://scrum-board-ajs5phscdq-an.a.run.app/items/71?project=5)）— **非採用**（かんばん #71 クローズ）。コメント本文・スレッドは MapDocument／localStorage に載せない。JSON・OPML・画像の書き出しは現行どおり MapDocument のみ（コメントを含めない）。設計は `docs/superpowers/specs/2026-11-30-phase38-local-comments-defer-design.md`
 - コメントの編集・入れ子の返信・リアクション・添付・Markdown 描画（[#72](https://scrum-board-ajs5phscdq-an.a.run.app/items/72?project=5)）— **非採用**（かんばん #72 クローズ）。スレッドは 1 段返信のみ、本文はプレーンテキストのまま。設計は `docs/superpowers/specs/2026-11-30-phase38-comment-rich-defer-design.md`
 - view リンクでのコメント閲覧・通知 UI（[#73](https://scrum-board-ajs5phscdq-an.a.run.app/items/73?project=5)）— **非採用**（かんばん #73 クローズ）。view リンクではコメント／通知 UI 未マウント・API 404。設計は `docs/superpowers/specs/2026-11-30-phase38-view-comments-defer-design.md`
