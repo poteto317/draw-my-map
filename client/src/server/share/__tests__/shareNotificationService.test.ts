@@ -1,0 +1,1033 @@
+/** @jest-environment node */
+
+import {
+  createMapDocument,
+  serializeMapDocument,
+} from "@/domain/persistence/mapDocumentCodec";
+import { buildNotificationSummary } from "@/domain/share/shareNotificationSummary";
+import type { ShareCommenter, ShareSession } from "@/domain/share/shareSession";
+import {
+  createShareCommentService,
+  type ShareCommentService,
+} from "@/server/share/shareCommentService";
+import type {
+  ShareCommentRecord,
+  ShareCommentStore,
+  ShareCommentThreadRecord,
+} from "@/server/share/shareCommentStore";
+import {
+  createShareNotificationService,
+  type ShareNotificationService,
+} from "@/server/share/shareNotificationService";
+import type { ShareNotificationStore } from "@/server/share/shareNotificationStore";
+import { createShareService } from "@/server/share/shareService";
+import { createMemoryShareCommentStore } from "@/server/share/testing/memoryShareCommentStore";
+import {
+  createMemoryShareNotificationStore,
+  type MemoryShareNotificationStore,
+} from "@/server/share/testing/memoryShareNotificationStore";
+import { createMemoryShareStore } from "@/server/share/testing/memoryShareStore";
+import { createTestNode } from "@/testing/createTestNode";
+
+const SECRET = "test-token-secret";
+const OWNER_ID = "sub-owner-0001";
+const ALICE_ID = "sub-alice-0002";
+const BOB_ID = "sub-bob-0003";
+const CAROL_ID = "sub-carol-0004";
+
+const OWNER_SESSION: ShareSession = {
+  userId: OWNER_ID,
+  email: "owner@example.com",
+  displayName: null,
+};
+const ALICE: ShareCommenter = { userId: ALICE_ID, displayName: "Alice" };
+const BOB: ShareCommenter = { userId: BOB_ID, displayName: "Bob" };
+const CAROL: ShareCommenter = { userId: CAROL_ID, displayName: "Carol" };
+
+function documentJson(): string {
+  return serializeMapDocument(
+    createMapDocument(
+      [
+        createTestNode({ id: 1, parentId: null, label: "根" }),
+        createTestNode({ id: 2, parentId: 1, label: "子" }),
+      ],
+      "manual",
+    ),
+  );
+}
+
+function threadRecord(
+  overrides: Partial<ShareCommentThreadRecord> & {
+    id: string;
+    sharedMapId: string;
+  },
+): ShareCommentThreadRecord {
+  return {
+    nodeId: 1,
+    nodeLabelSnapshot: "根",
+    status: "open",
+    createdByUserId: ALICE_ID,
+    createdAt: "2026-11-20T00:00:00.000Z",
+    updatedAt: "2026-11-20T00:00:00.000Z",
+    resolvedByUserId: null,
+    resolvedByName: null,
+    resolvedAt: null,
+    ...overrides,
+  };
+}
+
+function commentRecord(
+  overrides: Partial<ShareCommentRecord> & {
+    id: string;
+    threadId: string;
+    sharedMapId: string;
+  },
+): ShareCommentRecord {
+  return {
+    authorUserId: ALICE_ID,
+    authorName: "Alice",
+    body: "本文",
+    createdAt: "2026-11-20T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function createNotificationService(args: {
+  commentStore: ShareCommentStore;
+  notificationStore: ShareNotificationStore;
+  createId?: () => string;
+  nowIso?: () => string;
+}): ShareNotificationService {
+  let idSeq = 0;
+  return createShareNotificationService({
+    commentStore: args.commentStore,
+    notificationStore: args.notificationStore,
+    createId: args.createId ?? (() => `n-${++idSeq}`),
+    nowIso: args.nowIso ?? (() => "2026-11-30T12:00:00.000Z"),
+  });
+}
+
+/** 2 件目の insert で失敗するラッパ（途中失敗の再現） */
+function failOnSecondInsert(
+  store: MemoryShareNotificationStore,
+): ShareNotificationStore {
+  let inserts = 0;
+  return {
+    ...store,
+    async insert(row) {
+      inserts += 1;
+      if (inserts === 2) throw new Error("simulated-insert-failure");
+      return store.insert(row);
+    },
+  };
+}
+
+describe("ShareNotificationService.notifyForReply", () => {
+  it("残存コメント author の distinct（actor 除く）へ reply 通知を書き、commentId を付ける", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    const sharedMapId = "m1";
+    const threadId = "t1";
+    commentStore.threads.push(
+      threadRecord({ id: threadId, sharedMapId, createdByUserId: ALICE_ID }),
+    );
+    commentStore.comments.push(
+      commentRecord({
+        id: "c-alice",
+        threadId,
+        sharedMapId,
+        authorUserId: ALICE_ID,
+        authorName: "Alice",
+      }),
+      commentRecord({
+        id: "c-bob",
+        threadId,
+        sharedMapId,
+        authorUserId: BOB_ID,
+        authorName: "Bob",
+        createdAt: "2026-11-20T00:01:00.000Z",
+      }),
+      commentRecord({
+        id: "c-carol-reply",
+        threadId,
+        sharedMapId,
+        authorUserId: CAROL_ID,
+        authorName: "Carol",
+        body: "返信です",
+        createdAt: "2026-11-20T00:02:00.000Z",
+      }),
+    );
+    const service = createNotificationService({
+      commentStore,
+      notificationStore,
+    });
+
+    const result = await service.notifyForReply({
+      sharedMapId,
+      threadId,
+      commentId: "c-carol-reply",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "返信です",
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      value: { notificationIds: ["n-1", "n-2"] },
+    });
+    const kinds = notificationStore.rows.map((r) => ({
+      recipientUserId: r.recipientUserId,
+      kind: r.kind,
+      commentId: r.commentId,
+      summary: r.summary,
+    }));
+    expect(kinds).toEqual(
+      expect.arrayContaining([
+        {
+          recipientUserId: ALICE_ID,
+          kind: "reply",
+          commentId: "c-carol-reply",
+          summary: buildNotificationSummary("reply", "Carol", "返信です"),
+        },
+        {
+          recipientUserId: BOB_ID,
+          kind: "reply",
+          commentId: "c-carol-reply",
+          summary: buildNotificationSummary("reply", "Carol", "返信です"),
+        },
+      ]),
+    );
+    expect(kinds).toHaveLength(2);
+  });
+
+  it("複数宛先の途中失敗で書いた通知を deleteByIds し storage-error を返す", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const base = createMemoryShareNotificationStore();
+    const notificationStore = failOnSecondInsert(base);
+    const sharedMapId = "m1";
+    const threadId = "t1";
+    commentStore.threads.push(
+      threadRecord({ id: threadId, sharedMapId }),
+    );
+    commentStore.comments.push(
+      commentRecord({
+        id: "c1",
+        threadId,
+        sharedMapId,
+        authorUserId: ALICE_ID,
+      }),
+      commentRecord({
+        id: "c2",
+        threadId,
+        sharedMapId,
+        authorUserId: BOB_ID,
+        authorName: "Bob",
+        createdAt: "2026-11-20T00:01:00.000Z",
+      }),
+      commentRecord({
+        id: "c3",
+        threadId,
+        sharedMapId,
+        authorUserId: CAROL_ID,
+        authorName: "Carol",
+        createdAt: "2026-11-20T00:02:00.000Z",
+      }),
+    );
+    const service = createNotificationService({
+      commentStore,
+      notificationStore,
+    });
+
+    const result = await service.notifyForReply({
+      sharedMapId,
+      threadId,
+      commentId: "c3",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "hi",
+    });
+
+    expect(result).toEqual({ ok: false, reason: "storage-error" });
+    expect(base.rows).toEqual([]);
+  });
+
+  it("INSERT 成功後に受信者ごとに trimToLimit を呼ぶ", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    const trimmed: Array<{ sharedMapId: string; recipientUserId: string }> =
+      [];
+    const wrapping: ShareNotificationStore = {
+      ...notificationStore,
+      async trimToLimit(sharedMapId, recipientUserId, limit) {
+        trimmed.push({ sharedMapId, recipientUserId });
+        return notificationStore.trimToLimit(
+          sharedMapId,
+          recipientUserId,
+          limit,
+        );
+      },
+    };
+    const sharedMapId = "m1";
+    const threadId = "t1";
+    commentStore.threads.push(threadRecord({ id: threadId, sharedMapId }));
+    commentStore.comments.push(
+      commentRecord({
+        id: "c1",
+        threadId,
+        sharedMapId,
+        authorUserId: ALICE_ID,
+      }),
+      commentRecord({
+        id: "c2",
+        threadId,
+        sharedMapId,
+        authorUserId: BOB_ID,
+        authorName: "Bob",
+        createdAt: "2026-11-20T00:01:00.000Z",
+      }),
+    );
+    const service = createNotificationService({
+      commentStore,
+      notificationStore: wrapping,
+    });
+
+    await service.notifyForReply({
+      sharedMapId,
+      threadId,
+      commentId: "c2",
+      actorUserId: BOB_ID,
+      actorName: "Bob",
+      body: "返信",
+    });
+
+    expect(trimmed).toEqual([{ sharedMapId, recipientUserId: ALICE_ID }]);
+  });
+});
+
+describe("ShareNotificationService.notifyForMentions", () => {
+  it("曖昧なメンションは通知せず成功する", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    const sharedMapId = "m1";
+    commentStore.comments.push(
+      commentRecord({
+        id: "c-a",
+        threadId: "t1",
+        sharedMapId,
+        authorUserId: ALICE_ID,
+        authorName: "山田",
+      }),
+      commentRecord({
+        id: "c-b",
+        threadId: "t1",
+        sharedMapId,
+        authorUserId: BOB_ID,
+        authorName: "山田",
+        createdAt: "2026-11-20T00:01:00.000Z",
+      }),
+    );
+    const service = createNotificationService({
+      commentStore,
+      notificationStore,
+    });
+
+    const result = await service.notifyForMentions({
+      sharedMapId,
+      threadId: "t1",
+      commentId: "c-new",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "こんにちは @山田 さん",
+    });
+
+    expect(result).toEqual({ ok: true, value: { notificationIds: [] } });
+    expect(notificationStore.rows).toEqual([]);
+  });
+
+  it("解決できたメンションは kind=mention・commentId 付きで書く（actor 除外）", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    const sharedMapId = "m1";
+    commentStore.comments.push(
+      commentRecord({
+        id: "c-a",
+        threadId: "t1",
+        sharedMapId,
+        authorUserId: ALICE_ID,
+        authorName: "Alice",
+      }),
+      commentRecord({
+        id: "c-self",
+        threadId: "t2",
+        sharedMapId,
+        authorUserId: CAROL_ID,
+        authorName: "Carol",
+        createdAt: "2026-11-20T00:01:00.000Z",
+      }),
+    );
+    const service = createNotificationService({
+      commentStore,
+      notificationStore,
+    });
+
+    const result = await service.notifyForMentions({
+      sharedMapId,
+      threadId: "t2",
+      commentId: "c-new",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "@Alice と @Carol へ",
+    });
+
+    expect(result.ok).toBe(true);
+    expect(notificationStore.rows).toEqual([
+      expect.objectContaining({
+        recipientUserId: ALICE_ID,
+        kind: "mention",
+        commentId: "c-new",
+        summary: buildNotificationSummary(
+          "mention",
+          "Carol",
+          "@Alice と @Carol へ",
+        ),
+      }),
+    ]);
+  });
+});
+
+describe("ShareNotificationService.notifyForResolve / notifyForReopen", () => {
+  it("didTransition === false なら通知も trim もスキップして成功", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    let trimCalls = 0;
+    const wrapping: ShareNotificationStore = {
+      ...notificationStore,
+      async trimToLimit(...args) {
+        trimCalls += 1;
+        return notificationStore.trimToLimit(...args);
+      },
+    };
+    commentStore.threads.push(threadRecord({ id: "t1", sharedMapId: "m1" }));
+    commentStore.comments.push(
+      commentRecord({
+        id: "c1",
+        threadId: "t1",
+        sharedMapId: "m1",
+        authorUserId: ALICE_ID,
+      }),
+    );
+    const service = createNotificationService({
+      commentStore,
+      notificationStore: wrapping,
+    });
+
+    await expect(
+      service.notifyForResolve({
+        sharedMapId: "m1",
+        threadId: "t1",
+        actorUserId: BOB_ID,
+        actorName: "Bob",
+        didTransition: false,
+      }),
+    ).resolves.toEqual({ ok: true, value: { notificationIds: [] } });
+    await expect(
+      service.notifyForReopen({
+        sharedMapId: "m1",
+        threadId: "t1",
+        actorUserId: BOB_ID,
+        actorName: "Bob",
+        didTransition: false,
+      }),
+    ).resolves.toEqual({ ok: true, value: { notificationIds: [] } });
+    expect(notificationStore.rows).toEqual([]);
+    expect(trimCalls).toBe(0);
+  });
+
+  it("実遷移時は commentId=null の resolve/reopen 通知を書く", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    commentStore.threads.push(threadRecord({ id: "t1", sharedMapId: "m1" }));
+    commentStore.comments.push(
+      commentRecord({
+        id: "c1",
+        threadId: "t1",
+        sharedMapId: "m1",
+        authorUserId: ALICE_ID,
+      }),
+      commentRecord({
+        id: "c2",
+        threadId: "t1",
+        sharedMapId: "m1",
+        authorUserId: BOB_ID,
+        authorName: "Bob",
+        createdAt: "2026-11-20T00:01:00.000Z",
+      }),
+    );
+    const service = createNotificationService({
+      commentStore,
+      notificationStore,
+    });
+
+    const resolved = await service.notifyForResolve({
+      sharedMapId: "m1",
+      threadId: "t1",
+      actorUserId: BOB_ID,
+      actorName: "Bob",
+      didTransition: true,
+    });
+    expect(resolved.ok).toBe(true);
+    expect(notificationStore.rows).toEqual([
+      expect.objectContaining({
+        recipientUserId: ALICE_ID,
+        kind: "resolve",
+        commentId: null,
+        summary: buildNotificationSummary("resolve", "Bob"),
+      }),
+    ]);
+
+    notificationStore.rows.splice(0, notificationStore.rows.length);
+    const reopened = await service.notifyForReopen({
+      sharedMapId: "m1",
+      threadId: "t1",
+      actorUserId: ALICE_ID,
+      actorName: "Alice",
+      didTransition: true,
+    });
+    expect(reopened.ok).toBe(true);
+    expect(notificationStore.rows).toEqual([
+      expect.objectContaining({
+        recipientUserId: BOB_ID,
+        kind: "reopen",
+        commentId: null,
+      }),
+    ]);
+  });
+});
+
+describe("ShareNotificationService.listParticipants / listNotifications / markRead", () => {
+  it("listParticipants は表示名のみを返し userId を載せない", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    commentStore.comments.push(
+      commentRecord({
+        id: "c1",
+        threadId: "t1",
+        sharedMapId: "m1",
+        authorUserId: ALICE_ID,
+        authorName: "Alice",
+      }),
+      commentRecord({
+        id: "c2",
+        threadId: "t1",
+        sharedMapId: "m1",
+        authorUserId: BOB_ID,
+        authorName: "Bob",
+        createdAt: "2026-11-20T00:01:00.000Z",
+      }),
+    );
+    const service = createNotificationService({
+      commentStore,
+      notificationStore,
+    });
+    await expect(service.listParticipants("m1")).resolves.toEqual({
+      ok: true,
+      value: {
+        participants: [{ displayName: "Alice" }, { displayName: "Bob" }],
+      },
+    });
+  });
+
+  it("listNotifications は一覧と未読数を返し、ストア例外は storage-error", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    await notificationStore.insert({
+      id: "n1",
+      sharedMapId: "m1",
+      recipientUserId: ALICE_ID,
+      actorUserId: BOB_ID,
+      actorName: "Bob",
+      kind: "reply",
+      threadId: "t1",
+      commentId: "c1",
+      summary: "Bob が返信しました",
+      createdAt: "2026-11-28T00:00:00.000Z",
+    });
+    const service = createNotificationService({
+      commentStore,
+      notificationStore,
+    });
+    await expect(
+      service.listNotifications("m1", ALICE_ID),
+    ).resolves.toEqual({
+      ok: true,
+      value: {
+        notifications: [
+          expect.objectContaining({ id: "n1", readAt: null }),
+        ],
+        unreadCount: 1,
+      },
+    });
+
+    const failing: ShareNotificationStore = {
+      ...notificationStore,
+      listForRecipient: async () => {
+        throw new Error("db down: secret-leak");
+      },
+    };
+    const failingService = createNotificationService({
+      commentStore,
+      notificationStore: failing,
+    });
+    await expect(
+      failingService.listNotifications("m1", ALICE_ID),
+    ).resolves.toEqual({ ok: false, reason: "storage-error" });
+  });
+
+  it("markRead は既読結果を返し、ストア例外は storage-error", async () => {
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
+    await notificationStore.insert({
+      id: "n1",
+      sharedMapId: "m1",
+      recipientUserId: ALICE_ID,
+      actorUserId: BOB_ID,
+      actorName: "Bob",
+      kind: "reply",
+      threadId: "t1",
+      commentId: "c1",
+      summary: "Bob が返信しました",
+      createdAt: "2026-11-28T00:00:00.000Z",
+    });
+    const fixedNow = "2026-11-30T15:30:00.000Z";
+    const service = createNotificationService({
+      commentStore,
+      notificationStore,
+      nowIso: () => fixedNow,
+    });
+    await expect(
+      service.markRead({
+        sharedMapId: "m1",
+        recipientUserId: ALICE_ID,
+        ids: ["n1"],
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      value: { readIds: ["n1"], unreadCount: 0 },
+    });
+    const listed = await notificationStore.listForRecipient("m1", ALICE_ID);
+    expect(listed[0]?.readAt).toBe(fixedNow);
+
+    const failing: ShareNotificationStore = {
+      ...notificationStore,
+      markRead: async () => {
+        throw new Error("db down: secret-leak");
+      },
+    };
+    const failingService = createNotificationService({
+      commentStore,
+      notificationStore: failing,
+    });
+    await expect(
+      failingService.markRead({
+        sharedMapId: "m1",
+        recipientUserId: ALICE_ID,
+      }),
+    ).resolves.toEqual({ ok: false, reason: "storage-error" });
+  });
+});
+
+describe("ShareCommentService × ShareNotificationService 結合", () => {
+  type Fixture = {
+    sharedMapId: string;
+    commentToken: string;
+    commentStore: ReturnType<typeof createMemoryShareCommentStore>;
+    notificationStore: MemoryShareNotificationStore;
+    service(ctx: {
+      commenter: ShareCommenter | null;
+      notificationStore?: ShareNotificationStore;
+    }): ShareCommentService;
+  };
+
+  async function setupFixture(
+    options: {
+      notificationStore?: MemoryShareNotificationStore;
+    } = {},
+  ): Promise<Fixture> {
+    const store = createMemoryShareStore();
+    const commentStore = createMemoryShareCommentStore();
+    const notificationStore =
+      options.notificationStore ?? createMemoryShareNotificationStore();
+    let shareSeq = 0;
+    const shareService = createShareService({
+      store,
+      commentStore,
+      notificationStore,
+      tokenSecret: SECRET,
+      publicOrigin: "http://localhost:3000",
+      nowIso: () => "2026-11-26T00:00:00.000Z",
+      createId: () => `share-id-${++shareSeq}`,
+      createToken: () => `token-${++shareSeq}`,
+    });
+    const created = await shareService.createShare(OWNER_SESSION, {
+      localMapId: "local-a",
+      title: "A",
+      documentJson: documentJson(),
+    });
+    if (!created.ok) throw new Error(created.reason);
+    const comment = await shareService.createLink(
+      OWNER_SESSION,
+      created.value.sharedMapId,
+      { permission: "comment" },
+    );
+    if (!comment.ok) throw new Error(comment.reason);
+    let idSeq = 0;
+    let time = 0;
+    return {
+      sharedMapId: created.value.sharedMapId,
+      commentToken: comment.value.token,
+      commentStore,
+      notificationStore,
+      service: (ctx) => {
+        const nStore = ctx.notificationStore ?? notificationStore;
+        const notificationService = createShareNotificationService({
+          commentStore,
+          notificationStore: nStore,
+          createId: () => `n-${++idSeq}`,
+          nowIso: () =>
+            `2026-11-30T12:00:${String(time++).padStart(2, "0")}.000Z`,
+        });
+        return createShareCommentService({
+          store,
+          commentStore,
+          notificationService,
+          tokenSecret: SECRET,
+          getSession: async () => OWNER_SESSION,
+          getCommenter: async () => ctx.commenter,
+          nowIso: () =>
+            `2026-11-30T12:00:${String(time++).padStart(2, "0")}.000Z`,
+          createId: () => `c-${++idSeq}`,
+        });
+      },
+    };
+  }
+
+  async function accessAs(fx: Fixture, commenter: ShareCommenter) {
+    const service = fx.service({ commenter });
+    const access = await service.resolveAccess(
+      { kind: "token", token: fx.commentToken },
+      { requireActor: true },
+    );
+    if (!access.ok) throw new Error(access.reason);
+    return { service, access: access.value };
+  }
+
+  it("createThread は mention のみ（reply 通知なし）。メンション失敗時はコメントとスレッドを消す", async () => {
+    const fx = await setupFixture();
+    const alice = await accessAs(fx, ALICE);
+    const seeded = await alice.service.createThread(alice.access, {
+      nodeId: 1,
+      body: "先住",
+    });
+    expect(seeded.ok).toBe(true);
+    // 成功時の createThread は reply 通知を作らない
+    expect(fx.notificationStore.rows.filter((r) => r.kind === "reply")).toEqual(
+      [],
+    );
+    fx.notificationStore.rows.splice(0, fx.notificationStore.rows.length);
+
+    const failing: ShareNotificationStore = {
+      ...fx.notificationStore,
+      async insert() {
+        throw new Error("no-notify");
+      },
+    };
+    const bobService = fx.service({
+      commenter: BOB,
+      notificationStore: failing,
+    });
+    const bobAccess = await bobService.resolveAccess(
+      { kind: "token", token: fx.commentToken },
+      { requireActor: true },
+    );
+    if (!bobAccess.ok) throw new Error(bobAccess.reason);
+
+    const beforeThreads = fx.commentStore.threads.length;
+    const beforeComments = fx.commentStore.comments.length;
+    const result = await bobService.createThread(bobAccess.value, {
+      nodeId: 1,
+      body: "@Alice 見て",
+    });
+    expect(result).toEqual({ ok: false, reason: "storage-error" });
+    expect(fx.commentStore.threads).toHaveLength(beforeThreads);
+    expect(fx.commentStore.comments).toHaveLength(beforeComments);
+    expect(fx.notificationStore.rows).toEqual([]);
+  });
+
+  it("createThread 成功時の応答形は通知導入前と同じ（スレッド View のみ）", async () => {
+    const fx = await setupFixture();
+    const { service, access } = await accessAs(fx, ALICE);
+    const result = await service.createThread(access, {
+      nodeId: 1,
+      body: "最初",
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(Object.keys(result.value).sort()).toEqual(
+      [
+        "canResolve",
+        "comments",
+        "createdAt",
+        "id",
+        "nodeId",
+        "nodeLabelSnapshot",
+        "resolvedAt",
+        "resolvedByName",
+        "status",
+        "updatedAt",
+      ].sort(),
+    );
+    expect(result.value.comments[0]).toEqual(
+      expect.objectContaining({
+        authorName: "Alice",
+        body: "最初",
+        canDelete: true,
+        createdAt: expect.any(String),
+        id: expect.any(String),
+      }),
+    );
+    expect(JSON.stringify(result.value)).not.toContain(ALICE_ID);
+  });
+
+  it("reply は reply のあと mention。同一受信者でも kind 違いで 2 行", async () => {
+    const fx = await setupFixture();
+    const alice = await accessAs(fx, ALICE);
+    const thread = await alice.service.createThread(alice.access, {
+      nodeId: 1,
+      body: "スレッド開始",
+    });
+    if (!thread.ok) throw new Error(thread.reason);
+
+    const bob = await accessAs(fx, BOB);
+    const replied = await bob.service.reply(bob.access, thread.value.id, {
+      body: "@Alice への返信",
+    });
+    expect(replied.ok).toBe(true);
+    if (!replied.ok) return;
+    expect(Object.keys(replied.value).sort()).toEqual(
+      [
+        "canResolve",
+        "comments",
+        "createdAt",
+        "id",
+        "nodeId",
+        "nodeLabelSnapshot",
+        "resolvedAt",
+        "resolvedByName",
+        "status",
+        "updatedAt",
+      ].sort(),
+    );
+
+    const forAlice = fx.notificationStore.rows.filter(
+      (r) => r.recipientUserId === ALICE_ID,
+    );
+    expect(forAlice.map((r) => r.kind).sort()).toEqual(["mention", "reply"]);
+    expect(forAlice.every((r) => r.commentId !== null)).toBe(true);
+  });
+
+  it("reply の通知失敗時は追加コメントを消し、書いた通知も残らない", async () => {
+    const fx = await setupFixture();
+    const alice = await accessAs(fx, ALICE);
+    const thread = await alice.service.createThread(alice.access, {
+      nodeId: 1,
+      body: "開始",
+    });
+    if (!thread.ok) throw new Error(thread.reason);
+
+    const failing = failOnSecondInsert(fx.notificationStore);
+    // 先に Alice 宛のダミーを書いて 2 件目失敗に持ち込むため、受信者を 2 人にする
+    const carolSeed = await accessAs(fx, CAROL);
+    await carolSeed.service.reply(carolSeed.access, thread.value.id, {
+      body: "参加",
+    });
+    // Carol 参加後の通知を消してから失敗ラッパで Bob が返信
+    fx.notificationStore.rows.splice(0, fx.notificationStore.rows.length);
+
+    const bobService = fx.service({
+      commenter: BOB,
+      notificationStore: failing,
+    });
+    const bobAccess = await bobService.resolveAccess(
+      { kind: "token", token: fx.commentToken },
+      { requireActor: true },
+    );
+    if (!bobAccess.ok) throw new Error(bobAccess.reason);
+
+    const commentsBefore = fx.commentStore.comments.length;
+    const result = await bobService.reply(bobAccess.value, thread.value.id, {
+      body: "失敗する返信",
+    });
+    expect(result).toEqual({ ok: false, reason: "storage-error" });
+    expect(fx.commentStore.comments).toHaveLength(commentsBefore);
+    expect(fx.notificationStore.rows).toEqual([]);
+  });
+
+  it("reply 成功後の mention 通知失敗時はコメントを消し reply 通知も残らない", async () => {
+    const fx = await setupFixture();
+    const alice = await accessAs(fx, ALICE);
+    const thread = await alice.service.createThread(alice.access, {
+      nodeId: 1,
+      body: "開始",
+    });
+    if (!thread.ok) throw new Error(thread.reason);
+    fx.notificationStore.rows.splice(0, fx.notificationStore.rows.length);
+
+    // reply INSERT は通すが mention INSERT だけ落とす（reply→mention の片側失敗）
+    const failing: ShareNotificationStore = {
+      ...fx.notificationStore,
+      async insert(row) {
+        if (row.kind === "mention") throw new Error("mention-fail");
+        return fx.notificationStore.insert(row);
+      },
+    };
+    const bobService = fx.service({
+      commenter: BOB,
+      notificationStore: failing,
+    });
+    const bobAccess = await bobService.resolveAccess(
+      { kind: "token", token: fx.commentToken },
+      { requireActor: true },
+    );
+    if (!bobAccess.ok) throw new Error(bobAccess.reason);
+
+    const commentsBefore = fx.commentStore.comments.length;
+    const result = await bobService.reply(bobAccess.value, thread.value.id, {
+      body: "@Alice 見て",
+    });
+    expect(result).toEqual({ ok: false, reason: "storage-error" });
+    expect(fx.commentStore.comments).toHaveLength(commentsBefore);
+    expect(fx.notificationStore.rows).toEqual([]);
+  });
+
+  it("冪等 resolve では通知が増えない", async () => {
+    const fx = await setupFixture();
+    const alice = await accessAs(fx, ALICE);
+    const thread = await alice.service.createThread(alice.access, {
+      nodeId: 1,
+      body: "開始",
+    });
+    if (!thread.ok) throw new Error(thread.reason);
+    const bob = await accessAs(fx, BOB);
+    await bob.service.reply(bob.access, thread.value.id, { body: "参加" });
+    fx.notificationStore.rows.splice(0, fx.notificationStore.rows.length);
+
+    const first = await alice.service.resolveThread(
+      alice.access,
+      thread.value.id,
+    );
+    expect(first.ok).toBe(true);
+    const afterFirst = fx.notificationStore.rows.length;
+    expect(afterFirst).toBeGreaterThan(0);
+
+    const second = await alice.service.resolveThread(
+      alice.access,
+      thread.value.id,
+    );
+    expect(second.ok).toBe(true);
+    expect(fx.notificationStore.rows).toHaveLength(afterFirst);
+  });
+
+  it("resolve 通知失敗時はステータスを遷移前へ戻す", async () => {
+    const fx = await setupFixture();
+    const alice = await accessAs(fx, ALICE);
+    const thread = await alice.service.createThread(alice.access, {
+      nodeId: 1,
+      body: "開始",
+    });
+    if (!thread.ok) throw new Error(thread.reason);
+    const bob = await accessAs(fx, BOB);
+    await bob.service.reply(bob.access, thread.value.id, { body: "参加" });
+    fx.notificationStore.rows.splice(0, fx.notificationStore.rows.length);
+
+    const failing: ShareNotificationStore = {
+      ...fx.notificationStore,
+      async insert() {
+        throw new Error("notify-fail");
+      },
+    };
+    const aliceFailing = fx.service({
+      commenter: ALICE,
+      notificationStore: failing,
+    });
+    const access = await aliceFailing.resolveAccess(
+      { kind: "token", token: fx.commentToken },
+      { requireActor: true },
+    );
+    if (!access.ok) throw new Error(access.reason);
+
+    const result = await aliceFailing.resolveThread(
+      access.value,
+      thread.value.id,
+    );
+    expect(result).toEqual({ ok: false, reason: "storage-error" });
+    expect(fx.commentStore.threads[0].status).toBe("open");
+    expect(fx.commentStore.threads[0].resolvedAt).toBeNull();
+    expect(fx.notificationStore.rows).toEqual([]);
+  });
+
+  it("reopen 通知失敗時はステータスを resolved に戻し通知は残らない", async () => {
+    const fx = await setupFixture();
+    const alice = await accessAs(fx, ALICE);
+    const thread = await alice.service.createThread(alice.access, {
+      nodeId: 1,
+      body: "開始",
+    });
+    if (!thread.ok) throw new Error(thread.reason);
+    const bob = await accessAs(fx, BOB);
+    await bob.service.reply(bob.access, thread.value.id, { body: "参加" });
+
+    const resolved = await alice.service.resolveThread(
+      alice.access,
+      thread.value.id,
+    );
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+    const previous = fx.commentStore.threads[0]!;
+    expect(previous.status).toBe("resolved");
+    expect(previous.resolvedByUserId).toBe(ALICE_ID);
+    expect(previous.resolvedByName).toBe("Alice");
+    expect(previous.resolvedAt).not.toBeNull();
+    fx.notificationStore.rows.splice(0, fx.notificationStore.rows.length);
+
+    const failing: ShareNotificationStore = {
+      ...fx.notificationStore,
+      async insert() {
+        throw new Error("reopen-notify-fail");
+      },
+    };
+    const aliceFailing = fx.service({
+      commenter: ALICE,
+      notificationStore: failing,
+    });
+    const access = await aliceFailing.resolveAccess(
+      { kind: "token", token: fx.commentToken },
+      { requireActor: true },
+    );
+    if (!access.ok) throw new Error(access.reason);
+
+    const result = await aliceFailing.reopenThread(
+      access.value,
+      thread.value.id,
+    );
+    expect(result).toEqual({ ok: false, reason: "storage-error" });
+    expect(fx.commentStore.threads[0].status).toBe("resolved");
+    expect(fx.commentStore.threads[0].resolvedByUserId).toBe(
+      previous.resolvedByUserId,
+    );
+    expect(fx.commentStore.threads[0].resolvedByName).toBe(
+      previous.resolvedByName,
+    );
+    expect(fx.commentStore.threads[0].resolvedAt).toBe(previous.resolvedAt);
+    expect(fx.notificationStore.rows).toEqual([]);
+  });
+});

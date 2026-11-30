@@ -7,12 +7,11 @@ import {
   type ShareApiDeps,
 } from "@/server/share/handleShareApi";
 import { readJsonBody } from "@/server/share/shareBody";
-import {
-  createShareCommentService,
-  type CommentAccess,
-  type ShareCommentService,
+import { createShareCommentServiceFromApiDeps } from "@/server/share/createShareApiDeps";
+import type {
+  CommentAccess,
+  ShareCommentService,
 } from "@/server/share/shareCommentService";
-import { createCloudflareShareCommentStore } from "@/server/share/shareCommentStore";
 import {
   processShareCommentWriteRateLimiter,
   processShareOwnerRateLimiter,
@@ -25,7 +24,6 @@ import {
   shareResultResponse,
   withViewResponseHeaders,
 } from "@/server/share/shareResponses";
-import { createCloudflareShareStore } from "@/server/share/shareStore";
 
 /** 作成で許すキー。表示名系（authorName / displayName など）は受け取らない（L-1032） */
 const CREATE_THREAD_KEYS: ReadonlySet<string> = new Set(["nodeId", "body"]);
@@ -38,17 +36,7 @@ const NOT_FOUND = { ok: false, reason: "not-found" } as const;
 const UNAUTHENTICATED = { ok: false, reason: "unauthenticated" } as const;
 
 function resolveCommentService(deps: ShareApiDeps): ShareCommentService {
-  if (deps.commentService) return deps.commentService;
-  return createShareCommentService({
-    store: deps.store ?? createCloudflareShareStore(deps.d1, deps.r2),
-    commentStore:
-      deps.commentStore ?? createCloudflareShareCommentStore(deps.d1),
-    tokenSecret: deps.tokenSecret,
-    getSession: deps.getSession,
-    getCommenter: deps.getCommenter,
-    nowIso: deps.nowIso,
-    createId: deps.createId,
-  });
+  return createShareCommentServiceFromApiDeps(deps);
 }
 
 /** 応答ヘッダー: 成否とも他人のコメントを中間キャッシュに残さない。トークン経路は Referer も止める */

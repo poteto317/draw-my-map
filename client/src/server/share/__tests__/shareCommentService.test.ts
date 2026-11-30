@@ -23,12 +23,14 @@ import type {
   ShareCommentStore,
   ShareCommentThreadRecord,
 } from "@/server/share/shareCommentStore";
+import { createShareNotificationService } from "@/server/share/shareNotificationService";
 import { createShareService } from "@/server/share/shareService";
 import type { ShareStore } from "@/server/share/shareStore";
 import {
   createMemoryShareCommentStore,
   type MemoryShareCommentStore,
 } from "@/server/share/testing/memoryShareCommentStore";
+import { createMemoryShareNotificationStore } from "@/server/share/testing/memoryShareNotificationStore";
 import { createMemoryShareStore } from "@/server/share/testing/memoryShareStore";
 import { createTestNode } from "@/testing/createTestNode";
 
@@ -131,6 +133,7 @@ async function setup(
   const shareService = createShareService({
     store,
     commentStore,
+    notificationStore: createMemoryShareNotificationStore(),
     tokenSecret: SECRET,
     publicOrigin: "http://localhost:3000",
     nowIso: () => "2026-11-26T00:00:00.000Z",
@@ -146,16 +149,24 @@ async function setup(
     commentStore,
     mapA,
     mapB,
-    service: (ctx) =>
-      createShareCommentService({
+    service: (ctx) => {
+      const activeCommentStore = ctx.commentStore ?? commentStore;
+      return createShareCommentService({
         store: ctx.store ?? store,
-        commentStore: ctx.commentStore ?? commentStore,
+        commentStore: activeCommentStore,
+        notificationService: createShareNotificationService({
+          commentStore: activeCommentStore,
+          notificationStore: createMemoryShareNotificationStore(),
+          nowIso: now,
+          createId: () => `n-${++idSeq}`,
+        }),
         tokenSecret: SECRET,
         getSession: async () => ctx.session,
         getCommenter: async () => ctx.commenter,
         nowIso: now,
         createId: () => `c-${++idSeq}`,
-      }),
+      });
+    },
   };
 }
 

@@ -20,6 +20,7 @@ import type {
   ShareCommentStore,
   ShareCommentThreadRecord,
 } from "@/server/share/shareCommentStore";
+import type { ShareNotificationService } from "@/server/share/shareNotificationService";
 import { requireOwnedMap } from "@/server/share/shareService";
 import type { SharedMapRecord, ShareStore } from "@/server/share/shareStore";
 
@@ -38,6 +39,8 @@ export type CommentAccess = {
 export type ShareCommentServiceDeps = {
   store: ShareStore;
   commentStore: ShareCommentStore;
+  /** 書込み成功後の通知。失敗時はサービスが Result を見てコメント／ステータスを補償する */
+  notificationService: ShareNotificationService;
   tokenSecret: string;
   getSession: () => Promise<ShareSession>;
   getCommenter: () => Promise<ShareCommenter | null>;
@@ -163,7 +166,14 @@ export function createShareCommentService(
 ): ShareCommentService {
   const nowIso = deps.nowIso ?? (() => new Date().toISOString());
   const createId = deps.createId ?? (() => crypto.randomUUID());
-  const { store, commentStore, tokenSecret, getSession, getCommenter } = deps;
+  const {
+    store,
+    commentStore,
+    notificationService,
+    tokenSecret,
+    getSession,
+    getCommenter,
+  } = deps;
 
   async function resolveTokenAccess(
     token: string,
@@ -231,10 +241,35 @@ export function createShareCommentService(
     return { ok: true, value: toThreadView(access, thread, comments) };
   }
 
-  /** 解決・再開の共通手順: (0) 読み取りと能力判定 → (1) 更新（changes 0 は冪等成功）→ (2) 読み直し */
+  /** 新規スレッド／返信の通知失敗時: コメント（と空ならスレッド）を消す */
+  async function compensateCommentWrite(
+    sharedMapId: string,
+    threadId: string,
+    commentId: string,
+    options: { deleteEmptyThread: boolean },
+  ): Promise<void> {
+    try {
+      await commentStore.deleteComment(sharedMapId, commentId);
+      if (options.deleteEmptyThread) {
+        await commentStore.deleteCommentsByThread(sharedMapId, threadId);
+        await commentStore.deleteThread(sharedMapId, threadId);
+      } else {
+        await commentStore.deleteThreadIfEmpty(sharedMapId, threadId);
+      }
+    } catch {
+      // 補償失敗は握りつぶす
+    }
+  }
+
+  /**
+   * 解決・再開の共通手順:
+   * (0) 読み取りと能力判定 → (1) 更新（changes 0 は冪等成功）→
+   * (2) 実遷移時のみ通知 → 失敗時は自前遷移分だけステータス補償 → (3) 読み直し
+   */
   async function transitionThread(
     access: CommentAccess,
     threadId: string,
+    kind: "resolve" | "reopen",
     update: (actor: Actor) => Promise<number>,
   ): Promise<ShareResult<ShareCommentThreadView>> {
     const actor = access.actor;
@@ -243,7 +278,51 @@ export function createShareCommentService(
       const thread = await commentStore.getThread(access.map.id, threadId);
       if (!thread || !threadCapabilities(access, thread).canResolve)
         return NOT_FOUND;
-      await update(actor);
+      const previous = {
+        resolvedByUserId: thread.resolvedByUserId,
+        resolvedByName: thread.resolvedByName,
+        resolvedAt: thread.resolvedAt,
+        updatedAt: thread.updatedAt,
+      };
+      const changes = await update(actor);
+      const didTransition = changes > 0;
+      const notifyArgs = {
+        sharedMapId: access.map.id,
+        threadId,
+        actorUserId: actor.userId,
+        actorName: actor.displayName,
+        didTransition,
+      };
+      const notified =
+        kind === "resolve"
+          ? await notificationService.notifyForResolve(notifyArgs)
+          : await notificationService.notifyForReopen(notifyArgs);
+      if (!notified.ok) {
+        if (didTransition) {
+          try {
+            if (kind === "resolve") {
+              await commentStore.reopenThread(
+                access.map.id,
+                threadId,
+                previous.updatedAt,
+              );
+            } else if (
+              previous.resolvedByUserId !== null &&
+              previous.resolvedByName !== null &&
+              previous.resolvedAt !== null
+            ) {
+              await commentStore.resolveThread(access.map.id, threadId, {
+                userId: previous.resolvedByUserId,
+                name: previous.resolvedByName,
+                at: previous.resolvedAt,
+              });
+            }
+          } catch {
+            // 補償失敗は握りつぶす
+          }
+        }
+        return STORAGE_ERROR;
+      }
       return reloadThreadView(access, threadId);
     });
   }
@@ -305,6 +384,7 @@ export function createShareCommentService(
 
         const sharedMapId = access.map.id;
         const threadId = createId();
+        const commentId = createId();
         const createdAt = nowIso();
         const inserted = await commentStore.insertThreadWithinLimits({
           id: threadId,
@@ -324,7 +404,7 @@ export function createShareCommentService(
         let failure: ShareResult<never> | null = null;
         try {
           const commentInserted = await commentStore.insertCommentWithinLimits({
-            id: createId(),
+            id: commentId,
             threadId,
             sharedMapId,
             authorUserId: actor.userId,
@@ -349,6 +429,22 @@ export function createShareCommentService(
           }
           return failure;
         }
+
+        // 新規スレッドは mention のみ（reply 通知なし）
+        const notified = await notificationService.notifyForMentions({
+          sharedMapId,
+          threadId,
+          commentId,
+          actorUserId: actor.userId,
+          actorName: actor.displayName,
+          body: body.value,
+        });
+        if (!notified.ok) {
+          await compensateCommentWrite(sharedMapId, threadId, commentId, {
+            deleteEmptyThread: true,
+          });
+          return STORAGE_ERROR;
+        }
         return reloadThreadView(access, threadId);
       });
     },
@@ -361,8 +457,9 @@ export function createShareCommentService(
 
       return guardStorage(async () => {
         const sharedMapId = access.map.id;
+        const commentId = createId();
         const inserted = await commentStore.insertCommentWithinLimits({
-          id: createId(),
+          id: commentId,
           threadId,
           sharedMapId,
           authorUserId: actor.userId,
@@ -378,12 +475,40 @@ export function createShareCommentService(
             return { ok: false, reason: "thread-resolved" };
           return COMMENT_LIMIT;
         }
+
+        const notifyArgs = {
+          sharedMapId,
+          threadId,
+          commentId,
+          actorUserId: actor.userId,
+          actorName: actor.displayName,
+          body: body.value,
+        };
+        const replyNotify = await notificationService.notifyForReply(notifyArgs);
+        if (!replyNotify.ok) {
+          await compensateCommentWrite(sharedMapId, threadId, commentId, {
+            deleteEmptyThread: false,
+          });
+          return STORAGE_ERROR;
+        }
+        const mentionNotify =
+          await notificationService.notifyForMentions(notifyArgs);
+        if (!mentionNotify.ok) {
+          // リクエストで書いた reply 通知も消してからコメント補償（設計 §4）
+          await notificationService.deleteByIds(
+            replyNotify.value.notificationIds,
+          );
+          await compensateCommentWrite(sharedMapId, threadId, commentId, {
+            deleteEmptyThread: false,
+          });
+          return STORAGE_ERROR;
+        }
         return reloadThreadView(access, threadId);
       });
     },
 
     async resolveThread(access, threadId) {
-      return transitionThread(access, threadId, (actor) =>
+      return transitionThread(access, threadId, "resolve", (actor) =>
         commentStore.resolveThread(access.map.id, threadId, {
           userId: actor.userId,
           name: actor.displayName,
@@ -393,7 +518,7 @@ export function createShareCommentService(
     },
 
     async reopenThread(access, threadId) {
-      return transitionThread(access, threadId, () =>
+      return transitionThread(access, threadId, "reopen", () =>
         commentStore.reopenThread(access.map.id, threadId, nowIso()),
       );
     },

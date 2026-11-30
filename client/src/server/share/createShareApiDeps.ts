@@ -7,15 +7,26 @@ import {
 } from "@/domain/share/shareSession";
 import type { ShareApiDeps } from "@/server/share/handleShareApi";
 import {
+  createShareCommentService,
+  type ShareCommentService,
+} from "@/server/share/shareCommentService";
+import { createCloudflareShareCommentStore } from "@/server/share/shareCommentStore";
+import {
   createShareClientsFromConfig,
   readShareEnvConfig,
   resolveSharePublicOrigin,
 } from "@/server/share/shareConfig";
 import {
+  createShareNotificationService,
+  type ShareNotificationService,
+} from "@/server/share/shareNotificationService";
+import { createCloudflareShareNotificationStore } from "@/server/share/shareNotificationStore";
+import {
   processShareCommentWriteRateLimiter,
   processShareOwnerRateLimiter,
   processShareViewRateLimiter,
 } from "@/server/share/shareRateLimit";
+import { createCloudflareShareStore } from "@/server/share/shareStore";
 
 export async function sessionFromAuth(): Promise<ShareSession> {
   const session = await auth();
@@ -26,6 +37,55 @@ export async function sessionFromAuth(): Promise<ShareSession> {
 export async function commenterFromAuth(): Promise<ShareCommenter | null> {
   const session = await auth();
   return toShareCommenter(session?.user);
+}
+
+/**
+ * ShareApiDeps から通知サービスを組み立てる。
+ * commentStore / notificationStore は deps 注入分を優先し、コメント側と同一インスタンスを共有する。
+ */
+export function createShareNotificationServiceFromApiDeps(
+  deps: ShareApiDeps,
+): ShareNotificationService {
+  if (deps.notificationService) return deps.notificationService;
+  const commentStore =
+    deps.commentStore ?? createCloudflareShareCommentStore(deps.d1);
+  const notificationStore =
+    deps.notificationStore ?? createCloudflareShareNotificationStore(deps.d1);
+  return createShareNotificationService({
+    commentStore,
+    notificationStore,
+    nowIso: deps.nowIso,
+    createId: deps.createId,
+  });
+}
+
+/**
+ * ShareApiDeps からコメント書込みサービスを組み立てる。
+ * 通知は同じストア上の ShareNotificationService に委譲する（deps.notificationService があれば再利用）。
+ */
+export function createShareCommentServiceFromApiDeps(
+  deps: ShareApiDeps,
+): ShareCommentService {
+  if (deps.commentService) return deps.commentService;
+  const commentStore =
+    deps.commentStore ?? createCloudflareShareCommentStore(deps.d1);
+  const notificationStore =
+    deps.notificationStore ?? createCloudflareShareNotificationStore(deps.d1);
+  return createShareCommentService({
+    store: deps.store ?? createCloudflareShareStore(deps.d1, deps.r2),
+    commentStore,
+    // 同じ commentStore / notificationStore を notification 側へ渡す
+    notificationService: createShareNotificationServiceFromApiDeps({
+      ...deps,
+      commentStore,
+      notificationStore,
+    }),
+    tokenSecret: deps.tokenSecret,
+    getSession: deps.getSession,
+    getCommenter: deps.getCommenter,
+    nowIso: deps.nowIso,
+    createId: deps.createId,
+  });
 }
 
 /** 本番ルート用。設定欠落時は null → 呼び出し側が 503 */

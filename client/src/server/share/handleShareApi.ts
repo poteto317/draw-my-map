@@ -6,6 +6,11 @@ import {
   createCloudflareShareCommentStore,
   type ShareCommentStore,
 } from "@/server/share/shareCommentStore";
+import type { ShareNotificationService } from "@/server/share/shareNotificationService";
+import {
+  createCloudflareShareNotificationStore,
+  type ShareNotificationStore,
+} from "@/server/share/shareNotificationStore";
 import {
   processShareOwnerRateLimiter,
   processShareViewRateLimiter,
@@ -37,9 +42,13 @@ export type ShareApiDeps = {
   store?: ShareStore;
   /** テスト用。省略時は d1 から生成 */
   commentStore?: ShareCommentStore;
+  /** テスト用。省略時は d1 から生成 */
+  notificationStore?: ShareNotificationStore;
   service?: ShareService;
   /** テスト用。省略時は store・commentStore から生成 */
   commentService?: ShareCommentService;
+  /** テスト用。省略時は commentStore・notificationStore から生成 */
+  notificationService?: ShareNotificationService;
   ownerRateLimiter?: ShareRateLimiter;
   viewRateLimiter?: ShareRateLimiter;
   /** 省略時は processShareCommentWriteRateLimiter */
@@ -56,6 +65,9 @@ function resolveService(deps: ShareApiDeps): ShareService {
   return createShareService({
     store,
     commentStore: deps.commentStore ?? createCloudflareShareCommentStore(deps.d1),
+    notificationStore:
+      deps.notificationStore ??
+      createCloudflareShareNotificationStore(deps.d1),
     tokenSecret: deps.tokenSecret,
     publicOrigin: deps.publicOrigin,
     nowIso: deps.nowIso,
