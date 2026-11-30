@@ -6,7 +6,7 @@ ROADMAP: 候補094「共有権限・公開範囲」、候補095「閲覧専用�
 見送り（かんばん Todo）:
 
 - [#64 認証: Magic Link / パスワード](https://scrum-board-jkcejsb6ka-an.a.run.app/items/64?project=5)（代替 2B・2C・2D）— **クローズ**（2B・2C・2D 非採用。正本は Google OAuth のみ。`docs/superpowers/specs/2026-11-30-auth-magic-link-password-defer-design.md`）
-- [#65 共有保存先の他スタック](https://scrum-board-jkcejsb6ka-an.a.run.app/items/65?project=5)（代替 3B・3C・3D）
+- [#65 共有保存先の他スタック](https://scrum-board-ajs5phscdq-an.a.run.app/items/65?project=5)（代替 3B・3C・3D）— **クローズ**（3B・3C・3D 非採用。正本は D1＋R2 のみ。`docs/superpowers/specs/2026-11-30-share-storage-alt-defer-design.md`）
 - [#66 クラウド正本化](https://scrum-board-jkcejsb6ka-an.a.run.app/items/66?project=5)（代替 4B・4C）
 - [#67 閲覧リンク: 招待限定 / パスワード付き](https://scrum-board-jkcejsb6ka-an.a.run.app/items/67?project=5)（代替 6B・6C）
 - [#68 共有の自動更新・ポーリング](https://scrum-board-jkcejsb6ka-an.a.run.app/items/68?project=5)（代替 7B・7C）
@@ -16,7 +16,7 @@ ROADMAP: 候補094「共有権限・公開範囲」、候補095「閲覧専用�
 
 1. **スコープ**: 094・095 を **1 PR** で実装する（ユーザー選択「推奨」＝1A）。
 2. **所有者認証**: **Google OAuth のみ**（Auth.js / NextAuth 系を Next.js App Router に載せる。実装は `client/src/auth.ts`）。Magic Link・パスワード・無ログイン所有者（2B・2C・2D）は #64 で非採用クローズ。
-3. **共有保存先**: **既存 Next.js Route Handlers（Node）から Cloudflare D1 HTTP API ＋ R2 S3 互換 API** で読み書きする（Workers バインディング／OpenNext 移設は本 Phase 外）。Supabase 等は #65。
+3. **共有保存先**: **既存 Next.js Route Handlers（Node）から Cloudflare D1 HTTP API ＋ R2 S3 互換 API** で読み書きする（Workers バインディング／OpenNext 移設は本 Phase 外）。3B・3C・3D はかんばん #65 で**非採用クローズ**（Supabase／Firebase・自前 Postgres・リンク内巨大スナップショットは対象外）。
 4. **ローカルとの関係**: **ローカルファースト維持**。共有するマップだけ所有者が明示的にクラウドへアップロード／「共有を更新」。クラウド正本化は #66。
 5. **権限**: Phase 37 は **view / edit** のみ。所有者＝edit、閲覧リンク＝view。comment は #69 / Phase 38。
 6. **閲覧専用リンク**: **推測困難なトークン URL**。閲覧にログイン不要。**失効・再発行**あり。平文トークンは **発行・再発行応答でのみ 1 回表示**（再表示 API なし）。招待限定・パスワード付きは #67。
@@ -34,7 +34,7 @@ ROADMAP: 候補094「共有権限・公開範囲」、候補095「閲覧専用�
 ## 2. 非目標
 
 - Magic Link / パスワードアカウント / 所有者無ログイン（#64 **クローズ**・2B・2C・2D 非採用。正本は Google OAuth のみ）
-- Supabase・Firebase・自前 Postgres・リンク内巨大スナップショット（#65）
+- Supabase・Firebase・自前 Postgres・リンク内巨大スナップショット（#65 **クローズ**・3B・3C・3D 非採用。正本は D1＋R2 のみ）
 - ログイン後クラウド正本・共有機能ON時のクラウド必須（#66）
 - 招待アカウント限定閲覧・パスワード付きリンク（#67）
 - 保存のたび自動公開・ポーリング同期・リアルタイム共同編集（#68 / Phase 39）

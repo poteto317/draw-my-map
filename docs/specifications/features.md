@@ -3612,7 +3612,7 @@ Jest（jsdom）で `mapVoiceGuards`・`useVoiceInput`／`useMapEditorVoice`・�
 
 ## 39. 共有の基盤と閲覧公開（Phase 37）
 
-Phase 37 の候補094（共有権限・公開範囲）・095（閲覧専用リンク）の仕様です。編集の正本は従来どおりブラウザの `localStorage`（MapLibrary）。公開の正本はサーバー上のスナップショット（R2）とメタ（D1）です。MapDocument V3 に共有権限フィールドは足しません。認証の見送り **2B・2C・2D**（Magic Link／パスワードアカウント／所有者ログインなし）は **非採用**でかんばん #64 をクローズしました（39.1 節）。その他の見送り（かんばん #65–#69）の他クラウド、クラウド正本化、招待限定・パスワード付きリンク、自動更新・ポーリングは未実装です。comment 権限（#69）は Phase 38 で実装しました（40 章）。
+Phase 37 の候補094（共有権限・公開範囲）・095（閲覧専用リンク）の仕様です。編集の正本は従来どおりブラウザの `localStorage`（MapLibrary）。公開の正本はサーバー上のスナップショット（R2）とメタ（D1）です。MapDocument V3 に共有権限フィールドは足しません。認証の見送り **2B・2C・2D**（Magic Link／パスワードアカウント／所有者ログインなし）は **非採用**でかんばん #64 をクローズしました（39.1 節）。共有保存先の見送り **3B・3C・3D**（Supabase／Firebase・自前 Postgres・リンク内巨大スナップショット）は **非採用**でかんばん #65 をクローズしました（39.3 節）。正本は Next.js Route Handlers から Cloudflare D1＋R2 のみです。その他の見送り（かんばん #66–#69）のクラウド正本化、招待限定・パスワード付きリンク、自動更新・ポーリングは未実装です。comment 権限（#69）は Phase 38 で実装しました（40 章）。
 
 ### 39.1 所有者認証と権限（094）
 
@@ -3641,6 +3641,11 @@ Phase 37 の候補094（共有権限・公開範囲）・095（閲覧専用リ�
 | ローカルメタ | 独立キー `draw-my-map.share-local-meta.v1`（`sharedMapId`／`lastPublishedAt`／`linkActive`）。読取失敗を未共有に倒さない |
 
 ### 39.3 API・保存先（要約）
+
+| 項目 | 内容 |
+|------|------|
+| 保存先（正本） | Next.js Route Handlers（Node）から **Cloudflare D1 HTTP API**（メタ）と **R2 S3 互換 API**（スナップショット）。Workers バインディング専用デプロイは対象外 |
+| 見送り（3B・3C・3D） | **非採用**（かんばん [#65](https://scrum-board-ajs5phscdq-an.a.run.app/items/65?project=5) クローズ）。Supabase／Firebase（3B）・自前 Postgres（3C）・URL に MapDocument 全文を埋め込む巨大スナップショット（3D）は実装しない。設計は `docs/superpowers/specs/2026-11-30-share-storage-alt-defer-design.md` |
 
 | メソッド | パス | 認証 | 結果 |
 |----------|------|------|------|
