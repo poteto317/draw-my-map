@@ -1211,7 +1211,7 @@ AI（Claude API・OpenAI API）に枝の要約と重要度を提案させ、利�
 - **サーバー**（`server/share/`）: `readShareEnvConfig`（`CF_SHARE_*`、トークン秘密は `CF_SHARE_TOKEN_SECRET` または `AUTH_SECRET`）、D1／R2 クライアント配線、`handleShareApi`／`shareService`、レート制限、404 統一。
 - **API**: `GET/POST /api/share/maps`、`POST .../publish`・`.../links`、`POST /api/share/links/:id/revoke|reissue`、`DELETE /api/share/maps/:id`、`GET /api/share/view/:token`（失効・不明は 404）。
 - **UI**: ヘッダー `ShareControl`／`ShareDialog`（必須 props・Result。一覧は `loading`／`ready`／`error`）。ローカルキャッシュは `draw-my-map.share-local-meta.v1`。閲覧は `/share/[token]` の `ShareViewer`（読み取り専用 Pixi＋折りたたみアウトライン）。`MapEditor`・書き出し・共有操作はマウントしない。
-- **非目標**: Magic Link／パスワード（#64 クローズ）、Supabase／Firebase・自前 Postgres・リンク内巨大スナップショット（#65 クローズ。正本は D1／R2）、常時クラウド正本（4B・4C。#66 クローズ。正本は localStorage＋明示 publish）、招待限定・パスワード付きリンク（6B・6C。#67 クローズ。正本はトークン URL・閲覧ログイン不要（6A））、自動公開・ポーリング（7B・7C。#68 クローズ。正本は明示「共有を更新」（7A））、comment（Phase 38 で実装済み）、複数人のリアルタイム edit（Phase 39 で実装）。
+- **非目標**: Magic Link／パスワード（#64 クローズ）、Supabase／Firebase・自前 Postgres・リンク内巨大スナップショット（#65 クローズ。正本は D1／R2）、常時クラウド正本（4B・4C。#66 クローズ。正本は localStorage＋明示 publish）、招待限定・パスワード付きリンク（6B・6C。#67 クローズ。正本はトークン URL・閲覧ログイン不要（6A））、自動公開・ポーリング（7B・7C。#68 クローズ。正本は明示「共有を更新」（7A））、Phase 37 での comment 権限・UI（#69 クローズ。Phase 38 で実装済み。正本は 40 章）、複数人のリアルタイム edit（Phase 39 で実装）。
 
 ## ノードコメントと解決管理（Phase 38・候補096・097）
 
