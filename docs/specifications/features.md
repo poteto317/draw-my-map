@@ -3612,7 +3612,7 @@ Jest（jsdom）で `mapVoiceGuards`・`useVoiceInput`／`useMapEditorVoice`・�
 
 ## 39. 共有の基盤と閲覧公開（Phase 37）
 
-Phase 37 の候補094（共有権限・公開範囲）・095（閲覧専用リンク）の仕様です。編集の正本は従来どおりブラウザの `localStorage`（MapLibrary）。公開の正本はサーバー上のスナップショット（R2）とメタ（D1）です。MapDocument V3 に共有権限フィールドは足しません。認証の見送り **2B・2C・2D**（Magic Link／パスワードアカウント／所有者ログインなし）は **非採用**でかんばん #64 をクローズしました（39.1 節）。共有保存先の見送り **3B・3C・3D**（Supabase／Firebase・自前 Postgres・リンク内巨大スナップショット）は **非採用**でかんばん #65 をクローズしました（39.3 節）。正本は Next.js Route Handlers から Cloudflare D1＋R2 のみです。ローカル正本の見送り **4B・4C**（ログイン後の常時クラウド正本・共有 ON 時のクラウド編集正本）は **非採用**でかんばん #66 をクローズしました（39.4 節）。閲覧リンクの見送り **6B・6C**（招待アカウント限定閲覧・パスワード付きリンク）は **非採用**でかんばん #67 をクローズしました（39.2 節）。残りの見送り（かんばん #68）の自動更新・ポーリングは未実装です。comment 権限は Phase 38 で実装しました（40 章）。
+Phase 37 の候補094（共有権限・公開範囲）・095（閲覧専用リンク）の仕様です。編集の正本は従来どおりブラウザの `localStorage`（MapLibrary）。公開の正本はサーバー上のスナップショット（R2）とメタ（D1）です。MapDocument V3 に共有権限フィールドは足しません。認証の見送り **2B・2C・2D**（Magic Link／パスワードアカウント／所有者ログインなし）は **非採用**でかんばん #64 をクローズしました（39.1 節）。共有保存先の見送り **3B・3C・3D**（Supabase／Firebase・自前 Postgres・リンク内巨大スナップショット）は **非採用**でかんばん #65 をクローズしました（39.3 節）。正本は Next.js Route Handlers から Cloudflare D1＋R2 のみです。ローカル正本の見送り **4B・4C**（ログイン後の常時クラウド正本・共有 ON 時のクラウド編集正本）は **非採用**でかんばん #66 をクローズしました（39.4 節）。閲覧リンクの見送り **6B・6C**（招待アカウント限定閲覧・パスワード付きリンク）は **非採用**でかんばん #67 をクローズしました（39.2 節）。共有の自動更新・ポーリングの見送り **7B・7C**（保存のたび自動公開・閲覧側ポーリング同期）は **非採用**でかんばん #68 をクローズしました（39.2 節）。comment 権限は Phase 38 で実装しました（40 章）。
 
 ### 39.1 所有者認証と権限（094）
 
@@ -3640,6 +3640,7 @@ Phase 37 の候補094（共有権限・公開範囲）・095（閲覧専用リ�
 | 閲覧シェル | `ShareViewer`（読み取り専用 Pixi＋折りたたみ可能なアウトライン）。`MapEditor` は使わない |
 | ローカルメタ | 独立キー `draw-my-map.share-local-meta.v1`（`sharedMapId`／`lastPublishedAt`／`linkActive`）。読取失敗を未共有に倒さない |
 | 見送り（6B・6C） | **非採用**（かんばん [#67](https://scrum-board-ajs5phscdq-an.a.run.app/items/67?project=5) クローズ）。招待アカウント限定閲覧（6B）・パスワード付きリンク（6C）は実装しない。設計は `docs/superpowers/specs/2026-11-30-share-link-access-defer-design.md` |
+| 見送り（7B・7C） | **非採用**（かんばん [#68](https://scrum-board-ajs5phscdq-an.a.run.app/items/68?project=5) クローズ）。保存のたび自動公開（7B）・閲覧シェルの定期ポーリング同期（7C）は実装しない。正本は明示「共有を更新」（7A）。設計は `docs/superpowers/specs/2026-11-30-share-auto-sync-defer-design.md` |
 
 ### 39.3 API・保存先（要約）
 
@@ -3772,7 +3773,7 @@ Phase 38 の候補096（ノードへのコメント）・097（コメントの�
 - ノード ID の再利用の検出（[#76](https://scrum-board-jkcejsb6ka-an.a.run.app/items/76?project=5)）
 - コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-jkcejsb6ka-an.a.run.app/items/77?project=5)）
 - 未共有マップ・ローカルだけのノードへのコメント、スレッド丸ごとの削除
-- ポーリング・コメントのリアルタイム同期（[#68](https://scrum-board-jkcejsb6ka-an.a.run.app/items/68?project=5) / [#83](https://scrum-board-jkcejsb6ka-an.a.run.app/items/83?project=5)）。文書の同時編集は Phase 39（41 章）
+- コメントのリアルタイム同期・ポーリング（[#83](https://scrum-board-jkcejsb6ka-an.a.run.app/items/83?project=5)）。文書の同時編集は Phase 39（41 章）
 
 ### 40.8 検証範囲
 
@@ -3780,7 +3781,7 @@ Jest（jsdom）で本文の正規化・能力判定・分類、コメントス�
 
 ## 41. リアルタイム共同編集（Phase 39）
 
-Phase 39 の候補099（リアルタイム共同編集）・100（参加者の選択位置・カーソル表示）の仕様です。設計は `docs/superpowers/specs/2026-11-27-phase39-realtime-collab-design.md`。単独編集は従来どおり `localStorage` 正本です。**共同編集セッション中だけ** Yjs 文書を Cloudflare Durable Object（DO）ルームに置き、終了時に MapDocument V3 へ写します。常時クラウド正本（4B・4C）は非採用でかんばん #66 をクローズしました（39.4 節）。コメントのリアルタイム化・ポーリングは非目標（#68 / #83）。
+Phase 39 の候補099（リアルタイム共同編集）・100（参加者の選択位置・カーソル表示）の仕様です。設計は `docs/superpowers/specs/2026-11-27-phase39-realtime-collab-design.md`。単独編集は従来どおり `localStorage` 正本です。**共同編集セッション中だけ** Yjs 文書を Cloudflare Durable Object（DO）ルームに置き、終了時に MapDocument V3 へ写します。常時クラウド正本（4B・4C）は非採用でかんばん #66 をクローズしました（39.4 節）。共有スナップショットの自動更新・ポーリング（7B・7C）は非採用でかんばん #68 をクローズしました（39.2 節）。コメントのリアルタイム化・ポーリングは非目標（#83）。
 
 ### 41.1 正本の切替と ACL
 
@@ -3817,7 +3818,7 @@ awareness で `{ userId, displayName, color, selectedNodeIds, viewportCenter }` 
 ### 41.4 非目標
 
 - 常時クラウド正本化・共有時クラウド必須（4B・4C。[#66](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5)）— **非採用**（かんばん #66 クローズ）。単独編集の正本は localStorage（39.4 節）。セッション中 DO 正本は本 Phase 採用済みで 4B/4C 対象外
-- 保存のたび自動公開・ポーリング同期（[#68](https://scrum-board-jkcejsb6ka-an.a.run.app/items/68?project=5)）
+- 保存のたび自動公開・ポーリング同期（7B・7C。[#68](https://scrum-board-ajs5phscdq-an.a.run.app/items/68?project=5)）— **非採用**（かんばん #68 クローズ）。正本は明示「共有を更新」（7A。39.2 節）
 - 長時間オフラインの完全マージ（[#78](https://scrum-board-jkcejsb6ka-an.a.run.app/items/78?project=5)）
 - ポインタ軌跡、音声同時編集（[#79](https://scrum-board-jkcejsb6ka-an.a.run.app/items/79?project=5)）、モバイル専用 UI（[#80](https://scrum-board-jkcejsb6ka-an.a.run.app/items/80?project=5)）
 - 共同編集の監査ログ（[#81](https://scrum-board-jkcejsb6ka-an.a.run.app/items/81?project=5)）、E2E 暗号（[#82](https://scrum-board-jkcejsb6ka-an.a.run.app/items/82?project=5)）

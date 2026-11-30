@@ -7,7 +7,7 @@ ROADMAP: 候補099「リアルタイム共同編集」、候補100「参加者�
 見送り（かんばん Todo）:
 
 - [#66 クラウド正本化・共有時クラウド必須](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5)（代替 4B・4C）— **クローズ**（常時クラウド正本は非採用。本 Phase はセッション中のみ DO 正本。`docs/superpowers/specs/2026-11-30-cloud-canonical-defer-design.md`）
-- [#68 共有の自動更新・ポーリング同期](https://scrum-board-jkcejsb6ka-an.a.run.app/items/68?project=5)
+- [#68 共有の自動更新・ポーリング同期](https://scrum-board-ajs5phscdq-an.a.run.app/items/68?project=5) — **クローズ**（7B・7C 非採用。共有スナップショット R2 の自動更新・ポーリング。`docs/superpowers/specs/2026-11-30-share-auto-sync-defer-design.md`）
 - [#78 長時間オフラインの完全マージ](https://scrum-board-jkcejsb6ka-an.a.run.app/items/78?project=5)
 - [#79 音声の同時編集チャネル](https://scrum-board-jkcejsb6ka-an.a.run.app/items/79?project=5)
 - [#80 モバイル専用 UI](https://scrum-board-jkcejsb6ka-an.a.run.app/items/80?project=5)
@@ -17,7 +17,7 @@ ROADMAP: 候補099「リアルタイム共同編集」、候補100「参加者�
 
 ## 決めたこと
 
-1. **範囲**: 099・100 を **1 PR** で実装する。コメントのリアルタイム化・ポーリングは非目標（#68 / #83）。常時クラウド正本（4B・4C）は #66 **クローズ**（非採用。セッション中 DO 正本は本 Phase 採用済み）。
+1. **範囲**: 099・100 を **1 PR** で実装する。コメントのリアルタイム化・ポーリングは非目標（#83）。共有スナップショットの自動更新・ポーリングは #68 **クローズ**（7B・7C 非採用）。常時クラウド正本（4B・4C）は #66 **クローズ**（非採用。セッション中 DO 正本は本 Phase 採用済み）。
 2. **正本**: **共同編集セッション中だけ** Yjs 文書を **Durable Object ルーム**に置く。単独編集は従来どおり **localStorage 正本**。セッション終了時に MapDocument V3 へ写し、所有者のローカルと（共有中なら）明示 publish 可能なスナップショットへ反映する。
 3. **同期**: **Yjs（CRDT）**。OT・LWW 全文置換は採用しない。
 4. **トランスポート正本**: **Cloudflare Durable Objects（DO）+ WebSocket**。PartyKit は採用しない（同等概念の説明に出ても実装は DO）。Next.js Route Handlers はセッション開始・認可・スナップショット入出力と **短命参加チケット発行**に使い、Yjs バイナリ同期の常時接続は DO に寄せる。
@@ -49,7 +49,7 @@ ROADMAP: 候補099「リアルタイム共同編集」、候補100「参加者�
 ## 2. 非目標
 
 - 常時クラウド正本化・共有時クラウド必須（#66 **クローズ**・4B・4C 非採用。単独編集は localStorage、セッション中 DO 正本は本 Phase 採用済み）
-- 保存のたび自動公開・ポーリング同期（#68）
+- 保存のたび自動公開・ポーリング同期（#68 **クローズ**・7B・7C 非採用）
 - 長時間オフラインの完全マージ（#78）。短時間の再接続は Yjs 再同期（決めたこと 12）
 - ポインタ座標の連続送信・マウスカーソル追従 UI
 - 音声同時編集（#79）、モバイル専用 UI（#80）、監査ログ（#81）、E2E 暗号（#82）

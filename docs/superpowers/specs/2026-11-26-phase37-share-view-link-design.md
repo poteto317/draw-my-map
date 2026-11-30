@@ -9,7 +9,7 @@ ROADMAP: 候補094「共有権限・公開範囲」、候補095「閲覧専用�
 - [#65 共有保存先の他スタック](https://scrum-board-ajs5phscdq-an.a.run.app/items/65?project=5)（代替 3B・3C・3D）— **クローズ**（3B・3C・3D 非採用。正本は D1＋R2 のみ。`docs/superpowers/specs/2026-11-30-share-storage-alt-defer-design.md`）
 - [#66 クラウド正本化](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5)（代替 4B・4C）— **クローズ**（4B・4C 非採用。ローカルファースト（4A）維持。`docs/superpowers/specs/2026-11-30-cloud-canonical-defer-design.md`）
 - [#67 閲覧リンク: 招待限定 / パスワード付き](https://scrum-board-ajs5phscdq-an.a.run.app/items/67?project=5)（代替 6B・6C）— **クローズ**（6B・6C 非採用。正本はトークン URL・閲覧ログイン不要（6A）。`docs/superpowers/specs/2026-11-30-share-link-access-defer-design.md`）
-- [#68 共有の自動更新・ポーリング](https://scrum-board-jkcejsb6ka-an.a.run.app/items/68?project=5)（代替 7B・7C）
+- [#68 共有の自動更新・ポーリング](https://scrum-board-ajs5phscdq-an.a.run.app/items/68?project=5)（代替 7B・7C）— **クローズ**（7B・7C 非採用。正本は明示「共有を更新」（7A）。`docs/superpowers/specs/2026-11-30-share-auto-sync-defer-design.md`）
 - [#69 comment 権限・UI](https://scrum-board-jkcejsb6ka-an.a.run.app/items/69?project=5)（代替 5B・Phase 38）
 
 ## 決めたこと
@@ -20,7 +20,7 @@ ROADMAP: 候補094「共有権限・公開範囲」、候補095「閲覧専用�
 4. **ローカルとの関係**: **ローカルファースト維持**（4A）。共有するマップだけ所有者が明示的にクラウドへアップロード／「共有を更新」。4B・4C はかんばん #66 で**非採用クローズ**（ログイン後常時クラウド正本・共有 ON 時のクラウド編集正本は対象外）。
 5. **権限**: Phase 37 は **view / edit** のみ。所有者＝edit、閲覧リンク＝view。comment は #69 / Phase 38。
 6. **閲覧専用リンク**: **推測困難なトークン URL**。閲覧にログイン不要。**失効・再発行**あり。平文トークンは **発行・再発行応答でのみ 1 回表示**（再表示 API なし）。6B・6C はかんばん #67 で**非採用クローズ**（招待 ACL・リンクパスワードは対象外）。
-7. **公開内容**: **明示「共有を更新」**で公開スナップショットを差し替える。保存のたび自動更新・ポーリングは #68。リアルタイム共同編集は Phase 39。
+7. **公開内容**: **明示「共有を更新」**（7A）で公開スナップショットを差し替える。保存のたび自動更新・ポーリング（7B・7C）はかんばん #68 で**非採用クローズ**。リアルタイム共同編集は Phase 39 で**実装済み**。
 8. **ローカル MapDocument**: 共有メタ（公開中か・最終公開時刻など）は **ライブラリメタ or 別キー**に持ち、文書本体スキーマに編集権限フィールドを無理に載せない（閲覧はサーバー側スナップショット）。
 9. **閲覧シェル**: Phase 37 の正本は **読み取り専用マップ（Pixi）＋折りたたみ可能なアウトライン併記**。編集用 MapEditor は使わない。アウトラインのみ専用ビューは非目標。
 10. **初回共有 UX**: `POST /api/share/maps` 成功時に **初回 publish と view リンク 1 本を同じ応答で返す**（別ボタン必須にしない）。追加リンクは任意で `POST .../links`。
@@ -37,7 +37,7 @@ ROADMAP: 候補094「共有権限・公開範囲」、候補095「閲覧専用�
 - Supabase・Firebase・自前 Postgres・リンク内巨大スナップショット（#65 **クローズ**・3B・3C・3D 非採用。正本は D1＋R2 のみ）
 - ログイン後クラウド正本・共有機能 ON 時のクラウド必須（#66 **クローズ**・4B・4C 非採用。正本は localStorage（4A）＋明示 publish）
 - 招待アカウント限定閲覧・パスワード付きリンク（#67 **クローズ**・6B・6C 非採用。正本はトークン URL・閲覧ログイン不要（6A））
-- 保存のたび自動公開・ポーリング同期・リアルタイム共同編集（#68 / Phase 39）
+- 保存のたび自動公開・ポーリング同期（#68 **クローズ**・7B・7C 非採用。正本は明示「共有を更新」（7A））、リアルタイム共同編集（Phase 39 **実装済み**）
 - comment / メンション / 解決管理（#69 / Phase 38）
 - 複数人への edit 共有（共同編集者 ACL）。Phase 37 の edit は **所有者セッションのみ**（閲覧リンクは view 固定）
 - マップライブラリ全体の一括共有（対象は **1 マップ文書ごと**）
