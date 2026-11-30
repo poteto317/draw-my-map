@@ -33,7 +33,7 @@ ROADMAP: 候補094「共有権限・公開範囲」、候補095「閲覧専用�
 
 ## 2. 非目標
 
-- Magic Link / パスワードアカウント / 所有者無ログイン（#64）
+- Magic Link / パスワードアカウント / 所有者無ログイン（#64 **クローズ**・2B・2C・2D 非採用。正本は Google OAuth のみ）
 - Supabase・Firebase・自前 Postgres・リンク内巨大スナップショット（#65）
 - ログイン後クラウド正本・共有機能ON時のクラウド必須（#66）
 - 招待アカウント限定閲覧・パスワード付きリンク（#67）
@@ -77,7 +77,7 @@ graph LR
 
 ### 4.1 方式
 
-- **Google OAuth**（Auth.js）。セッションは HTTP-only cookie（SameSite=Lax、本番 Secure）。
+- **Google OAuth のみ**（Auth.js、`providers: [Google]`）。2B・2C・2D はかんばん #64 で**非採用クローズ**（Magic Link・Credentials・匿名所有者セッションは対象外）。セッションは HTTP-only cookie（SameSite=Lax、本番 Secure）。
 - 未ログインでもローカル編集は現行どおり可能。共有操作（初回共有・更新・失効・再発行・サーバー共有一覧）だけログイン必須。
 - ログイン失敗・拒否は固定日本語文言。プロバイダの生エラー・トークンを UI に出さない（秘密・L-002 系）。
 

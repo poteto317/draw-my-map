@@ -3753,7 +3753,8 @@ Phase 38 の候補096（ノードへのコメント）・097（コメントの�
 - コメントのローカル保存・JSON・OPML・画像への書き出し（[#71](https://scrum-board-jkcejsb6ka-an.a.run.app/items/71?project=5)）
 - コメントの編集・入れ子の返信・リアクション・添付・Markdown 描画（[#72](https://scrum-board-jkcejsb6ka-an.a.run.app/items/72?project=5)）
 - view リンクでのコメント閲覧（[#73](https://scrum-board-jkcejsb6ka-an.a.run.app/items/73?project=5)）
-- 未ログイン（匿名）投稿（[#74](https://scrum-board-jkcejsb6ka-an.a.run.app/items/74?project=5)）、Google 以外のログイン（[#64](https://scrum-board-jkcejsb6ka-an.a.run.app/items/64?project=5)）
+- 未ログイン（匿名）投稿（[#74](https://scrum-board-jkcejsb6ka-an.a.run.app/items/74?project=5)）
+- Google 以外のログイン（Magic Link・パスワード・所有者ログインなし、2B・2C・2D。[#64](https://scrum-board-jkcejsb6ka-an.a.run.app/items/64?project=5)）— **非採用**（かんばん #64 クローズ）。所有者認証の正本は Google OAuth のみ（39.1 節）
 - コメントからノードへの移動（選択・中央表示・パン・折りたたみの自動展開。[#75](https://scrum-board-jkcejsb6ka-an.a.run.app/items/75?project=5)）
 - ノード ID の再利用の検出（[#76](https://scrum-board-jkcejsb6ka-an.a.run.app/items/76?project=5)）
 - コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-jkcejsb6ka-an.a.run.app/items/77?project=5)）
