@@ -3142,7 +3142,7 @@ Z節は同一ブラウザの複数タブで Draw My Map を開いた際の実ブ
 
 ## AR. リアルタイム共同編集（Phase 39・候補099・100）
 
-前提: AP 節の前提に加え、`docs/setup/share-setup.md` の 4.3 節（`collab_sessions`／`collab_participants`）、4.2 節で `share_links.permission` に `'edit'` を含む CHECK、4.4 節（Durable Object と `TICKET_SECRET`／`SERVICE_SECRET` の鍵共有）、および `.env.local` の `CF_COLLAB_*` が揃っていること。実 DO・実ブラウザでの確認は未実施（Jest / jsdom と `npm run verify` のみ）。#66 常時クラウド正本・#68 の 7B・7C 自動公開・ポーリング・#83 コメント RT・#78 長時間オフライン完全マージ・#79 音声同時編集チャネル・#80 モバイル専用 UI は非採用クローズ済み。見送り（#81–#82）は対象外。ポインタ軌跡は非目標。
+前提: AP 節の前提に加え、`docs/setup/share-setup.md` の 4.3 節（`collab_sessions`／`collab_participants`）、4.2 節で `share_links.permission` に `'edit'` を含む CHECK、4.4 節（Durable Object と `TICKET_SECRET`／`SERVICE_SECRET` の鍵共有）、および `.env.local` の `CF_COLLAB_*` が揃っていること。実 DO・実ブラウザでの確認は未実施（Jest / jsdom と `npm run verify` のみ）。#66 常時クラウド正本・#68 の 7B・7C 自動公開・ポーリング・#83 コメント RT・#78 長時間オフライン完全マージ・#79 音声同時編集チャネル・#80 モバイル専用 UI・#81 共同編集監査ログは非採用クローズ済み。見送り（#82）は対象外。ポインタ軌跡は非目標。
 
 ### AR-01 2 ブラウザで同時編集する【高】
 
