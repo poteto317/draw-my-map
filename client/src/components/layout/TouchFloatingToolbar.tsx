@@ -6,9 +6,9 @@ export type TouchFloatingToolbarProps = {
   readonly onDetail: () => void;
   readonly onVoice: () => void;
   readonly onMore: () => void;
-  /** !editorShortcutsEnabled */
+  /** エディタショートカット無効時は true */
   readonly structureDisabled: boolean;
-  /** structureDisabled || !canDelete */
+  /** 構造操作無効時、またはノード単体削除不可時は true */
   readonly deleteDisabled: boolean;
   /** Voice 同型合成済み disabled */
   readonly voiceDisabled: boolean;
