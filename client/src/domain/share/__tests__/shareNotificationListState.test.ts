@@ -20,9 +20,18 @@ function row(overrides: Partial<ShareNotificationView> = {}): ShareNotificationV
 }
 
 describe("isShareNotificationsListValue", () => {
-  it("notifications 配列と unreadCount 数値なら true", () => {
+  it("空配列と unreadCount 数値なら true", () => {
     expect(
       isShareNotificationsListValue({ notifications: [], unreadCount: 0 }),
+    ).toBe(true);
+  });
+
+  it("要素が View 形なら true", () => {
+    expect(
+      isShareNotificationsListValue({
+        notifications: [row()],
+        unreadCount: 1,
+      }),
     ).toBe(true);
   });
 
@@ -33,6 +42,33 @@ describe("isShareNotificationsListValue", () => {
     );
     expect(isShareNotificationsListValue({ unreadCount: 0 })).toBe(false);
     expect(isShareNotificationsListValue({ ok: true })).toBe(false);
+  });
+
+  it("要素の必須フィールド欠落・kind 不正は false", () => {
+    expect(
+      isShareNotificationsListValue({
+        notifications: [{ ...row(), id: undefined }],
+        unreadCount: 1,
+      }),
+    ).toBe(false);
+    expect(
+      isShareNotificationsListValue({
+        notifications: [{ id: "n1", kind: "reply" }],
+        unreadCount: 0,
+      }),
+    ).toBe(false);
+    expect(
+      isShareNotificationsListValue({
+        notifications: [{ ...row(), kind: "unknown" }],
+        unreadCount: 1,
+      }),
+    ).toBe(false);
+    expect(
+      isShareNotificationsListValue({
+        notifications: [{ ...row(), threadId: 1 }],
+        unreadCount: 1,
+      }),
+    ).toBe(false);
   });
 });
 

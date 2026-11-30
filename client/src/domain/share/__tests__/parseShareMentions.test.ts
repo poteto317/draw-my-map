@@ -76,6 +76,12 @@ describe("parseShareMentions", () => {
     ]);
   });
 
+  it("単語境界なしでも @表示名 を解決する（クライアント autocomplete と同じ）", () => {
+    expect(parseShareMentions("foo@太郎 bar", participants)).toEqual([
+      { userId: "u1", displayName: "太郎" },
+    ]);
+  });
+
   it("空白を含む表示名も完全一致する", () => {
     const spaced = [{ userId: "s", displayName: "山田 太郎" }];
     expect(parseShareMentions("hey @山田 太郎!", spaced)).toEqual([

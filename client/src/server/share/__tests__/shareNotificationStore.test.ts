@@ -239,6 +239,20 @@ describe.each([
     await expect(store.countUnread("m1", "u2")).resolves.toBe(0);
   });
 
+  it("listForRecipient は trim 上限と同じ件数までに切り詰める", async () => {
+    const store = createStore();
+    const rows = Array.from({ length: SHARE_NOTIFICATION_MAX_PER_RECIPIENT_MAP + 2 }, (_, i) =>
+      insertRow({
+        id: `n-${String(i).padStart(4, "0")}`,
+        recipientUserId: "u1",
+        createdAt: `2026-11-30T00:00:${String(i % 60).padStart(2, "0")}.000Z`,
+      }),
+    );
+    await seed(store, rows);
+    const listed = await store.listForRecipient("m1", "u1");
+    expect(listed).toHaveLength(SHARE_NOTIFICATION_MAX_PER_RECIPIENT_MAP);
+  });
+
   it("trimToLimit は (recipient, map) ごとに古い順に削って limit 件に収める（既定 500）", async () => {
     const store = createStore();
     const rows: ShareNotificationInsert[] = [];
@@ -389,9 +403,13 @@ describe("createCloudflareShareNotificationStore", () => {
       },
     ]);
     expect(normalizeSql(calls[0].sql)).toBe(
-      "SELECT id, kind, actor_name, summary, thread_id, comment_id, created_at, read_at FROM share_notifications WHERE shared_map_id = ? AND recipient_user_id = ? ORDER BY created_at DESC, id DESC",
+      "SELECT id, kind, actor_name, summary, thread_id, comment_id, created_at, read_at FROM share_notifications WHERE shared_map_id = ? AND recipient_user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
     );
-    expect(calls[0].params).toEqual(["m1", "u1"]);
+    expect(calls[0].params).toEqual([
+      "m1",
+      "u1",
+      SHARE_NOTIFICATION_MAX_PER_RECIPIENT_MAP,
+    ]);
   });
 
   it("countUnread は read_at IS NULL を数える", async () => {

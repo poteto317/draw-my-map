@@ -388,6 +388,39 @@ describe("通知 API: comment-participants", () => {
   });
 });
 
+describe("通知 API: 所有者経路の IDOR（他ユーザーの sharedMapId）", () => {
+  it("Alice セッション × 所有者マップは GET notifications / POST read / comment-participants が 404", async () => {
+    const f = await setup();
+    await seedNotification(f, {
+      id: "n-owner",
+      sharedMapId: f.mapA.sharedMapId,
+      recipientUserId: OWNER_ID,
+    });
+    const scope = ownerScope(f.mapA);
+    const deps = f.deps(AS_ALICE);
+
+    const list = await handleListShareNotifications(jsonRequest("GET"), scope, deps);
+    expect(list.status).toBe(404);
+    expect(await list.json()).toEqual({ ok: false, reason: "not-found" });
+
+    const read = await handleMarkShareNotificationsRead(
+      jsonRequest("POST", {}),
+      scope,
+      deps,
+    );
+    expect(read.status).toBe(404);
+    expect(await read.json()).toEqual({ ok: false, reason: "not-found" });
+
+    const participants = await handleListCommentParticipants(
+      jsonRequest("GET"),
+      scope,
+      deps,
+    );
+    expect(participants.status).toBe(404);
+    expect(await participants.json()).toEqual({ ok: false, reason: "not-found" });
+  });
+});
+
 describe("通知 API: GET notifications", () => {
   it("未ログインは 401（トークン経路でも）", async () => {
     const f = await setup();

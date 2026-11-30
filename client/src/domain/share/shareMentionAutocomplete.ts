@@ -8,7 +8,11 @@ export type ShareMentionQueryAtCursor = {
   readonly query: string;
 };
 
-/** カーソル位置の直前にある `@クエリ` を探す。スペースや改行で区切られた断片のみ。 */
+/**
+ * カーソル位置の直前にある `@クエリ` を探す。
+ * サーバー parseShareMentions と同様、直前の文字種は問わず任意位置の `@` を開始とみなす。
+ * クエリに空白・改行が入っている断片は無効。
+ */
 export function findMentionQueryAtCursor(
   text: string,
   cursor: number,
@@ -17,11 +21,6 @@ export function findMentionQueryAtCursor(
   const before = text.slice(0, cursor);
   const at = before.lastIndexOf("@");
   if (at < 0) return null;
-  if (at > 0) {
-    const prev = before[at - 1];
-    // 直前が単語の一部ならメンション開始とみなさない（例: email@x）
-    if (prev !== undefined && !/\s/.test(prev)) return null;
-  }
   const query = before.slice(at + 1);
   if (/[\s\n]/.test(query)) return null;
   return { start: at, query };
