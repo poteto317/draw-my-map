@@ -90,7 +90,7 @@ Draw My Map の設計・仕様・環境構築・テスト・開発運用に関�
 - **[共有・コメント・共同編集の設定ガイド](setup/share-setup.md)** (`docs/setup/share-setup.md`)
   - Phase 37 の Google OAuth（Auth.js）と Cloudflare D1／R2（`CF_SHARE_*`）、Phase 38 のコメント用 DDL、Phase 39 の共同編集 DDL・Durable Object 鍵共有（`CF_COLLAB_*`）の用意。
   - `client/.env.example` と整合する環境変数、イラスト用 `CLOUDFLARE_*` との分離。
-  - ログイン・リンク発行・失効・再発行の動作確認の目安と見送り（#64–#69）。
+  - ログイン・リンク発行・失効・再発行の動作確認の目安と非採用見送り（#64–#68）。comment（#69）は Phase 38 実装済みクローズ。
 
 ### 4. テスト・品質保証
 
