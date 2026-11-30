@@ -2,6 +2,7 @@ import type { ShareMentionParticipant } from "@/domain/share/shareNotification";
 
 /**
  * 本文中の `@表示名` を参加者リストと照合する。
+ * 任意位置の `@` を開始とみなす（単語境界は要求しない。クライアント autocomplete と同じ）。
  * 最長一致・表示名完全一致がちょうど 1 人のときだけ返す。同一 userId は 1 回に畳む。
  * actor 除外は呼び出し側の責務。
  */

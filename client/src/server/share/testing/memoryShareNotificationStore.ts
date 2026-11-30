@@ -92,6 +92,7 @@ export function createMemoryShareNotificationStore(
             r.recipientUserId === recipientUserId,
         )
         .sort(byCreatedAtDescThenIdDesc)
+        .slice(0, SHARE_NOTIFICATION_MAX_PER_RECIPIENT_MAP)
         .map(toView);
     },
 

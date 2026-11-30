@@ -221,6 +221,29 @@ describe("useShareNotifications", () => {
       expect(result.current.notice?.kind).toBe("error");
     });
 
+    it("要素の View 形が欠けた一覧は invalid-response 扱いで差し替えない", async () => {
+      const api = createApi();
+      const { result } = renderNotifications({ api });
+      await waitFor(() => expect(result.current.listState).toBe("ready"));
+      const previous = result.current.notifications;
+
+      api.list.mockResolvedValueOnce({
+        ok: true,
+        value: {
+          notifications: [{ id: "broken", kind: "reply" }],
+          unreadCount: 1,
+        },
+      } as unknown as ShareResult<ShareNotificationsListValue>);
+      await act(async () => {
+        await result.current.reload();
+      });
+      expect(result.current.notifications).toBe(previous);
+      expect(result.current.notice?.kind).toBe("error");
+      expect(result.current.notice?.message).toBe(
+        SHARE_NOTIFICATION_MESSAGES.loadFailed,
+      );
+    });
+
     it("既読失敗では一覧・未読を変えず error notice", async () => {
       const api = createApi({
         markRead: jest.fn(

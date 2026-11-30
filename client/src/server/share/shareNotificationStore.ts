@@ -122,8 +122,8 @@ export function createCloudflareShareNotificationStore(
 
     async listForRecipient(sharedMapId, recipientUserId) {
       const result = await d1.exec(
-        "SELECT id, kind, actor_name, summary, thread_id, comment_id, created_at, read_at FROM share_notifications WHERE shared_map_id = ? AND recipient_user_id = ? ORDER BY created_at DESC, id DESC",
-        [sharedMapId, recipientUserId],
+        "SELECT id, kind, actor_name, summary, thread_id, comment_id, created_at, read_at FROM share_notifications WHERE shared_map_id = ? AND recipient_user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
+        [sharedMapId, recipientUserId, SHARE_NOTIFICATION_MAX_PER_RECIPIENT_MAP],
       );
       return (result.results as NotificationRow[]).map(viewFromRow);
     },

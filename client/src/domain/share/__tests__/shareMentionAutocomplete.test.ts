@@ -13,9 +13,11 @@ describe("findMentionQueryAtCursor", () => {
     expect(findMentionQueryAtCursor("hi @山", 5)).toEqual({ start: 3, query: "山" });
   });
 
-  it("空白後の @ だけをメンション開始とみなす", () => {
-    expect(findMentionQueryAtCursor("a@b", 3)).toBeNull();
+  it("直前が非空白でも @ をメンション開始とみなす（サーバー parseShareMentions と揃える）", () => {
+    expect(findMentionQueryAtCursor("a@b", 3)).toEqual({ start: 1, query: "b" });
+    expect(findMentionQueryAtCursor("foo@太", 5)).toEqual({ start: 3, query: "太" });
     expect(findMentionQueryAtCursor("a @b", 4)).toEqual({ start: 2, query: "b" });
+    expect(findMentionQueryAtCursor("@@太", 3)).toEqual({ start: 1, query: "太" });
   });
 
   it("クエリに空白が入ると無効", () => {
