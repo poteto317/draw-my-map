@@ -3773,7 +3773,7 @@ Phase 38 の候補096（ノードへのコメント）・097（コメントの�
 - ノード ID の再利用の検出（[#76](https://scrum-board-jkcejsb6ka-an.a.run.app/items/76?project=5)）
 - コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-jkcejsb6ka-an.a.run.app/items/77?project=5)）
 - 未共有マップ・ローカルだけのノードへのコメント、スレッド丸ごとの削除
-- コメントのリアルタイム同期・ポーリング（[#83](https://scrum-board-jkcejsb6ka-an.a.run.app/items/83?project=5)）。文書の同時編集は Phase 39（41 章）
+- コメントのリアルタイム同期・ポーリング（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）。文書の同時編集は Phase 39（41 章）
 
 ### 40.8 検証範囲
 
@@ -3822,7 +3822,7 @@ awareness で `{ userId, displayName, color, selectedNodeIds, viewportCenter }` 
 - 長時間オフラインの完全マージ（[#78](https://scrum-board-jkcejsb6ka-an.a.run.app/items/78?project=5)）
 - ポインタ軌跡、音声同時編集（[#79](https://scrum-board-jkcejsb6ka-an.a.run.app/items/79?project=5)）、モバイル専用 UI（[#80](https://scrum-board-jkcejsb6ka-an.a.run.app/items/80?project=5)）
 - 共同編集の監査ログ（[#81](https://scrum-board-jkcejsb6ka-an.a.run.app/items/81?project=5)）、E2E 暗号（[#82](https://scrum-board-jkcejsb6ka-an.a.run.app/items/82?project=5)）
-- コメントのリアルタイム同期（[#83](https://scrum-board-jkcejsb6ka-an.a.run.app/items/83?project=5)）
+- コメントのリアルタイム同期（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）
 - ログインなし edit、PartyKit、OT / LWW 全文置換
 
 ### 41.5 検証範囲

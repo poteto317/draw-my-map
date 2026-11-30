@@ -302,4 +302,4 @@ Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック�
 - モバイル専用 UI（[#80](https://scrum-board-jkcejsb6ka-an.a.run.app/items/80?project=5)）
 - 共同編集の監査ログ（[#81](https://scrum-board-jkcejsb6ka-an.a.run.app/items/81?project=5)）
 - エンドツーエンド暗号（[#82](https://scrum-board-jkcejsb6ka-an.a.run.app/items/82?project=5)）
-- コメントのリアルタイム同期（[#83](https://scrum-board-jkcejsb6ka-an.a.run.app/items/83?project=5)）
+- コメントのリアルタイム同期（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）
