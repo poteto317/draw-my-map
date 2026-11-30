@@ -3142,7 +3142,7 @@ Z節は同一ブラウザの複数タブで Draw My Map を開いた際の実ブ
 
 ## AR. リアルタイム共同編集（Phase 39・候補099・100）
 
-前提: AP 節の前提に加え、`docs/setup/share-setup.md` の 4.3 節（`collab_sessions`／`collab_participants`）、4.2 節で `share_links.permission` に `'edit'` を含む CHECK、4.4 節（Durable Object と `TICKET_SECRET`／`SERVICE_SECRET` の鍵共有）、および `.env.local` の `CF_COLLAB_*` が揃っていること。実 DO・実ブラウザでの確認は未実施（Jest / jsdom と `npm run verify` のみ）。見送り（#66 常時クラウド正本は非採用クローズ済み、#68 の 7B・7C 自動公開・ポーリングは非採用クローズ済み、#83 コメント RT は非採用クローズ済み、#78–#82）は対象外。ポインタ軌跡は非目標。
+前提: AP 節の前提に加え、`docs/setup/share-setup.md` の 4.3 節（`collab_sessions`／`collab_participants`）、4.2 節で `share_links.permission` に `'edit'` を含む CHECK、4.4 節（Durable Object と `TICKET_SECRET`／`SERVICE_SECRET` の鍵共有）、および `.env.local` の `CF_COLLAB_*` が揃っていること。実 DO・実ブラウザでの確認は未実施（Jest / jsdom と `npm run verify` のみ）。#66 常時クラウド正本・#68 の 7B・7C 自動公開・ポーリング・#83 コメント RT・#78 長時間オフライン完全マージは非採用クローズ済み。見送り（#79–#82）は対象外。ポインタ軌跡は非目標。
 
 ### AR-01 2 ブラウザで同時編集する【高】
 
@@ -3165,7 +3165,7 @@ Z節は同一ブラウザの複数タブで Draw My Map を開いた際の実ブ
 ### AR-04 切断が 2 分を超えると脱落する【高】
 
 - 手順: (1) AR-01 の接続中に参加者側を Offline にし、**2 分を超えて**待つ。(2) Offline を解除する。
-- 期待: セッションから脱落し、そのままでは編集を再開できない。再参加（edit リンクの再 join／所有者の案内）が必要。長時間オフラインの自動マージはしない（#78）。
+- 期待: セッションから脱落し、そのままでは編集を再開できない。再参加（edit リンクの再 join／所有者の案内）が必要。長時間オフラインの自動マージはしない（[#78](https://scrum-board-ajs5phscdq-an.a.run.app/items/78?project=5) で**非採用クローズ**）。
 - 結果: -
 
 ### AR-05 セッション終了後にローカルへ保存され、publish は自動でない【高】

@@ -342,7 +342,7 @@ Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック�
 次は Phase 39 では実装しません。
 
 - 常時クラウド正本化（4B・4C。[#66](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5) で**非採用クローズ**）
-- 長時間オフラインの完全マージ（[#78](https://scrum-board-ajs5phscdq-an.a.run.app/items/78?project=5)）
+- 長時間オフラインの完全マージ（[#78](https://scrum-board-ajs5phscdq-an.a.run.app/items/78?project=5) で**非採用クローズ**。2 分超は脱落・再参加。短時間再同期は採用済み。設計は `docs/superpowers/specs/2026-11-30-phase39-offline-merge-defer-design.md`）
 - 音声の同時編集チャネル（[#79](https://scrum-board-ajs5phscdq-an.a.run.app/items/79?project=5)）
 - モバイル専用 UI（[#80](https://scrum-board-ajs5phscdq-an.a.run.app/items/80?project=5)）
 - 共同編集の監査ログ（[#81](https://scrum-board-ajs5phscdq-an.a.run.app/items/81?project=5)）
