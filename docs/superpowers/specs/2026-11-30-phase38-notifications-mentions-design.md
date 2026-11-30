@@ -1,6 +1,6 @@
 # Phase 38（098）: 変更通知・メンション — 設計
 
-> 注記: メール配信は [#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5) で実装。本設計時点では非目標だった（正本は `docs/superpowers/specs/2026-12-01-phase38-notification-email-design.md`）。
+> 注記: メール配信は [#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5) で実装。本設計時点では非目標だった（正本は `docs/superpowers/specs/2026-12-01-phase38-notification-email-design.md`）。ミュート・配信設定は [#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5) で実装（正本は `docs/superpowers/specs/2026-12-01-phase38-notification-mute-design.md`）。
 
 対象カード: [スクラム #70](https://scrum-board-ajs5phscdq-an.a.run.app/items/70?project=5)「変更通知・メンション（Phase 38 見送り・候補098）」  
 ROADMAP: 候補098「変更通知・メンション」  

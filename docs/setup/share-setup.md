@@ -1,12 +1,12 @@
 # 共有・コメント・共同編集を使えるようにする手順書
 
-このアプリの「共有」（Phase 37。候補094・095）、「ノードコメントと変更通知・メンション・メール配信」（Phase 38。候補096・097・098・#89）、および「リアルタイム共同編集」（Phase 39。候補099・100）を動かすために、利用者が行う手順をまとめた文書です。機能仕様は `docs/specifications/features.md` の 39〜41 章、設計は `docs/superpowers/specs/2026-11-26-phase37-share-view-link-design.md`・`docs/superpowers/specs/2026-11-27-phase38-comments-design.md`・`docs/superpowers/specs/2026-11-30-phase38-notifications-mentions-design.md`・`docs/superpowers/specs/2026-12-01-phase38-notification-email-design.md`・`docs/superpowers/specs/2026-11-27-phase39-realtime-collab-design.md` を見てください。共同編集 Worker の詳細はリポジトリルートの `collab-worker/README.md` も参照してください。
+このアプリの「共有」（Phase 37。候補094・095）、「ノードコメントと変更通知・メンション・メール配信・ミュート」（Phase 38。候補096・097・098・#89・#90）、および「リアルタイム共同編集」（Phase 39。候補099・100）を動かすために、利用者が行う手順をまとめた文書です。機能仕様は `docs/specifications/features.md` の 39〜41 章、設計は `docs/superpowers/specs/2026-11-26-phase37-share-view-link-design.md`・`docs/superpowers/specs/2026-11-27-phase38-comments-design.md`・`docs/superpowers/specs/2026-11-30-phase38-notifications-mentions-design.md`・`docs/superpowers/specs/2026-12-01-phase38-notification-email-design.md`・`docs/superpowers/specs/2026-12-01-phase38-notification-mute-design.md`・`docs/superpowers/specs/2026-11-27-phase39-realtime-collab-design.md` を見てください。共同編集 Worker の詳細はリポジトリルートの `collab-worker/README.md` も参照してください。
 
 ## 1. 概要
 
 - **所有者**: Google でログインした人だけが、ローカルのマップをクラウドへ公開したり、閲覧／コメント／編集リンクを発行・失効・再発行したり、共同編集セッションを開始・終了したりできます。未ログインでもローカル編集は従来どおり使えます。
 - **閲覧者**: 推測困難な URL（`/share/[token]`）を開くだけで、公開スナップショットを閲覧できます（ログイン不要）。編集・保存・書き出しはできません。
-- **コメントリンク（Phase 38）**: 所有者は閲覧リンクとは別に、権限が `comment` の「コメントリンク」を発行できます。コメントリンクを開いた人は、ログインせずにコメントを読めます。投稿・返信・解決・削除には Google でログインします（表示名は Google アカウントの名前）。閲覧リンク（`view`）ではコメントもアプリ内通知も見えません。コメントは D1 の `share_comment_threads` / `share_comments`、アプリ内通知・メンションは同 D1 の `share_notifications`、メール宛先は同 D1 の `share_user_emails` に保存し、ローカルのマップ文書には保存しません。アプリ内通知成功後、設定があれば Resend でメールも送ります（#89）。comment リンクと所有者の編集画面では未読インボックス入口が出ます。
+- **コメントリンク（Phase 38）**: 所有者は閲覧リンクとは別に、権限が `comment` の「コメントリンク」を発行できます。コメントリンクを開いた人は、ログインせずにコメントを読めます。投稿・返信・解決・削除には Google でログインします（表示名は Google アカウントの名前）。閲覧リンク（`view`）ではコメントもアプリ内通知も見えません。コメントは D1 の `share_comment_threads` / `share_comments`、アプリ内通知・メンションは同 D1 の `share_notifications`、メール宛先は同 D1 の `share_user_emails`、配信設定は同 D1 の `share_notification_prefs` に保存し、ローカルのマップ文書には保存しません。アプリ内通知成功後、設定があれば Resend でメールも送ります（#89）。ミュート・種類別 off・メールのみ off は通知パネルの設定節から変更できます（#90）。comment リンクと所有者の編集画面では未読インボックス入口が出ます。
 - **編集リンク・共同編集（Phase 39）**: 権限が `edit` のリンク（URL は `/collab/[token]`）を発行できます。参加には Google ログインが必要です。共同編集セッション中だけ Yjs 文書を Cloudflare Durable Object に置き、終了後は所有者の localStorage へ写します。共有の自動 publish はしません。
 - **保存先**: メタは Cloudflare D1、文書スナップショットは Cloudflare R2。共有・コメントは Next.js の Route Handler から HTTP API で読み書きします。共同編集の Yjs 同期は `collab-worker/`（Durable Object）への WebSocket です。
 - **イラスト生成との分離**: イラスト用の `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` と、共有・共同編集用の `CF_SHARE_*` / `CF_COLLAB_*` は **別名・別資格情報** にしてください。同じトークンの使い回しは避けます。
@@ -139,6 +139,33 @@ CREATE TABLE share_user_emails (
 - 認証済みリクエストで Auth.js セッションの email をサーバー側だけ upsert します（リクエスト本文の email は受理しません）。
 - テーブルが無い・upsert に失敗しても、コメント／アプリ内通知の成否は変えません（best-effort。次回の認証成功時に再試行）。
 - メール送信そのものは下の `EMAIL_*` が揃っているときだけ有効です（未設定時はアプリ内通知のみ）。
+
+### 4.1c Phase 38: 通知配信設定テーブルの追加（#90）
+
+コメント通知のミュート・配信設定（#90）を使うには、同じ共有用 D1 に `share_notification_prefs` を作ります。リポジトリにマイグレーションを実行する仕組みは無いので、Cloudflare ダッシュボードの D1 コンソールで次の SQL を実行します。
+
+- **実行する前に、コンソールで開いているデータベースの名前が共有用の D1 であることを確かめてください。**
+- 既存のテーブルは変更しません。
+- FOREIGN KEY は付けません。`user_id` は Google `sub`（サーバー内のみ。API 応答には出さない）。
+- **共有解除ではこのテーブルを消しません**（ユーザー単位の prefs のため。`share_notifications` だけマップ単位で DELETE。`share_user_emails` と同方針）。
+- INTEGER 列は 0/1。行が無いときはすべて「配信する」扱い（`muted_all=0`、他は 1）。
+
+```sql
+CREATE TABLE share_notification_prefs (
+  user_id TEXT PRIMARY KEY NOT NULL,
+  muted_all INTEGER NOT NULL DEFAULT 0,
+  email_enabled INTEGER NOT NULL DEFAULT 1,
+  reply_enabled INTEGER NOT NULL DEFAULT 1,
+  resolve_enabled INTEGER NOT NULL DEFAULT 1,
+  reopen_enabled INTEGER NOT NULL DEFAULT 1,
+  mention_enabled INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL
+);
+```
+
+- 認証済みリクエストで自分の prefs だけ GET／PATCH できます（リクエスト本文に email／`sub` は受理しません。boolean のみ）。
+- テーブルが無い・読取に失敗しても、配信判定は **配信する側**に倒します（黙ってミュートしません）。GET／PATCH の失敗は `storage-error` 等で返します。
+- ダイジェスト・配信頻度の列は作りません（即時のみ）。
 
 ### 4.2 既存の `share_links` の定義を確かめる
 
@@ -333,13 +360,20 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 2. 所有者の編集画面ではヘッダー「コメント」の隣に通知入口と未読バッジが出る。comment リンクの閲覧シェルではコメントパネル見出し横に同様の入口が出る。view リンクでは出ない。
 3. 本文に `@表示名` を入れて投稿すると、参加者（当該マップに残存コメントがある人）へメンション通知が付く（完全一致がちょうど 1 人のときだけ）。入力中はオートコンプリートと注意文が出る。
 4. 通知一覧で 1 件既読・「すべて既読」ができ、項目をクリックすると対応スレッドがフォーカスされる。
-5. 「共有を解除」すると、そのマップの通知行も削除される（`share_user_emails` は残る）。
+5. 「共有を解除」すると、そのマップの通知行も削除される（`share_user_emails`・`share_notification_prefs` は残る）。
 
 通知メール（Phase 38・#89。4.1b と `EMAIL_*` を用意したあと）:
 
 1. 受信者・行為者の両方が一度以上ログイン済み（`share_user_emails` に upsert 済み）で、返信やメンションを行う。
 2. 受信者のメールに件名と要約テキストが届く。トークン経路のコメントなら本文に `/share/{token}` のリンク行がある（所有者経路のみの操作ではリンク行が無いことがある）。
 3. `EMAIL_*` を空／`EMAIL_ENABLED=false` にすると、アプリ内通知は従来どおり成功し、メールだけ送られない。
+
+通知ミュート・配信設定（Phase 38・#90。4.1c のテーブルを作ったあと）:
+
+1. 通知パネルの設定節で「すべてミュート」「返信／解決／再開／メンション」「メールで受け取る」を切り替える。
+2. すべてミュートまたは種類 off にすると、その受信者へのアプリ内通知もメールも届かない。
+3. 「メールで受け取る」だけ off にすると、アプリ内通知は届き、メールだけ送られない。
+4. 「共有を解除」しても prefs 行は残る。
 
 共同編集（Phase 39。4.3・4.4 と `CF_COLLAB_*` を用意したあと）:
 
@@ -361,7 +395,7 @@ Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック�
 - 有効期限設定 UI
 - 保存のたびの自動公開・ポーリング同期（[#68](https://scrum-board-ajs5phscdq-an.a.run.app/items/68?project=5) で**非採用クローズ**。正本は明示「共有を更新」）
 
-コメントのローカル保存・書き出し（[#71](https://scrum-board-ajs5phscdq-an.a.run.app/items/71?project=5)）、編集・入れ子返信・リアクション・添付・Markdown 描画（[#72](https://scrum-board-ajs5phscdq-an.a.run.app/items/72?project=5)）、閲覧リンク（view）でのコメント閲覧・通知 UI（[#73](https://scrum-board-ajs5phscdq-an.a.run.app/items/73?project=5)）、未ログイン（匿名）投稿・通知受信（[#74](https://scrum-board-ajs5phscdq-an.a.run.app/items/74?project=5)）、コメントからノードへの移動（[#75](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5)）、ノード ID の再利用の検出（[#76](https://scrum-board-ajs5phscdq-an.a.run.app/items/76?project=5)）、コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5)）、コメントのリアルタイム同期・ポーリング（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）は**非採用クローズ**。変更通知・メンション（候補098）とコメント通知のメール配信（[#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)）は実装済み。次は Phase 38 では実装しません（未実装の見送り [#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)）。
+コメントのローカル保存・書き出し（[#71](https://scrum-board-ajs5phscdq-an.a.run.app/items/71?project=5)）、編集・入れ子返信・リアクション・添付・Markdown 描画（[#72](https://scrum-board-ajs5phscdq-an.a.run.app/items/72?project=5)）、閲覧リンク（view）でのコメント閲覧・通知 UI（[#73](https://scrum-board-ajs5phscdq-an.a.run.app/items/73?project=5)）、未ログイン（匿名）投稿・通知受信（[#74](https://scrum-board-ajs5phscdq-an.a.run.app/items/74?project=5)）、コメントからノードへの移動（[#75](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5)）、ノード ID の再利用の検出（[#76](https://scrum-board-ajs5phscdq-an.a.run.app/items/76?project=5)）、コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5)）、コメントのリアルタイム同期・ポーリング（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）は**非採用クローズ**。変更通知・メンション（候補098）・コメント通知のメール配信（[#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)）・ミュート・配信設定（[#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)）は実装済み。Phase 38 見送りの未実装はなし。
 
 - コメントのローカル保存・書き出し（[#71](https://scrum-board-ajs5phscdq-an.a.run.app/items/71?project=5) で**非採用クローズ**。正本は D1・共有マップ限定。JSON・OPML・画像の書き出しは MapDocument のみ）
 - コメントの編集・入れ子の返信・リアクション・添付・Markdown 描画（[#72](https://scrum-board-ajs5phscdq-an.a.run.app/items/72?project=5) で**非採用クローズ**。1 段返信・プレーンテキストのみ）
@@ -370,7 +404,7 @@ Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック�
 - コメントからノードへの移動（選択・中央表示・パン・折りたたみの自動展開。[#75](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5) で**非採用クローズ**。選択強調のみ。閲覧・所有者シェルとも）
 - ノード ID の再利用の検出（[#76](https://scrum-board-ajs5phscdq-an.a.run.app/items/76?project=5) で**非採用クローズ**。検出・自動切り離しはしない。`node_label_snapshot` 併記のみ）
 - コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5) で**非採用クローズ**。物理削除のみ。共同編集の監査 #81 とは別）
-- コメント通知のミュート・配信設定（[#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)）— 未実装の見送り。メール配信（[#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)）は実装済み（4.1b・`EMAIL_*`）
+- コメント通知のダイジェスト・配信頻度（即時のみ。ミュート・種類別／メール off は [#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5) で実装済み。4.1c。メール配信 [#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5) は 4.1b・`EMAIL_*`）
 - コメントのリアルタイム更新・ポーリング（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5) で**非採用クローズ**。手動再読込・開いたとき・自分の書込み直後のみ。設計は `docs/superpowers/specs/2026-11-30-phase39-comment-rt-defer-design.md`）
 
 次は Phase 39 では実装しません。
