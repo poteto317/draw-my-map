@@ -3,7 +3,8 @@ import {
   SHARE_COMMENT_MAX_COMMENTS_PER_THREAD,
   SHARE_COMMENT_MAX_THREADS_PER_MAP,
 } from "@/domain/share/shareCommentLimits";
-import { D1QueryError, type D1Client } from "@/services/share/d1Client";
+import { type D1Client } from "@/services/share/d1Client";
+import { readD1Changes } from "@/server/share/shareD1Meta";
 
 export type ShareCommentThreadRecord = {
   id: string;
@@ -73,6 +74,14 @@ export type ShareCommentStore = {
   ): Promise<number>;
   deleteCommentsByMap(sharedMapId: string): Promise<void>;
   deleteThreadsByMap(sharedMapId: string): Promise<void>;
+  /**
+   * 当該マップに残存コメントがある author の distinct。
+   * 各 userId の最新コメント行（created_at 最大、同刻は id 最大）の author_name を displayName とする。
+   * 表示名昇順。同一名の別 userId は重複のまま返す。
+   */
+  listParticipants(
+    sharedMapId: string,
+  ): Promise<{ userId: string; displayName: string }[]>;
 };
 
 type ThreadRow = {
@@ -130,24 +139,6 @@ function commentFromRow(row: CommentRow): ShareCommentRecord {
     body: row.body,
     createdAt: row.created_at,
   };
-}
-
-/**
- * D1 REST 応答の meta.changes を読む。安全な非負整数でなければ失敗とする
- * （形が想定と違うのを「0 件」として扱わない。L-044 / L-470）
- */
-export function readD1Changes(meta: unknown): number {
-  if (typeof meta !== "object" || meta === null)
-    throw new D1QueryError("failed");
-  const changes = (meta as { changes?: unknown }).changes;
-  if (
-    typeof changes !== "number" ||
-    !Number.isSafeInteger(changes) ||
-    changes < 0
-  ) {
-    throw new D1QueryError("failed");
-  }
-  return changes;
 }
 
 /** D1 REST のスレッド・コメントの永続化（1 リクエスト 1 文。判定と書き込みは 1 文にまとめる。L-862） */
@@ -309,6 +300,31 @@ export function createCloudflareShareCommentStore(
         "DELETE FROM share_comment_threads WHERE shared_map_id = ?",
         [sharedMapId],
       );
+    },
+
+    async listParticipants(sharedMapId) {
+      // 各 author_user_id について created_at 最大（同刻は id 最大）の行の author_name を取る
+      const result = await d1.exec(
+        `SELECT c.author_user_id AS user_id, c.author_name AS display_name
+         FROM share_comments c
+         INNER JOIN (
+           SELECT author_user_id, MAX(created_at || '|' || id) AS max_key
+           FROM share_comments
+           WHERE shared_map_id = ?
+           GROUP BY author_user_id
+         ) latest
+           ON c.author_user_id = latest.author_user_id
+          AND (c.created_at || '|' || c.id) = latest.max_key
+         WHERE c.shared_map_id = ?
+         ORDER BY c.author_name ASC, c.author_user_id ASC`,
+        [sharedMapId, sharedMapId],
+      );
+      return (
+        result.results as Array<{ user_id: string; display_name: string }>
+      ).map((row) => ({
+        userId: row.user_id,
+        displayName: row.display_name,
+      }));
     },
   };
 }

@@ -385,6 +385,48 @@ describe("createMemoryShareCommentStore", () => {
       expect(store.comments.map((c) => c.id)).toEqual(["c3", "c4"]);
     });
 
+    it("listParticipants は最新 author_name を使い表示名昇順・同一名重複を返す", async () => {
+      const store = createMemoryShareCommentStore();
+      store.comments.push(
+        comment({
+          id: "c-old",
+          authorUserId: "u-b",
+          authorName: "旧名",
+          createdAt: "2026-11-27T00:00:00.000Z",
+        }),
+        comment({
+          id: "c-new",
+          authorUserId: "u-b",
+          authorName: "新しい名",
+          createdAt: "2026-11-27T00:00:02.000Z",
+        }),
+        comment({
+          id: "c-a",
+          authorUserId: "u-a",
+          authorName: "あ太郎",
+          createdAt: "2026-11-27T00:00:01.000Z",
+        }),
+        comment({
+          id: "c-dup",
+          authorUserId: "u-c",
+          authorName: "あ太郎",
+          createdAt: "2026-11-27T00:00:01.000Z",
+        }),
+        comment({
+          id: "c-other",
+          sharedMapId: "m2",
+          authorUserId: "u-x",
+          authorName: "別マップ",
+        }),
+      );
+
+      await expect(store.listParticipants("m1")).resolves.toEqual([
+        { userId: "u-a", displayName: "あ太郎" },
+        { userId: "u-c", displayName: "あ太郎" },
+        { userId: "u-b", displayName: "新しい名" },
+      ]);
+    });
+
     it("deleteCommentsByMap / deleteThreadsByMap はそのマップの行だけ消す", async () => {
       const store = createMemoryShareCommentStore();
       store.threads.push(thread(), thread({ id: "t2", sharedMapId: "m2" }));
@@ -426,6 +468,7 @@ describe("createMemoryShareCommentStore", () => {
       ["deleteCommentsByThread", (s) => s.deleteCommentsByThread("m1", "t1")],
       ["deleteCommentsByMap", (s) => s.deleteCommentsByMap("m1")],
       ["deleteThreadsByMap", (s) => s.deleteThreadsByMap("m1")],
+      ["listParticipants", (s) => s.listParticipants("m1")],
     ];
 
     it.each(calls)(

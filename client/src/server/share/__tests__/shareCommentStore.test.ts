@@ -12,10 +12,10 @@ import {
 } from "@/services/share/d1Client";
 import {
   createCloudflareShareCommentStore,
-  readD1Changes,
   type ShareCommentRecord,
   type ShareCommentThreadRecord,
 } from "@/server/share/shareCommentStore";
+import { readD1Changes } from "@/server/share/shareD1Meta";
 
 /*
  * D1 モックの応答形の根拠（L-059）:
@@ -437,6 +437,32 @@ describe("createCloudflareShareCommentStore", () => {
     expect(calls[1].params).toEqual(["m1"]);
   });
 
+  it("listParticipants は最新 author_name を displayName に写し昇順で返す", async () => {
+    const { d1, calls } = createMockD1([
+      {
+        results: [
+          { user_id: "u-a", display_name: "あ太郎" },
+          { user_id: "u-c", display_name: "あ太郎" },
+          { user_id: "u-b", display_name: "新しい名" },
+        ],
+        meta: {},
+      },
+    ]);
+    const store = createCloudflareShareCommentStore(d1);
+
+    await expect(store.listParticipants("m1")).resolves.toEqual([
+      { userId: "u-a", displayName: "あ太郎" },
+      { userId: "u-c", displayName: "あ太郎" },
+      { userId: "u-b", displayName: "新しい名" },
+    ]);
+    expect(normalizeSql(calls[0].sql)).toContain("FROM share_comments");
+    expect(normalizeSql(calls[0].sql)).toContain("GROUP BY author_user_id");
+    expect(normalizeSql(calls[0].sql)).toContain(
+      "ORDER BY c.author_name ASC, c.author_user_id ASC",
+    );
+    expect(calls[0].params).toEqual(["m1", "m1"]);
+  });
+
   it("changes を返すメソッドは meta の形が想定外なら D1QueryError(failed)", async () => {
     const { d1 } = createMockD1([
       { results: [], meta: { changes: "1" } },
@@ -481,7 +507,7 @@ describe("createCloudflareShareCommentStore", () => {
 
   it("すべての SQL が shared_map_id = ? を条件に持つ", async () => {
     const { d1, calls } = createMockD1(
-      Array.from({ length: 15 }, () => ({ results: [], meta: { changes: 0 } })),
+      Array.from({ length: 16 }, () => ({ results: [], meta: { changes: 0 } })),
     );
     const store = createCloudflareShareCommentStore(d1);
 
@@ -500,8 +526,9 @@ describe("createCloudflareShareCommentStore", () => {
     await store.deleteCommentsByThread("m1", "t1");
     await store.deleteCommentsByMap("m1");
     await store.deleteThreadsByMap("m1");
+    await store.listParticipants("m1");
 
-    expect(calls).toHaveLength(15);
+    expect(calls).toHaveLength(16);
     for (const call of calls) {
       expect(call.sql).toMatch(/WHERE (.* )?shared_map_id = \?/);
     }

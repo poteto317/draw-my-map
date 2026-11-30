@@ -26,6 +26,7 @@ import {
 } from "@/server/share/shareRateLimit";
 import { SHARE_VIEW_CACHE_CONTROL } from "@/server/share/shareResponses";
 import { createMemoryShareCommentStore } from "@/server/share/testing/memoryShareCommentStore";
+import { createMemoryShareNotificationStore } from "@/server/share/testing/memoryShareNotificationStore";
 import {
   createMemoryShareStore,
   unusedClients,
@@ -69,6 +70,7 @@ function deps(overrides: Partial<ShareApiDeps> & { session?: ShareSession } = {}
     publicOrigin: "http://localhost:3000",
     store: createMemoryShareStore(),
     commentStore: createMemoryShareCommentStore(),
+    notificationStore: createMemoryShareNotificationStore(),
     // テストごとに新しい窓にする（プロセス共有の limiter をテスト間で使い切らない）
     ownerRateLimiter: createShareRateLimiter(SHARE_OWNER_RATE_LIMIT),
     viewRateLimiter: createShareRateLimiter(SHARE_VIEW_RATE_LIMIT),
@@ -973,13 +975,38 @@ describe("Share API 共有解除とコメント", () => {
     );
   }
 
-  it("共有解除でそのマップのコメントとスレッドを消し、別マップの行は残す", async () => {
+  it("共有解除でそのマップのコメント・スレッド・通知を消し、別マップの行は残す", async () => {
     const commentStore = createMemoryShareCommentStore();
+    const notificationStore = createMemoryShareNotificationStore();
     const store = createMemoryShareStore();
-    const d = deps({ store, commentStore });
+    const d = deps({ store, commentStore, notificationStore });
     const created = await createShare(d);
     seedComments(commentStore, created.value.sharedMapId);
     seedComments(commentStore, "other-map");
+    await notificationStore.insert({
+      id: "n-target",
+      sharedMapId: created.value.sharedMapId,
+      recipientUserId: "u1",
+      actorUserId: "u2",
+      actorName: "行為者",
+      kind: "reply",
+      threadId: "t1",
+      commentId: "c1",
+      summary: "要約",
+      createdAt: "2026-11-30T00:00:00.000Z",
+    });
+    await notificationStore.insert({
+      id: "n-other",
+      sharedMapId: "other-map",
+      recipientUserId: "u1",
+      actorUserId: "u2",
+      actorName: "行為者",
+      kind: "reply",
+      threadId: "t1",
+      commentId: "c1",
+      summary: "要約",
+      createdAt: "2026-11-30T00:00:00.000Z",
+    });
 
     const response = await deleteShare(d, created.value.sharedMapId);
     expect(response.status).toBe(200);
@@ -989,12 +1016,16 @@ describe("Share API 共有解除とコメント", () => {
     expect(commentStore.comments.map((c) => c.sharedMapId)).toEqual([
       "other-map",
     ]);
+    expect(notificationStore.rows.map((r) => r.sharedMapId)).toEqual([
+      "other-map",
+    ]);
     expect(await store.getMap(created.value.sharedMapId)).toBeNull();
   });
 
-  it("コメント削除はリビジョン削除の後・マップ削除の前に、コメント→スレッドの順で行う", async () => {
+  it("コメント削除はリビジョン削除の後・マップ削除の前に、コメント→スレッド→通知の順で行う", async () => {
     const store = createMemoryShareStore();
     const base = createMemoryShareCommentStore();
+    const notificationBase = createMemoryShareNotificationStore();
     const order: string[] = [];
     let recording = false;
     const commentStore: ShareCommentStore = {
@@ -1008,6 +1039,13 @@ describe("Share API 共有解除とコメント", () => {
         return base.deleteThreadsByMap(id);
       },
     };
+    const notificationStore = {
+      ...notificationBase,
+      async deleteBySharedMapId(id: string) {
+        if (recording) order.push("notifications");
+        return notificationBase.deleteBySharedMapId(id);
+      },
+    };
     const wrapped: typeof store = {
       ...store,
       async deleteRevisionsByMap(id) {
@@ -1019,19 +1057,28 @@ describe("Share API 共有解除とコメント", () => {
         return store.deleteMap(id);
       },
     };
-    const d = deps({ store: wrapped, commentStore });
+    const d = deps({ store: wrapped, commentStore, notificationStore });
     const created = await createShare(d);
     recording = true;
     const response = await deleteShare(d, created.value.sharedMapId);
     expect(response.status).toBe(200);
-    expect(order).toEqual(["db-revisions", "comments", "threads", "db-map"]);
+    expect(order).toEqual([
+      "db-revisions",
+      "comments",
+      "threads",
+      "notifications",
+      "db-map",
+    ]);
   });
 
-  it("コメントの表が無い（DDL 未実行）ときも共有解除は 200", async () => {
+  it("コメント／通知の表が無い（DDL 未実行）ときも共有解除は 200", async () => {
     const store = createMemoryShareStore();
     const d = deps({
       store,
       commentStore: createMemoryShareCommentStore({ missingTables: true }),
+      notificationStore: createMemoryShareNotificationStore({
+        missingTables: true,
+      }),
     });
     const created = await createShare(d);
     const response = await deleteShare(d, created.value.sharedMapId);
@@ -1057,6 +1104,24 @@ describe("Share API 共有解除とコメント", () => {
       expect(await store.getMap(created.value.sharedMapId)).not.toBeNull();
     },
   );
+
+  it("deleteBySharedMapId が失敗したら共有解除は 502 storage-error でマップ行を残す", async () => {
+    const store = createMemoryShareStore();
+    const d = deps({
+      store,
+      notificationStore: createMemoryShareNotificationStore({
+        failOnce: ["deleteBySharedMapId"],
+      }),
+    });
+    const created = await createShare(d);
+    const response = await deleteShare(d, created.value.sharedMapId);
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      ok: false,
+      reason: "storage-error",
+    });
+    expect(await store.getMap(created.value.sharedMapId)).not.toBeNull();
+  });
 
   it("コメント削除の失敗で 502 になった後、同じ共有解除を再実行すると 200 で完了する", async () => {
     const store = createMemoryShareStore();
