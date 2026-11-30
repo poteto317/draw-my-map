@@ -274,13 +274,13 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 
 ## 7. 対象外（見送り）
 
-Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック共有保存先）・#66（4B・4C 常時クラウド正本）・#67（6B・6C 招待限定・パスワード付き閲覧リンク）は文書で非採用クローズ済み。#68 などは未実装（comment 権限は Phase 38 で実装済み、リアルタイム共同編集は Phase 39）。
+Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック共有保存先）・#66（4B・4C 常時クラウド正本）・#67（6B・6C 招待限定・パスワード付き閲覧リンク）・#68（7B・7C 自動公開・ポーリング）は文書で非採用クローズ済み（comment 権限は Phase 38 で実装済み、リアルタイム共同編集は Phase 39）。
 
 - Magic Link / パスワードアカウント / 所有者無ログイン
 - Supabase 等の他スタックは #65 で非採用クローズ。常時クラウド正本（4B・4C）は [#66](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5) で**非採用クローズ**（編集正本は localStorage）
 - 招待限定・パスワード付き閲覧リンクは [#67](https://scrum-board-ajs5phscdq-an.a.run.app/items/67?project=5) で**非採用クローズ**（正本はトークン URL・閲覧ログイン不要（6A））
 - 有効期限設定 UI
-- 保存のたびの自動公開・ポーリング同期（[#68](https://scrum-board-jkcejsb6ka-an.a.run.app/items/68?project=5)）
+- 保存のたびの自動公開・ポーリング同期（[#68](https://scrum-board-ajs5phscdq-an.a.run.app/items/68?project=5) で**非採用クローズ**。正本は明示「共有を更新」）
 
 次は Phase 38 では実装しません。
 
@@ -292,12 +292,11 @@ Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック�
 - コメントからコメント先ノードへの移動（[#75](https://scrum-board-jkcejsb6ka-an.a.run.app/items/75?project=5)）
 - コメント先ノード ID の再利用の検出（[#76](https://scrum-board-jkcejsb6ka-an.a.run.app/items/76?project=5)）
 - コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-jkcejsb6ka-an.a.run.app/items/77?project=5)）
-- コメントのリアルタイム更新・ポーリング（[#68](https://scrum-board-jkcejsb6ka-an.a.run.app/items/68?project=5) / [#83](https://scrum-board-jkcejsb6ka-an.a.run.app/items/83?project=5)）
+- コメントのリアルタイム更新・ポーリング（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）
 
 次は Phase 39 では実装しません。
 
 - 常時クラウド正本化（4B・4C。[#66](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5) で**非採用クローズ**）
-- 保存のたび自動公開・ポーリング（[#68](https://scrum-board-jkcejsb6ka-an.a.run.app/items/68?project=5)）
 - 長時間オフラインの完全マージ（[#78](https://scrum-board-jkcejsb6ka-an.a.run.app/items/78?project=5)）
 - 音声の同時編集チャネル（[#79](https://scrum-board-jkcejsb6ka-an.a.run.app/items/79?project=5)）
 - モバイル専用 UI（[#80](https://scrum-board-jkcejsb6ka-an.a.run.app/items/80?project=5)）
