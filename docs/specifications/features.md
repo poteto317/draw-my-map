@@ -92,7 +92,7 @@ Pixi.js による高速な 2D キャンバス描画と、React 19 による宣�
 | **Phase 30** | 外部形式との交換（完了。OPML・CSV/TSV・XMind・FreeMind・PDF・単体 HTML） | ヘッダー「OPML取り込み」「CSV・TSV取り込み」「XMind取り込み」「FreeMind取り込み」でファイルをプレビューして追加（068・069・070・35 章）。書き出し群に OPML・CSV・TSV・PDF・`HTML書き出し` を追加し、`ExportScope`（全件／表示中／選択）を共有（29.1 節）。XMind／FreeMind は取り込みのみ。067 PDF・071 単体 HTML は 6.4 節 |
 | **Phase 31** | プレゼンテーションと案内（完了。072・073） | 文書級 `tour`（`MapViewSnapshot` ステップ列＋任意キャプション）の編集と再生（36 章）。ヘッダー「ツアー」「プレゼン開始」。再生中は編集・取込を抑止しパン・ズームは可。コマンドパレットへの新操作掲載は非目標 |
 | **Phase 35** | 学習と復習（完了。088・089） | 文書級 `learn`（開示済みノード ID・復習カード）とメモリ上の学習モード（37 章）。ヘッダー「学習」トグル・復習カードパネル。学習中は構造編集を抑止しプレゼンと相互排他。幅は実ラベルで維持 |
-| **Phase 36** | 音声・タブレット・モバイル（完了。090・091・092・かんばん #60） | Web Speech API を優先し、非対応／失敗時はサーバー STT（OpenAI Whisper・`/api/stt/*`）へフォールバック（メモリ上 `listening`・確定で `insertForest`）。タッチのヒット拡大・長押しコンテキスト、狭幅（767px 以下）でアウトライン既定（38 章）。V3 に新フィールドなし |
+| **Phase 36** | 音声・タブレット・モバイル（完了。090・091・092・かんばん #60–#62） | Web Speech API を優先し、非対応／失敗時はサーバー STT（OpenAI Whisper・`/api/stt/*`）へフォールバック（メモリ上 `listening`・確定で `insertForest`）。タッチのヒット拡大・長押しコンテキスト、粗ポインタ＋ノード主選択 1 の簡易フローティングツールバー（#62）、狭幅（767px 以下）でアウトライン既定（38 章）。V3 に新フィールドなし |
 | **Phase 37** | 共有の基盤と閲覧公開（完了。094・095） | Google OAuth で所有者識別、D1／R2 上の公開スナップショット、閲覧専用トークンリンク（39 章）。MapDocument V3 に共有権限フィールドは足さない。ローカルメタは `draw-my-map.share-local-meta.v1` |
 | **Phase 38** | コメントと非同期の共同作業（進行中。096・097 完了、098 は未実装） | comment 権限の共有リンク、ノードごとのコメントスレッドと解決・再開（40 章）。コメントの正本は D1。MapDocument V3 とローカル保存は変えない |
 | **Phase 39** | リアルタイム共同編集（完了。099・100） | セッション中のみ Yjs + Durable Object で同時編集。edit リンクは `/collab/[token]`。presence（選択色・ビューポート枠）。単独編集は localStorage 正本のまま（41 章） |
@@ -3592,6 +3592,7 @@ Phase 36 の候補090（音声入力）・091（タブレット向け操作）�
 | ヒット | タッチ時のみノードヒット領域に追加パディング（描画サイズは不変） |
 | 長押し | ノード上の長押しで既存コンテキストメニュー。移動超過時はパン／ドラッグへ |
 | 誤タップ | ダイアログ閉鎖直後の pointer 無視窓をタッチでも共有。ピンチ中は単指コンテキストを開始しない |
+| フローティング簡易ツールバー（かんばん #62） | `matchMedia("(pointer: coarse)")` かつ `viewMode === "map"` かつノード主選択 1（`canvasSelection.type === "nodes"`）のとき、EditorDock 直前（listening 用 `inert` ラッパー外）に `TouchFloatingToolbar` を表示。ブロッカー: モーダル編集占有・学習中・プレゼン再生中・保護／競合・`contextMenu` 開中（`listening` は非ブロッカー）。子追加 `addChildNodeExpanding`、削除 `deleteSelected`、詳細 `noteFocusRequestToken` 増分、音声 `handleVoiceToggle`、その他 `openCommandPalette`。構造系は `editorShortcutsEnabled`、音声は Header と同型ガード |
 
 ### 38.3 狭幅とアウトライン（092）
 

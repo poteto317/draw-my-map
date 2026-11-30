@@ -117,6 +117,7 @@ inert={!editorShortcutsEnabled && !playingPresentation && !learningActive}
 |---|------|------|----------------|
 | T1 | タッチ時ノード **ヒットパディング**（8–12 logical px） | 閲覧（選択・ドラッグの当たり） | Pixi hit test／`stageInteractions` |
 | T2 | タッチ **長押し** → コンテキストメニュー | 閲覧＋既存メニュー | long-press timer／coordinator 優先順位 |
+| T3 | **フローティング簡易ツールバー**（かんばん #62） | 編集（子追加・削除・詳細・音声・パレット） | `TouchFloatingToolbar.tsx`／`touchFloatingToolbarVisibility.ts` |
 
 ### 2.1 T×条件
 
@@ -125,7 +126,20 @@ inert={!editorShortcutsEnabled && !playingPresentation && !learningActive}
 | T1 | タッチヒット拡大 | 無関係 | 無関係 | 無関係 | 無関係 | 無関係 | 無関係 | 無関係 | 無関係 | **非適用**（マップ） | 無関係 | `pointerType === "touch"` のみ |
 | T2 | 長押しメニュー | 無関係 | 無関係 | 無関係 | 無関係 | 無関係 | **閉鎖直後無視窓**（L-408） | 無関係 | 無関係 | **非適用** | 無関係 | 2 本指・ピンチ中は **開始しない**（coordinator 契約） |
 
-listening・学習・再生は T 行の **ブロッカーにしない**（メニュー内の構造操作は E12／`editorShortcutsEnabled` 側で無効）。
+listening・学習・再生は **T1・T2** の **ブロッカーにしない**（T3 の表示ブロッカーは §2.2 を参照。メニュー内の構造操作は E12／`editorShortcutsEnabled` 側で無効）。
+
+### 2.2 T3×表示・ボタン（#62・状態×入口）
+
+粗ポインタ（`pointerCoarse`）・マップ表示・ノード主選択 1（`canvasSelection.type === "nodes"`）を前提とする。バー全体の非表示ブロッカーはモーダル編集占有・学習中・プレゼン再生中・保護／競合・`contextMenu` 開中（`listening` は含めない）。
+
+| ID | 入口 | map+coarse+選択1 | listening | モーダル/パレット | contextMenu | outline | fine pointer |
+|----|------|------------------|-----------|-------------------|-------------|---------|--------------|
+| T3-show | バー表示 | 表示 | 表示 | 非表示 | 非表示 | 非表示 | 非表示 |
+| T3-add | 子を追加 | `editorShortcutsEnabled` | disabled | — | — | — | — |
+| T3-del | 削除 | 同上+canDelete | disabled | — | — | — | — |
+| T3-detail | 詳細 | enabled | enabled（focus best-effort） | — | — | — | — |
+| T3-voice | 音声 | Voice 同型 | 停止可 | — | — | — | — |
+| T3-more | その他 | `editorShortcutsEnabled` | disabled | — | — | — | — |
 
 ---
 
@@ -279,7 +293,7 @@ listening 中は `editorShortcutsEnabled === false` のため **C11–C24・C27�
 | 区分 | 行数（入口 ID 数） |
 |------|-------------------|
 | §1 V（V1–V6） | **6** |
-| §2 T（T1–T2） | **2** |
+| §2 T（T1–T3） | **3** |
 | §3 M（M1–M3） | **3** |
 | §4 E（E1–E18＋L35＋P31＋AI） | **23**（集約行含む） |
 | §4.2 E テスト所有者 | **23** 行（E 系と 1:1） |
@@ -287,7 +301,7 @@ listening 中は `editorShortcutsEnabled === false` のため **C11–C24・C27�
 | §6 `useNodes` 要約 | **6** 行（U 集合） |
 | §7 voice 新規（N-V1–N-V2） | **2** |
 | §8 Phase25 抜粋 | **11** |
-| **新入口合計（V+T+M）** | **11** |
+| **新入口合計（V+T+M）** | **12** |
 | **listening ガード合計（概算・E+U+C+P+A+V）** | **≥130** |
 
 ---
