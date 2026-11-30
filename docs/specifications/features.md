@@ -46,7 +46,7 @@
 37. [学習と復習（Phase 35）](#37-学習と復習phase-35)
 38. [音声・タブレット・モバイル（Phase 36）](#38-音声タブレットモバイルphase-36)
 39. [共有の基盤と閲覧公開（Phase 37）](#39-共有の基盤と閲覧公開phase-37)
-40. [ノードコメントと解決管理（Phase 38）](#40-ノードコメントと解決管理phase-38)
+40. [ノードコメント・解決管理・変更通知（Phase 38）](#40-ノードコメント解決管理変更通知phase-38)
 41. [リアルタイム共同編集（Phase 39）](#41-リアルタイム共同編集phase-39)
 
 ---
@@ -94,7 +94,7 @@ Pixi.js による高速な 2D キャンバス描画と、React 19 による宣�
 | **Phase 35** | 学習と復習（完了。088・089） | 文書級 `learn`（開示済みノード ID・復習カード）とメモリ上の学習モード（37 章）。ヘッダー「学習」トグル・復習カードパネル。学習中は構造編集を抑止しプレゼンと相互排他。幅は実ラベルで維持 |
 | **Phase 36** | 音声・タブレット・モバイル（完了。090・091・092・かんばん #60–#62） | Web Speech API を優先し、非対応／失敗時はサーバー STT（OpenAI Whisper・`/api/stt/*`）へフォールバック（メモリ上 `listening`・確定で `insertForest`）。タッチのヒット拡大・長押しコンテキスト、粗ポインタ＋ノード主選択 1 の簡易フローティングツールバー（#62）、狭幅（767px 以下）でアウトライン既定（38 章）。V3 に新フィールドなし |
 | **Phase 37** | 共有の基盤と閲覧公開（完了。094・095） | Google OAuth で所有者識別、D1／R2 上の公開スナップショット、閲覧専用トークンリンク（39 章）。MapDocument V3 に共有権限フィールドは足さない。ローカルメタは `draw-my-map.share-local-meta.v1` |
-| **Phase 38** | コメントと非同期の共同作業（進行中。096・097 完了、098 は未実装） | comment 権限の共有リンク、ノードごとのコメントスレッドと解決・再開（40 章）。コメントの正本は D1。MapDocument V3 とローカル保存は変えない |
+| **Phase 38** | コメントと非同期の共同作業（進行中。096・097・098 完了、次は見送り #71 以降） | comment 権限の共有リンク、ノードごとのコメントスレッドと解決・再開、アプリ内の変更通知・メンション（40 章）。コメントと通知の正本は D1。MapDocument V3 とローカル保存は変えない |
 | **Phase 39** | リアルタイム共同編集（完了。099・100） | セッション中のみ Yjs + Durable Object で同時編集。edit リンクは `/collab/[token]`。presence（選択色・ビューポート枠）。単独編集は localStorage 正本のまま（41 章） |
 
 ### 1.2 アプリケーション画面レイアウト
@@ -3677,9 +3677,9 @@ Phase 37 の候補094（共有権限・公開範囲）・095（閲覧専用リ�
 
 Jest（jsdom）でトークンハッシュ・権限・共有 API（モックストレージ）・`ShareDialog`／`ShareViewer`・`MapEditor` 共有配線を検査し、`npm run verify` を通します。実ブラウザ確認は未実施（[browser-test-cases.md の AP 節](../testing/browser-test-cases.md)）。
 
-## 40. ノードコメントと解決管理（Phase 38）
+## 40. ノードコメント・解決管理・変更通知（Phase 38）
 
-Phase 38 の候補096（ノードへのコメント）・097（コメントの解決管理）の仕様です。候補098（変更通知・メンション）は未実装です（[#70](https://scrum-board-jkcejsb6ka-an.a.run.app/items/70?project=5)）。39 章の共有基盤（Google ログイン・D1・トークンリンク）の上に作り、コメントの正本はサーバーの D1（`share_comment_threads`・`share_comments`）です。ローカルの MapDocument・MapLibrary・`draw-my-map.share-local-meta.v1` には何も書きません。設計は `docs/superpowers/specs/2026-11-27-phase38-comments-design.md`、入口の正本は棚卸し `docs/superpowers/specs/2026-11-27-phase38-comments-inventory.md` の第 2 部です。D1 の準備は [share-setup.md](../setup/share-setup.md) の 4.1・4.2 節です。
+Phase 38 の候補096（ノードへのコメント）・097（コメントの解決管理）・098（変更通知・メンション）の仕様です。39 章の共有基盤（Google ログイン・D1・トークンリンク）の上に作り、コメントの正本はサーバーの D1（`share_comment_threads`・`share_comments`）、通知の正本は同 D1 の `share_notifications` です。ローカルの MapDocument・MapLibrary・`draw-my-map.share-local-meta.v1` には何も書きません。設計は `docs/superpowers/specs/2026-11-27-phase38-comments-design.md` と `docs/superpowers/specs/2026-11-30-phase38-notifications-mentions-design.md`、入口の正本は棚卸し `docs/superpowers/specs/2026-11-27-phase38-comments-inventory.md` の第 2 部です。D1 の準備は [share-setup.md](../setup/share-setup.md) の 4.1・4.1a・4.2 節です。
 
 ### 40.1 権限と投稿者
 
@@ -3762,25 +3762,53 @@ Phase 38 の候補096（ノードへのコメント）・097（コメントの�
 
 ### 40.6 共有解除
 
-- 「共有を解除」はマップの削除の直前にコメントとスレッドを物理削除する。コメント用テーブルがまだ無い D1（Phase 38 の DDL 未実行）でも、`no such table` だけを許容して共有解除を最後まで進める。それ以外の D1 エラーは共有解除の失敗（502）。
+- 「共有を解除」はマップの削除の直前に通知・コメント・スレッドを物理削除する。コメント用／通知用テーブルがまだ無い D1（Phase 38 の DDL 未実行）でも、`no such table` だけを許容して共有解除を最後まで進める。それ以外の D1 エラーは共有解除の失敗（502）。
 
-### 40.7 非目標
+### 40.7 変更通知・メンション（候補098）
 
-- 変更通知・メンション（候補098。[#70](https://scrum-board-jkcejsb6ka-an.a.run.app/items/70?project=5)）
-- コメントのローカル保存・JSON・OPML・画像への書き出し（[#71](https://scrum-board-jkcejsb6ka-an.a.run.app/items/71?project=5)）
-- コメントの編集・入れ子の返信・リアクション・添付・Markdown 描画（[#72](https://scrum-board-jkcejsb6ka-an.a.run.app/items/72?project=5)）
-- view リンクでのコメント閲覧（[#73](https://scrum-board-jkcejsb6ka-an.a.run.app/items/73?project=5)）
-- 未ログイン（匿名）投稿（[#74](https://scrum-board-jkcejsb6ka-an.a.run.app/items/74?project=5)）
-- Google 以外のログイン（Magic Link・パスワード・所有者ログインなし、2B・2C・2D。[#64](https://scrum-board-jkcejsb6ka-an.a.run.app/items/64?project=5)）— **非採用**（かんばん #64 クローズ）。所有者認証の正本は Google OAuth のみ（39.1 節）
-- コメントからノードへの移動（選択・中央表示・パン・折りたたみの自動展開。[#75](https://scrum-board-jkcejsb6ka-an.a.run.app/items/75?project=5)）
-- ノード ID の再利用の検出（[#76](https://scrum-board-jkcejsb6ka-an.a.run.app/items/76?project=5)）
-- コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-jkcejsb6ka-an.a.run.app/items/77?project=5)）
+アプリ内の未読インボックスで、返信・解決・再開・@メンションを関係者へ知らせます。配信はアプリ内のみです（メールは [#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)、ミュート・配信設定は [#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)、ポーリング／プッシュは [#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）。
+
+| 項目 | 内容 |
+|------|------|
+| 発生契機 | スレッドへの返信、ステータスが実際に遷移した解決／再開、本文の `@表示名` メンション。いずれも行為者自身には作らない |
+| 受信者（返信・解決・再開） | その時点でスレッドに残っているコメントの `author_user_id` の distinct（行為者を除く）。自分のコメントをすべて消したあとの作成者専用枠は無い |
+| 参加者ディレクトリ | 当該マップの `share_comments` に 1 件以上残している人だけ。未投稿の所有者は候補にもメンション解決にも載せない |
+| メンション解決 | サーバーが本文の `@表示名` をパース。照合は各参加者の最新コメントの `author_name` との完全一致（候補が重なるときは最長一致を優先）。ちょうど 1 人のときだけ通知。0 人・2 人以上はそのメンションについて通知を作らず投稿は成功。クライアントは `userId` / `sub` を送らない |
+| 保存 | D1 `share_notifications`。コメント正本・MapDocument は変えない。`(recipient, shared_map_id)` ごと上限 500 件。要約は UTF-16 で 120 まで |
+| 補償 | 通知 INSERT 失敗時は、このリクエストで書いた通知行をすべて消してからコメント／ステータスを補償し `storage-error`（コメントだけ残さない） |
+| 取り込み | 手動再読み込み・ダイアログ／パネルを開いたとき・自分の書込み直後。ポーリングはしない |
+| 既読 | 1 件既読と「すべて既読」。`ids` 省略または空なら当該マップの自分宛をすべて既読。範囲外の ID は無視。削除 UI・既読の取り消しは無い |
+| 操作 notice との分離 | 永続インボックスは一覧 UI のみ。取得・既読・投稿の成否は既存 `ShareNoticeState`。相互クリアしない |
+
+**UI**:
+
+| 場所 | 内容 |
+|---|---|
+| 所有者 | ヘッダー「コメント」の隣に未読バッジ付きの通知入口。一覧から項目を選ぶとコメントダイアログで対応 `threadId` をフォーカス（ノードへ移動は [#75](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5) のまま非目標） |
+| 閲覧（comment リンク） | コメントパネル見出し横に同様の入口。view リンクでは通知 UI を出さない |
+| メンション入力 | composer に注意「@表示名 で参加者に知らせます。同名が複数いると通知されません。」と、参加者一覧からのオートコンプリート |
+
+候補 API（`GET .../comment-participants`）の応答は `{ displayName }` のみ（未ログインは空配列。表示名の重複はそのまま返す）。通知一覧・既読はログイン必須。
+
+### 40.8 非目標
+
+- コメント通知のメール配信（[#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)）
+- コメント通知のミュート・種類別 on/off・配信設定（[#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)）
+- コメントのローカル保存・JSON・OPML・画像への書き出し（[#71](https://scrum-board-ajs5phscdq-an.a.run.app/items/71?project=5)）
+- コメントの編集・入れ子の返信・リアクション・添付・Markdown 描画（[#72](https://scrum-board-ajs5phscdq-an.a.run.app/items/72?project=5)）
+- view リンクでのコメント閲覧・通知 UI（[#73](https://scrum-board-ajs5phscdq-an.a.run.app/items/73?project=5)）
+- 未ログイン（匿名）投稿・通知受信（[#74](https://scrum-board-ajs5phscdq-an.a.run.app/items/74?project=5)）
+- Google 以外のログイン（Magic Link・パスワード・所有者ログインなし、2B・2C・2D。[#64](https://scrum-board-ajs5phscdq-an.a.run.app/items/64?project=5)）— **非採用**（かんばん #64 クローズ）。所有者認証の正本は Google OAuth のみ（39.1 節）
+- コメントからノードへの移動（選択・中央表示・パン・折りたたみの自動展開。[#75](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5)）
+- ノード ID の再利用の検出（[#76](https://scrum-board-ajs5phscdq-an.a.run.app/items/76?project=5)）
+- コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5)）
 - 未共有マップ・ローカルだけのノードへのコメント、スレッド丸ごとの削除
-- コメントのリアルタイム同期・ポーリング（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）。文書の同時編集は Phase 39（41 章）
+- コメントのリアルタイム同期・ポーリング・OS／ブラウザ Notification API（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）。文書の同時編集は Phase 39（41 章）
+- マップ編集そのもの（ノード追加など）の変更通知、通知の削除 UI・既読の取り消し
 
-### 40.8 検証範囲
+### 40.9 検証範囲
 
-Jest（jsdom）で本文の正規化・能力判定・分類、コメントストア（D1 のモック）・サービス・API（権限表の各セル・判定順・ヘッダー）、API クライアント、共用部品（`ShareCommentThreadList`・`ShareCommentComposer`）、閲覧シェルと編集シェルの組み立て（必須 props の配線・view リンクでコメント UI が 0 件）を検査し、`npm run verify` を通します。実環境の D1 と実ブラウザでの確認は未実施（[browser-test-cases.md の AQ 節](../testing/browser-test-cases.md)）。API の詳細は [api.md の 22 章](./api.md)。
+Jest（jsdom）で本文の正規化・能力判定・分類、コメント／通知ストア（D1 のモック）・サービス・API（権限表の各セル・判定順・ヘッダー）、メンションパース・要約、API クライアント、共用部品（`ShareCommentThreadList`・`ShareCommentComposer`・通知パネル）、閲覧シェルと編集シェルの組み立て（必須 props の配線・view リンクでコメント／通知 UI が 0 件）を検査し、`npm run verify` を通します。実環境の D1 と実ブラウザでの確認は未実施（[browser-test-cases.md の AQ 節](../testing/browser-test-cases.md)）。API の詳細は [api.md の 22 章](./api.md)。
 
 ## 41. リアルタイム共同編集（Phase 39）
 

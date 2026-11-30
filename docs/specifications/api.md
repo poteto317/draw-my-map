@@ -1,6 +1,6 @@
 # Draw My Map API 仕様書
 
-本書は、**Draw My Map** におけるノードアイコン・イラスト生成エンドポイント（`POST /api/illustrations`）の詳細な API 仕様、内部アーキテクチャ、処理パイプライン、クライアント側画像処理、および本番公開に向けた運用・セキュリティ考慮事項をまとめた技術仕様書です。9〜19章ではクライアントAPIを、20章では AI 支援のエンドポイント（`/api/ai-assist/*`）、21章では学習と復習（Phase 35）のクライアント API、22章では共有コメント（Phase 38）の API、23章ではサーバー STT（かんばん #60・`/api/stt/*`）を扱います。
+本書は、**Draw My Map** におけるノードアイコン・イラスト生成エンドポイント（`POST /api/illustrations`）の詳細な API 仕様、内部アーキテクチャ、処理パイプライン、クライアント側画像処理、および本番公開に向けた運用・セキュリティ考慮事項をまとめた技術仕様書です。9〜19章ではクライアントAPIを、20章では AI 支援のエンドポイント（`/api/ai-assist/*`）、21章では学習と復習（Phase 35）のクライアント API、22章では共有コメントと変更通知（Phase 38）の API、23章ではサーバー STT（かんばん #60・`/api/stt/*`）を扱います。
 
 ---
 
@@ -27,7 +27,7 @@
 19. [プレゼンテーションと案内のクライアントAPI](#19-プレゼンテーションと案内のクライアントapi)
 20. [AI 支援の API（`/api/ai-assist/*`）](#20-ai-支援の-apiapiai-assist)
 21. [学習と復習のクライアント API](#21-学習と復習のクライアントapi)
-22. [共有コメントの API（Phase 38）](#22-共有コメントの-apiphase-38)
+22. [共有コメント・変更通知の API（Phase 38）](#22-共有コメント変更通知の-apiphase-38)
 23. [サーバー STT の API（`/api/stt/*`）](#23-サーバー-sttの-apiapistt)
 
 ---
@@ -1224,9 +1224,9 @@ export function resolveLearnLabelDisplay(
 - 復習カード: `LearnReviewCardsPanel.tsx`（`useLearnReviewCardsKeyboard.ts` で Space / ← / →）。
 - 投影: `mapDocumentState.ts` の `mapDocumentOptionsForNewMap` / `omitLearnFromMapDocument` が §3.2「含めない」経路を実装。
 
-## 22. 共有コメントの API（Phase 38）
+## 22. 共有コメント・変更通知の API（Phase 38）
 
-Phase 38（候補096・097）。Phase 37 の共有 API（`/api/share/*`）の上に、ノードコメントの Route Handlers を足します。機能仕様は `features.md` の 40 章、設計は `docs/superpowers/specs/2026-11-27-phase38-comments-design.md`（§8）、D1 の準備は `docs/setup/share-setup.md` の 4.1・4.2 節です。新しい環境変数はありません。
+Phase 38（候補096・097・098）。Phase 37 の共有 API（`/api/share/*`）の上に、ノードコメントとアプリ内通知の Route Handlers を足します。機能仕様は `features.md` の 40 章、設計は `docs/superpowers/specs/2026-11-27-phase38-comments-design.md`（§8）と `docs/superpowers/specs/2026-11-30-phase38-notifications-mentions-design.md`（§5）、D1 の準備は `docs/setup/share-setup.md` の 4.1・4.1a・4.2 節です。新しい環境変数はありません。
 
 ### 22.1 既存の共有 API の変更
 
@@ -1235,7 +1235,7 @@ Phase 38（候補096・097）。Phase 37 の共有 API（`/api/share/*`）の上
 | POST | `/api/share/maps/:id/links` | 本文の `permission` に `"comment"` を許す（省略時は `"view"`。それ以外は 400 `invalid-permission`）。成功値 `ShareLinkIssued` に `permission` |
 | POST | `/api/share/links/:id/reissue` | 旧リンクの権限を引き継ぐ（未知の権限の旧リンクは 404）。成功値に `permission`（クライアントはこの値を正とする） |
 | GET | `/api/share/maps` | 変更なし（各リンクの `permission` は既に返している） |
-| DELETE | `/api/share/maps/:id` | マップ削除の直前に `share_comments` → `share_comment_threads` を `shared_map_id` で削除。D1 のエラーが `no such table` のときだけ削除済みとみなして進む。それ以外は 502 `storage-error` |
+| DELETE | `/api/share/maps/:id` | マップ削除の直前に `share_notifications` → `share_comments` → `share_comment_threads` を `shared_map_id` で削除。D1 のエラーが `no such table` のときだけ削除済みとみなして進む。それ以外は 502 `storage-error` |
 | GET | `/api/share/view/:token` | 成功値を `{ documentJson, permission }` にする（comment リンクでも文書の取得は同じ） |
 
 クライアント: `ShareApiClient.createLink(sharedMapId, permission)`（既存の呼び出しは `"view"` を明示）、`viewByToken` の成功値は `{ documentJson; permission }`。`planShareViewLoad` は `ready` に `permission` を持たせ、未知の値は読み込み失敗にします。
@@ -1252,6 +1252,11 @@ Phase 38（候補096・097）。Phase 37 の共有 API（`/api/share/*`）の上
 | POST | `{base}/comment-threads/:threadId/resolve` | — | `ShareCommentThreadView` |
 | POST | `{base}/comment-threads/:threadId/reopen` | — | `ShareCommentThreadView` |
 | DELETE | `{base}/comments/:commentId` | — | `{ commentId, threadDeleted }` |
+| GET | `{base}/comment-participants` | — | `{ participants: { displayName: string }[] }`（表示名昇順・同一名は重複のまま。未ログインは空配列） |
+| GET | `{base}/notifications` | — | `{ notifications: ShareNotificationView[], unreadCount: number }`（ログイン必須） |
+| POST | `{base}/notifications/read` | `{ ids?: string[] }` | `{ readIds: string[], unreadCount: number }`（ログイン必須。`ids` 省略または空なら当該マップの自分宛をすべて既読。範囲外は無視） |
+
+コメント書込み API の成功値の形は変えない（通知は別 GET で取る）。書込み成功後、クライアントは notifications を再取得する。`comment-participants` / `notifications` / `notifications/read` は既存の読み取りレート枠（書込み枠はコメント投稿系のみ）。
 
 - 本文の検証: JSON オブジェクトで、許すキーは作成が `nodeId`・`body`、返信が `body` だけ。余計なキー（`authorName`・`displayName` などの表示名系を含む）は 400 `invalid-request`。表示名はサーバーがセッションから設定する。
 - `nodeId` は数値型の安全な正整数だけ（文字列の数字・0・小数は `invalid-request`）。`body` は文字列で、`normalizeShareCommentBody` を通らなければ 400 `invalid-comment`。
@@ -1317,6 +1322,8 @@ export type ShareCommentDeleteValue = {
 | 返信（open のみ） | 可 | 可 | 401 | 404 | 404 |
 | 解決・再開 | 可（全スレッド） | 作成者のみ。他人のスレッドは 404 | 401 | 404 | 404 |
 | コメント削除 | 可（全コメント） | 投稿者のみ。他人のコメントは 404 | 401 | 404 | 404 |
+| 参加者候補 | 可（表示名のみ） | 可（表示名のみ） | 200 で空配列 | 404 | 404 |
+| 通知一覧・既読 | 可（自分宛のみ） | 可（自分宛のみ） | 401 | 404 | 404 |
 
 「その他」はトークン不明・失効・未公開・未知の permission・他人のマップの `sharedMapId`。view リンクのトークンでは、所有者がログインしていても 404 です（所有者の判定まで進まない）。所有者経路は `requireOwnedMap` に加え、`getCommenter()` が null か所有者セッションと `userId` が食い違うと 401。
 
@@ -1383,10 +1390,48 @@ export function createShareCommentsApiClient(fetchImpl?: typeof fetch): ShareCom
 
 ### 22.8 関連ソース
 
-- `client/src/server/share/`（`shareCommentStore.ts`・`shareCommentService.ts`・`handleShareCommentsApi.ts`・`resolveShareLinkByToken.ts`・`loadCurrentShareDocument.ts`・`testing/memoryShareCommentStore.ts`、変更 `shareService.ts`・`handleShareApi.ts`・`shareResponses.ts`・`shareRateLimit.ts`・`createShareApiDeps.ts`）
-- `client/src/app/api/share/view/[token]/comment-threads/**`・`view/[token]/comments/[commentId]/route.ts`・`maps/[id]/comment-threads/**`・`maps/[id]/comments/[commentId]/route.ts`
-- `client/src/services/share/shareCommentsApiClient.ts`、変更 `shareApiClient.ts`・`d1Client.ts`
-- `client/src/domain/share/`（`shareLinkPermission.ts`・`shareComment.ts`・`shareCommentLimits.ts`・`normalizeShareCommentBody.ts`・`normalizeShareCommentAuthorName.ts`・`shareCommentCapabilities.ts`・`classifyShareCommentThreads.ts`・`shareCommentListMutations.ts`・`shareCommentMessages.ts`・`shareCommentOperationMessages.ts`・`shareCommentsOpenGuards.ts`）
+- `client/src/server/share/`（`shareCommentStore.ts`・`shareCommentService.ts`・`shareNotificationStore.ts`・`shareNotificationService.ts`・`handleShareCommentsApi.ts`・`handleShareNotificationsApi.ts`・`resolveShareLinkByToken.ts`・`loadCurrentShareDocument.ts`・`testing/memoryShareCommentStore.ts`・`testing/memoryShareNotificationStore.ts`、変更 `shareService.ts`・`handleShareApi.ts`・`shareResponses.ts`・`shareRateLimit.ts`・`createShareApiDeps.ts`）
+- `client/src/app/api/share/view/[token]/comment-threads/**`・`view/[token]/comments/[commentId]/route.ts`・`view/[token]/comment-participants/route.ts`・`view/[token]/notifications/**`・`maps/[id]/comment-threads/**`・`maps/[id]/comments/[commentId]/route.ts`・`maps/[id]/comment-participants/route.ts`・`maps/[id]/notifications/**`
+- `client/src/services/share/shareCommentsApiClient.ts`・`shareNotificationsApiClient.ts`、変更 `shareApiClient.ts`・`d1Client.ts`
+- `client/src/domain/share/`（`shareLinkPermission.ts`・`shareComment.ts`・`shareCommentLimits.ts`・`normalizeShareCommentBody.ts`・`normalizeShareCommentAuthorName.ts`・`shareCommentCapabilities.ts`・`classifyShareCommentThreads.ts`・`shareCommentListMutations.ts`・`shareCommentMessages.ts`・`shareCommentOperationMessages.ts`・`shareCommentsOpenGuards.ts`・`shareNotification.ts`・`parseShareMentions.ts`・`shareNotificationSummary.ts`・`shareNotificationMessages.ts`）
+
+### 22.9 変更通知・メンション（候補098）
+
+`ShareNotificationView` と関連の成功値（`domain/share/shareNotification.ts`）:
+
+```typescript
+export type ShareNotificationKind = "reply" | "resolve" | "reopen" | "mention";
+
+export type ShareNotificationView = {
+  readonly id: string;
+  readonly kind: ShareNotificationKind;
+  readonly actorName: string;
+  readonly summary: string;
+  readonly threadId: string;
+  readonly commentId: string | null;
+  readonly createdAt: string;
+  readonly readAt: string | null;
+};
+
+export type ShareNotificationsListValue = {
+  readonly notifications: readonly ShareNotificationView[];
+  readonly unreadCount: number;
+};
+
+export type ShareNotificationsReadValue = {
+  readonly readIds: readonly string[];
+  readonly unreadCount: number;
+};
+
+export type ShareCommentParticipantsValue = {
+  readonly participants: readonly { readonly displayName: string }[];
+};
+```
+
+- Google の `sub`・メール・内部 `userId` はどの応答にも含めない（participants も `displayName` のみ）。
+- 通知の INSERT はコメント書込み成功後に同じリクエスト内で行い、失敗時は書いた通知行を消してからコメント／ステータスを補償する（`storage-error`）。
+- resolve / reopen の通知はステータスが実際に遷移したときだけ作る（冪等成功では増えない）。
+- クライアント: `services/share/shareNotificationsApiClient.ts`（`list` / `markRead` / `listParticipants` → `ShareResult`）。hook `hooks/useShareNotifications.ts` は `ok` のときだけ一覧・未読・既読を差し替え、操作成否は `ShareNoticeState`（インボックス行は載せない）。
 
 ## 23. サーバー STT の API（`/api/stt/*`）
 
