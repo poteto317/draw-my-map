@@ -94,7 +94,7 @@ Pixi.js による高速な 2D キャンバス描画と、React 19 による宣�
 | **Phase 35** | 学習と復習（完了。088・089） | 文書級 `learn`（開示済みノード ID・復習カード）とメモリ上の学習モード（37 章）。ヘッダー「学習」トグル・復習カードパネル。学習中は構造編集を抑止しプレゼンと相互排他。幅は実ラベルで維持 |
 | **Phase 36** | 音声・タブレット・モバイル（完了。090・091・092・かんばん #60–#62） | Web Speech API を優先し、非対応／失敗時はサーバー STT（OpenAI Whisper・`/api/stt/*`）へフォールバック（メモリ上 `listening`・確定で `insertForest`）。タッチのヒット拡大・長押しコンテキスト、粗ポインタ＋ノード主選択 1 の簡易フローティングツールバー（#62）、狭幅（767px 以下）でアウトライン既定（38 章）。V3 に新フィールドなし |
 | **Phase 37** | 共有の基盤と閲覧公開（完了。094・095） | Google OAuth で所有者識別、D1／R2 上の公開スナップショット、閲覧専用トークンリンク（39 章）。MapDocument V3 に共有権限フィールドは足さない。ローカルメタは `draw-my-map.share-local-meta.v1` |
-| **Phase 38** | コメントと非同期の共同作業（進行中。096・097・098 完了、#71–#77 非採用クローズ済み（未実装の見送りは #89・#90・#83）） | comment 権限の共有リンク、ノードごとのコメントスレッドと解決・再開、アプリ内の変更通知・メンション（40 章）。コメントと通知の正本は D1。MapDocument V3 とローカル保存は変えない |
+| **Phase 38** | コメントと非同期の共同作業（進行中。096・097・098 完了。#71–#77・#83 非採用クローズ済み。未実装の見送りはメール #89・ミュート #90） | comment 権限の共有リンク、ノードごとのコメントスレッドと解決・再開、アプリ内の変更通知・メンション（40 章）。コメントと通知の正本は D1。MapDocument V3 とローカル保存は変えない |
 | **Phase 39** | リアルタイム共同編集（完了。099・100） | セッション中のみ Yjs + Durable Object で同時編集。edit リンクは `/collab/[token]`。presence（選択色・ビューポート枠）。単独編集は localStorage 正本のまま（41 章） |
 
 ### 1.2 アプリケーション画面レイアウト
@@ -3766,7 +3766,7 @@ Phase 38 の候補096（ノードへのコメント）・097（コメントの�
 
 ### 40.7 変更通知・メンション（候補098）
 
-アプリ内の未読インボックスで、返信・解決・再開・@メンションを関係者へ知らせます。配信はアプリ内のみです（メールは [#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)、ミュート・配信設定は [#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)、ポーリング／プッシュは [#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）。
+アプリ内の未読インボックスで、返信・解決・再開・@メンションを関係者へ知らせます。配信はアプリ内のみです（メールは [#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)、ミュート・配信設定は [#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)。ポーリング／プッシュ・Notification API は [#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5) で**非採用クローズ**）。
 
 | 項目 | 内容 |
 |------|------|
@@ -3803,7 +3803,7 @@ Phase 38 の候補096（ノードへのコメント）・097（コメントの�
 - ノード ID の再利用の検出（[#76](https://scrum-board-ajs5phscdq-an.a.run.app/items/76?project=5)）— **非採用**（かんばん #76 クローズ）。検出・自動切り離しはしない。`node_label_snapshot` 併記のみ。設計は `docs/superpowers/specs/2026-11-30-phase38-node-id-reuse-defer-design.md`
 - コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5)）— **非採用**（かんばん #77 クローズ）。物理削除のみ。設計は `docs/superpowers/specs/2026-11-30-phase38-audit-log-defer-design.md`
 - 未共有マップ・ローカルだけのノードへのコメント、スレッド丸ごとの削除
-- コメントのリアルタイム同期・ポーリング・OS／ブラウザ Notification API（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）。文書の同時編集は Phase 39（41 章）
+- コメントのリアルタイム同期・ポーリング・OS／ブラウザ Notification API（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）— **非採用**（かんばん #83 クローズ）。手動再読込・開いたとき・自分の書込み直後のみ。文書の同時編集は Phase 39（41 章）。設計は `docs/superpowers/specs/2026-11-30-phase39-comment-rt-defer-design.md`
 - マップ編集そのもの（ノード追加など）の変更通知、通知の削除 UI・既読の取り消し
 
 ### 40.9 検証範囲
@@ -3812,7 +3812,7 @@ Jest（jsdom）で本文の正規化・能力判定・分類、コメント／�
 
 ## 41. リアルタイム共同編集（Phase 39）
 
-Phase 39 の候補099（リアルタイム共同編集）・100（参加者の選択位置・カーソル表示）の仕様です。設計は `docs/superpowers/specs/2026-11-27-phase39-realtime-collab-design.md`。単独編集は従来どおり `localStorage` 正本です。**共同編集セッション中だけ** Yjs 文書を Cloudflare Durable Object（DO）ルームに置き、終了時に MapDocument V3 へ写します。常時クラウド正本（4B・4C）は非採用でかんばん #66 をクローズしました（39.4 節）。共有スナップショットの自動更新・ポーリング（7B・7C）は非採用でかんばん #68 をクローズしました（39.2 節）。コメントのリアルタイム化・ポーリングは非目標（#83）。
+Phase 39 の候補099（リアルタイム共同編集）・100（参加者の選択位置・カーソル表示）の仕様です。設計は `docs/superpowers/specs/2026-11-27-phase39-realtime-collab-design.md`。単独編集は従来どおり `localStorage` 正本です。**共同編集セッション中だけ** Yjs 文書を Cloudflare Durable Object（DO）ルームに置き、終了時に MapDocument V3 へ写します。常時クラウド正本（4B・4C）は非採用でかんばん #66 をクローズしました（39.4 節）。共有スナップショットの自動更新・ポーリング（7B・7C）は非採用でかんばん #68 をクローズしました（39.2 節）。コメントのリアルタイム化・ポーリングは **非採用**（かんばん [#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5) クローズ）。手動再読込等は 40 章。
 
 ### 41.1 正本の切替と ACL
 
@@ -3853,7 +3853,7 @@ awareness で `{ userId, displayName, color, selectedNodeIds, viewportCenter }` 
 - 長時間オフラインの完全マージ（[#78](https://scrum-board-jkcejsb6ka-an.a.run.app/items/78?project=5)）
 - ポインタ軌跡、音声同時編集（[#79](https://scrum-board-jkcejsb6ka-an.a.run.app/items/79?project=5)）、モバイル専用 UI（[#80](https://scrum-board-jkcejsb6ka-an.a.run.app/items/80?project=5)）
 - 共同編集の監査ログ（[#81](https://scrum-board-jkcejsb6ka-an.a.run.app/items/81?project=5)）、E2E 暗号（[#82](https://scrum-board-jkcejsb6ka-an.a.run.app/items/82?project=5)）
-- コメントのリアルタイム同期（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）
+- コメントのリアルタイム同期・ポーリング・OS／ブラウザ Notification API（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）— **非採用**（かんばん #83 クローズ）。手動再読込・開いたとき・自分の書込み直後のみ。設計は `docs/superpowers/specs/2026-11-30-phase39-comment-rt-defer-design.md`
 - ログインなし edit、PartyKit、OT / LWW 全文置換
 
 ### 41.5 検証範囲

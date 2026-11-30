@@ -326,7 +326,7 @@ Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック�
 - 有効期限設定 UI
 - 保存のたびの自動公開・ポーリング同期（[#68](https://scrum-board-ajs5phscdq-an.a.run.app/items/68?project=5) で**非採用クローズ**。正本は明示「共有を更新」）
 
-次は Phase 38 では実装しません（未実装の見送り [#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)、[#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)、[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）。変更通知・メンション（候補098）は実装済み。コメントのローカル保存・書き出し（[#71](https://scrum-board-ajs5phscdq-an.a.run.app/items/71?project=5)）、編集・入れ子返信・リアクション・添付・Markdown 描画（[#72](https://scrum-board-ajs5phscdq-an.a.run.app/items/72?project=5)）、閲覧リンク（view）でのコメント閲覧・通知 UI（[#73](https://scrum-board-ajs5phscdq-an.a.run.app/items/73?project=5)）、未ログイン（匿名）投稿・通知受信（[#74](https://scrum-board-ajs5phscdq-an.a.run.app/items/74?project=5)）、コメントからノードへの移動（[#75](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5)）、ノード ID の再利用の検出（[#76](https://scrum-board-ajs5phscdq-an.a.run.app/items/76?project=5)）、コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5)）は**非採用クローズ**。
+コメントのローカル保存・書き出し（[#71](https://scrum-board-ajs5phscdq-an.a.run.app/items/71?project=5)）、編集・入れ子返信・リアクション・添付・Markdown 描画（[#72](https://scrum-board-ajs5phscdq-an.a.run.app/items/72?project=5)）、閲覧リンク（view）でのコメント閲覧・通知 UI（[#73](https://scrum-board-ajs5phscdq-an.a.run.app/items/73?project=5)）、未ログイン（匿名）投稿・通知受信（[#74](https://scrum-board-ajs5phscdq-an.a.run.app/items/74?project=5)）、コメントからノードへの移動（[#75](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5)）、ノード ID の再利用の検出（[#76](https://scrum-board-ajs5phscdq-an.a.run.app/items/76?project=5)）、コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5)）、コメントのリアルタイム同期・ポーリング（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）は**非採用クローズ**。変更通知・メンション（候補098）は実装済み。次は Phase 38 では実装しません（未実装の見送り [#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)、[#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)）。
 
 - コメントのローカル保存・書き出し（[#71](https://scrum-board-ajs5phscdq-an.a.run.app/items/71?project=5) で**非採用クローズ**。正本は D1・共有マップ限定。JSON・OPML・画像の書き出しは MapDocument のみ）
 - コメントの編集・入れ子の返信・リアクション・添付・Markdown 描画（[#72](https://scrum-board-ajs5phscdq-an.a.run.app/items/72?project=5) で**非採用クローズ**。1 段返信・プレーンテキストのみ）
@@ -337,7 +337,7 @@ Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック�
 - コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5) で**非採用クローズ**。物理削除のみ。共同編集の監査 #81 とは別）
 - コメント通知のメール配信（[#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)）
 - コメント通知のミュート・配信設定（[#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)）
-- コメントのリアルタイム更新・ポーリング（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）
+- コメントのリアルタイム更新・ポーリング（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5) で**非採用クローズ**。手動再読込・開いたとき・自分の書込み直後のみ。設計は `docs/superpowers/specs/2026-11-30-phase39-comment-rt-defer-design.md`）
 
 次は Phase 39 では実装しません。
 
@@ -347,4 +347,4 @@ Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック�
 - モバイル専用 UI（[#80](https://scrum-board-ajs5phscdq-an.a.run.app/items/80?project=5)）
 - 共同編集の監査ログ（[#81](https://scrum-board-ajs5phscdq-an.a.run.app/items/81?project=5)）
 - エンドツーエンド暗号（[#82](https://scrum-board-ajs5phscdq-an.a.run.app/items/82?project=5)）
-- コメントのリアルタイム同期（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）
+- コメントのリアルタイム同期（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5) で**非採用クローズ**。手動再読込等。文書同期の Yjs／DO とは別）

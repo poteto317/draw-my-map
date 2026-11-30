@@ -3053,7 +3053,7 @@ Z節は同一ブラウザの複数タブで Draw My Map を開いた際の実ブ
 
 ## AQ. ノードコメント・解決管理・変更通知（Phase 38・候補096・097・098）
 
-前提: AP 節の前提に加え、`docs/setup/share-setup.md` の 4.1 節（コメント用テーブル）と 4.1a 節（`share_notifications`）を実行し、4.2 節で `share_links` の CHECK を確かめた D1 を使うこと（テーブル未作成の別 D1 を使うのは AQ-10・AQ-N01 のみ。AQ-N04 の 500 件トリム確認には `share_notifications` がある D1 が必要）。所有者のマップを「共有を開始」で共有しておく。実環境の D1 と実ブラウザでの確認は未実施（Jest / jsdom と `npm run verify` のみ）。L-059（D1 のモックの期待値を実環境で確かめる）の対象は AQ-01・AQ-09・AQ-10 と、下の AQ-N01〜AQ-N04（いずれも**実環境未実施**）。見送りのうち #71（コメントのローカル保存・書き出し）、#72（編集・入れ子返信・リアクション・添付・Markdown 描画）、#73（view リンクでのコメント閲覧・通知 UI）、#74（未ログイン（匿名）投稿・通知受信）、#75（コメントからノードへの移動）、#76（ノード ID の再利用の検出）、#77（コメントの監査ログ・削除の取り消し）は文書で非採用クローズ済み。残り（メール配信 [#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)、ミュート [#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)、ポーリング [#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）は対象外。
+前提: AP 節の前提に加え、`docs/setup/share-setup.md` の 4.1 節（コメント用テーブル）と 4.1a 節（`share_notifications`）を実行し、4.2 節で `share_links` の CHECK を確かめた D1 を使うこと（テーブル未作成の別 D1 を使うのは AQ-10・AQ-N01 のみ。AQ-N04 の 500 件トリム確認には `share_notifications` がある D1 が必要）。所有者のマップを「共有を開始」で共有しておく。実環境の D1 と実ブラウザでの確認は未実施（Jest / jsdom と `npm run verify` のみ）。L-059（D1 のモックの期待値を実環境で確かめる）の対象は AQ-01・AQ-09・AQ-10 と、下の AQ-N01〜AQ-N04（いずれも**実環境未実施**）。見送りのうち #71（コメントのローカル保存・書き出し）、#72（編集・入れ子返信・リアクション・添付・Markdown 描画）、#73（view リンクでのコメント閲覧・通知 UI）、#74（未ログイン（匿名）投稿・通知受信）、#75（コメントからノードへの移動）、#76（ノード ID の再利用の検出）、#77（コメントの監査ログ・削除の取り消し）、#83（コメントのリアルタイム同期・ポーリング）は文書で非採用クローズ済み。残り（メール配信 [#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)、ミュート [#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)）は対象外。
 
 ### AQ-01 comment リンクを別プロファイルで開き、ログインして投稿・解決する【高】
 
@@ -3142,7 +3142,7 @@ Z節は同一ブラウザの複数タブで Draw My Map を開いた際の実ブ
 
 ## AR. リアルタイム共同編集（Phase 39・候補099・100）
 
-前提: AP 節の前提に加え、`docs/setup/share-setup.md` の 4.3 節（`collab_sessions`／`collab_participants`）、4.2 節で `share_links.permission` に `'edit'` を含む CHECK、4.4 節（Durable Object と `TICKET_SECRET`／`SERVICE_SECRET` の鍵共有）、および `.env.local` の `CF_COLLAB_*` が揃っていること。実 DO・実ブラウザでの確認は未実施（Jest / jsdom と `npm run verify` のみ）。見送り（#66 常時クラウド正本は非採用クローズ済み、#68 の 7B・7C 自動公開・ポーリングは非採用クローズ済み、#78–#83）は対象外。ポインタ軌跡は非目標。
+前提: AP 節の前提に加え、`docs/setup/share-setup.md` の 4.3 節（`collab_sessions`／`collab_participants`）、4.2 節で `share_links.permission` に `'edit'` を含む CHECK、4.4 節（Durable Object と `TICKET_SECRET`／`SERVICE_SECRET` の鍵共有）、および `.env.local` の `CF_COLLAB_*` が揃っていること。実 DO・実ブラウザでの確認は未実施（Jest / jsdom と `npm run verify` のみ）。見送り（#66 常時クラウド正本は非採用クローズ済み、#68 の 7B・7C 自動公開・ポーリングは非採用クローズ済み、#83 コメント RT は非採用クローズ済み、#78–#82）は対象外。ポインタ軌跡は非目標。
 
 ### AR-01 2 ブラウザで同時編集する【高】
 
