@@ -1,12 +1,12 @@
 # 共有・コメント・共同編集を使えるようにする手順書
 
-このアプリの「共有」（Phase 37。候補094・095）、「ノードコメント」（Phase 38。候補096・097）、および「リアルタイム共同編集」（Phase 39。候補099・100）を動かすために、利用者が行う手順をまとめた文書です。機能仕様は `docs/specifications/features.md` の 39〜41 章、設計は `docs/superpowers/specs/2026-11-26-phase37-share-view-link-design.md`・`docs/superpowers/specs/2026-11-27-phase38-comments-design.md`・`docs/superpowers/specs/2026-11-27-phase39-realtime-collab-design.md` を見てください。共同編集 Worker の詳細はリポジトリルートの `collab-worker/README.md` も参照してください。
+このアプリの「共有」（Phase 37。候補094・095）、「ノードコメントと変更通知・メンション」（Phase 38。候補096・097・098）、および「リアルタイム共同編集」（Phase 39。候補099・100）を動かすために、利用者が行う手順をまとめた文書です。機能仕様は `docs/specifications/features.md` の 39〜41 章、設計は `docs/superpowers/specs/2026-11-26-phase37-share-view-link-design.md`・`docs/superpowers/specs/2026-11-27-phase38-comments-design.md`・`docs/superpowers/specs/2026-11-30-phase38-notifications-mentions-design.md`・`docs/superpowers/specs/2026-11-27-phase39-realtime-collab-design.md` を見てください。共同編集 Worker の詳細はリポジトリルートの `collab-worker/README.md` も参照してください。
 
 ## 1. 概要
 
 - **所有者**: Google でログインした人だけが、ローカルのマップをクラウドへ公開したり、閲覧／コメント／編集リンクを発行・失効・再発行したり、共同編集セッションを開始・終了したりできます。未ログインでもローカル編集は従来どおり使えます。
 - **閲覧者**: 推測困難な URL（`/share/[token]`）を開くだけで、公開スナップショットを閲覧できます（ログイン不要）。編集・保存・書き出しはできません。
-- **コメントリンク（Phase 38）**: 所有者は閲覧リンクとは別に、権限が `comment` の「コメントリンク」を発行できます。コメントリンクを開いた人は、ログインせずにコメントを読めます。投稿・返信・解決・削除には Google でログインします（表示名は Google アカウントの名前）。閲覧リンク（`view`）ではコメントは見えません。コメントはサーバーの D1 に保存し、ローカルのマップ文書には保存しません。
+- **コメントリンク（Phase 38）**: 所有者は閲覧リンクとは別に、権限が `comment` の「コメントリンク」を発行できます。コメントリンクを開いた人は、ログインせずにコメントを読めます。投稿・返信・解決・削除には Google でログインします（表示名は Google アカウントの名前）。閲覧リンク（`view`）ではコメントもアプリ内通知も見えません。コメントは D1 の `share_comment_threads` / `share_comments`、アプリ内通知・メンションは同 D1 の `share_notifications` に保存し、ローカルのマップ文書には保存しません。comment リンクと所有者の編集画面では未読インボックス入口が出ます。
 - **編集リンク・共同編集（Phase 39）**: 権限が `edit` のリンク（URL は `/collab/[token]`）を発行できます。参加には Google ログインが必要です。共同編集セッション中だけ Yjs 文書を Cloudflare Durable Object に置き、終了後は所有者の localStorage へ写します。共有の自動 publish はしません。
 - **保存先**: メタは Cloudflare D1、文書スナップショットは Cloudflare R2。共有・コメントは Next.js の Route Handler から HTTP API で読み書きします。共同編集の Yjs 同期は `collab-worker/`（Durable Object）への WebSocket です。
 - **イラスト生成との分離**: イラスト用の `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` と、共有・共同編集用の `CF_SHARE_*` / `CF_COLLAB_*` は **別名・別資格情報** にしてください。同じトークンの使い回しは避けます。
@@ -82,6 +82,42 @@ CREATE INDEX idx_share_comments_map ON share_comments (shared_map_id);
 ```
 
 このテーブルを作る前にコメント API を呼ぶと、D1 がエラーを返し（API は 502 `storage-error`）、コメントの一覧は「コメントを読み込めませんでした。」、投稿などの操作は「コメントの操作に失敗しました。」と固定文言で失敗します。マップの閲覧と共有の既存機能は影響を受けません。共有解除は、コメント用テーブルが無いこと（`no such table`）だけを許容して最後まで進みます。
+
+### 4.1a Phase 38: 通知用テーブルの追加（候補098）
+
+変更通知・メンション（候補098）を使うには、コメント用テーブルに加えて `share_notifications` を同じ共有用 D1 に作ります。リポジトリにマイグレーションを実行する仕組みは無いので、Cloudflare ダッシュボードの D1 コンソールで次の SQL を実行します。
+
+- **実行する前に、コンソールで開いているデータベースの名前が共有用の D1 であることを確かめてください。**
+- 既存のテーブル（`shared_maps` / `share_revisions` / `share_links` / `share_comment_threads` / `share_comments`）は変更しません。
+- FOREIGN KEY は付けません。共有解除時にアプリが `shared_map_id` で DELETE します（テーブルが無いこと＝`no such table` だけを許容）。
+
+```sql
+CREATE TABLE share_notifications (
+  id TEXT PRIMARY KEY,
+  shared_map_id TEXT NOT NULL,
+  recipient_user_id TEXT NOT NULL,
+  actor_user_id TEXT NOT NULL,
+  actor_name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('reply', 'resolve', 'reopen', 'mention')),
+  thread_id TEXT NOT NULL,
+  comment_id TEXT,
+  summary TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  read_at TEXT
+);
+CREATE INDEX idx_share_notifications_recipient
+  ON share_notifications (recipient_user_id, shared_map_id, created_at);
+CREATE INDEX idx_share_notifications_map
+  ON share_notifications (shared_map_id);
+```
+
+- `recipient_user_id` / `actor_user_id` は Google `sub`（サーバー内のみ。API 応答には出さない）。
+- `actor_name` は行為時点の表示名スナップショット。
+- `summary` は UI 用の固定日本語テンプレと短い抜粋（UTF-16 で最大 120）。
+- `comment_id` は reply / mention で必須、resolve / reopen では NULL。
+- 上限は `(recipient_user_id, shared_map_id)` ごとに 500 件（INSERT 後に古い行から削る）。
+
+このテーブルを作る前にコメントを投稿・返信・解決すると、通知行の INSERT が失敗し、コメント側も補償削除されて 502 `storage-error` になります（通知だけ残す／落とすことはしません）。一覧の取得はテーブル未作成でも失敗します。コメント用テーブルだけの環境では、共有解除はこれまでどおり成功します（通知テーブルの `no such table` も許容）。
 
 ### 4.2 既存の `share_links` の定義を確かめる
 
@@ -262,6 +298,14 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 6. コメントリンクを「リンクを再発行」しても、新しいリンクは「コメント可」のまま。
 7. 「共有を解除」すると、そのマップのコメントもすべて削除される。
 
+通知・メンション（Phase 38・候補098。4.1a のテーブルを作った後）:
+
+1. 別プロファイルのログイン利用者がスレッドへ返信すると、残存コメントの投稿者（行為者以外）のインボックスに未読が増える。
+2. 所有者の編集画面ではヘッダー「コメント」の隣に通知入口と未読バッジが出る。comment リンクの閲覧シェルではコメントパネル見出し横に同様の入口が出る。view リンクでは出ない。
+3. 本文に `@表示名` を入れて投稿すると、参加者（当該マップに残存コメントがある人）へメンション通知が付く（完全一致がちょうど 1 人のときだけ）。入力中はオートコンプリートと注意文が出る。
+4. 通知一覧で 1 件既読・「すべて既読」ができ、項目をクリックすると対応スレッドがフォーカスされる。
+5. 「共有を解除」すると、そのマップの通知行も削除される。
+
 共同編集（Phase 39。4.3・4.4 と `CF_COLLAB_*` を用意したあと）:
 
 1. 所有者がヘッダー「共同編集」からセッションを開始できる（未共有でも可）。
@@ -270,7 +314,7 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 4. 所有者の「終了」後、ローカルに保存され、共有中なら「公開を更新しますか？」が任意（自動では公開されない）。
 5. 閲覧リンク（`/share/[token]`）では編集できない。
 
-詳細な手動ケースは `docs/testing/browser-test-cases.md` の AP 節（共有）、AQ 節（コメント）、AR 節（共同編集）です。
+詳細な手動ケースは `docs/testing/browser-test-cases.md` の AP 節（共有）、AQ 節（コメントと通知・メンション）、AR 節（共同編集）です。
 
 ## 7. 対象外（見送り）
 
@@ -282,24 +326,25 @@ Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック�
 - 有効期限設定 UI
 - 保存のたびの自動公開・ポーリング同期（[#68](https://scrum-board-ajs5phscdq-an.a.run.app/items/68?project=5) で**非採用クローズ**。正本は明示「共有を更新」）
 
-次は Phase 38 では実装しません。
+次は Phase 38 では実装しません（見送り [#71](https://scrum-board-ajs5phscdq-an.a.run.app/items/71?project=5)–[#77](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5)、[#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)、[#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)、[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）。変更通知・メンション（候補098）は実装済み。
 
-- 変更通知・メンション（候補098。[#70](https://scrum-board-jkcejsb6ka-an.a.run.app/items/70?project=5)）
-- コメントのローカル保存・書き出し（[#71](https://scrum-board-jkcejsb6ka-an.a.run.app/items/71?project=5)）
-- コメントの編集・入れ子の返信・リアクション・添付・Markdown 描画（[#72](https://scrum-board-jkcejsb6ka-an.a.run.app/items/72?project=5)）
-- 閲覧リンク（view）でのコメント閲覧（[#73](https://scrum-board-jkcejsb6ka-an.a.run.app/items/73?project=5)）
-- 未ログイン（匿名）でのコメント投稿（[#74](https://scrum-board-jkcejsb6ka-an.a.run.app/items/74?project=5)）
-- コメントからコメント先ノードへの移動（[#75](https://scrum-board-jkcejsb6ka-an.a.run.app/items/75?project=5)）
-- コメント先ノード ID の再利用の検出（[#76](https://scrum-board-jkcejsb6ka-an.a.run.app/items/76?project=5)）
-- コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-jkcejsb6ka-an.a.run.app/items/77?project=5)）
+- コメントのローカル保存・書き出し（[#71](https://scrum-board-ajs5phscdq-an.a.run.app/items/71?project=5)）
+- コメントの編集・入れ子の返信・リアクション・添付・Markdown 描画（[#72](https://scrum-board-ajs5phscdq-an.a.run.app/items/72?project=5)）
+- 閲覧リンク（view）でのコメント閲覧（[#73](https://scrum-board-ajs5phscdq-an.a.run.app/items/73?project=5)）
+- 未ログイン（匿名）でのコメント投稿（[#74](https://scrum-board-ajs5phscdq-an.a.run.app/items/74?project=5)）
+- コメントからコメント先ノードへの移動（[#75](https://scrum-board-ajs5phscdq-an.a.run.app/items/75?project=5)）
+- コメント先ノード ID の再利用の検出（[#76](https://scrum-board-ajs5phscdq-an.a.run.app/items/76?project=5)）
+- コメントの監査ログ・削除の取り消し（[#77](https://scrum-board-ajs5phscdq-an.a.run.app/items/77?project=5)）
+- コメント通知のメール配信（[#89](https://scrum-board-ajs5phscdq-an.a.run.app/items/89?project=5)）
+- コメント通知のミュート・配信設定（[#90](https://scrum-board-ajs5phscdq-an.a.run.app/items/90?project=5)）
 - コメントのリアルタイム更新・ポーリング（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）
 
 次は Phase 39 では実装しません。
 
 - 常時クラウド正本化（4B・4C。[#66](https://scrum-board-ajs5phscdq-an.a.run.app/items/66?project=5) で**非採用クローズ**）
-- 長時間オフラインの完全マージ（[#78](https://scrum-board-jkcejsb6ka-an.a.run.app/items/78?project=5)）
-- 音声の同時編集チャネル（[#79](https://scrum-board-jkcejsb6ka-an.a.run.app/items/79?project=5)）
-- モバイル専用 UI（[#80](https://scrum-board-jkcejsb6ka-an.a.run.app/items/80?project=5)）
-- 共同編集の監査ログ（[#81](https://scrum-board-jkcejsb6ka-an.a.run.app/items/81?project=5)）
-- エンドツーエンド暗号（[#82](https://scrum-board-jkcejsb6ka-an.a.run.app/items/82?project=5)）
+- 長時間オフラインの完全マージ（[#78](https://scrum-board-ajs5phscdq-an.a.run.app/items/78?project=5)）
+- 音声の同時編集チャネル（[#79](https://scrum-board-ajs5phscdq-an.a.run.app/items/79?project=5)）
+- モバイル専用 UI（[#80](https://scrum-board-ajs5phscdq-an.a.run.app/items/80?project=5)）
+- 共同編集の監査ログ（[#81](https://scrum-board-ajs5phscdq-an.a.run.app/items/81?project=5)）
+- エンドツーエンド暗号（[#82](https://scrum-board-ajs5phscdq-an.a.run.app/items/82?project=5)）
 - コメントのリアルタイム同期（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5)）
