@@ -23,7 +23,8 @@ export type ShareNotificationsControlProps = {
   noticeSequence: number;
   onMarkRead: (ids: readonly string[]) => void | Promise<void>;
   onMarkAllRead: () => void | Promise<void>;
-  onSelectThread: (threadId: string) => void;
+  /** false = 選択拒否（インボックスを閉じない）。void / true は成功 */
+  onSelectThread: (threadId: string) => boolean | void;
 };
 
 const buttonClassName =
@@ -118,8 +119,10 @@ export function ShareNotificationsControl({
             onMarkRead={onMarkRead}
             onMarkAllRead={onMarkAllRead}
             onSelectThread={(threadId) => {
-              onSelectThread(threadId);
+              const opened = onSelectThread(threadId);
+              if (opened === false) return false;
               onClose();
+              return true;
             }}
           />
         </div>

@@ -17,7 +17,11 @@ export type ShareNotificationsPanelProps = {
   noticeSequence: number;
   onMarkRead: (ids: readonly string[]) => void | Promise<void>;
   onMarkAllRead: () => void | Promise<void>;
-  onSelectThread: (threadId: string) => void;
+  /**
+   * false を返すと選択拒否（既読にしない）。
+   * void / true は成功扱い。
+   */
+  onSelectThread: (threadId: string) => boolean | void;
 };
 
 const markButtonClassName =
@@ -43,7 +47,8 @@ export function ShareNotificationsPanel({
   const shownNotice = useReannouncedNotice(noticeSequence, notice);
 
   const selectItem = (row: ShareNotificationView) => {
-    onSelectThread(row.threadId);
+    const opened = onSelectThread(row.threadId);
+    if (opened === false) return;
     if (row.readAt === null) {
       void onMarkRead([row.id]);
     }

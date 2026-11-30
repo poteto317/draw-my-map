@@ -23,7 +23,7 @@ export type SharePanelNotifications = {
   clearFocusThread: () => void;
   openInbox: () => void;
   closeInbox: () => void;
-  selectThread: (threadId: string) => void;
+  selectThread: (threadId: string) => boolean;
   reload: () => void;
 };
 

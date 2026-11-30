@@ -71,6 +71,25 @@ describe("ShareNotificationsPanel", () => {
     expect(onMarkRead).toHaveBeenCalledWith(["n1"]);
   });
 
+  it("onSelectThread が false のときは markRead しない", async () => {
+    const user = userEvent.setup();
+    const onSelectThread = jest.fn(() => false);
+    const onMarkRead = jest.fn(async () => undefined);
+    render(
+      <ShareNotificationsPanel
+        {...stubProps({
+          notifications: [notification({ id: "n1", summary: "返信あり" })],
+          unreadCount: 1,
+          onSelectThread,
+          onMarkRead,
+        })}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /返信あり/ }));
+    expect(onSelectThread).toHaveBeenCalledWith("th-1");
+    expect(onMarkRead).not.toHaveBeenCalled();
+  });
+
   it("既読済みの項目クリックでは markRead せず threadId だけ渡す", async () => {
     const user = userEvent.setup();
     const onSelectThread = jest.fn();

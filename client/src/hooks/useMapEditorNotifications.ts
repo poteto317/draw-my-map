@@ -33,7 +33,7 @@ export type MapEditorNotifications = {
   controller: ShareNotificationsController;
   openInbox: () => void;
   closeInbox: () => void;
-  selectThread: (threadId: string) => void;
+  selectThread: (threadId: string) => boolean;
   reload: () => void;
 };
 

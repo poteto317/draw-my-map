@@ -65,4 +65,32 @@ describe("ShareNotificationsControl", () => {
     expect(onClose).toHaveBeenCalled();
     expect(screen.getByText(SHARE_NOTIFICATION_MESSAGES.markAllRead)).toBeInTheDocument();
   });
+
+  it("onSelectThread が false（入口塞ぎ）のときは閉じず markRead もしない", async () => {
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+    const onSelectThread = jest.fn(() => false);
+    const onMarkRead = jest.fn();
+    render(
+      <ShareNotificationsControl
+        expanded
+        unreadCount={1}
+        onOpen={jest.fn()}
+        onClose={onClose}
+        listState="ready"
+        notifications={[notification({ summary: "返信あり" })]}
+        notice={null}
+        noticeSequence={0}
+        onMarkRead={onMarkRead}
+        onMarkAllRead={jest.fn()}
+        onSelectThread={onSelectThread}
+      />,
+    );
+    expect(screen.getByTestId("share-notifications-panel")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /返信あり/ }));
+    expect(onSelectThread).toHaveBeenCalledWith("th-1");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onMarkRead).not.toHaveBeenCalled();
+    expect(screen.getByTestId("share-notifications-panel")).toBeInTheDocument();
+  });
 });
