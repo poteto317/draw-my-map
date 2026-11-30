@@ -3025,7 +3025,7 @@ Z節は同一ブラウザの複数タブで Draw My Map を開いた際の実ブ
 
 ## AP. 共有の基盤と閲覧公開（Phase 37・候補094・095）
 
-前提: `docs/setup/share-setup.md` どおり Google OAuth と `CF_SHARE_*` が `.env.local` に入り、D1／R2 が使えること。実ブラウザ確認は未実施（Jest / jsdom と `npm run verify` のみ）。見送り #64–#69（Magic Link・パスワード付きリンク・自動同期・comment 等）は対象外。
+前提: `docs/setup/share-setup.md` どおり Google OAuth と `CF_SHARE_*` が `.env.local` に入り、D1／R2 が使えること。実ブラウザ確認は未実施（Jest / jsdom と `npm run verify` のみ）。見送りのうち #64・#65 は文書で非採用クローズ済み。#66–#69（クラウド正本・招待限定・自動同期等。comment は Phase 38）は対象外。
 
 ### AP-01 Google でログインして共有を開始【高】
 

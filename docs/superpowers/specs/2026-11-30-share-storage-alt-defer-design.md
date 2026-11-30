@@ -21,4 +21,6 @@
 1. `docs/specifications/features.md` Phase 37 に 3B/3C/3D 非採用（#65 クローズ）。
 2. `docs/superpowers/specs/2026-11-26-phase37-share-view-link-design.md` 見送り・決めたこと・非目標を #65 クローズに更新。
 3. `ROADMAP.md` で #65 完了。次の見送り #66。
-4. `cd client && npm run verify`。
+4. `docs/architecture/overview.md` の Phase 37 非目標を追随。
+5. `docs/setup/share-setup.md`・`browser-test-cases.md` AP 前提の見送り表記を更新。
+6. `cd client && npm run verify`。
