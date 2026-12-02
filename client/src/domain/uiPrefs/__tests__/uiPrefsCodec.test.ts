@@ -19,13 +19,73 @@ describe("decodeUiPrefs", () => {
     const raw = JSON.stringify({
       version: 1,
       wheelZoomSensitivity: 0.004,
+      showMinimap: true,
     });
     const dockLayout = createDefaultDockLayout();
     expect(decodeUiPrefs(raw)).toEqual({
-      prefs: { version: 1, wheelZoomSensitivity: 0.004, dockLayout },
+      prefs: {
+        version: 1,
+        wheelZoomSensitivity: 0.004,
+        dockLayout,
+        showMinimap: true,
+      },
       repaired: false,
-      document: { version: 1, wheelZoomSensitivity: 0.004, dockLayout },
+      document: {
+        version: 1,
+        wheelZoomSensitivity: 0.004,
+        showMinimap: true,
+        dockLayout,
+      },
     });
+  });
+
+  it("showMinimap 欠落は true に補完し repaired: true", () => {
+    const raw = JSON.stringify({
+      version: 1,
+      wheelZoomSensitivity: 0.004,
+    });
+    const result = decodeUiPrefs(raw);
+    expect(result.repaired).toBe(true);
+    expect(result.prefs.showMinimap).toBe(true);
+    expect(result.document.showMinimap).toBe(true);
+  });
+
+  it("showMinimap: false は保持する", () => {
+    const raw = JSON.stringify({
+      version: 1,
+      wheelZoomSensitivity: 0.004,
+      showMinimap: false,
+    });
+    const result = decodeUiPrefs(raw);
+    expect(result.repaired).toBe(false);
+    expect(result.prefs.showMinimap).toBe(false);
+    expect(result.document.showMinimap).toBe(false);
+  });
+
+  it('showMinimap が非 boolean（"no"）のときは true に補完し repaired: true', () => {
+    const raw = JSON.stringify({
+      version: 1,
+      wheelZoomSensitivity: 0.004,
+      showMinimap: "no",
+    });
+    const result = decodeUiPrefs(raw);
+    expect(result.repaired).toBe(true);
+    expect(result.prefs.showMinimap).toBe(true);
+    expect(result.document.showMinimap).toBe(true);
+  });
+
+  it("showMinimap は encode / decode 往復で復元される", () => {
+    const document = {
+      version: 1,
+      wheelZoomSensitivity: 0.004,
+      showMinimap: false,
+      dockLayout: createDefaultDockLayout(),
+    };
+    const encoded = encodeUiPrefs(document);
+    const result = decodeUiPrefs(encoded);
+    expect(result.prefs.showMinimap).toBe(false);
+    expect(result.document.showMinimap).toBe(false);
+    expect(result.repaired).toBe(false);
   });
 
   it("破損JSONは既定値へ repaired: true", () => {
@@ -41,18 +101,21 @@ describe("decodeUiPrefs", () => {
     const raw = JSON.stringify({
       version: 1,
       wheelZoomSensitivity: 0.003,
+      showMinimap: true,
       futureFlag: true,
     });
     const result = decodeUiPrefs(raw);
     expect(result.document).toEqual({
       version: 1,
       wheelZoomSensitivity: 0.003,
+      showMinimap: true,
       futureFlag: true,
       dockLayout,
     });
     expect(encodeUiPrefs(result.document)).toBe(JSON.stringify({
       version: 1,
       wheelZoomSensitivity: 0.003,
+      showMinimap: true,
       futureFlag: true,
       dockLayout,
     }));
@@ -85,6 +148,7 @@ describe("decodeUiPrefs", () => {
     const raw = JSON.stringify({
       version: 1,
       wheelZoomSensitivity: 0.006,
+      showMinimap: true,
     });
     const result = decodeUiPrefs(raw);
     expect(result.repaired).toBe(false);
@@ -96,6 +160,7 @@ describe("decodeUiPrefs", () => {
     const raw = JSON.stringify({
       version: 1,
       wheelZoomSensitivity: 0.01,
+      showMinimap: true,
     });
     const result = decodeUiPrefs(raw);
     expect(result.repaired).toBe(false);

@@ -67,6 +67,7 @@ describe("UiPrefsV1.dockLayout", () => {
       version: 1,
       wheelZoomSensitivity: 0.004,
       dockLayout: { visibleSlotIds: ["undoRedo", "collab", "share"] },
+      showMinimap: true,
     };
     const encoded = encodeUiPrefs({ ...prefs });
     const result = decodeUiPrefs(encoded);
