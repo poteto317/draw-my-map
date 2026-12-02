@@ -27,6 +27,7 @@ describe("uiPrefsStorage", () => {
       version: 1,
       wheelZoomSensitivity: 0.004,
       dockLayout,
+      showMinimap: true,
     });
     expect(operations).toEqual([
       {

@@ -5,6 +5,7 @@ import {
   DEFAULT_WHEEL_ZOOM_SENSITIVITY,
   MAX_WHEEL_ZOOM_SENSITIVITY,
   MIN_WHEEL_ZOOM_SENSITIVITY,
+  resolveShowMinimap,
 } from "@/domain/uiPrefs/uiPrefsModel";
 
 describe("clampWheelZoomSensitivity", () => {
@@ -32,12 +33,26 @@ describe("clampWheelZoomSensitivity", () => {
   });
 });
 
+describe("resolveShowMinimap", () => {
+  it("boolean はそのまま返す", () => {
+    expect(resolveShowMinimap(true)).toBe(true);
+    expect(resolveShowMinimap(false)).toBe(false);
+  });
+
+  it("非 boolean は fallback（既定 true）へ倒す", () => {
+    expect(resolveShowMinimap(undefined)).toBe(true);
+    expect(resolveShowMinimap("no")).toBe(true);
+    expect(resolveShowMinimap(1, false)).toBe(false);
+  });
+});
+
 describe("createDefaultUiPrefs", () => {
   it("version 1 と既定感度を返す", () => {
     expect(createDefaultUiPrefs()).toEqual({
       version: 1,
       wheelZoomSensitivity: DEFAULT_WHEEL_ZOOM_SENSITIVITY,
       dockLayout: createDefaultDockLayout(),
+      showMinimap: true,
     });
   });
 });

@@ -4,6 +4,7 @@ import {
   clampWheelZoomSensitivity,
   createDefaultUiPrefs,
   DEFAULT_WHEEL_ZOOM_SENSITIVITY,
+  resolveShowMinimap,
   type UiPrefsV1,
 } from "./uiPrefsModel";
 
@@ -36,6 +37,7 @@ function prefsFromDocument(document: Record<string, unknown>): UiPrefsV1 {
     version: 1,
     wheelZoomSensitivity: sensitivity,
     dockLayout: normalizeDockLayout(document.dockLayout),
+    showMinimap: resolveShowMinimap(document.showMinimap),
   };
 }
 
@@ -84,6 +86,12 @@ export function decodeUiPrefs(raw: string | null): DecodeUiPrefsResult {
     repaired = true;
   }
 
+  const rawShowMinimap = document.showMinimap;
+  if (typeof rawShowMinimap !== "boolean") {
+    document.showMinimap = createDefaultUiPrefs().showMinimap;
+    repaired = true;
+  }
+
   return {
     prefs: prefsFromDocument(document),
     repaired,
@@ -101,5 +109,6 @@ export function encodeUiPrefs(document: Record<string, unknown>): string {
     dockLayout: {
       visibleSlotIds: [...prefs.dockLayout.visibleSlotIds],
     },
+    showMinimap: prefs.showMinimap,
   });
 }

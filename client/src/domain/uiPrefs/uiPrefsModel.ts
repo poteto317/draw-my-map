@@ -15,6 +15,7 @@ export type UiPrefsV1 = {
   readonly wheelZoomSensitivity: number;
   /** 読込欠落時も normalize で補完され、常に正規化済み */
   readonly dockLayout: DockLayoutPrefs;
+  readonly showMinimap: boolean;
 };
 
 export function clampWheelZoomSensitivity(value: number): number {
@@ -27,10 +28,19 @@ export function clampWheelZoomSensitivity(value: number): number {
   );
 }
 
+/** boolean 以外は fallback（decode 既定は true）へ倒す */
+export function resolveShowMinimap(
+  value: unknown,
+  fallback: boolean = true,
+): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
 export function createDefaultUiPrefs(): UiPrefsV1 {
   return {
     version: 1,
     wheelZoomSensitivity: DEFAULT_WHEEL_ZOOM_SENSITIVITY,
     dockLayout: createDefaultDockLayout(),
+    showMinimap: true,
   };
 }

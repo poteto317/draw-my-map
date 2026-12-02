@@ -32,6 +32,7 @@ describe("useUiPrefs", () => {
 
     expect(result.current.prefs.wheelZoomSensitivity).toBe(0.005);
     expect(result.current.prefs.dockLayout).toEqual(dockLayout);
+    expect(result.current.prefs.showMinimap).toBe(true);
     expect(operations.at(-1)).toEqual({
       type: "setItem",
       key: UI_PREFS_STORAGE_KEY,
@@ -39,6 +40,7 @@ describe("useUiPrefs", () => {
         version: 1,
         wheelZoomSensitivity: 0.005,
         dockLayout,
+        showMinimap: true,
       }),
     });
   });
@@ -85,6 +87,7 @@ describe("useUiPrefs", () => {
         version: 1,
         wheelZoomSensitivity: DEFAULT_WHEEL_ZOOM_SENSITIVITY,
         dockLayout: { visibleSlotIds: ["undoRedo", "voiceInput", "collab"] },
+        showMinimap: true,
       }),
     });
   });
@@ -104,5 +107,114 @@ describe("useUiPrefs", () => {
     });
 
     expect(result.current.prefs.dockLayout).toEqual(before);
+  });
+
+  it("setShowMinimap(false) で prefs と storage が false になり感度・dock は残る", () => {
+    const { storage, operations } = createRecordingStorage({
+      initial: {
+        [UI_PREFS_STORAGE_KEY]: JSON.stringify({
+          version: 1,
+          wheelZoomSensitivity: 0.004,
+          showMinimap: true,
+          dockLayout: { visibleSlotIds: ["undoRedo", "voiceInput"] },
+        }),
+      },
+    });
+    const { result } = renderHook(() => useUiPrefs(storage));
+
+    act(() => {
+      result.current.setShowMinimap(false);
+    });
+
+    expect(result.current.prefs.showMinimap).toBe(false);
+    expect(result.current.prefs.wheelZoomSensitivity).toBe(0.004);
+    expect(result.current.prefs.dockLayout).toEqual({
+      visibleSlotIds: ["undoRedo", "voiceInput"],
+    });
+    expect(operations.at(-1)).toEqual({
+      type: "setItem",
+      key: UI_PREFS_STORAGE_KEY,
+      value: JSON.stringify({
+        version: 1,
+        wheelZoomSensitivity: 0.004,
+        showMinimap: false,
+        dockLayout: { visibleSlotIds: ["undoRedo", "voiceInput"] },
+      }),
+    });
+  });
+
+  it("書き込み失敗でもメモリ上の showMinimap は更新する", () => {
+    const { storage } = createRecordingStorage({
+      failSetItem: () => true,
+    });
+    const { result } = renderHook(() => useUiPrefs(storage));
+
+    act(() => {
+      result.current.setShowMinimap(false);
+    });
+
+    expect(result.current.prefs.showMinimap).toBe(false);
+  });
+
+  it("setWheelZoomSensitivity のあと showMinimap が落ちない", () => {
+    const { storage, operations } = createRecordingStorage({
+      initial: {
+        [UI_PREFS_STORAGE_KEY]: JSON.stringify({
+          version: 1,
+          wheelZoomSensitivity: 0.004,
+          showMinimap: false,
+          dockLayout: createDefaultDockLayout(),
+        }),
+      },
+    });
+    const { result } = renderHook(() => useUiPrefs(storage));
+
+    act(() => {
+      result.current.setWheelZoomSensitivity(0.005);
+    });
+
+    expect(result.current.prefs.showMinimap).toBe(false);
+    expect(operations.at(-1)).toEqual({
+      type: "setItem",
+      key: UI_PREFS_STORAGE_KEY,
+      value: JSON.stringify({
+        version: 1,
+        wheelZoomSensitivity: 0.005,
+        showMinimap: false,
+        dockLayout: createDefaultDockLayout(),
+      }),
+    });
+  });
+
+  it("setDockLayout のあと showMinimap が落ちない", () => {
+    const { storage, operations } = createRecordingStorage({
+      initial: {
+        [UI_PREFS_STORAGE_KEY]: JSON.stringify({
+          version: 1,
+          wheelZoomSensitivity: 0.004,
+          showMinimap: false,
+          dockLayout: createDefaultDockLayout(),
+        }),
+      },
+    });
+    const { result } = renderHook(() => useUiPrefs(storage));
+
+    act(() => {
+      result.current.setDockLayout({
+        visibleSlotIds: ["undoRedo", "collab"],
+      });
+    });
+
+    expect(result.current.prefs.showMinimap).toBe(false);
+    expect(operations.at(-1)).toEqual({
+      type: "setItem",
+      key: UI_PREFS_STORAGE_KEY,
+      value: JSON.stringify({
+        version: 1,
+        wheelZoomSensitivity: 0.004,
+        showMinimap: false,
+        dockLayout: { visibleSlotIds: ["undoRedo", "collab"] },
+      }),
+    });
   });
 });
