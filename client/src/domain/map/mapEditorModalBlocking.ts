@@ -19,6 +19,7 @@ export type MapEditorModalBlockingInput = {
   readonly shareDialogOpen: boolean;
   readonly commentsDialogOpen: boolean;
   readonly dockCustomizeOpen: boolean;
+  readonly settingsOpen: boolean;
 };
 
 /** モーダル／パレットが1つでも開いていれば編集入口を止める（L-061 と音声 dialog-open ガードの正本） */
@@ -41,5 +42,6 @@ export function resolveMapEditorModalsBlockEditing(input: MapEditorModalBlocking
     || input.persistenceConfirmOpen
     || input.shareDialogOpen
     || input.commentsDialogOpen
-    || input.dockCustomizeOpen;
+    || input.dockCustomizeOpen
+    || input.settingsOpen;
 }

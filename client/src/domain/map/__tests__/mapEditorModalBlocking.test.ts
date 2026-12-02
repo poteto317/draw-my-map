@@ -23,6 +23,7 @@ const allClosed: MapEditorModalBlockingInput = {
   shareDialogOpen: false,
   commentsDialogOpen: false,
   dockCustomizeOpen: false,
+  settingsOpen: false,
 };
 
 describe("resolveMapEditorModalsBlockEditing", () => {
@@ -37,6 +38,7 @@ describe("resolveMapEditorModalsBlockEditing", () => {
     ["persistenceConfirmOpen", "persistenceConfirmOpen"],
     ["commentsDialogOpen", "commentsDialogOpen"],
     ["dockCustomizeOpen", "dockCustomizeOpen"],
+    ["settingsOpen", "settingsOpen"],
   ] as const)("%s だけ真なら true", (_label, key) => {
     expect(resolveMapEditorModalsBlockEditing({ ...allClosed, [key]: true })).toBe(true);
   });
