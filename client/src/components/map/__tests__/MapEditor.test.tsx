@@ -114,6 +114,7 @@ type RenderEditorOptions = {
   storage?: TestStorageSession;
   dialogMouseClickedAtRef?: RefObject<number | null>;
   onSaveCurrentAsNewMap?: (name: string, snapshotJson: string) => MapLibraryOperationResult;
+  collabJoinToken?: string | null;
 };
 
 async function renderEditor({
@@ -125,6 +126,7 @@ async function renderEditor({
   storage = createTestStorageSession(),
   dialogMouseClickedAtRef = { current: null },
   onSaveCurrentAsNewMap,
+  collabJoinToken = null,
 }: RenderEditorOptions = {}) {
   const rendered = await renderReady(
     <MapEditor
@@ -159,6 +161,7 @@ async function renderEditor({
       onShareDialogOpenChange={() => {}}
       onShareRequest={() => {}}
       onShareLogin={() => {}}
+      collabJoinToken={collabJoinToken}
     />,
   );
   mockStageBounds(stageContainer());
@@ -2078,5 +2081,137 @@ describe("ミニマップの配線", () => {
     await user.click(screen.getByRole("button", { name: "アウトライン" }));
 
     expect(screen.queryByRole("group", { name: "ミニマップ" })).not.toBeInTheDocument();
+  });
+
+  it("ヘッダー「設定」でダイアログを開き、aria-expanded が開閉に連動する", async () => {
+    const user = userEvent.setup();
+    await renderEditor();
+
+    const settings = screen.getByRole("button", { name: "設定" });
+    expect(settings).toHaveAttribute("type", "button");
+    expect(settings).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("dialog", { name: "設定" })).not.toBeInTheDocument();
+
+    await user.click(settings);
+    expect(settings).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("dialog", { name: "設定" })).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole("dialog", { name: "設定" })).getByRole("button", { name: "閉じる" }));
+    expect(settings).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("dialog", { name: "設定" })).not.toBeInTheDocument();
+  });
+
+  it("設定 open 中は根を inert にして Ctrl+Z・Delete がマップを変えない", async () => {
+    const user = userEvent.setup();
+    await renderEditor({ shortcutsEnabled: true });
+    addNodeAt(300, 200);
+    expect(exportedMap().nodes).toHaveLength(1);
+    selectLastNode();
+    expect(screen.getByRole("button", { name: "元に戻す" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "設定" }));
+    const dialog = screen.getByTestId("app-settings-dialog");
+    const root = editorRoot();
+    // jsdom は inert でイベントを止めないため、属性とショートカット停止を分けて確かめる
+    expect(root).toHaveAttribute("inert");
+    expect(root.contains(dialog)).toBe(false);
+
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "z", metaKey: true });
+    fireEvent.keyDown(window, { key: "Delete" });
+
+    expect(screen.getByTestId("app-settings-dialog")).toBeInTheDocument();
+    expect(exportedMap().nodes).toHaveLength(1);
+
+    await user.click(within(dialog).getByRole("button", { name: "閉じる" }));
+    expect(root).not.toHaveAttribute("inert");
+    // open 中の Undo／Delete が効いていない（ノードも履歴も消費されていない）
+    expect(exportedMap().nodes).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "元に戻す" })).toBeEnabled();
+  });
+
+  it("設定でミニマップ OFF すると消え、ON で復帰する", async () => {
+    const user = userEvent.setup();
+    await renderEditor();
+    addNodeAt(300, 200);
+    expect(screen.getByRole("group", { name: "ミニマップ" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "設定" }));
+    await user.click(screen.getByRole("checkbox", { name: "ミニマップを表示" }));
+    await user.click(within(screen.getByRole("dialog", { name: "設定" })).getByRole("button", { name: "閉じる" }));
+
+    expect(screen.queryByRole("group", { name: "ミニマップ" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "設定" }));
+    await user.click(screen.getByRole("checkbox", { name: "ミニマップを表示" }));
+    await user.click(within(screen.getByRole("dialog", { name: "設定" })).getByRole("button", { name: "閉じる" }));
+
+    expect(screen.getByRole("group", { name: "ミニマップ" })).toBeInTheDocument();
+  });
+
+  it("アウトラインでは showMinimap が ON でもミニマップを出さない", async () => {
+    const user = userEvent.setup();
+    await renderEditor();
+    addNodeAt(300, 200);
+
+    await user.click(screen.getByRole("button", { name: "アウトライン" }));
+    expect(screen.queryByRole("group", { name: "ミニマップ" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "設定" }));
+    expect(screen.getByRole("checkbox", { name: "ミニマップを表示" })).toBeChecked();
+    await user.click(within(screen.getByRole("dialog", { name: "設定" })).getByRole("button", { name: "閉じる" }));
+
+    expect(screen.queryByRole("group", { name: "ミニマップ" })).not.toBeInTheDocument();
+  });
+
+  it("collabJoinToken 付きでは設定ボタンを出さない", async () => {
+    await renderEditor({ collabJoinToken: "join-token" });
+    expect(screen.queryByRole("button", { name: "設定" })).not.toBeInTheDocument();
+  });
+
+  it("設定を通常閉じするとフォーカスが設定トリガーへ戻る", async () => {
+    const user = userEvent.setup();
+    await renderEditor();
+
+    const settings = screen.getByRole("button", { name: "設定" });
+    await user.click(settings);
+    await user.click(within(screen.getByRole("dialog", { name: "設定" })).getByRole("button", { name: "閉じる" }));
+
+    await waitFor(() => {
+      expect(settings).toHaveFocus();
+    });
+  });
+
+  it("設定→Dock 経由で閉じたあとも設定トリガーへ戻り、設定は自動再開しない", async () => {
+    const user = userEvent.setup();
+    await renderEditor();
+
+    const settings = screen.getByRole("button", { name: "設定" });
+    await user.click(settings);
+    await user.click(
+      within(screen.getByRole("dialog", { name: "設定" })).getByRole("button", {
+        name: "Dock の表示をカスタマイズ…",
+      }),
+    );
+
+    expect(screen.queryByRole("dialog", { name: "設定" })).not.toBeInTheDocument();
+    const dockDialog = screen.getByRole("dialog", { name: "Dock のカスタマイズ" });
+    await user.click(within(dockDialog).getByRole("button", { name: "キャンセル" }));
+
+    await waitFor(() => {
+      expect(settings).toHaveFocus();
+    });
+    expect(screen.queryByRole("dialog", { name: "設定" })).not.toBeInTheDocument();
+  });
+
+  it("AppSettingsDialog に dialogMouseClickedAtRef を配線する", async () => {
+    const dialogMouseClickedAtRef: RefObject<number | null> = { current: null };
+    const user = userEvent.setup();
+    await renderEditor({ dialogMouseClickedAtRef });
+
+    await user.click(screen.getByRole("button", { name: "設定" }));
+    expect(dialogMouseClickedAtRef.current).toBeNull();
+    fireEvent.click(screen.getByTestId("app-settings-dialog"), { detail: 1 });
+    expect(dialogMouseClickedAtRef.current).not.toBeNull();
   });
 });

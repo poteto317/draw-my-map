@@ -16,6 +16,8 @@ type AppHeaderProps = {
   isNarrowViewport: boolean;
   userChoseMapOnNarrow: boolean;
   operationNotices?: ReactNode;
+  /** 「使い方」直前に描画する設定入口（省略時は出さない） */
+  settingsControl?: ReactNode;
 };
 
 export function AppHeader({
@@ -30,6 +32,7 @@ export function AppHeader({
   isNarrowViewport,
   userChoseMapOnNarrow,
   operationNotices,
+  settingsControl,
 }: AppHeaderProps) {
   return (
     <header
@@ -67,6 +70,7 @@ export function AppHeader({
           disabled={layoutModeDisabled}
         />
         {layoutDirectionControls}
+        {settingsControl}
         <a
           href="/help"
           className="shrink-0 text-sm text-zinc-600 underline-offset-2 hover:underline dark:text-zinc-300"

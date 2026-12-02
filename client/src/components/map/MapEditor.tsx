@@ -85,10 +85,13 @@ import { useNodes } from "@/hooks/useNodes";
 import { useNodePins } from "@/hooks/useNodePins";
 import { usePartsLibrary } from "@/hooks/usePartsLibrary";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { AppSettingsDialog } from "@/components/layout/AppSettingsDialog";
 import { AppWorkspace } from "@/components/layout/AppWorkspace";
 import { EditorDock } from "@/components/layout/EditorDock";
 import { DockCustomizeDialog } from "@/components/layout/DockCustomizeDialog";
+import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { buildEditorDockSlots } from "@/components/map/buildEditorDockSlots";
+import { useAppSettingsSession } from "@/hooks/useAppSettingsSession";
 import { useDockCustomizeSession } from "@/hooks/useDockCustomizeSession";
 import { NodeImportanceSelector } from "@/components/layout/NodeImportanceSelector";
 import { DepthLimitControl } from "@/components/layout/DepthLimitControl";
@@ -437,11 +440,32 @@ export function MapEditor({
     resetRevision,
     resetScale: INITIAL_VIEWPORT.scale,
   });
-  const { prefs: uiPrefs, setWheelZoomSensitivity, setDockLayout } = useUiPrefs();
+  const { prefs: uiPrefs, setWheelZoomSensitivity, setDockLayout, setShowMinimap } = useUiPrefs();
   const dockCustomize = useDockCustomizeSession({
     visibleSlotIds: uiPrefs.dockLayout.visibleSlotIds,
     setDockLayout,
   });
+  const {
+    open: settingsOpen,
+    settingsButtonRef,
+    openSettings,
+    closeSettings,
+  } = useAppSettingsSession();
+  /** Dock 閉鎖後の戻り先。設定経由なら設定トリガー、Dock ボタン経由ならカスタマイズボタン */
+  const [dockFocusReturn, setDockFocusReturn] = useState<"dock" | "settings">("dock");
+  const openDockCustomizeFromDock = useCallback(() => {
+    setDockFocusReturn("dock");
+    dockCustomize.openCustomize();
+  }, [dockCustomize.openCustomize]);
+  const openDockCustomizeFromSettings = useCallback(() => {
+    setDockFocusReturn("settings");
+    closeSettings();
+    dockCustomize.openCustomize();
+  }, [closeSettings, dockCustomize.openCustomize]);
+  const dockCustomizeInitialFocusRef =
+    dockFocusReturn === "settings"
+      ? settingsButtonRef
+      : dockCustomize.customizeButtonRef;
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? null;
   const selectedRelation = useMemo(() => {
     if (canvasSelection.type !== "relation") return null;
@@ -1242,6 +1266,7 @@ export function MapEditor({
     shareDialogOpen,
     commentsDialogOpen: commentsDialog.open,
     dockCustomizeOpen: dockCustomize.open,
+    settingsOpen,
   });
   const voiceExclusiveStopRequested = resolveVoiceExclusiveStopRequested({
     modalBlockingVoiceStart: editorModalsBlockEditing,
@@ -2445,6 +2470,21 @@ export function MapEditor({
               </button>
             </div>
           )}
+          settingsControl={
+            collabJoinToken ? null : (
+              <button
+                ref={settingsButtonRef}
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={settingsOpen}
+                onClick={openSettings}
+                onKeyDown={preventRepeatedActivationClick}
+                className="shrink-0 rounded-md bg-zinc-100 px-3 py-1 text-sm text-zinc-700 transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:bg-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-600"
+              >
+                設定
+              </button>
+            )
+          }
           operationNotices={hasOperationNotice(operationNotices)
             ? <MapOperationNoticeList notices={operationNotices} />
             : null}
@@ -2581,7 +2621,7 @@ export function MapEditor({
                 dialogMouseClickedAtRef={dialogMouseClickedAtRef}
                 onContextMenuOpenChange={setContextMenuOpen}
               />
-              {viewportFrame !== null && (
+              {viewMode === "map" && uiPrefs.showMinimap && viewportFrame !== null && (
                 <Minimap
                   nodes={displayState.displayNodes}
                   visibleNodeIds={displayState.visibleNodeIds}
@@ -2710,11 +2750,22 @@ export function MapEditor({
         )}
         <EditorDock
           slots={dockSlots}
-          onCustomize={dockCustomize.openCustomize}
+          onCustomize={openDockCustomizeFromDock}
           customizeButtonRef={dockCustomize.customizeButtonRef}
           isNarrowViewport={isNarrowViewport}
         />
       </div>
+      <AppSettingsDialog
+        open={settingsOpen}
+        showMinimap={uiPrefs.showMinimap}
+        onShowMinimapChange={setShowMinimap}
+        wheelZoomSensitivity={uiPrefs.wheelZoomSensitivity}
+        onWheelZoomSensitivityChange={setWheelZoomSensitivity}
+        onOpenDockCustomize={openDockCustomizeFromSettings}
+        onClose={closeSettings}
+        dialogMouseClickedAtRef={dialogMouseClickedAtRef}
+        initialFocusRef={settingsButtonRef}
+      />
       <DockCustomizeDialog
         open={dockCustomize.open}
         draftVisibleSlotIds={dockCustomize.draftVisibleSlotIds}
@@ -2723,7 +2774,7 @@ export function MapEditor({
         onCancel={dockCustomize.cancelCustomize}
         onResetDefault={dockCustomize.resetDraftToDefault}
         dialogMouseClickedAtRef={dialogMouseClickedAtRef}
-        initialFocusRef={dockCustomize.customizeButtonRef}
+        initialFocusRef={dockCustomizeInitialFocusRef}
       />
       {branchExtract.screen === "open" && (
         <BranchExtractDialog
