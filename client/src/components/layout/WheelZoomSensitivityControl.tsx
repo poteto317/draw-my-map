@@ -7,6 +7,8 @@ import {
 type WheelZoomSensitivityControlProps = {
   value: number;
   onChange: (value: number) => void;
+  /** 省略時は `wheel-zoom-sensitivity`。設定ダイアログなど id 衝突回避用 */
+  id?: string;
 };
 
 export function formatWheelZoomSensitivityValue(value: number): string {
@@ -16,17 +18,18 @@ export function formatWheelZoomSensitivityValue(value: number): string {
 export function WheelZoomSensitivityControl({
   value,
   onChange,
+  id = "wheel-zoom-sensitivity",
 }: WheelZoomSensitivityControlProps) {
   return (
     <div className="flex shrink-0 items-center gap-2">
       <label
-        htmlFor="wheel-zoom-sensitivity"
+        htmlFor={id}
         className="text-sm text-zinc-600 dark:text-zinc-400"
       >
         ズーム感度
       </label>
       <input
-        id="wheel-zoom-sensitivity"
+        id={id}
         type="range"
         aria-label="ズーム感度"
         min={MIN_WHEEL_ZOOM_SENSITIVITY}

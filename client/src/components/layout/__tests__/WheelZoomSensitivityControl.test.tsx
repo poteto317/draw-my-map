@@ -19,4 +19,34 @@ describe("WheelZoomSensitivityControl", () => {
 
     expect(onChange).toHaveBeenCalledWith(0.004);
   });
+
+  it("任意 id を渡すと input と label の htmlFor が同じ id になる（省略時は既定）", () => {
+    const { rerender } = render(
+      <WheelZoomSensitivityControl value={0.0025} onChange={jest.fn()} />,
+    );
+    expect(screen.getByLabelText("ズーム感度")).toHaveAttribute(
+      "id",
+      "wheel-zoom-sensitivity",
+    );
+    expect(screen.getByText("ズーム感度", { selector: "label" })).toHaveAttribute(
+      "for",
+      "wheel-zoom-sensitivity",
+    );
+
+    rerender(
+      <WheelZoomSensitivityControl
+        id="app-settings-wheel-zoom-sensitivity"
+        value={0.0025}
+        onChange={jest.fn()}
+      />,
+    );
+    expect(screen.getByLabelText("ズーム感度")).toHaveAttribute(
+      "id",
+      "app-settings-wheel-zoom-sensitivity",
+    );
+    expect(screen.getByText("ズーム感度", { selector: "label" })).toHaveAttribute(
+      "for",
+      "app-settings-wheel-zoom-sensitivity",
+    );
+  });
 });
