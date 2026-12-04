@@ -531,3 +531,37 @@ describe("純関数契約", () => {
     expect(source).not.toMatch(/require\(["'][^"']*pixi/i);
   });
 });
+
+describe("Shift リサイズの対角固定と比率の限界", () => {
+  it.each([
+    ["ne", { x: 420, y: 180 }, { x: 100, y: 180, width: 240, height: 120 }],
+    ["nw", { x: 60, y: 100 }, { x: 60, y: 180, width: 240, height: 120 }],
+    ["sw", { x: 60, y: 320 }, { x: 60, y: 200, width: 240, height: 120 }],
+  ] as const)("%s はポインターの矩形に収まる比率を選び、対角を固定する", (handle, pointer, expected) => {
+    expect(resizeNodeFromHandle({ start: START, handle, pointer, shiftKey: true })).toEqual(expected);
+  });
+
+  it("幅を上限まで縮めても高さが足りなければ、高さの上限から幅を決める", () => {
+    expect(resizeNodeFromHandle({
+      start: { x: 30, y: 50, width: 200, height: 400 },
+      handle: "e",
+      pointer: { x: 2030, y: 400 },
+      shiftKey: true,
+    })).toEqual({ x: 30, y: 50, width: 300, height: NODE_RESIZE_MAX_HEIGHT });
+  });
+
+  it("開始比率の維持と寸法制約が両立しない場合は既存の矩形を保つ", () => {
+    const start = { x: 10, y: 20, width: 600, height: 20 };
+    expect(resizeNodeFromHandle({
+      start, handle: "e", pointer: { x: 30010, y: 20 }, shiftKey: true,
+    })).toEqual(start);
+  });
+
+  it("確定対象が見つからないかロック済みなら矩形を返さない", () => {
+    const locked = createTestNode({ id: 1, locked: true, ...START });
+    const input = { startNodes: [locked], next: { ...START, width: 300 }, layoutMode: "manual" as const };
+    expect(resolveNodeResizeCommit({ ...input, id: 2 })).toBeNull();
+    expect(resolveNodeResizeCommit({ ...input, id: locked.id })).toBeNull();
+    expect(locked.width).toBe(START.width);
+  });
+});

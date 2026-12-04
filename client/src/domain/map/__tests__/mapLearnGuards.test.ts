@@ -70,3 +70,45 @@ describe("mapLearnGuards", () => {
     expect(learnRevealMutationOutcomeMessage("node-missing")).toBe(MAP_LEARN_MESSAGES.selectOne);
   });
 });
+describe("学習開始・開示・リセットの境界", () => {
+  it("外部削除と競合を学習中・プレゼン再生中より優先する", () => {
+    const active = { ...guards, learningActive: true, playingPresentation: true };
+    expect(resolveLearnStartBlocked({ ...active, hasConflict: true, isExternallyDeleted: true }))
+      .toBe("externally-deleted");
+    expect(resolveLearnStartBlocked({ ...active, hasConflict: true })).toBe("conflict");
+    expect(resolveLearnStartBlocked({ ...active, playingPresentation: false })).toBe("already-learning");
+    expect(resolveLearnStartBlocked(guards)).toBeNull();
+
+    expect(learnStartBlockedMessage("externally-deleted")).toBe(MAP_LEARN_MESSAGES.externallyDeleted);
+    expect(learnStartBlockedMessage("conflict")).toBe(MAP_LEARN_MESSAGES.conflict);
+    expect(learnStartBlockedMessage("already-learning")).toBe(MAP_LEARN_MESSAGES.alreadyLearning);
+  });
+
+  it.each([
+    [[], [], "no-selection"],
+    [[2], [], "no-selection"],
+    [[1], [1, 2], "already-revealed"],
+    [[1], [2], null],
+  ] as const)("選択 %j と開示済み集合 %j でノード 1 の開示を判定する (%s)", (selectedNodeIds, revealed, reason) => {
+    expect(resolveLearnRevealBlocked({ ...guards, learningActive: true, selectedNodeIds }, 1, new Set<number>(revealed)))
+      .toBe(reason);
+  });
+
+  it.each([
+    [{ isExternallyDeleted: true, hasConflict: true }, "externally-deleted", MAP_LEARN_MESSAGES.externallyDeleted],
+    [{ hasConflict: true }, "conflict", MAP_LEARN_MESSAGES.conflict],
+    [{ learningActive: false }, "not-learning", MAP_LEARN_MESSAGES.notLearning],
+  ] as const)("リセットとカード生成のブロック理由を通知文に反映する (%j)", (changes, reason, message) => {
+    const input = { ...guards, learningActive: true, ...changes };
+    expect(resolveLearnResetBlocked(input)).toBe(reason);
+    expect(resolveLearnGenerateBlocked(input)).toBe(reason);
+    expect(learnResetMutationOutcomeMessage(reason)).toBe(message);
+    expect(learnGenerateMutationOutcomeMessage(reason)).toBe(message);
+  });
+
+  it("有効な学習セッションのリセットを許可し、生成対象なしを案内する", () => {
+    expect(resolveLearnResetBlocked({ ...guards, learningActive: true })).toBeNull();
+    expect(learnGenerateMutationOutcomeMessage("no-cards")).toBe(MAP_LEARN_MESSAGES.noReviewCards);
+    expect(learnRevealMutationOutcomeMessage("already-revealed")).toBe(MAP_LEARN_MESSAGES.alreadyRevealed);
+  });
+});
