@@ -1,9 +1,12 @@
 import { TextDecoder, TextEncoder } from "util";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { useMapEditorCollab } from "@/hooks/useMapEditorCollab";
+import { useMapEditorCollab, type UseMapEditorCollabOptions } from "@/hooks/useMapEditorCollab";
 import type { CollabApiClient } from "@/services/collab/collabApiClient";
 import type { CollabWsTransport } from "@/services/collab/collabWsSession";
 import { COLLAB_RECONNECT_GRACE_MS } from "@/domain/collab/collabConnectionTypes";
+
+import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
+import type { MapDocumentV3 } from "@/types/mapDocument";
 
 Object.assign(globalThis, { TextEncoder, TextDecoder });
 
@@ -17,29 +20,32 @@ const mockReadPresenceMaps = jest.fn(() => ({
   remoteViewports: new Map<string, { x: number; y: number }>(),
 }));
 
-jest.mock("@/services/collab/collabDocumentSession", () => {
-  const undo = {
-    undo: jest.fn(() => false),
-    redo: jest.fn(() => false),
-    canUndo: jest.fn(() => false),
-    canRedo: jest.fn(() => false),
-    destroy: jest.fn(),
-  };
-  return {
-    createCollabDocumentSession: () => ({
-      doc: {},
-      undo,
-      handleMessage: jest.fn(),
-      pushLocalDocument: jest.fn(() => true),
-      readDocument: jest.fn(() => null),
-      setLocalAwareness: mockSetLocalAwareness,
-      readParticipants: mockReadParticipants,
-      readPresenceMaps: mockReadPresenceMaps,
-      onRemoteOrUndoDocument: jest.fn(() => () => {}),
-      destroy: mockDocumentSessionDestroy,
-    }),
-  };
-});
+const mockUndo = {
+  undo: jest.fn(() => false),
+  redo: jest.fn(() => false),
+  canUndo: jest.fn(() => false),
+  canRedo: jest.fn(() => false),
+  destroy: jest.fn(),
+};
+const mockReadDocument = jest.fn<MapDocumentV3 | null, []>(() => null);
+const mockPushLocalDocument = jest.fn<boolean, [MapDocumentV3]>(() => true);
+const mockOnProjection = jest.fn<() => void, [(document: MapDocumentV3) => void]>(() => () => {});
+const mockHandleMessage = jest.fn<void, [Uint8Array, (data: Uint8Array) => void]>();
+
+jest.mock("@/services/collab/collabDocumentSession", () => ({
+  createCollabDocumentSession: () => ({
+    doc: {},
+    undo: mockUndo,
+    handleMessage: mockHandleMessage,
+    pushLocalDocument: mockPushLocalDocument,
+    readDocument: mockReadDocument,
+    setLocalAwareness: mockSetLocalAwareness,
+    readParticipants: mockReadParticipants,
+    readPresenceMaps: mockReadPresenceMaps,
+    onRemoteOrUndoDocument: mockOnProjection,
+    destroy: mockDocumentSessionDestroy,
+  }),
+}));
 
 function createApi(overrides: Partial<CollabApiClient> = {}): CollabApiClient {
   return {
@@ -744,5 +750,236 @@ describe("useMapEditorCollab（L-166）", () => {
       expect(result.current.collabSession.status).toBe("active");
     });
     expect(mockSetLocalAwareness).not.toHaveBeenCalled();
+  });
+});
+
+describe("useMapEditorCollab のセッション操作", () => {
+  const document: MapDocumentV3 = { version: 3, layoutMode: "manual", nodes: [] };
+  const documentJson = JSON.stringify(document);
+  const session = { userId: "u1", email: "a@example.com", displayName: null };
+
+  function setup(overrides: Partial<UseMapEditorCollabOptions> = {}) {
+    const transport = createTransport();
+    const close = jest.spyOn(transport, "close");
+    const send = jest.spyOn(transport, "send");
+    const api = overrides.api ?? createApi();
+    const { result, rerender, unmount } = renderHook(
+      (options: Partial<UseMapEditorCollabOptions>) => useMapEditorCollab({
+        mapId: "m1",
+        shareSession: session,
+        getDocumentJson: () => documentJson,
+        getSharedMapId: () => null,
+        getStartGuard: () => baseGuard,
+        createTransport: () => transport,
+        api,
+        ...options,
+      }),
+      { initialProps: overrides },
+    );
+    const acceptTicket = () => act(() => {
+      transport.handlers.onOpen?.();
+      transport.handlers.onMessage?.(new Uint8Array([1]));
+    });
+    const start = async () => {
+      const outcome = await act(async () => result.current.onStartCollab());
+      expect(outcome).toEqual({ ok: true, value: { sessionId: "s1" } });
+      acceptTicket();
+    };
+    return { result, rerender, unmount, transport, api, start, acceptTicket, close, send };
+  }
+
+  beforeEach(() => {
+    mockReadDocument.mockReset().mockReturnValue(null);
+    mockPushLocalDocument.mockReset().mockReturnValue(true);
+    mockOnProjection.mockClear();
+    mockHandleMessage.mockReset();
+    mockSetLocalAwareness.mockClear();
+    for (const callback of [mockUndo.undo, mockUndo.redo, mockUndo.canUndo, mockUndo.canRedo]) {
+      callback.mockReset().mockReturnValue(false);
+    }
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("未ログインでは招待を保留し、開始・終了・退出・文書操作を拒否する", async () => {
+    const { result, rerender, api, acceptTicket } = setup({ shareSession: null, joinToken: "invite" });
+    expect(result.current.startDisabledReason).toBe(COLLAB_MESSAGES.startUnauthenticated);
+    await expect(result.current.onStartCollab()).resolves.toEqual({ ok: false, reason: "unauthenticated" });
+    await expect(result.current.onLeaveCollab()).resolves.toEqual({ ok: false, reason: "busy" });
+    await expect(result.current.onEndCollab()).resolves.toEqual({ ok: false, reason: "busy" });
+    expect(result.current.pushLocalDocumentJson(documentJson)).toBe(false);
+    expect(result.current.yjsUndo()).toBe(false);
+    expect(result.current.yjsRedo()).toBe(false);
+    expect(api.startSession).not.toHaveBeenCalled();
+    expect(api.joinSession).not.toHaveBeenCalled();
+    expect(mockPushLocalDocument).not.toHaveBeenCalled();
+
+    await act(async () => rerender({ shareSession: session, joinToken: "invite" }));
+    expect(api.joinSession).toHaveBeenCalledTimes(1);
+    expect(api.joinSession).toHaveBeenCalledWith({ token: "invite" });
+    acceptTicket();
+    expect(result.current.collabSession).toEqual({ status: "active", sessionId: "s1", role: "editor" });
+    await expect(result.current.onEndCollab()).resolves.toEqual({ ok: false, reason: "busy" });
+    expect(api.endSession).not.toHaveBeenCalled();
+  });
+
+  it("招待の初回失敗を表示し、自動で繰り返さず手動再試行する", async () => {
+    const value = { sessionId: "s-new", ticket: "t-new", wsUrl: "wss://example.test/collab/s-new" };
+    const joinSession = jest.fn<ReturnType<CollabApiClient["joinSession"]>, Parameters<CollabApiClient["joinSession"]>>()
+      .mockResolvedValueOnce({ ok: false, reason: "not-found" })
+      .mockResolvedValueOnce({ ok: false, reason: "storage-error" })
+      .mockResolvedValueOnce({ ok: true, value });
+    const api = createApi({ joinSession });
+    const { result, acceptTicket } = setup({ joinToken: "invite", api });
+    await waitFor(() => expect(result.current.collabSession).toEqual({ status: "error", error: "not-found" }));
+    expect(result.current.notice?.kind).toBe("error");
+    expect(joinSession).toHaveBeenCalledTimes(1);
+
+    const retryFailure = await act(async () => result.current.onRetryCollab());
+    expect(retryFailure).toEqual({
+      ok: false, reason: "storage-error",
+    });
+    expect(result.current.collabSession).toEqual({ status: "error", error: "storage-error" });
+    const retrySuccess = await act(async () => result.current.onRetryCollab());
+    expect(retrySuccess).toEqual({
+      ok: true, value: { sessionId: "s-new" },
+    });
+    expect(joinSession.mock.calls).toEqual([
+      [{ token: "invite" }], [{ token: "invite" }], [{ token: "invite" }],
+    ]);
+    acceptTicket();
+    expect(result.current.collabSession).toEqual({ status: "active", sessionId: "s-new", role: "editor" });
+    expect(result.current.notice?.message).toBe(COLLAB_MESSAGES.joinSuccess);
+  });
+
+  it("退出 API の失敗では接続を維持し、既に参加行が無ければ退出を完了する", async () => {
+    const leaveSession = jest.fn<ReturnType<CollabApiClient["leaveSession"]>, [string]>()
+      .mockResolvedValueOnce({ ok: false, reason: "storage-error" })
+      .mockResolvedValueOnce({ ok: false, reason: "not-found" });
+    const { result, start, close } = setup({ api: createApi({ leaveSession }) });
+    await start();
+
+    const leaveFailure = await act(async () => result.current.onLeaveCollab());
+    expect(leaveFailure).toEqual({
+      ok: false, reason: "storage-error",
+    });
+    expect(result.current.collabSession.status).toBe("active");
+    expect(result.current.notice?.kind).toBe("error");
+    expect(close).not.toHaveBeenCalled();
+
+    const leaveSuccess = await act(async () => result.current.onLeaveCollab());
+    expect(leaveSuccess).toEqual({ ok: true, value: undefined });
+    expect(leaveSession.mock.calls).toEqual([["s1"], ["s1"]]);
+    expect(result.current.collabSession).toEqual({ status: "idle" });
+    expect(result.current.notice?.message).toBe(COLLAB_MESSAGES.leaveSuccess);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("開始失敗後に接続先の ID が無ければ、退出は UI だけ初期化する", async () => {
+    const api = createApi({
+      startSession: jest.fn(async () => ({ ok: false as const, reason: "seed-failed" })),
+    });
+    const { result } = setup({ api });
+    await act(async () => result.current.onStartCollab());
+    expect(result.current.collabSession).toEqual({ status: "error", error: "seed-failed" });
+    const leaveOutcome = await act(async () => result.current.onLeaveCollab());
+    expect(leaveOutcome).toEqual({ ok: true, value: undefined });
+    expect(api.leaveSession).not.toHaveBeenCalled();
+    expect(result.current.collabSession).toEqual({ status: "idle" });
+  });
+
+  it("終了 API 失敗時は active を保ち、空の終了文書は適用せず共有も尋ねない", async () => {
+    const endSession = jest.fn<ReturnType<CollabApiClient["endSession"]>, [string]>()
+      .mockResolvedValueOnce({ ok: false, reason: "storage-error" })
+      .mockResolvedValueOnce({ ok: true, value: { documentJson: "" } });
+    const onApplyEndedDocument = jest.fn();
+    const onAskPublishAfterEnd = jest.fn();
+    const { result, start } = setup({
+      api: createApi({ endSession }), onApplyEndedDocument, onAskPublishAfterEnd,
+    });
+    await start();
+    const endFailure = await act(async () => result.current.onEndCollab());
+    expect(endFailure).toEqual({
+      ok: false, reason: "storage-error",
+    });
+    expect(result.current.collabSession.status).toBe("active");
+    expect(result.current.notice?.kind).toBe("error");
+    const endSuccess = await act(async () => result.current.onEndCollab());
+    expect(endSuccess).toEqual({ ok: true, value: undefined });
+    expect(endSession.mock.calls).toEqual([["s1"], ["s1"]]);
+    expect(result.current.collabSession.status).toBe("idle");
+    expect(onApplyEndedDocument).not.toHaveBeenCalled();
+    expect(onAskPublishAfterEnd).not.toHaveBeenCalled();
+  });
+
+  it("文書の同期と Undo/Redo の成否を反映し、マップ切替で履歴と接続を破棄する", async () => {
+    const onYjsDocument = jest.fn();
+    mockReadDocument.mockReturnValue(document);
+    const { result, start, rerender, transport, send, api } = setup({
+      onYjsDocument,
+      getSharedMapId: () => "shared",
+    });
+    await start();
+    expect(api.startSession).toHaveBeenCalledWith({ localMapId: "m1", sharedMapId: "shared", documentJson });
+    expect(onYjsDocument).toHaveBeenCalledWith(document);
+    expect(result.current.pushLocalDocumentJson("{")).toBe(false);
+    expect(mockPushLocalDocument).not.toHaveBeenCalled();
+
+    mockPushLocalDocument.mockReturnValueOnce(false);
+    expect(result.current.pushLocalDocumentJson(documentJson)).toBe(false);
+    mockUndo.canUndo.mockReturnValueOnce(true);
+    act(() => { expect(result.current.pushLocalDocumentJson(documentJson)).toBe(true); });
+    expect(mockPushLocalDocument).toHaveBeenLastCalledWith(expect.objectContaining(document));
+    expect(result.current.canYjsUndo).toBe(true);
+
+    expect(result.current.yjsUndo()).toBe(false);
+    expect(result.current.yjsRedo()).toBe(false);
+    mockUndo.undo.mockReturnValueOnce(true);
+    mockUndo.canRedo.mockReturnValueOnce(true);
+    act(() => { expect(result.current.yjsUndo()).toBe(true); });
+    expect(result.current.canYjsRedo).toBe(true);
+    mockUndo.redo.mockReturnValueOnce(true);
+    mockUndo.canUndo.mockReturnValueOnce(true);
+    act(() => { expect(result.current.yjsRedo()).toBe(true); });
+    expect(result.current.canYjsUndo).toBe(true);
+    expect(result.current.canYjsRedo).toBe(false);
+
+    const fromRemote: MapDocumentV3 = { ...document, layoutMode: "auto" };
+    const inbound = new Uint8Array([5]);
+    const reply = new Uint8Array([8]);
+    mockHandleMessage.mockImplementationOnce((_data, respond) => respond(reply));
+    act(() => transport.handlers.onMessage?.(inbound));
+    expect(mockHandleMessage).toHaveBeenLastCalledWith(inbound, expect.any(Function));
+    expect(send).toHaveBeenLastCalledWith(reply);
+    act(() => mockOnProjection.mock.lastCall?.[0](fromRemote));
+    expect(onYjsDocument).toHaveBeenLastCalledWith(fromRemote);
+
+    rerender({ mapId: "m2" });
+    expect(result.current).toMatchObject({
+      collabSession: { status: "idle" }, canYjsUndo: false, canYjsRedo: false, notice: null,
+      participants: [], participantsState: "ready",
+    });
+    expect(result.current.pushLocalDocumentJson(documentJson)).toBe(false);
+  });
+
+  it("ticket 再取得失敗は 2 秒後に再試行し、切替で再試行を取り消す", async () => {
+    jest.useFakeTimers();
+    const reissueTicket = jest.fn(async () => ({ ok: false as const, reason: "storage-error" }));
+    const { result, start, transport, rerender } = setup({ api: createApi({ reissueTicket }) });
+    await start();
+    await act(async () => transport.handlers.onClose?.());
+    expect(result.current.collabSession.status).toBe("reconnecting");
+    expect(reissueTicket.mock.calls).toHaveLength(1);
+    await act(async () => jest.advanceTimersByTimeAsync(1999));
+    expect(reissueTicket.mock.calls).toHaveLength(1);
+    await act(async () => jest.advanceTimersByTimeAsync(1));
+    expect(reissueTicket.mock.calls).toHaveLength(2);
+
+    rerender({ mapId: "next" });
+    await act(async () => jest.advanceTimersByTimeAsync(4000));
+    expect(reissueTicket.mock.calls).toHaveLength(2);
+    expect(result.current.collabSession.status).toBe("idle");
   });
 });

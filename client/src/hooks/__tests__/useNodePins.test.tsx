@@ -348,3 +348,72 @@ describe("useNodePins", () => {
     });
   });
 });
+
+describe("useNodePins の読み書き失敗と復旧", () => {
+  function storageWithPins(pins: NodePin[], failSetItem?: () => boolean) {
+    return createRecordingStorage({
+      initial: {
+        [NODE_PINS_STORAGE_KEY]: encodeNodePinsStore(
+          withMapPins(createEmptyNodePinsStore(), MAP_ID, pins),
+        ),
+      },
+      failSetItem,
+    }).storage;
+  }
+
+  it("現在のマップに存在しない選択ノードを登録しない", () => {
+    const { hook, storage, publishNotice } = setup({ selectedNodeId: 99 });
+
+    act(() => {
+      expect(hook.result.current.registerPin()).toEqual({ ok: false, reason: "missing-node" });
+    });
+
+    expect(storage.getItem(NODE_PINS_STORAGE_KEY)).toBeNull();
+    expect(publishNotice).toHaveBeenCalledWith({ kind: "error", message: "ピン先のノードが見つかりません。" });
+  });
+
+  it("削除の書き込みが失敗したら一覧と保存済みピンを保持する", () => {
+    const storage = storageWithPins([SAMPLE_PIN], () => true);
+    const { hook, publishNotice } = setup({ storage });
+
+    act(() => {
+      expect(hook.result.current.deletePin(1)).toEqual({ ok: false, reason: "quota-exceeded" });
+    });
+
+    expect(hook.result.current.pins).toEqual([SAMPLE_PIN]);
+    expect(readPins(storage, MAP_ID)).toEqual({ status: "ok", pins: [SAMPLE_PIN], repaired: false });
+    expect(publishNotice.mock.calls).toEqual([[{
+      kind: "error", message: "保存容量が足りないためピンを保存できません。",
+    }]]);
+  });
+
+  it("読込時の修復保存が失敗しても存在しないノードのピンは表示しない", () => {
+    const stalePin = { nodeId: 99, createdAt: NOW };
+    const storage = storageWithPins([SAMPLE_PIN, stalePin], () => true);
+    const { hook, publishNotice } = setup({ storage });
+
+    expect(hook.result.current.pinnedNodeIds).toEqual(new Set([1]));
+    expect(readPins(storage, MAP_ID)).toEqual({ status: "ok", pins: [SAMPLE_PIN, stalePin], repaired: false });
+    expect(publishNotice.mock.calls).toEqual([[{
+      kind: "error", message: "保存容量が足りないためピンを保存できません。",
+    }]]);
+  });
+
+  it.each([true, false])("ジャンプ時の再読込で不在ピンを除去する（書き戻し成功=%s）", (canWrite) => {
+    let failWrites = false;
+    const storage = storageWithPins([SAMPLE_PIN], () => failWrites);
+    const { hook, navigateToNode, publishNotice } = setup({ storage });
+    const stalePin = { nodeId: 99, createdAt: NOW };
+    writePins(storage, MAP_ID, [SAMPLE_PIN, stalePin]);
+    failWrites = !canWrite;
+
+    act(() => {
+      expect(hook.result.current.jumpToPin(99)).toEqual({ ok: false, reason: "pin-missing" });
+    });
+
+    expect(hook.result.current.pins).toEqual([SAMPLE_PIN]);
+    expect(navigateToNode).not.toHaveBeenCalled();
+    expect(readPins(storage, MAP_ID)).toMatchObject({ pins: canWrite ? [SAMPLE_PIN] : [SAMPLE_PIN, stalePin] });
+    expect(publishNotice.mock.calls.map(([notice]) => notice.kind)).toEqual(canWrite ? ["warning", "error"] : ["error"]);
+  });
+});

@@ -419,3 +419,152 @@ describe("useVoiceInput", () => {
     expect(result.current.listening).toBe(false);
   });
 });
+describe("useVoiceInput の開始・停止・復帰", () => {
+  function setupSpeech(overrides: Partial<Parameters<typeof useVoiceInput>[0]> = {}) {
+    const recognition = createRecognitionMock();
+    const insertForest = jest.fn<InsertForestResult, Parameters<Parameters<typeof useVoiceInput>[0]["insertForest"]>>(
+      () => ({ ok: true, rootId: 8, count: 1 }),
+    );
+    const selectNode = jest.fn();
+    const onInsertSuccess = jest.fn();
+    const onStoppedExclusive = jest.fn();
+    const onRecognitionError = jest.fn();
+    const options = {
+      selectedNodeId: null,
+      selectedNodeIds: [],
+      insertForest,
+      selectNode,
+      onInsertSuccess,
+      onStoppedExclusive,
+      onRecognitionError,
+      adapterOptions: { createInstance: () => recognition },
+      fetchImpl: mockSttFetch(),
+      ...overrides,
+    };
+    const hook = renderHook(() => useVoiceInput(options));
+    return { ...hook, recognition, insertForest, selectNode, onInsertSuccess, onStoppedExclusive, onRecognitionError };
+  }
+
+  it("途中結果を表示して消せる。停止の種類ごとにコールバックを切り替える", async () => {
+    const { result, recognition, onStoppedExclusive } = setupSpeech();
+    act(() => result.current.stopForExclusive());
+    expect(onStoppedExclusive).not.toHaveBeenCalled();
+    await act(async () => result.current.toggle());
+    expect(result.current.listening).toBe(true);
+    act(() => recognition.onresult?.({
+      results: [{ isFinal: false, 0: { transcript: "変換中" } }],
+    }));
+    expect(result.current.interimTranscript).toBe("変換中");
+    act(() => result.current.clearInterim());
+    expect(result.current.interimTranscript).toBe("");
+
+    act(() => result.current.toggle());
+    expect(result.current.listening).toBe(false);
+    expect(recognition.stop).toHaveBeenCalledTimes(1);
+    expect(onStoppedExclusive).not.toHaveBeenCalled();
+    await act(async () => {
+      expect(await result.current.start({ voiceInputAvailable: true })).toBe(true);
+    });
+    act(() => recognition.onresult?.({
+      results: [{ isFinal: false, 0: { transcript: "停止で消える" } }],
+    }));
+    act(() => result.current.stopForExclusive());
+    expect(onStoppedExclusive).toHaveBeenCalledTimes(1);
+    expect(recognition.stop).toHaveBeenCalledTimes(2);
+    expect(result.current).toMatchObject({ listening: false, interimTranscript: "" });
+    expect(recognition.onresult).toBeNull();
+  });
+
+  it("挿入拒否は自動再開を抑制し、リセット後は次の終了で認識を再開する", async () => {
+    const { result, recognition, insertForest, selectNode, onInsertSuccess } = setupSpeech({
+      selectedNodeId: 3,
+      selectedNodeIds: [3, 4],
+    });
+    insertForest.mockReturnValueOnce({ ok: false, reason: "placement-failed" });
+    await act(async () => { await result.current.start(); });
+    act(() => recognition.emitFinal("置けない"));
+    expect(insertForest).toHaveBeenCalledWith([{ label: "置けない", parentIndex: null }], { kind: "root" });
+    expect(selectNode).not.toHaveBeenCalled();
+    expect(onInsertSuccess).not.toHaveBeenCalled();
+    expect(result.current.suppressedAfterFailure).toBe(true);
+    act(() => recognition.emitEnd());
+    expect(recognition.start).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.resetAfterFailure());
+    expect(result.current.suppressedAfterFailure).toBe(false);
+    act(() => recognition.emitEnd());
+    expect(recognition.start).toHaveBeenCalledTimes(2);
+    act(() => recognition.emitFinal("復帰"));
+    expect(selectNode).toHaveBeenCalledWith(8);
+    expect(onInsertSuccess).toHaveBeenCalledWith(8);
+  });
+
+  it("中断は途中結果を消し、認識エラーとして通知しない", async () => {
+    const { result, recognition, onRecognitionError } = setupSpeech();
+    await act(async () => { await result.current.start(); });
+    act(() => recognition.onresult?.({
+      results: [{ isFinal: false, 0: { transcript: "途中" } }],
+    }));
+    act(() => recognition.onerror?.({ error: "aborted" }));
+    expect(result.current).toMatchObject({ listening: false, interimTranscript: "" });
+    expect(recognition.onend).toBeNull();
+    expect(onRecognitionError).not.toHaveBeenCalled();
+  });
+
+  it("STT が利用不可なら明示の可否と実際のバックエンド有無を確認する", async () => {
+    const { result } = setupSpeech({ adapterOptions: { createInstance: () => null } });
+    await act(async () => {
+      expect(await result.current.refreshVoiceAvailability()).toBe(false);
+      expect(await result.current.start()).toBe(false);
+      expect(await result.current.start({ voiceInputAvailable: true })).toBe(false);
+    });
+    expect(result.current).toMatchObject({ speechSupported: false, listening: false });
+  });
+
+  it("ブラウザー音声の開始例外を audio-capture として通知する", async () => {
+    const { result, recognition, onRecognitionError } = setupSpeech();
+    jest.mocked(recognition.start).mockImplementationOnce(() => { throw new Error("start failed"); });
+    await act(async () => {
+      expect(await result.current.start()).toBe(false);
+    });
+    expect(onRecognitionError).toHaveBeenCalledWith("audio-capture");
+    expect(result.current.listening).toBe(false);
+  });
+
+  it("可否検査後にブラウザー音声が利用できなくなれば開始を拒否する", async () => {
+    const recognition = createRecognitionMock();
+    const createInstance = jest.fn<BrowserSpeechRecognition | null, []>()
+      .mockReturnValueOnce(recognition).mockReturnValue(null);
+    const { result } = setupSpeech({ adapterOptions: { createInstance } });
+    expect(result.current.webSpeechSupported).toBe(true);
+    await act(async () => {
+      expect(await result.current.start()).toBe(false);
+    });
+    expect(result.current.listening).toBe(false);
+    expect(recognition.start).not.toHaveBeenCalled();
+  });
+
+  it("ブラウザー音声の network エラーで代替経路も無ければ元のエラーを通知する", async () => {
+    const { result, recognition, onRecognitionError } = setupSpeech({
+      fetchImpl: mockSttFetch(true),
+    });
+    await act(async () => { await result.current.start(); });
+    await act(async () => recognition.onerror?.({ error: "network" }));
+    expect(result.current.listening).toBe(false);
+    expect(onRecognitionError).toHaveBeenCalledTimes(1);
+    expect(onRecognitionError).toHaveBeenCalledWith("network");
+  });
+
+  it("サーバー STT が利用可能でもブラウザーに録音手段が無ければ開始を拒否する", async () => {
+    const { result, onRecognitionError } = setupSpeech({
+      adapterOptions: { createInstance: () => null },
+      fetchImpl: mockSttFetch(true),
+    });
+    await waitFor(() => expect(result.current.speechSupported).toBe(true));
+    await act(async () => {
+      expect(await result.current.start()).toBe(false);
+    });
+    expect(result.current.listening).toBe(false);
+    expect(onRecognitionError).not.toHaveBeenCalled();
+  });
+});

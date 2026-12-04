@@ -644,3 +644,92 @@ describe("MapStage context menu follow-up press", () => {
     expect(notPrevented).toBe(true);
   });
 });
+
+describe("MapStage の配置・構造メニュー", () => {
+  it.each(["関連線で結ぶ", "グループ化"])("複数選択を維持したまま「%s」を実行する", async (label) => {
+    const onSelectNode = jest.fn();
+    const onConnectRelation = jest.fn();
+    const onCreateGroup = jest.fn();
+    const { getByLabelText, getByRole, queryByRole } = await renderReady(
+      <MapStage
+        {...defaultProps}
+        learnDisplay={inactiveLearnDisplay}
+        taskProgress={new Map()}
+        nodes={sampleNodes}
+        selectedNodeId={1}
+        selectedNodeIds={[1, 2]}
+        onSelectNode={onSelectNode}
+        onConnectRelation={onConnectRelation}
+        onCreateGroup={onCreateGroup}
+      />,
+    );
+    const container = getByLabelText("マップキャンバス");
+    mockStageBounds(container);
+
+    fireEvent.contextMenu(container, { clientX: 100, clientY: 60 });
+    fireEvent.click(getByRole("menuitem", { name: label }));
+
+    expect(onSelectNode).not.toHaveBeenCalled();
+    if (label === "関連線で結ぶ") {
+      expect(onConnectRelation.mock.calls).toEqual([[1, 2]]);
+      expect(onCreateGroup).not.toHaveBeenCalled();
+    } else {
+      expect(onCreateGroup.mock.calls).toEqual([[[1, 2]]]);
+      expect(onConnectRelation).not.toHaveBeenCalled();
+    }
+    expect(queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("選択した枝の子孫だけをグループ化し、別ルートを含めない", async () => {
+    const onCreateGroup = jest.fn();
+    const { getByLabelText, getByRole, queryByRole } = await renderReady(
+      <MapStage
+        {...defaultProps}
+        learnDisplay={inactiveLearnDisplay}
+        taskProgress={new Map()}
+        nodes={[
+          sampleNodes[0]!,
+          { ...sampleNodes[1]!, parentId: 1 },
+          createTestNode({ id: 3, parentId: 2, x: 400, y: 100 }),
+          createTestNode({ id: 4, x: 400, y: 300 }),
+        ]}
+        selectedNodeId={1}
+        onCreateGroup={onCreateGroup}
+      />,
+    );
+    const container = getByLabelText("マップキャンバス");
+    mockStageBounds(container);
+
+    fireEvent.contextMenu(container, { clientX: 100, clientY: 60 });
+    fireEvent.click(getByRole("menuitem", { name: "この枝をグループ化" }));
+
+    expect(onCreateGroup.mock.calls).toEqual([[[1, 2, 3]]]);
+    expect(queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["位置を固定", false, true],
+    ["固定を解除", true, false],
+  ] as const)("「%s」で選択ノードの固定を切り替える", async (label, pinnedBefore, pinnedAfter) => {
+    const onSetNodeLayoutPinned = jest.fn();
+    const { getByLabelText, getByRole, queryByRole } = await renderReady(
+      <MapStage
+        {...defaultProps}
+        learnDisplay={inactiveLearnDisplay}
+        taskProgress={new Map()}
+        nodes={[{ ...sampleNodes[0]!, layoutPinned: pinnedBefore ? true : undefined }]}
+        selectedNodeId={1}
+        onGenerateIllustration={jest.fn()}
+        onSetNodeLayoutPinned={onSetNodeLayoutPinned}
+      />,
+    );
+    const container = getByLabelText("マップキャンバス");
+    mockStageBounds(container);
+
+    fireEvent.contextMenu(container, { clientX: 100, clientY: 60 });
+    fireEvent.click(getByRole("menuitem", { name: label }));
+
+    expect(onSetNodeLayoutPinned.mock.calls).toEqual([[1, pinnedAfter]]);
+    expect(queryByRole("menu")).not.toBeInTheDocument();
+  });
+});
