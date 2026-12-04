@@ -19,3 +19,7 @@ describe("encodeSyncUpdate", () => {
     syncProtocol.readSyncMessage(decoder, encoder, new Y.Doc(), null);
   });
 });
+
+it.each([[[]], [[0x80]]])("不完全なメッセージ種別 %j を unknown として扱う", (bytes) => {
+  expect(classifyMessage(Uint8Array.from(bytes))).toBe("unknown");
+});

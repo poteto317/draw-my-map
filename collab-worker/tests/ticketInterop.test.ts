@@ -1,3 +1,5 @@
+/// <reference types="node" />
+
 /**
  * Next（node:crypto）と Worker（Web Crypto）の HMAC が一致することを固定ベクタで確認。
  * ベクタは client の issueCollabTicket と同アルゴリズムで生成したもの。
