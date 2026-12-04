@@ -1,0 +1,72 @@
+/** @jest-environment node */
+import { COLLAB_RECONNECT_GRACE_MS } from "@/domain/collab/collabConnectionTypes";
+import {
+  COLLAB_AWARENESS_UPDATE_LIMIT,
+  COLLAB_DOC_UPDATE_LIMIT,
+  COLLAB_EMPTY_ROOM_TTL_MS,
+} from "@/domain/collab/collabRoomPolicy";
+import * as collab from "@/services/collab";
+import { createBrowserCollabWsTransport } from "@/services/collab/browserCollabWsTransport";
+import { createCollabWsSession } from "@/services/collab/collabWsSession";
+
+const SESSION = {
+  sessionId: "map/1 #",
+  ticket: "ticket",
+  wsUrl: "wss://example.com/collab",
+};
+
+it("共同編集の公開 API が接続ポリシーと WebSocket ファクトリーを再公開する", () => {
+  expect(collab.COLLAB_RECONNECT_GRACE_MS).toBe(COLLAB_RECONNECT_GRACE_MS);
+  expect(collab.COLLAB_AWARENESS_UPDATE_LIMIT).toBe(COLLAB_AWARENESS_UPDATE_LIMIT);
+  expect(collab.COLLAB_DOC_UPDATE_LIMIT).toBe(COLLAB_DOC_UPDATE_LIMIT);
+  expect(collab.COLLAB_EMPTY_ROOM_TTL_MS).toBe(COLLAB_EMPTY_ROOM_TTL_MS);
+  expect(collab.createBrowserCollabWsTransport).toBe(createBrowserCollabWsTransport);
+  expect(collab.createCollabWsSession).toBe(createCollabWsSession);
+});
+
+describe("createCollabApiClient", () => {
+  it.each([
+    ["startSession", "/api/collab/sessions", { localMapId: "map-1", sharedMapId: "share-1", seedFromArtifact: true }],
+    ["joinSession", "/api/collab/join", { token: "招待 / token" }],
+  ] as const)("%s は JSON で送信し接続チケットを返す", async (action, url, body) => {
+    const fetchImpl = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>().mockResolvedValue(Response.json({ ok: true, value: SESSION }));
+    const api = collab.createCollabApiClient(fetchImpl);
+
+    const result = await (action === "startSession" ? api.startSession(body) : api.joinSession(body));
+
+    expect(fetchImpl).toHaveBeenCalledWith(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(result).toEqual({ ok: true, value: SESSION });
+  });
+
+  it.each([
+    ["endSession", "/end", "POST", { documentJson: "{}" }],
+    ["leaveSession", "/leave", "POST", undefined],
+    ["getSession", "", "GET", {
+      id: SESSION.sessionId, localMapId: "map-1", sharedMapId: null, status: "active",
+      createdAt: "2026-12-03T00:00:00.000Z", endedAt: null, hasArtifact: false,
+    }],
+    ["reissueTicket", "/ticket", "POST", SESSION],
+  ] as const)("%s はセッション ID をパスの 1 セグメントとしてエンコードする", async (action, suffix, method, value) => {
+    const responseBody = value === undefined ? { ok: true } : { ok: true, value };
+    const fetchImpl = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>().mockResolvedValue(Response.json(responseBody));
+
+    const result = await collab.createCollabApiClient(fetchImpl)[action](SESSION.sessionId);
+
+    expect(fetchImpl).toHaveBeenCalledWith(`/api/collab/sessions/map%2F1%20%23${suffix}`, { method });
+    expect(result).toEqual(responseBody);
+  });
+
+  it("API の拒否理由と JSON 以外の応答を呼び出し側に返す", async () => {
+    const fetchImpl = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockResolvedValueOnce(Response.json({ ok: false, reason: "room-full", detail: "private" }, { status: 409 }))
+      .mockResolvedValueOnce(new Response("Gateway unavailable", { status: 502 }));
+    const api = collab.createCollabApiClient(fetchImpl);
+
+    await expect(api.joinSession({ token: "token" })).resolves.toEqual({ ok: false, reason: "room-full" });
+    await expect(api.getSession(SESSION.sessionId)).resolves.toEqual({ ok: false, reason: "invalid-response" });
+  });
+});

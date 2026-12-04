@@ -1,0 +1,86 @@
+/** @jest-environment node */
+import { createBrowserCollabWsTransport } from "@/services/collab/browserCollabWsTransport";
+
+class TestSocket extends EventTarget {
+  static readonly instances: TestSocket[] = [];
+  binaryType?: BinaryType;
+  readonly send = jest.fn();
+  readonly close = jest.fn();
+
+  constructor(readonly url: string) {
+    super();
+    TestSocket.instances.push(this);
+  }
+}
+
+function handlers() {
+  return { onOpen: jest.fn(), onMessage: jest.fn(), onClose: jest.fn(), onError: jest.fn() };
+}
+
+const originalSocket = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+
+beforeEach(() => {
+  TestSocket.instances.length = 0;
+  Object.defineProperty(globalThis, "WebSocket", { configurable: true, value: TestSocket });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  if (originalSocket) Object.defineProperty(globalThis, "WebSocket", originalSocket);
+  else Reflect.deleteProperty(globalThis, "WebSocket");
+});
+
+it("forwards connection events and normalizes text, buffer, and blob frames to bytes", async () => {
+  const transport = createBrowserCollabWsTransport();
+  const events = handlers();
+  transport.connect("wss://collab.example.test/session", events);
+
+  const [socket] = TestSocket.instances;
+  expect(socket.url).toBe("wss://collab.example.test/session");
+  expect(socket.binaryType).toBe("arraybuffer");
+
+  socket.dispatchEvent(new Event("open"));
+  socket.dispatchEvent(new MessageEvent("message", { data: "地図" }));
+  socket.dispatchEvent(new MessageEvent("message", { data: Uint8Array.of(1, 2).buffer }));
+  const blob = new Blob([Uint8Array.of(3, 4)]);
+  const blobBytes = blob.arrayBuffer();
+  jest.spyOn(blob, "arrayBuffer").mockReturnValue(blobBytes);
+  socket.dispatchEvent(new MessageEvent("message", { data: blob }));
+  socket.dispatchEvent(new MessageEvent("message", { data: 42 }));
+  socket.dispatchEvent(new Event("error"));
+  socket.dispatchEvent(new Event("close"));
+
+  await blobBytes;
+  expect(events.onOpen).toHaveBeenCalledTimes(1);
+  expect(events.onMessage.mock.calls).toEqual([
+    [new TextEncoder().encode("地図")],
+    [Uint8Array.of(1, 2)],
+    [Uint8Array.of(3, 4)],
+  ]);
+  expect(events.onError).toHaveBeenCalledWith("ws-error");
+  expect(events.onClose).toHaveBeenCalledTimes(1);
+});
+
+it("closes the previous connection and sends only on the active socket", () => {
+  const transport = createBrowserCollabWsTransport();
+  const payload = Uint8Array.of(1);
+  transport.send(payload);
+  transport.close();
+
+  transport.connect("wss://collab.example.test/first", handlers());
+  transport.send(payload);
+  transport.connect("wss://collab.example.test/second", handlers());
+  const [first, second] = TestSocket.instances;
+
+  expect(first.close).toHaveBeenCalledTimes(1);
+  expect(first.send).toHaveBeenCalledTimes(1);
+  const update = Uint8Array.of(2);
+  transport.send(update);
+  expect(second.send).toHaveBeenCalledWith(update);
+
+  transport.close();
+  transport.close();
+  transport.send(payload);
+  expect(second.close).toHaveBeenCalledTimes(1);
+  expect(second.send).toHaveBeenCalledTimes(1);
+});

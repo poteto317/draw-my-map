@@ -5,10 +5,18 @@ import {
   fetchAiAssistStatus,
   requestBranchSummary,
   requestChildCandidates,
+  requestClassifyReorder,
+  requestDuplicatePairs,
+  requestMissingPerspectives,
+  type ClassifyReorderSimLayout,
   requestImportanceSuggestions,
   type AiAssistClientErrorKind,
 } from "@/services/aiAssist/aiAssistClient";
 import type { AiBranchInput } from "@/domain/aiAssist/aiBranchInput";
+
+import { DEFAULT_LAYOUT_SPACING } from "@/domain/persistence/mapDocumentLayoutSpacing";
+import { DEFAULT_LAYOUT_NODE_FOREST_OPTIONS } from "@/domain/nodes/nodeAutoLayout";
+import { createTestNode } from "@/testing/createTestNode";
 
 const branch: AiBranchInput = {
   rootId: 1,
@@ -207,4 +215,75 @@ describe("describeAiAssistError", () => {
   it("設定の手順の場所を示す", () => {
     expect(describeAiAssistError("not-configured")).toContain("docs/setup/ai-assist-setup.md");
   });
+});
+
+describe("AI 補助の構造提案", () => {
+  const structureBranch: AiBranchInput = {
+    ...branch,
+    nodes: [...branch.nodes, { id: 3, parentId: 1, label: "子B", importance: "low" }],
+  };
+  const nodes = structureBranch.nodes.map((node) => createTestNode(node));
+  const layout: ClassifyReorderSimLayout = {
+    layoutMode: "manual",
+    spacing: DEFAULT_LAYOUT_SPACING,
+    layoutOptions: DEFAULT_LAYOUT_NODE_FOREST_OPTIONS,
+  };
+
+  it("分類・並べ替えの応答から枝内の妥当な変更を返す", async () => {
+    const move = { type: "reparent", nodeId: 3, newParentId: 2 };
+    const fetchImpl = jest.fn().mockResolvedValue(reply({
+      moves: [move, { type: "reparent", nodeId: 2, newParentId: 9 }],
+    }));
+
+    await expect(requestClassifyReorder(structureBranch, nodes, layout, options(fetchImpl)))
+      .resolves.toEqual([move]);
+    expect(fetchImpl).toHaveBeenCalledWith("/api/ai-assist/classify-reorder", expect.objectContaining({
+      body: JSON.stringify({ branch: structureBranch }),
+    }));
+  });
+
+  it("重複候補の送信にマップ ID と表示中の ID を含める", async () => {
+    const pair = { primaryId: 2, secondaryId: 3, reason: "類似" };
+    const fetchImpl = jest.fn().mockResolvedValue(reply({ pairs: [pair] }));
+    const visible = new Set([1, 2, 3]);
+
+    await expect(requestDuplicatePairs(structureBranch, nodes, visible, "map-a", options(fetchImpl)))
+      .resolves.toEqual([pair]);
+    expect(fetchImpl).toHaveBeenCalledWith("/api/ai-assist/duplicates", expect.objectContaining({
+      body: JSON.stringify({ branch: structureBranch, mapId: "map-a", visibleNodeIds: [1, 2, 3] }),
+    }));
+
+    fetchImpl.mockResolvedValue(reply({ pairs: [pair] }));
+    expect(await kindOf(requestDuplicatePairs(structureBranch, nodes, new Set([1, 2]), "map-a", options(fetchImpl))))
+      .toBe("invalid-output");
+  });
+
+  it("不足観点では親を持つ枝にだけ兄弟ノードの提案を許可する", async () => {
+    const items = [{ label: "利用者", placement: "sibling" }];
+    const fetchImpl = jest.fn().mockImplementation(() => Promise.resolve(reply({ items })));
+
+    await expect(requestMissingPerspectives(branch, true, options(fetchImpl))).resolves.toEqual(items);
+    expect(await kindOf(requestMissingPerspectives(branch, false, options(fetchImpl)))).toBe("invalid-output");
+    expect(fetchImpl).toHaveBeenCalledWith("/api/ai-assist/missing-perspectives", expect.objectContaining({
+      body: JSON.stringify({ branch }),
+    }));
+  });
+
+  it("有効な分類・並べ替えを含まない応答を拒否する", async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(reply({ moves: [] }));
+
+    expect(await kindOf(requestClassifyReorder(structureBranch, nodes, layout, options(fetchImpl))))
+      .toBe("invalid-output");
+  });
+});
+
+it.each([
+  [504, "timeout"],
+  [422, "refused"],
+  [413, "too-large"],
+  [400, "invalid-request"],
+] as const)("AI 補助のエラー本文が無ければ HTTP %i から %s に変換する", async (status, error) => {
+  const fetchImpl = jest.fn().mockResolvedValue(new Response("", { status }));
+
+  expect(await kindOf(fetchAiAssistStatus(options(fetchImpl)))).toBe(error);
 });
