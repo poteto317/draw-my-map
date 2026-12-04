@@ -1,0 +1,123 @@
+/** @jest-environment node */
+import { createMapDocument, serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
+import type { ShareSession } from "@/domain/share/shareSession";
+import { createCollabService } from "@/server/collab/collabService";
+import { createMemoryCollabRoomClient } from "@/server/collab/testing/memoryCollabRoomClient";
+import { createMemoryCollabStore } from "@/server/collab/testing/memoryCollabStore";
+import { createMemoryShareStore } from "@/server/share/testing/memoryShareStore";
+import { createTestNode } from "@/testing/createTestNode";
+
+const OWNER: ShareSession = { userId: "owner", email: "owner@example.com", displayName: null };
+const PARTICIPANT: ShareSession = { userId: "participant", email: "participant@example.com", displayName: null };
+const NOW = "2026-12-03T00:00:00.000Z";
+const SESSION_ID = "session-1";
+const documentJson = serializeMapDocument(createMapDocument([createTestNode({ id: 1 })], "manual"));
+
+function setup() {
+  const store = createMemoryCollabStore();
+  const shareStore = createMemoryShareStore();
+  const room = createMemoryCollabRoomClient({ ticketSecret: "ticket-secret" });
+  const service = createCollabService({
+    store, shareStore, room,
+    tokenSecret: "token-secret",
+    ticketSecret: "ticket-secret",
+    wsOrigin: "wss://example.com/",
+  });
+  return { service, store, shareStore, room };
+}
+
+it("既定の ID 生成を使う開始は一意の ID で部屋と参加者を作る", async () => {
+  const { service, store } = setup();
+  const first = await service.startSession(OWNER, { localMapId: "first", documentJson });
+  const second = await service.startSession(OWNER, { localMapId: "second", documentJson });
+  if (!first.ok || !second.ok) throw new Error("セッションを開始できなかった");
+
+  expect(first.value.sessionId).not.toBe(second.value.sessionId);
+  expect(first.value.wsUrl).toBe(`wss://example.com/collab/${first.value.sessionId}`);
+  await expect(store.getSession(first.value.sessionId)).resolves.toMatchObject({ localMapId: "first", status: "active" });
+  await expect(store.hasParticipant(first.value.sessionId, "owner")).resolves.toBe(true);
+});
+
+it.each([
+  ["", undefined, "invalid-request"],
+  ["local-1", "", "invalid-request"],
+  ["local-1", "unknown", "not-found"],
+  ["local-1", "foreign", "not-found"],
+  ["other-local", "own-share", "invalid-request"],
+])("開始時にローカル ID %j・共有 ID %j の不整合を拒否する", async (localMapId, sharedMapId, reason) => {
+  const { service, store, shareStore } = setup();
+  for (const [id, ownerUserId] of [["foreign", "participant"], ["own-share", "owner"]] as const) {
+    await shareStore.insertMap({
+      id, ownerUserId, localMapId: "local-1", title: "共有マップ",
+      createdAt: NOW, updatedAt: NOW, currentRevisionId: null,
+    });
+  }
+
+  await expect(service.startSession(OWNER, { localMapId, sharedMapId, documentJson }))
+    .resolves.toEqual({ ok: false, reason });
+  await expect(store.findOpenByOwnerAndLocalMapId("owner", localMapId)).resolves.toBeNull();
+});
+
+it("前回の退避がない場合は空の部屋を開始しない", async () => {
+  const { service, store } = setup();
+
+  await expect(service.startSession(OWNER, { localMapId: "local-1", seedFromArtifact: true }))
+    .resolves.toEqual({ ok: false, reason: "export-empty" });
+  await expect(store.findOpenByOwnerAndLocalMapId("owner", "local-1")).resolves.toBeNull();
+});
+
+it.each(["creating", "failed", "ended"] as const)("非アクティブな部屋（%s）は終了・退出・参加券再発行を受け付けない", async (status) => {
+  const { service, store } = setup();
+  await store.insertSession({
+    id: SESSION_ID, ownerUserId: "owner", localMapId: "local-1", sharedMapId: null,
+    status, createdAt: NOW, endedAt: status === "ended" ? NOW : null, artifactR2Key: null,
+  });
+  await store.addParticipant({ sessionId: SESSION_ID, userId: "participant", joinedAt: NOW });
+
+  await expect(service.endSession(OWNER, SESSION_ID)).resolves.toEqual({ ok: false, reason: "not-found" });
+  await expect(service.leaveSession(PARTICIPANT, SESSION_ID)).resolves.toEqual({ ok: false, reason: "not-found" });
+  await expect(service.reissueTicket(OWNER, SESSION_ID)).resolves.toEqual({ ok: false, reason: "not-found" });
+  await expect(store.hasParticipant(SESSION_ID, "participant")).resolves.toBe(true);
+});
+
+it("参加者でも作成中の部屋を取得できない", async () => {
+  const { service, store } = setup();
+  await store.insertSession({
+    id: SESSION_ID, ownerUserId: "owner", localMapId: "local-1", sharedMapId: null,
+    status: "creating", createdAt: NOW, endedAt: null, artifactR2Key: null,
+  });
+  await store.addParticipant({ sessionId: SESSION_ID, userId: "participant", joinedAt: NOW });
+
+  await expect(service.getSession(PARTICIPANT, SESSION_ID)).resolves.toEqual({ ok: false, reason: "not-found" });
+  await expect(service.getSession(OWNER, SESSION_ID)).resolves.toMatchObject({ ok: true, value: { status: "creating" } });
+});
+
+it("終了済み部屋の退避を再送しても既存のアーティファクトを保持する", async () => {
+  const { service, store } = setup();
+  const artifactKey = "artifact";
+  const original = Uint8Array.of(1, 2);
+  await store.insertSession({
+    id: SESSION_ID, ownerUserId: "owner", localMapId: "local-1", sharedMapId: null,
+    status: "ended", createdAt: NOW, endedAt: NOW, artifactR2Key: artifactKey,
+  });
+  await store.putArtifact(artifactKey, original);
+
+  await expect(service.ingestEvacuate(SESSION_ID, Uint8Array.of(3, 4)))
+    .resolves.toEqual({ ok: true, value: undefined });
+  await expect(store.getArtifact(artifactKey)).resolves.toEqual(original);
+  await expect(store.getSession(SESSION_ID)).resolves.toMatchObject({ endedAt: NOW, artifactR2Key: artifactKey });
+});
+
+it.each([
+  ["endSession", (service: ReturnType<typeof createCollabService>) => service.endSession(OWNER, SESSION_ID)],
+  ["leaveSession", (service: ReturnType<typeof createCollabService>) => service.leaveSession(OWNER, SESSION_ID)],
+  ["dropParticipant", (service: ReturnType<typeof createCollabService>) => service.dropParticipant(SESSION_ID, "owner")],
+  ["ingestEvacuate", (service: ReturnType<typeof createCollabService>) => service.ingestEvacuate(SESSION_ID, Uint8Array.of(1))],
+  ["getSession", (service: ReturnType<typeof createCollabService>) => service.getSession(OWNER, SESSION_ID)],
+  ["reissueTicket", (service: ReturnType<typeof createCollabService>) => service.reissueTicket(OWNER, SESSION_ID)],
+] as const)("%s のストレージ例外を storage-error に変換する", async (_, perform) => {
+  const { service, store } = setup();
+  jest.spyOn(store, "getSession").mockRejectedValueOnce(new Error("storage detail"));
+
+  await expect(perform(service)).resolves.toEqual({ ok: false, reason: "storage-error" });
+});

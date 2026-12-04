@@ -1,0 +1,103 @@
+/** @jest-environment node */
+
+import { createCloudflareCollabStore, type CollabStore } from "@/server/collab/collabStore";
+import type { CollabSessionRow, CollabSessionStatus } from "@/server/collab/collabTypes";
+import type { D1Client } from "@/services/share/d1Client";
+import type { R2Client } from "@/services/share/r2Client";
+
+const createdAt = "2026-12-03T01:00:00.000Z";
+const endedAt = "2026-12-03T02:00:00.000Z";
+const row = {
+  id: "session", owner_user_id: "owner", local_map_id: "local", shared_map_id: "shared",
+  status: "ended", artifact_r2_key: "artifact", created_at: createdAt, ended_at: endedAt,
+};
+const session: CollabSessionRow = {
+  id: "session", ownerUserId: "owner", localMapId: "local", sharedMapId: "shared",
+  status: "ended", artifactR2Key: "artifact", createdAt, endedAt,
+};
+
+function setup() {
+  const exec = jest.fn<ReturnType<D1Client["exec"]>, Parameters<D1Client["exec"]>>()
+    .mockResolvedValue({ results: [], meta: {} });
+  const r2 = {
+    putObject: jest.fn<ReturnType<R2Client["putObject"]>, Parameters<R2Client["putObject"]>>(),
+    getObject: jest.fn<ReturnType<R2Client["getObject"]>, Parameters<R2Client["getObject"]>>(),
+    deleteObject: jest.fn<ReturnType<R2Client["deleteObject"]>, Parameters<R2Client["deleteObject"]>>(),
+  };
+  return { store: createCloudflareCollabStore({ exec }, r2), exec, r2 };
+}
+
+describe("Cloudflare CollabStore", () => {
+  it("セッション作成時は所有者・ローカルマップ・共有先と未確定フィールドを保存する", async () => {
+    const { store, exec } = setup();
+    await store.insertSession({ ...session, status: "creating", artifactR2Key: null, endedAt: null });
+    expect(exec).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO collab_sessions"),
+      ["session", "owner", "local", "shared", "creating", null, createdAt, null],
+    );
+  });
+
+  it.each<[string, (store: CollabStore) => Promise<CollabSessionRow | null>, unknown[], RegExp, CollabSessionStatus]>([
+    ["ID", (store) => store.getSession("session"), ["session"], /WHERE id = \? LIMIT 1/, "failed"],
+    ["共有マップ", (store) => store.findActiveBySharedMapId("shared"), ["shared"], /WHERE shared_map_id = \? AND status = 'active'\s+ORDER BY created_at DESC LIMIT 1/, "active"],
+    ["所有者とローカルマップ", (store) => store.findOpenByOwnerAndLocalMapId("owner", "local"), ["owner", "local"], /WHERE owner_user_id = \? AND local_map_id = \?\s+AND status IN \('creating', 'active'\)\s+ORDER BY created_at DESC LIMIT 1/, "creating"],
+    ["終了済み成果物", (store) => store.findLatestEndedWithArtifact("owner", "local"), ["owner", "local"], /WHERE owner_user_id = \? AND local_map_id = \? AND status = 'ended'\s+AND artifact_r2_key IS NOT NULL\s+ORDER BY ended_at DESC LIMIT 1/, "ended"],
+  ])("%s で検索し、行を変換して欠落時は null を返す", async (_name, read, params, query, status) => {
+    const { store, exec } = setup();
+    exec.mockResolvedValueOnce({ results: [{ ...row, status }], meta: {} });
+    await expect(read(store)).resolves.toEqual({ ...session, status });
+    await expect(read(store)).resolves.toBeNull();
+    expect(exec).toHaveBeenCalledWith(expect.stringMatching(query), params);
+  });
+
+  it("保存済みステータスが不正なら読み込みを拒否する", async () => {
+    const { store, exec } = setup();
+    exec.mockResolvedValueOnce({ results: [{ ...row, status: "unknown" }], meta: {} });
+    await expect(store.getSession("session")).rejects.toThrow("invalid-collab-session-status");
+  });
+
+  it.each<[
+    string,
+    Parameters<CollabStore["updateStatus"]>[2],
+    string,
+    unknown[],
+  ]>([
+    ["パッチ省略", undefined, "status = ?", ["ended", "session"]],
+    ["終了時刻だけ", { endedAt }, "status = ?, ended_at = ?", ["ended", endedAt, "session"]],
+    ["成果物だけ明示クリア", { artifactR2Key: null }, "status = ?, artifact_r2_key = ?", ["ended", null, "session"]],
+    ["両方", { endedAt: null, artifactR2Key: "new" }, "status = ?, ended_at = ?, artifact_r2_key = ?", ["ended", null, "new", "session"]],
+  ])("状態更新 %s は指定された列だけを書き換える", async (_name, patch, assignments, params) => {
+    const { store, exec } = setup();
+    await store.updateStatus("session", "ended", patch);
+    expect(exec).toHaveBeenCalledWith(`UPDATE collab_sessions SET ${assignments} WHERE id = ?`, params);
+  });
+
+  it("参加者は重複許容で追加し、参加順で読み、セッションとユーザーの組で削除する", async () => {
+    const { store, exec } = setup();
+    const participant = { sessionId: "session", userId: "editor", joinedAt: createdAt };
+    await store.addParticipant(participant);
+    expect(exec).toHaveBeenLastCalledWith(expect.stringContaining("INSERT OR IGNORE"), ["session", "editor", createdAt]);
+    exec.mockResolvedValueOnce({
+      results: [{ session_id: "session", user_id: "editor", joined_at: createdAt }],
+      meta: {},
+    });
+    await expect(store.listParticipants("session")).resolves.toEqual([participant]);
+    expect(exec).toHaveBeenLastCalledWith(expect.stringContaining("ORDER BY joined_at ASC"), ["session"]);
+    exec.mockResolvedValueOnce({ results: [{ ok: 1 }], meta: {} });
+    await expect(store.hasParticipant("session", "editor")).resolves.toBe(true);
+    await store.removeParticipant("session", "editor");
+    expect(exec).toHaveBeenLastCalledWith(expect.stringContaining("WHERE session_id = ? AND user_id = ?"), ["session", "editor"]);
+    await expect(store.hasParticipant("session", "editor")).resolves.toBe(false);
+  });
+
+  it("成果物はバイナリとして保存し、読み込み時は R2 の欠落もそのまま返す", async () => {
+    const { store, r2 } = setup();
+    const body = new Uint8Array([4, 8, 15, 16]);
+    r2.getObject.mockResolvedValueOnce(body).mockResolvedValueOnce(null);
+    await store.putArtifact("artifact", body);
+    expect(r2.putObject).toHaveBeenCalledWith("artifact", body, "application/octet-stream");
+    await expect(store.getArtifact("artifact")).resolves.toEqual(body);
+    await expect(store.getArtifact("missing")).resolves.toBeNull();
+    expect(r2.getObject.mock.calls).toEqual([["artifact"], ["missing"]]);
+  });
+});
