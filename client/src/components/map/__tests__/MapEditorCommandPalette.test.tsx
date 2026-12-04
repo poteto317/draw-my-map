@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode, RefObject } from "react";
 import { MapEditor } from "@/components/map/MapEditor";
 import {
+  lastWorldContainer,
   mockNodePointerHandlers,
   mockStageBounds,
   mockStageHandlers,
@@ -678,4 +679,125 @@ describe("MapEditor コマンドパレット配線", () => {
     const siblings = exportedMap().nodes.filter((n) => n.parentId === 1);
     expect(siblings.map((n) => n.label)).toEqual(["弟", "兄"]);
   });
+});
+
+describe("コマンドパレットからの表示・ノード操作", () => {
+  function selectNode(index: number, ctrlKey = false) {
+    act(() => {
+      mockNodePointerHandlers.at(index)?.pointerdown?.(pointer(120, 120, { ctrlKey }));
+      mockStageHandlers.pointerup?.(pointer(120, 120, { ctrlKey }));
+    });
+  }
+
+  function execute(query: string) {
+    openPaletteViaShortcut();
+    executePaletteQuery(query);
+    expect(screen.queryByRole("dialog", { name: "コマンドパレット" })).not.toBeInTheDocument();
+  }
+
+  it("選択と全体のフィットでは、それぞれの描画範囲に応じてビューポートを更新する", async () => {
+    await renderEditor({ storage: createTestStorageSession({ initialJson: seedJson }) });
+    selectNode(0);
+    execute("選択に合わせる");
+    const selectedScale = lastWorldContainer()!.scale.set.mock.lastCall![0] as number;
+    const selectedPosition = lastWorldContainer()!.position.set.mock.lastCall;
+    expect(selectedScale).toBe(4);
+
+    execute("全体に合わせる");
+    expect(lastWorldContainer()!.scale.set.mock.lastCall![0]).toBeLessThan(selectedScale);
+    expect(lastWorldContainer()!.position.set.mock.lastCall).not.toEqual(selectedPosition);
+  });
+
+  it("集中表示と枝の一括開閉を選択枝に適用する", async () => {
+    await renderEditor({ storage: createTestStorageSession({ initialJson: seedJson }) });
+    selectNode(0);
+    execute("枝に集中");
+    expect(screen.getByRole("button", { name: "集中表示を終了" })).toBeInTheDocument();
+    execute("枝を一括折りたたみ");
+    expect(screen.getByRole("button", { name: "枝を展開" })).toBeEnabled();
+    execute("枝を一括展開");
+    expect(screen.getByRole("button", { name: "枝を折りたたむ" })).toBeEnabled();
+    execute("集中表示を終了");
+    expect(screen.queryByRole("button", { name: "集中表示を終了" })).not.toBeInTheDocument();
+  });
+
+  it("親の挿入・やり直しで元の子を新規親の下へつなぎ直す", async () => {
+    await renderEditor({ storage: createTestStorageSession({ initialJson: seedJson }) });
+    selectNode(1);
+    execute("親を挿入");
+    const after = exportedMap().nodes;
+    expect(after).toHaveLength(3);
+    const inserted = after.find((entry) => entry.id !== 1 && entry.id !== 2);
+    expect(inserted).toMatchObject({ parentId: 1, label: "" });
+    expect(after.find((entry) => entry.id === 2)?.parentId).toBe(inserted?.id);
+
+    fireEvent.keyDown(screen.getByTestId("node-label-input"), { key: "Escape" });
+    execute("元に戻す");
+    expect(exportedMap().nodes.find((entry) => entry.id === 2)?.parentId).toBe(1);
+    execute("やり直す");
+    expect(exportedMap().nodes.find((entry) => entry.id === 2)?.parentId).toBe(inserted?.id);
+  });
+
+  it("枝の複製では子もコピーし、新しい根と子を同じ枝にまとめる", async () => {
+    await renderEditor({ storage: createTestStorageSession({ initialJson: seedJson }) });
+    selectNode(0);
+    execute("枝を複製");
+    const nodes = exportedMap().nodes;
+    expect(nodes).toHaveLength(4);
+    const copied = nodes.find((entry) => entry.id !== 1 && entry.label === "親ルート");
+    expect(copied).toMatchObject({ parentId: null });
+    expect(nodes.find((entry) => entry.id !== 2 && entry.label === "子ノード")?.parentId).toBe(copied?.id);
+  });
+
+  it.each(["マップ", "アウトライン"] as const)("%s のノードだけ削除は子を残す", async (mode) => {
+    await renderEditor({ storage: createTestStorageSession({ initialJson: seedJson }) });
+    if (mode === "アウトライン") {
+      await userEvent.click(screen.getByRole("button", { name: "アウトライン" }));
+      await userEvent.click(screen.getByRole("button", { name: "階層1・親ルート" }));
+    } else {
+      selectNode(0);
+    }
+    execute("ノードだけ削除");
+    expect(exportedMap().nodes).toEqual([
+      expect.objectContaining({ id: 2, label: "子ノード", parentId: null }),
+    ]);
+  });
+
+  it("分割コマンドは選択ノードの確認ダイアログを開くだけ", async () => {
+    await renderEditor({ storage: createTestStorageSession({ initialJson: seedJson }) });
+    selectNode(1);
+    execute("ノードを分割");
+    expect(screen.getByRole("dialog", { name: "ノードを分割" })).toBeInTheDocument();
+    expect(exportedMap().nodes.map((entry) => entry.label)).toEqual(["親ルート", "子ノード"]);
+  });
+});
+
+it("部品削除を確定するとライブラリから消え、マップのノードは残る", async () => {
+  await renderEditor({
+    storage: createTestStorageSession({ initialJson: seedJson, storage: window.localStorage }),
+  });
+  act(() => {
+    mockNodePointerHandlers.at(0)?.pointerdown?.(pointer(120, 120));
+    mockStageHandlers.pointerup?.(pointer(120, 120));
+  });
+  await openPaletteViaHeader();
+  executePaletteQuery("選択を部品に登録");
+  const registerDialog = screen.getByRole("dialog", { name: "部品に登録" });
+  fireEvent.change(within(registerDialog).getByLabelText("部品名"), { target: { value: "削除対象" } });
+  fireEvent.click(within(registerDialog).getByRole("button", { name: "登録" }));
+  const originalNodes = exportedMap().nodes;
+
+  await openPaletteViaHeader();
+  executePaletteQuery("部品を削除");
+  const deleteDialog = screen.getByRole("dialog", { name: "部品を削除" });
+  expect(within(deleteDialog).getByRole("combobox", { name: "部品" })).toHaveDisplayValue("削除対象");
+  fireEvent.click(within(deleteDialog).getByRole("button", { name: "削除" }));
+
+  expect(screen.queryByRole("dialog", { name: "部品を削除" })).not.toBeInTheDocument();
+  expect(exportedMap().nodes).toEqual(originalNodes);
+  await openPaletteViaHeader();
+  fireEvent.change(screen.getByRole("combobox", { name: "コマンドを検索" }), {
+    target: { value: "部品を削除" },
+  });
+  expect(screen.getByRole("option", { name: /部品を削除/ })).toHaveAttribute("aria-disabled", "true");
 });

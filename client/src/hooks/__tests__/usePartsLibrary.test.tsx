@@ -367,3 +367,93 @@ describe("usePartsLibrary", () => {
     expect(registered.nodes[0]!.parentId).toBeNull();
   });
 });
+
+describe("usePartsLibrary の保存失敗と復旧", () => {
+  it("空白の部品名と消えた選択ノードを登録できない", () => {
+    const { hook, storage, publishNotice } = setup({ selectedNodeId: 99 });
+
+    act(() => {
+      expect(hook.result.current.registerPartFromSelection(" \t ")).toEqual({ ok: false, reason: "empty-name" });
+      expect(hook.result.current.registerPartFromSelection("部品")).toEqual({ ok: false, reason: "root-missing" });
+    });
+
+    expect(readParts(storage)).toEqual({ status: "ok", store: createEmptyPartsStore(), repaired: false });
+    expect(publishNotice.mock.calls.map(([notice]) => notice)).toEqual([
+      { kind: "error", message: "部品名を入力してください。" },
+      { kind: "error", message: "選択したノードが見つからないため登録できません。" },
+    ]);
+  });
+
+  it("破損読込時は一覧を空にし、登録・挿入・削除で破損データを上書きしない", () => {
+    const { storage } = createRecordingStorage({ initial: { [PARTS_STORAGE_KEY]: "{broken" } });
+    const { hook, insertSubtree, publishNotice } = setup({ storage });
+
+    act(() => {
+      expect(hook.result.current.registerPartFromSelection("部品")).toEqual({ ok: false, reason: "corrupt" });
+      expect(hook.result.current.insertPart("part-1", "root")).toEqual({ ok: false, reason: "corrupt" });
+      expect(hook.result.current.deletePart("part-1")).toEqual({ ok: false, reason: "corrupt" });
+    });
+
+    expect(storage.getItem(PARTS_STORAGE_KEY)).toBe("{broken");
+    expect(hook.result.current.parts).toEqual([]);
+    expect(insertSubtree).not.toHaveBeenCalled();
+    expect(publishNotice).toHaveBeenCalledWith({
+      kind: "error", message: "部品ライブラリが破損しているため操作できません。",
+    });
+  });
+
+  it("部品を挿入できなかった場合に成功通知を出さない", () => {
+    const part = samplePart();
+    const { storage } = createRecordingStorage();
+    writeParts(storage, { version: 1, parts: [part] });
+    const insertSubtree = jest.fn(() => null);
+    const { hook, publishNotice } = setup({ storage, selectedNodeId: 2, insertSubtree });
+
+    act(() => {
+      expect(hook.result.current.insertPart(part.id, "child")).toEqual({ ok: false, reason: "insert-failed" });
+    });
+
+    expect(insertSubtree).toHaveBeenCalledWith(part.nodes, 1, 2);
+    expect(publishNotice.mock.calls).toEqual([[{
+      kind: "error", message: "部品を挿入できませんでした。",
+    }]]);
+  });
+
+  it("削除の書き込みが失敗したら一覧と保存済み部品を保持する", () => {
+    const part = samplePart();
+    const encoded = encodePartsStore({ version: 1, parts: [part] });
+    const { storage } = createRecordingStorage({
+      initial: { [PARTS_STORAGE_KEY]: encoded },
+      failSetItem: () => true,
+    });
+    const { hook, publishNotice } = setup({ storage });
+
+    act(() => {
+      expect(hook.result.current.deletePart(part.id)).toEqual({ ok: false, reason: "quota-exceeded" });
+    });
+
+    expect(hook.result.current.parts).toEqual([part]);
+    expect(storage.getItem(PARTS_STORAGE_KEY)).toBe(encoded);
+    expect(publishNotice.mock.calls).toEqual([[{
+      kind: "error", message: "保存容量が足りないため部品を保存できません。",
+    }]]);
+  });
+
+  it("外部で消えた部品を挿入・削除すると最新の一覧へ更新する", () => {
+    const part = samplePart();
+    const { storage } = createRecordingStorage();
+    writeParts(storage, { version: 1, parts: [part] });
+    const { hook, insertSubtree, publishNotice } = setup({ storage });
+    const replacement = samplePart({ id: "part-2" });
+    writeParts(storage, { version: 1, parts: [replacement] });
+
+    act(() => {
+      expect(hook.result.current.insertPart(part.id, "root")).toEqual({ ok: false, reason: "part-missing" });
+      expect(hook.result.current.deletePart(part.id)).toEqual({ ok: false, reason: "part-missing" });
+    });
+
+    expect(insertSubtree).not.toHaveBeenCalled();
+    expect(hook.result.current.parts).toEqual([replacement]);
+    expect(publishNotice).toHaveBeenCalledTimes(2);
+  });
+});

@@ -1,6 +1,7 @@
 import { createRef } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { EditorDock, type EditorDockSlot } from "@/components/layout/EditorDock";
+import { useEditorDockOverflowMeasurement } from "@/components/layout/useEditorDockOverflowMeasurement";
 import type { DockSlotId } from "@/domain/dock/dockSlotCatalog";
 
 function slot(id: DockSlotId, label: string): EditorDockSlot {
@@ -105,5 +106,109 @@ describe("EditorDock overflow 計測（jsdom 契約）", () => {
     expect(
       within(dock).queryByRole("button", { name: "その他" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("useEditorDockOverflowMeasurement", () => {
+  const slots = [{ id: "undoRedo" }, { id: "commandPalette" }, { id: "wheelZoom" }] as const;
+
+  function setup(containerWidth: number, triggerWidth: number | null) {
+    const container = document.createElement("div");
+    const trigger = triggerWidth === null ? null : document.createElement("button");
+    const slotElements = slots.map(({ id }) => {
+      const element = document.createElement("div");
+      element.className = "editor-dock__slot";
+      element.dataset.slotId = id;
+      jest.spyOn(element, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 90 }));
+      container.appendChild(element);
+      return element;
+    });
+    const measureContainer = jest.spyOn(container, "getBoundingClientRect")
+      .mockReturnValue(DOMRect.fromRect({ width: containerWidth }));
+    if (trigger && triggerWidth !== null) {
+      jest.spyOn(trigger, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: triggerWidth }));
+    }
+    const slotsRef = { current: container };
+    const overflowTriggerMeasureRef = { current: trigger };
+    const hook = renderHook(
+      ({ currentSlots }) => useEditorDockOverflowMeasurement({
+        slots: currentSlots,
+        slotsRef,
+        overflowTriggerMeasureRef,
+        enabled: true,
+        forceMeasure: true,
+        slotGapPx: 5,
+      }),
+      { initialProps: { currentSlots: slots as readonly { id: DockSlotId }[] } },
+    );
+    return { ...hook, container, measureContainer, slotElements };
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it("サイズ変更を監視し、overflow に移したスロットの実測幅も使う", () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
+    const observe = jest.fn();
+    const disconnect = jest.fn();
+    const constructor = jest.fn<void, [() => void]>();
+    class TestResizeObserver {
+      constructor(update: () => void) { constructor(update); }
+      observe = observe;
+      disconnect = disconnect;
+    }
+    Object.defineProperty(globalThis, "ResizeObserver", { configurable: true, value: TestResizeObserver });
+    try {
+      const { result, container, measureContainer, slotElements, unmount } = setup(250, 65);
+      expect(result.current).toBeNull();
+      expect(observe).toHaveBeenCalledWith(container);
+      act(() => jest.advanceTimersToNextFrame());
+      expect(result.current).toBe(1);
+
+      slotElements[1]!.remove();
+      slotElements[2]!.remove();
+      measureContainer.mockReturnValue(DOMRect.fromRect({ width: 255 }));
+      act(() => constructor.mock.calls[0]?.[0]());
+      expect(result.current).toBe(2);
+      unmount();
+      expect(disconnect).toHaveBeenCalledTimes(1);
+    } finally {
+      if (original) Object.defineProperty(globalThis, "ResizeObserver", original);
+      else Reflect.deleteProperty(globalThis, "ResizeObserver");
+    }
+  });
+
+  it("スロット集合の変更で前の計測値を捨て、未計測の ID を primary に出す", () => {
+    const { result, rerender } = setup(200, null);
+    act(() => jest.advanceTimersToNextFrame());
+    expect(result.current).toBe(2);
+    rerender({ currentSlots: [{ id: "undoRedo" }, { id: "importance" }] });
+    expect(result.current).toBeNull();
+    act(() => jest.advanceTimersToNextFrame());
+    expect(result.current).toBe(2);
+  });
+
+  it("レイアウト未確定、または測定中に例外が出ても全スロットを表示する", () => {
+    const { result, rerender, measureContainer } = setup(0, null);
+    act(() => jest.advanceTimersToNextFrame());
+    expect(result.current).toBe(3);
+    measureContainer.mockImplementation(() => { throw new Error("レイアウト未確定"); });
+    rerender({ currentSlots: [...slots] });
+    act(() => jest.advanceTimersToNextFrame());
+    expect(result.current).toBe(3);
+  });
+
+  it("初回計測より先にアンマウントしたとき、予約したフレームを取り消す", () => {
+    const { result, measureContainer, unmount } = setup(200, null);
+    unmount();
+    act(() => jest.advanceTimersToNextFrame());
+    expect(result.current).toBeNull();
+    expect(measureContainer).not.toHaveBeenCalled();
   });
 });

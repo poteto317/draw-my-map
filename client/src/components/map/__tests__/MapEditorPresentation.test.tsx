@@ -20,6 +20,7 @@ import {
   EXTERNALLY_DELETED_NOTICE_MESSAGE,
 } from "@/domain/mapLibrary/mapConflictMessages";
 import { createEmptyMapLibraryMeta } from "@/domain/mapLibrary/mapLibraryMeta";
+import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentDecoder";
 import type { MapLibraryOperationResult } from "@/hooks/useMapLibrary";
 
 jest.mock("pixi.js", () => {
@@ -469,8 +470,14 @@ describe("MapEditor プレゼン再生（Task 4 / inventory N3–N7）", () => {
     await user.click(within(dialog).getByRole("button", { name: "キャプションを保存" }));
     await user.click(within(dialog).getByRole("button", { name: "閉じる" }));
 
-    await waitFor(() => expect(storage.writes.length).toBeGreaterThan(0));
-    const saved = storage.writes.at(-1)!;
+    const saved = await waitFor(() => {
+      const latestWrite = storage.writes.at(-1);
+      if (latestWrite === undefined) throw new Error("マップがまだ保存されていません");
+      const parsed = parseMapDocumentJson(latestWrite);
+      expect(parsed.ok ? parsed.value.tour?.steps[0]?.caption : parsed)
+        .toBe("保存後も残る");
+      return latestWrite;
+    }, { timeout: 3000 });
     cleanup();
     const reloaded = createTestStorageSession({ initialJson: saved, mapId: storage.session.mapId });
     await renderEditor({ storage: reloaded });

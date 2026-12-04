@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { encodeShareLocalMetaStore } from "@/domain/share/shareLocalMeta";
 import { SHARE_MESSAGES } from "@/domain/share/shareMessages";
-import { useMapEditorShare } from "@/hooks/useMapEditorShare";
+import { useMapEditorShare, type UseMapEditorShareOptions } from "@/hooks/useMapEditorShare";
 import {
   SHARE_LOCAL_META_STORAGE_KEY,
   readShareLocalMeta,
@@ -696,5 +696,172 @@ describe("useMapEditorShare", () => {
       status: "present",
       value: expect.objectContaining({ linkActive: false }),
     });
+  });
+});
+
+describe("useMapEditorShare の公開・共有解除", () => {
+  const timestamp = "2026-12-03T13:00:00.000Z";
+  const listItem: ShareListItemClient = {
+    id: "sm-1",
+    localMapId: "map-1",
+    title: "タイトル",
+    currentRevisionId: "r1",
+    createdAt: EXISTING_META.lastPublishedAt,
+    updatedAt: EXISTING_META.lastPublishedAt,
+    links: [{
+      id: "link", permission: "view", createdAt: EXISTING_META.lastPublishedAt,
+      revokedAt: null, expiresAt: null,
+    }],
+  };
+  const initial = {
+    [SHARE_LOCAL_META_STORAGE_KEY]: encodeShareLocalMetaStore({
+      version: 1, byMapId: { "map-1": EXISTING_META },
+    }),
+  };
+
+  function setup(overrides: Partial<UseMapEditorShareOptions> = {}) {
+    const { storage } = createRecordingStorage({ initial });
+    const api = overrides.api ?? createApi();
+    const config: UseMapEditorShareOptions = {
+      mapId: "map-1",
+      mapTitle: "タイトル",
+      shareSession: { userId: "u1", email: "a@example.com", displayName: null },
+      documentRevision: 1,
+      shareDialogOpen: false,
+      getDocumentJson: () => '{"version":3}',
+      api,
+      getStorage: () => storage,
+      ...overrides,
+    };
+    const hook = renderHook((props: Partial<UseMapEditorShareOptions>) => useMapEditorShare({
+      ...config,
+      ...props,
+    }), { initialProps: {} });
+    return { ...hook, api, storage };
+  }
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("公開が完了するまで busy を表示し、完了時に時刻と現在の文書を反映する", async () => {
+    jest.useFakeTimers().setSystemTime(new Date(timestamp));
+    type PublishResult = Awaited<ReturnType<ShareApiClient["publish"]>>;
+    let finish!: (value: PublishResult) => void;
+    const publish = jest.fn(() => new Promise<PublishResult>((resolve) => { finish = resolve; }));
+    const { result, rerender, storage } = setup({ api: createApi({ publish }) });
+    rerender({ getDocumentJson: () => '{"version":3,"name":"最新版"}' });
+    let pending!: Promise<PublishResult>;
+    act(() => { pending = result.current.onPublish(); });
+    expect(result.current.busy).toBe(true);
+    expect(result.current.localMeta).toEqual({ status: "present", value: EXISTING_META });
+    expect(publish).toHaveBeenCalledWith("sm-1", { documentJson: '{"version":3,"name":"最新版"}' });
+
+    const value = { ok: true as const, value: { revisionId: "r2" } };
+    await act(async () => {
+      finish(value);
+      expect(await pending).toEqual(value);
+    });
+    expect(result.current.busy).toBe(false);
+    expect(result.current.notice).toEqual({ kind: "status", message: SHARE_MESSAGES.publishSuccess });
+    const expected = { status: "present", value: { ...EXISTING_META, lastPublishedAt: timestamp } };
+    expect(result.current.localMeta).toEqual(expected);
+    expect(readShareLocalMeta(storage, "map-1")).toEqual(expected);
+    act(() => result.current.clearNotice());
+    expect(result.current.notice).toBeNull();
+  });
+
+  it("共有解除は対象マップのメタと発行リンクを消し、別マップの一覧を残す", async () => {
+    const other = { ...listItem, id: "sm-other", localMapId: "map-2" };
+    const { result, api, storage } = setup({
+      shareDialogOpen: true,
+      api: createApi({ listMaps: jest.fn(async () => ({ ok: true as const, value: [listItem, other] })) }),
+    });
+    await waitFor(() => expect(result.current.listState).toBe("ready"));
+    await act(async () => result.current.onCreateLink());
+    expect(result.current.lastIssuedLink?.linkId).toBe("l2");
+    const outcome = await act(async () => result.current.onDeleteShare());
+
+    expect(outcome).toEqual({ ok: true, value: undefined });
+    expect(api.deleteShare).toHaveBeenCalledWith("sm-1");
+    expect(result.current).toMatchObject({
+      localMeta: { status: "missing" }, lastIssuedLink: null, shareList: [other], busy: false,
+      notice: { kind: "status", message: SHARE_MESSAGES.deleteSuccess },
+    });
+    expect(readShareLocalMeta(storage, "map-1")).toEqual({ status: "missing" });
+  });
+
+  it("共有解除に成功してもローカルの消去に失敗すれば共有メタを保持して警告する", async () => {
+    const { storage } = createRecordingStorage({ initial, failRemoveItem: () => true });
+    const { result } = setup({ getStorage: () => storage });
+    const outcome = await act(async () => result.current.onDeleteShare());
+    expect(outcome).toEqual({ ok: true, value: undefined });
+    const expected = { status: "present", value: EXISTING_META };
+    expect(result.current).toMatchObject({
+      localMeta: expected,
+      notice: { kind: "error", message: SHARE_MESSAGES.localMetaWriteFailed },
+    });
+    expect(readShareLocalMeta(storage, "map-1")).toEqual(expected);
+  });
+
+  it.each(["QuotaExceededError", "SecurityError"])("公開後の保存が %s なら既存メタを保持して警告する", async (error) => {
+    const { storage } = createRecordingStorage({
+      initial, failSetItem: () => true, failSetItemError: error,
+    });
+    const { result } = setup({ getStorage: () => storage });
+    const outcome = await act(async () => result.current.onPublish());
+
+    expect(outcome).toEqual({ ok: true, value: { revisionId: "r1" } });
+    expect(result.current.notice).toEqual({ kind: "error", message: SHARE_MESSAGES.localMetaWriteFailed });
+    expect(result.current.localMeta).toEqual({ status: "present", value: EXISTING_META });
+    expect(result.current.busy).toBe(false);
+  });
+
+  it("ストレージを利用できなければ read-error を示し、発行リンクはメモリ上で返す", async () => {
+    const { result } = setup({ getStorage: () => null });
+    expect(result.current.localMeta).toEqual({ status: "read-error", error: "storage-unavailable" });
+    const outcome = await act(async () => result.current.onCreateShare());
+
+    expect(outcome).toMatchObject({ ok: true, value: { sharedMapId: "sm-new" } });
+    expect(result.current.localMeta).toEqual({ status: "read-error", error: "storage-unavailable" });
+    expect(result.current.lastIssuedLink?.linkId).toBe("l1");
+    expect(result.current.notice).toEqual({ kind: "error", message: SHARE_MESSAGES.localMetaWriteFailed });
+  });
+
+  it("未共有では公開・発行・共有解除を拒否し、一覧からのリンク再発行は許可する", async () => {
+    const { storage } = createRecordingStorage();
+    const { result, api } = setup({ getStorage: () => storage });
+    for (const getOperation of [
+      () => result.current.onPublish,
+      () => result.current.onCreateLink,
+      () => result.current.onDeleteShare,
+    ]) {
+      const outcome = await act(async () => getOperation()());
+      expect(outcome).toEqual({ ok: false, reason: "not-shared" });
+      expect(result.current.notice).toEqual({ kind: "error", message: SHARE_MESSAGES.notShared });
+    }
+    expect(api.publish).not.toHaveBeenCalled();
+    expect(api.createLink).not.toHaveBeenCalled();
+    expect(api.deleteShare).not.toHaveBeenCalled();
+    await act(async () => result.current.onRevokeLink("any-link"));
+    expect(result.current.notice?.message).toBe(SHARE_MESSAGES.revokeSuccess);
+    await act(async () => result.current.onReissueLink("any-link"));
+    expect(result.current.lastIssuedLink?.linkId).toBe("l3");
+    expect(result.current.notice?.message).toBe(SHARE_MESSAGES.reissueSuccess);
+    expect(result.current.localMeta).toEqual({ status: "missing" });
+  });
+
+  it("ダイアログ閉鎖前に始めた一覧取得結果を破棄する", async () => {
+    type ListResult = Awaited<ReturnType<ShareApiClient["listMaps"]>>;
+    let finish!: (value: ListResult) => void;
+    const listMaps = jest.fn(() => new Promise<ListResult>((resolve) => { finish = resolve; }));
+    const { result, rerender } = setup({ shareDialogOpen: true, api: createApi({ listMaps }) });
+    expect(listMaps).toHaveBeenCalledTimes(1);
+    rerender({ shareDialogOpen: false });
+    await act(async () => finish({
+      ok: true, value: [{ ...listItem, updatedAt: timestamp }],
+    }));
+    expect(result.current.shareList).toEqual([]);
+    expect(result.current.localMeta).toEqual({ status: "present", value: EXISTING_META });
   });
 });
