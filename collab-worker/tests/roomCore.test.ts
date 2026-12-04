@@ -109,3 +109,53 @@ describe("RoomConnectionCore", () => {
     expect(core.occupiedSlots()).toBe(1);
   });
 });
+
+describe("RoomConnectionCore の境界状態", () => {
+  it("未接続のユーザーを切断しても接続数が変わらない", () => {
+    const core = new RoomConnectionCore();
+    expect(core.isDestroyed()).toBe(false);
+    expect(core.isConnected("unknown")).toBe(false);
+    expect(core.disconnect("unknown")).toBe(false);
+    expect(core.occupiedSlots()).toBe(0);
+
+    core.connect("editor");
+    expect(core.disconnect("editor")).toBe(true);
+    expect(core.disconnect("editor")).toBe(false);
+    expect(core.occupiedSlots()).toBe(1);
+  });
+
+  it("参加者の登録順にかかわらず最も早い猶予期限を返す", () => {
+    let now = 1_000;
+    const core = new RoomConnectionCore(() => now);
+    core.connect("first");
+    core.connect("second");
+    core.connect("third");
+
+    core.disconnect("second");
+    now += 500;
+    core.disconnect("first");
+    now += 500;
+    core.disconnect("third");
+
+    expect(core.nextDeadlineMs()).toBe(1_000 + COLLAB_RECONNECT_GRACE_MS);
+    now = 1_000 + COLLAB_RECONNECT_GRACE_MS;
+    expect(core.takeGraceDrops()).toEqual(["second"]);
+    expect(core.nextDeadlineMs()).toBe(1_500 + COLLAB_RECONNECT_GRACE_MS);
+  });
+
+  it("最初の空室チェックで TTL を開始し、破棄後に期限と枠を消去する", () => {
+    let now = 1_000;
+    const core = new RoomConnectionCore(() => now);
+    expect(core.nextDeadlineMs()).toBe(now + COLLAB_EMPTY_ROOM_TTL_MS);
+    expect(core.shouldEvacuate()).toBe(false);
+    now += COLLAB_EMPTY_ROOM_TTL_MS;
+    expect(core.shouldEvacuate()).toBe(true);
+
+    core.markDestroyed();
+    expect(core.isDestroyed()).toBe(true);
+    expect(core.nextDeadlineMs()).toBeNull();
+    expect(core.shouldEvacuate()).toBe(false);
+    expect(core.occupiedSlots()).toBe(0);
+    expect(core.connect("editor")).toEqual({ ok: false, reason: "room-gone" });
+  });
+});
