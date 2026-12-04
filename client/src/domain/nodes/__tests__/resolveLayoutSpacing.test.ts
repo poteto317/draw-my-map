@@ -3,7 +3,7 @@ import {
   resolveLayoutNodeForestOptions,
   resolveLayoutSpacing,
   resolveTreeDirection,
-} from "@/domain/nodes/nodeMapLayoutContext";
+} from "@/domain/nodes/resolveLayoutSpacing";
 
 describe("resolveLayoutSpacing", () => {
   it("欠落時は shapes の既定間隔を返す", () => {

@@ -332,3 +332,82 @@ describe("layoutNodeForest branchLayouts", () => {
     expect(grand.x).toBeGreaterThanOrEqual(child.x + child.width + CHILD_HORIZONTAL_GAP - 1e-9);
   });
 });
+
+describe("layoutNodeForest の枝方向と固定根の境界", () => {
+  const spacing = { childGap: 30, siblingGap: 10 };
+
+  it.each(["lr", "tb"] as const)("文書方向 %s に直交する辺で 2 本目の根を積む", (direction) => {
+    const first = node(1, null, 10, 20, 100, 60, { layoutPinned: true });
+    const second = node(2, null, 800, 900, 80, 40);
+    const child = node(3, 2, 0, 0, 60, 30);
+    const result = layoutNodeForest([first, second, child], {
+      direction,
+      spacing,
+      branchLayouts: [{ nodeId: 2, direction }],
+    });
+
+    expect(result?.[0]).toBe(first);
+    if (direction === "lr") {
+      expect(result?.[1]).toMatchObject({ x: second.x, y: 100 });
+      expect(result?.[2]).toMatchObject({ x: 910, y: 105 });
+    } else {
+      expect(result?.[1]).toMatchObject({ x: 130, y: second.y });
+      expect(result?.[2]).toMatchObject({ x: 140, y: 970 });
+    }
+  });
+
+  it.each([
+    [330, 130],
+    [329, null],
+  ])("間隔を挟んだ固定兄弟の間で、2 個の非ピン枝を収める（末尾のピン y=%s）", (lastY, firstFreeY) => {
+    const first = node(2, 1, 180, 60, 100, 60, { layoutPinned: true });
+    const last = node(5, 1, 180, lastY, 100, 60, { layoutPinned: true });
+    const result = layoutNodeForest([
+      node(1, null),
+      first,
+      node(3, 1),
+      node(4, 1, 0, 0, 100, 120),
+      last,
+    ], {
+      direction: "lr", spacing,
+      branchLayouts: [{ nodeId: 1, direction: "lr" }],
+    });
+
+    if (firstFreeY === null) {
+      expect(result).toBeNull();
+    } else {
+      expect(result?.[1]).toBe(first);
+      expect(result?.[2]).toMatchObject({ x: 130, y: firstFreeY });
+      expect(result?.[3]).toMatchObject({ x: 130, y: firstFreeY + 70 });
+      expect(result?.[4]).toBe(last);
+    }
+  });
+
+  it("逆方向と固定子が混ざるとき、非ピン子だけを親の左に置く", () => {
+    const pin = node(3, 1, 950, 75, 100, 60, { layoutPinned: true });
+    const result = layoutNodeForest([
+      node(1, null, 300, 200),
+      node(2, 1),
+      pin,
+      node(4, 1),
+    ], {
+      direction: "lr",
+      spacing,
+      branchLayouts: [{ nodeId: 1, direction: "rl" }],
+    });
+    expect(result?.[1]).toMatchObject({ x: 170, y: 5 });
+    expect(result?.[2]).toBe(pin);
+    expect(result?.[3]).toMatchObject({ x: 170, y: 145 });
+  });
+
+  it.each([
+    ["lr", 0, 2 ** 56],
+    ["tb", 2 ** 56, 0],
+  ] as const)("文書方向 %s で根間隔の加算が桁落ちすると配置を拒否する", (direction, x, y) => {
+    expect(layoutNodeForest([node(1, null, x, y), node(2, null)], {
+      direction,
+      spacing: { childGap: 20, siblingGap: 1 },
+      branchLayouts: [{ nodeId: 1, direction }],
+    })).toBeNull();
+  });
+});

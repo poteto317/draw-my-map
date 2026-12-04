@@ -103,3 +103,62 @@ describe("layoutNodeForest layoutPinned", () => {
     expect(300 + 30).toBeCloseTo((childA.y + (childB.y + childB.height)) / 2, 5);
   });
 });
+
+describe("layoutNodeForest の固定根・固定兄弟との間隔", () => {
+  const spacing = { childGap: 30, siblingGap: 10 };
+
+  it("固定根の位置と子の中心を保ち、次の根はその枝の末尾から配置する", () => {
+    const first = node(1, null, 100, 400, 100, 60, { layoutPinned: true });
+    const nodes = [
+      first,
+      node(2, 1),
+      node(3, 1),
+      node(4, null, 700, 900),
+      node(5, 4),
+    ];
+    const result = layoutNodeForest(nodes, { direction: "lr", spacing });
+    expect(result?.[0]).toBe(first);
+    expect(result?.[1]).toMatchObject({ x: 230, y: 365 });
+    expect(result?.[2]).toMatchObject({ x: 230, y: 435 });
+    expect(result?.[3]).toMatchObject({ x: 100, y: 515 });
+    expect(result?.[4]).toMatchObject({ x: 230, y: 515 });
+  });
+
+  it.each([
+    [330, 130],
+    [329, null],
+  ])("2 つの固定兄弟の間に隙間まで含む枝が収まるか判定する（末尾のピン y=%s）", (lastY, firstFreeY) => {
+    const first = node(2, 1, 180, 60, 100, 60, { layoutPinned: true });
+    const last = node(5, 1, 180, lastY, 100, 60, { layoutPinned: true });
+    const result = layoutNodeForest([
+      node(1, null),
+      first,
+      node(3, 1),
+      node(4, 1, 0, 0, 100, 120),
+      last,
+    ], { direction: "lr", spacing });
+
+    if (firstFreeY === null) {
+      expect(result).toBeNull();
+    } else {
+      expect(result?.[1]).toBe(first);
+      expect(result?.[2]).toMatchObject({ x: 130, y: firstFreeY });
+      expect(result?.[3]).toMatchObject({ x: 130, y: firstFreeY + 70 });
+      expect(result?.[4]).toBe(last);
+    }
+  });
+
+  it("固定根の次の根へ必要な間隔を加算できなければ、配置を拒否する", () => {
+    const first = node(1, null, 0, 2 ** 56, 100, 64, { layoutPinned: true });
+    expect(layoutNodeForest([first, node(2, null)], {
+      direction: "lr", spacing: { childGap: 20, siblingGap: 1 },
+    })).toBeNull();
+  });
+
+  it("固定兄弟の下端計算がオーバーフローする配置を拒否する", () => {
+    const fixed = node(2, 1, 50, Number.MAX_VALUE, 100, Number.MAX_VALUE, { layoutPinned: true });
+    expect(layoutNodeForest([node(1, null), fixed, node(3, 1)], {
+      direction: "lr", spacing,
+    })).toBeNull();
+  });
+});
