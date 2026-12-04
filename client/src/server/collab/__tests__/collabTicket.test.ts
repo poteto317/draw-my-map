@@ -8,6 +8,19 @@ import {
 describe("collabTicket", () => {
   const secret = "ticket-secret";
 
+  it("Worker の相互運用テストと同じ ticket を発行する", () => {
+    const ticket = issueCollabTicket(
+      { sessionId: "s-interop", userId: "u-interop" },
+      "interop-secret",
+      Date.parse("2026-11-27T12:00:00.000Z"),
+      60,
+    );
+    // collab-worker/tests/ticketInterop.test.ts で Worker の検証に使う固定ベクタ。
+    expect(ticket).toBe(
+      "eyJzZXNzaW9uSWQiOiJzLWludGVyb3AiLCJ1c2VySWQiOiJ1LWludGVyb3AiLCJleHAiOjE3OTU3ODA4NjB9.nKDYwGB4LokQKOwZkq7ZiXiKtHqj--KL_ZAZztUs_1U",
+    );
+  });
+
   it("発行した ticket を検証できる", () => {
     const nowMs = Date.parse("2026-11-27T12:00:00.000Z");
     const ticket = issueCollabTicket(
