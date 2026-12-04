@@ -56,3 +56,50 @@ describe("transcribeSttAudio", () => {
     expect(result).toEqual({ ok: false, error: "network" });
   });
 });
+describe("transcribeSttAudio の通信契約", () => {
+  it.each([
+    ["audio/webm", "webm"],
+    ["audio/mp4", "m4a"],
+    ["audio/m4a", "m4a"],
+    ["audio/mpeg", "mp3"],
+    ["audio/mp3", "mp3"],
+    ["audio/wav", "wav"],
+    ["application/octet-stream", "dat"],
+  ])("%s の録音を audio.%s として送る", async (mimeType, extension) => {
+    const signal = new AbortController().signal;
+    const fetchImpl = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockResolvedValue(reply({ transcript: "音声" }));
+
+    await expect(transcribeSttAudio(new Blob(["data"], { type: mimeType }), mimeType, { fetchImpl, signal }))
+      .resolves.toEqual({ ok: true, transcript: "音声" });
+
+    const [[url, init]] = fetchImpl.mock.calls;
+    expect(url).toBe("/api/stt/transcribe");
+    expect(init).toMatchObject({ method: "POST", signal });
+    const audio = (init?.body as FormData).get("audio") as File;
+    expect(audio.name).toBe(`audio.${extension}`);
+    expect(audio.type).toBe(mimeType);
+    expect(await audio.text()).toBe("data");
+  });
+
+  it.each([
+    [503, "not-configured"],
+    [429, "rate-limited"],
+    [403, "forbidden"],
+    [413, "too-large"],
+    [400, "invalid-request"],
+    [502, "upstream"],
+  ])("エラーコードを読めないときは HTTP %i から %s を返す", async (status, error) => {
+    const fetchImpl = jest.fn().mockResolvedValue(new Response("<html>error</html>", { status }));
+
+    await expect(transcribeSttAudio(new Blob([]), "audio/webm", { fetchImpl }))
+      .resolves.toEqual({ ok: false, error });
+  });
+
+  it.each([{ transcript: "  " }, { transcript: 42 }])("文字起こしが不正なら upstream を返す (%j)", async (body) => {
+    const fetchImpl = jest.fn().mockResolvedValue(reply(body));
+
+    await expect(transcribeSttAudio(new Blob([]), "audio/webm", { fetchImpl }))
+      .resolves.toEqual({ ok: false, error: "upstream" });
+  });
+});
