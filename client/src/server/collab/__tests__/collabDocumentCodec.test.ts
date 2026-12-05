@@ -4,8 +4,11 @@ import {
   recompactYjsUpdate,
 } from "@/server/collab/collabDocumentCodec";
 import { createFullRewriteYjsUpdate } from "@/server/collab/testing/fullRewriteYjsUpdate";
+import * as Y from "yjs";
+import { applyMapDocumentToYDoc, mapDocumentToYDoc } from "@/domain/collab/mapDocumentYjs";
 import {
   createMapDocument,
+  parseMapDocumentJson,
   serializeMapDocument,
 } from "@/domain/persistence/mapDocumentCodec";
 import { createTestNode } from "@/testing/createTestNode";
@@ -56,6 +59,32 @@ describe("collabDocumentCodec", () => {
       version: 3,
       nodes: [{ id: 1, label: "根" }],
     });
+  });
+
+  it("decodeYjsUpdate: 同時編集で親を失ったノードはルートにして文書を返す（終了時に保存できる）", () => {
+    const root = createTestNode({ id: 1, parentId: null, label: "根" });
+    const child = createTestNode({ id: 2, parentId: 1, label: "子" });
+    const grandchild = createTestNode({ id: 3, parentId: 2, label: "孫" });
+    const seed = mapDocumentToYDoc(createMapDocument([root, child], "manual"));
+    if (!seed.ok) throw new Error(seed.reason);
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(seed.value));
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(seed.value));
+    applyMapDocumentToYDoc(a, createMapDocument([root], "manual"));
+    applyMapDocumentToYDoc(b, createMapDocument([root, child, grandchild], "manual"));
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b, Y.encodeStateVector(a)));
+
+    const decoded = decodeYjsUpdate(Y.encodeStateAsUpdate(a));
+
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok) return;
+    const parsed = parseMapDocumentJson(decoded.value);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(
+      parsed.value.nodes.map((current) => [current.id, current.parentId]).sort(),
+    ).toEqual([[1, null], [3, null]]);
   });
 
   describe("recompactYjsUpdate", () => {
