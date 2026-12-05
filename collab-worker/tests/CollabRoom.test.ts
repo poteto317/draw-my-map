@@ -518,3 +518,101 @@ describe("CollabRoom の alarm", () => {
     ]);
   });
 });
+
+describe("CollabRoom の秘密が使えないとき", () => {
+  const unusableSecrets = [undefined, "", "   "];
+
+  it.each(unusableSecrets)("SERVICE_SECRET=%p では管理 API をすべて 401 にする", async (secret) => {
+    const headers = ["Bearer undefined", "Bearer ", "Bearer"];
+    const actions = [
+      ["seed", "POST"],
+      ["export", "GET"],
+      ["connections", "GET"],
+      ["destroy", "POST"],
+    ] as const;
+    for (const authorization of headers) {
+      for (const [action, method] of actions) {
+        const { request } = createRoom({ SERVICE_SECRET: secret });
+        jest.mocked(console.log).mockClear();
+        await expect(request(`/rooms/map/${action}`, {
+          method,
+          headers: { Authorization: authorization },
+        })).resolves.toMatchObject({ status: 401 });
+        expect(console.log).toHaveBeenCalledWith("service-secret-missing");
+      }
+    }
+  });
+
+  it.each(unusableSecrets)("TICKET_SECRET=%p では WS 認証を 4401 で閉じる", async (secret) => {
+    const { open } = createRoom({ TICKET_SECRET: secret });
+    // 空白だけの秘密は同じ値で署名したチケットでも通さない（他は別の秘密で署名）
+    const signingSecret = secret === "   " ? secret : "other-secret";
+    const ticket = await issueCollabTicket({ sessionId: "map", userId: "editor" }, signingSecret);
+    const socket = await open();
+    const rejected = new Promise<void>((resolve) => {
+      socket.close.mockImplementationOnce(() => resolve());
+    });
+    socket.message(`ticket:${ticket}`);
+    await rejected;
+    expect(socket.close).toHaveBeenCalledWith(4401, "unauthorized");
+    expect(socket.send).not.toHaveBeenCalled();
+    expect(console.log).toHaveBeenCalledWith("ws-auth-failed reason=ticket-secret-missing");
+    expect(console.log).not.toHaveBeenCalledWith("ws-auth-failed reason=invalid-ticket");
+  });
+
+  it.each(unusableSecrets)("SERVICE_SECRET=%p では参加者削除を送らない", async (secret) => {
+    const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    const { room, open } = createRoom({ PARTICIPANT_DROP_URL: DROP_URL, SERVICE_SECRET: secret });
+    const owner = await open();
+    await owner.authenticate("owner");
+    const editor = await open();
+    await editor.authenticate("editor");
+    owner.dispatchEvent(new Event("close"));
+
+    jest.setSystemTime(NOW + COLLAB_RECONNECT_GRACE_MS);
+    jest.mocked(console.log).mockClear();
+    await room.alarm();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(console.log).toHaveBeenCalledWith("service-secret-missing");
+  });
+
+  it.each(unusableSecrets.flatMap((secret) => [true, false].map((stored) => [secret, stored] as const)))(
+    "SERVICE_SECRET=%p では退避を送らずストレージに保存する（保存成功=%s）",
+    async (secret, stored) => {
+      const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+      const { room, storage } = createRoom({
+        ARTIFACT_EVACUATE_URL: EVACUATE_URL,
+        SERVICE_SECRET: secret,
+      });
+      if (!stored) {
+        storage.put.mockRejectedValue(new Error("storage down"));
+      }
+      await room.alarm();
+
+      jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
+      jest.mocked(console.log).mockClear();
+      await room.alarm();
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(storage.put.mock.calls[0][0]).toBe("evacuatedUpdate");
+      expect(console.log).toHaveBeenCalledWith("service-secret-missing");
+      expect(console.log).toHaveBeenCalledWith(stored ? "evacuate-stored" : "evacuate-store-failed");
+    },
+  );
+
+  it.each(unusableSecrets)("退避先 URL が無ければ SERVICE_SECRET=%p でも秘密の欠落を記録せずに保存する", async (secret) => {
+    const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    const { room, storage } = createRoom({
+      ARTIFACT_EVACUATE_URL: undefined,
+      SERVICE_SECRET: secret,
+    });
+    await room.alarm();
+
+    jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
+    jest.mocked(console.log).mockClear();
+    await room.alarm();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(storage.put.mock.calls[0][0]).toBe("evacuatedUpdate");
+    expect(console.log).toHaveBeenCalledWith("evacuate-stored");
+    expect(console.log).not.toHaveBeenCalledWith("service-secret-missing");
+  });
+});

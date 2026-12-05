@@ -8,6 +8,7 @@ import {
 } from "./participantDrop.js";
 import { createSlidingWindowLimiter } from "./rateLimit.js";
 import { RoomConnectionCore } from "./roomCore.js";
+import { isUsableSecret } from "./secret.js";
 import { verifyCollabTicket } from "./ticket.js";
 import { armWsAuthTimeout } from "./wsAuthTimeout.js";
 import {
@@ -26,8 +27,8 @@ import {
 
 export type CollabEnv = {
   COLLAB_ROOM: DurableObjectNamespace;
-  TICKET_SECRET: string;
-  SERVICE_SECRET: string;
+  TICKET_SECRET?: string;
+  SERVICE_SECRET?: string;
   /** 任意。TTL 退避時に POST（body: yjs update, header Authorization） */
   ARTIFACT_EVACUATE_URL?: string;
   /** 任意。grace 脱落時に参加者削除 POST（x-collab-session-id / x-collab-user-id） */
@@ -54,7 +55,11 @@ function timingSafeEqualStr(a: string, b: string): boolean {
   return diff === 0;
 }
 
-function requireServiceAuth(request: Request, secret: string): boolean {
+function requireServiceAuth(request: Request, secret: string | undefined): boolean {
+  if (!isUsableSecret(secret)) {
+    logSafe("service-secret-missing");
+    return false;
+  }
   const header = request.headers.get("Authorization") ?? "";
   return timingSafeEqualStr(header, `Bearer ${secret}`);
 }
@@ -237,6 +242,11 @@ export class CollabRoom implements DurableObject {
         return;
       }
       const ticket = text.slice(TICKET_PREFIX.length);
+      if (!isUsableSecret(this.env.TICKET_SECRET)) {
+        logSafe("ws-auth-failed reason=ticket-secret-missing");
+        session.socket.close(4401, "unauthorized");
+        return;
+      }
       const claims = await verifyCollabTicket(ticket, this.env.TICKET_SECRET);
       if (!claims || claims.sessionId !== sessionId) {
         logSafe("ws-auth-failed reason=invalid-ticket");
@@ -333,9 +343,14 @@ export class CollabRoom implements DurableObject {
       logSafe(target.reason);
       return;
     }
+    const serviceSecret = this.env.SERVICE_SECRET;
+    if (!isUsableSecret(serviceSecret)) {
+      logSafe("service-secret-missing");
+      return;
+    }
     const ok = await postParticipantDrop({
       url: target.url,
-      serviceSecret: this.env.SERVICE_SECRET,
+      serviceSecret,
       sessionId: target.sessionId,
       userId,
     });
@@ -346,12 +361,13 @@ export class CollabRoom implements DurableObject {
     if (!this.evacuated) {
       const update = encodeStateAsUpdate(this.doc);
       // 空文書は正本にしない（失敗≠空 MapDocument 成功）
-      if (update.byteLength > 0 && this.env.ARTIFACT_EVACUATE_URL) {
+      const target = update.byteLength > 0 ? this.resolveEvacuateTarget() : null;
+      if (target) {
         try {
-          const response = await fetch(this.env.ARTIFACT_EVACUATE_URL, {
+          const response = await fetch(target.url, {
             method: "POST",
             headers: {
-              Authorization: `Bearer ${this.env.SERVICE_SECRET}`,
+              Authorization: `Bearer ${target.serviceSecret}`,
               "content-type": "application/octet-stream",
               "x-collab-session-id": this.sessionId ?? "",
             },
@@ -378,6 +394,22 @@ export class CollabRoom implements DurableObject {
     }
 
     await this.destroyRoom("room-ttl");
+  }
+
+  /**
+   * TTL 退避の送信先を決める。URL が無い、または秘密が使えないときは null（storage 保存へ回す）。
+   * 秘密が使えないときは `service-secret-missing` をログに出す（URL が無いときは出さない）。
+   * 秘密なしでは送らない（fail-closed）。
+   */
+  private resolveEvacuateTarget(): { url: string; serviceSecret: string } | null {
+    const url = this.env.ARTIFACT_EVACUATE_URL;
+    if (!url) return null;
+    const serviceSecret = this.env.SERVICE_SECRET;
+    if (!isUsableSecret(serviceSecret)) {
+      logSafe("service-secret-missing");
+      return null;
+    }
+    return { url, serviceSecret };
   }
 
   /** 全 WS 切断 + ルーム破棄。再接続は 410。 */
