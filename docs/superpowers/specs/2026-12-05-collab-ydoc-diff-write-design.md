@@ -170,9 +170,15 @@ Yjs では、Y.Map のキーを上書き・削除しても、元の item は削�
 - **親子関係は投影する側で決まった規則で直す。**
   - フィールド単位でマージされるため、別々の参加者の `parentId` の変更・ノードの削除が独立に残り、親の無いノードや親子の循環ができる。例: 2 を消す編集と 2 の下へ 3 を足す編集が重なる（3 の親が無い）。2 を 3 の下へ・3 を 2 の下へ移す編集が重なる（循環）。4 を 2 の下から 3 の下へ移した後、他者が 2 を消し、移動を Undo する（4 の `parentId` だけが 2 に戻る）。全書き直しではノードの Y.Map がまるごと一方に勝つので、これらは起きなかった。
   - そのままでは `validateMapDocumentGraph` に通らず、`yDocToMapDocument` が `invalid-document` を返して全員の投影が止まり、終了時の `decodeYjsUpdate` も失敗して成果物を保存できない。
-  - そこで `yDocToMapDocument` は、Y.Doc から読んだノードに `repairMapDocumentGraph`（`client/src/domain/collab/repairMapDocumentGraph.ts`）をかけてから検証する。規則は次の 2 つで、配列の順序によらない。全員が同じ Y.Doc から同じ結果を得るので投影は収束し、次にローカルの編集を書くときに補正後の `parentId` が Y.Doc にも書かれる。
+  - そこで `yDocToMapDocument` は、Y.Doc から読んだノードに `repairMapDocumentGraph`（`client/src/domain/collab/repairMapDocumentGraph.ts`）をかけてから検証する。規則は次の 2 つで、配列の順序によらない。全員が同じ Y.Doc から同じ結果を得るので投影は収束する。
     1. 親が存在しないノードはルート（`parentId: null`）にする。文書はもともとルートを複数持てる（`validateMapDocumentGraph` はルートの数を見ない）。
     2. 循環は、循環の中で一番小さい id のノードをルートにして切る。
+  - 補正した `parentId` は Y.Doc に書き戻さない。ローカルの文書は補正後の投影から作られるので、そのまま書くと、他の参加者の無関係な編集（ラベルの変更など）の書き込みのついでに補正後の `null` が Y.Doc に入って恒久化し、Undo が効かなくなる。例: A が 2 を消し、同時に B が 2 の下へ 3 を足す（投影で 3 はルート）。B がノード 1 のラベルだけ変えて書くと 3 の `parentId` が `null` で上書きされ、A が削除を Undo しても 3 は 2 の下へ戻らない。また B がラベルの変更を Undo すると `parentId` も戻る。
+  - そこで `writeNodes`（`mapDocumentYjs.ts`）は、次の規則で `parentId` を書かないノードを決める（`keepRepairedParentIds`）。
+    1. ローカルが `parentId: null` で、Y.Doc の生の `parentId` が数値のノードを候補にする。
+    2. 候補の `parentId` を生の値に戻した配列に `repairMapDocumentGraph` をかけ、それでも `null` になる候補は `parentId` を書かない（生の値を残す）。それ以外は今までどおり書く（ユーザーが明示的にルートへ移した場合や、削除された親の id を新しいノードが再利用した場合は、補正では `null` にならないので書かれる）。
+    3. 安全確認として、残すと決めた後の最終のグラフ（残したノードは生の値、ほかはローカルの値）をもう一度補正し、全ノードの `parentId` がローカルと一致するかを確かめる。一致しなければ何も残さず、全部書く（補正後の値が Y.Doc に入る）。例: 生の値が循環（2 → 3、3 → 2）していて、ユーザーが 3 を明示的にルートへ移した場合。手順 2 では補正が最小 id の 2 だけを切るので 2 を残すことになるが、3 に `null` を書くと循環が解けて投影で 2 が 3 の下に入り、ローカルと食い違う。
+  - この規則は書き込む側だけで閉じ、投影の規則（`repairMapDocumentGraph`）は変えない。残した生の値は投影で同じ結果に直るので、全員の投影は今までどおり収束する。
   - 直すものが無ければ同じ配列を返し、正常な文書の投影は変わらない。ローカルの文書を書く `applyMapDocumentToYDoc`・`mapDocumentToYDoc` は補正せず、壊れた親子関係は今までどおり `invalid-document` で拒む。終了時の `decodeYjsUpdate` は `yDocToMapDocument` を通るので、補正後の文書を保存する。
   - ノード id を参照するほかの値（関係線・グループ・ツアー・`branchLayouts`）は、もとから無いノードを指す項目を読むときに落とす（`normalizeOptionalMeta`）ので、差分書き込みで新たに壊れることはない。
   - 利用者には、親を失ったノードが別の木（ルート）として現れる、循環した枝の一方がルートになる、という形で見える。
@@ -217,6 +223,7 @@ client（`client` で `npm run verify`）:
 - `useMapEditorCollab`: `4413`・理由 `document-too-large` で閉じられたら、`document-too-large` の文言で通知し、チケットの取り直しを呼ばない。`4413` で別の理由なら、`connection-error` の文言になる。
 - `repairMapDocumentGraph`（新規 `client/src/domain/collab/__tests__/repairMapDocumentGraph.test.ts`）: 親の無いノード・循環・自己参照・複数の循環を直し、正常な文書では同じ配列を返す。結果は配列の順序によらない。
 - `mapDocumentYjs`（同時編集）: 2 つの Y.Doc で、親の削除と子の追加・互いを相手の下へ移す移動・削除された親へ戻す Undo を重ねて交換した後、両方の投影が成功して等しい（RED: 補正なしでは `invalid-document`）。
+- `mapDocumentYjs`（補正を書き戻さない）: 親の削除と子の追加が重なった後、他の参加者が無関係なノードのラベルだけ変えて書いても子の生の `parentId` は残り、削除の Undo で子が元の親の下へ戻る。ラベルの変更の Undo は親子関係に触れない（RED: 補正後の `null` が書き戻される）。生の値が循環していて片方を明示的にルートへ移したときは全部書く（フォールバック）。削除された親の id を新しいノードが再利用したときは、補正した子の `parentId` を書く。
 - `collabDocumentCodec`: 同時編集で親を失ったノードを含む update を `decodeYjsUpdate` で戻せる（RED）。`recompactYjsUpdate` が、全書き直しで膨らんだ update を、同じ MapDocument に戻る小さい update にする。JSON に戻せない update では失敗の理由を返す。
 - `collabService`: `seedFromArtifact` で、作り直した update が seed に渡る（成果物そのものではない）。成果物を `decodeYjsUpdate` で戻せないときは、その理由が返り、seed は呼ばれない。
 - `collabRoomPolicy.sync.test.ts`: `COLLAB_CLOSE_TOO_LARGE` と `COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE` が Worker の定数と一致する。Worker の定数を読む処理は `client/src/testing/readCollabWorkerConstant.ts` へ移し、このテストもそれを使う。

@@ -601,19 +601,93 @@ describe("同時編集で親子関係が壊れても投影できる", () => {
     undoManager.destroy();
   });
 
-  it("補正した投影を書き戻すと Y.Doc の親子関係も直る", () => {
+  function rawParentId(doc: Y.Doc, id: number): unknown {
+    return (doc.getMap("nodes").get(String(id)) as Y.Map<unknown>).get("parentId");
+  }
+
+  function projectedNodes(doc: Y.Doc): Node[] {
+    const projected = yDocToMapDocument(doc);
+    if (!projected.ok) throw new Error(`投影に失敗: ${projected.reason}`);
+    return [...projected.value.nodes];
+  }
+
+  it("補正した投影を書いても生の値は残り、両者の投影は収束する", () => {
     const { a, b } = seededPair([node(1, null), node(2, 1)]);
     write(a, [node(1, null)]);
     write(b, [node(1, null), node(2, 1), node(3, 2)]);
     exchange(a, b);
 
-    const projected = yDocToMapDocument(a);
-    if (!projected.ok) throw new Error(projected.reason);
-    write(a, [...projected.value.nodes]);
+    write(a, projectedNodes(a));
     exchange(a, b);
 
-    const yNode = b.getMap("nodes").get("3") as Y.Map<unknown>;
-    expect(yNode.get("parentId")).toBeNull();
+    expect(rawParentId(b, 3)).toBe(2);
+    expect(projectedParents(a)).toEqual({ 1: null, 3: null });
+    expectConverged(a, b);
+  });
+
+  it("無関係な編集の書き込みで補正を恒久化せず、親の削除の Undo で子が元の親の下に戻る", () => {
+    const { a, b } = seededPair([node(1, null), node(2, 1)]);
+    const undoA = createCollabUndoManager(a);
+    write(a, [node(1, null)]);
+    write(b, [node(1, null), node(2, 1), node(3, 2)]);
+    exchange(a, b);
+    expect(projectedParents(b)).toEqual({ 1: null, 3: null });
+
+    // B がノード 1 のラベルだけ変える（投影は補正済みの 3.parentId = null）
+    const undoB = createCollabUndoManager(b);
+    write(
+      b,
+      projectedNodes(b).map((current) =>
+        current.id === 1 ? { ...current, label: "renamed" } : current,
+      ),
+    );
+    exchange(a, b);
+    expect(rawParentId(a, 3)).toBe(2);
+    expect(rawParentId(b, 3)).toBe(2);
+
+    expect(undoA.undo()).toBe(true);
+    exchange(a, b);
+    expect(projectedParents(a)).toEqual({ 1: null, 2: 1, 3: 2 });
+    expectConverged(a, b);
+
+    // B のラベルの Undo は親子関係に触れない
+    expect(undoB.undo()).toBe(true);
+    exchange(a, b);
+    expect(projectedParents(b)).toEqual({ 1: null, 2: 1, 3: 2 });
+    expect(projectedNodes(b).find((current) => current.id === 1)?.label).toBe("node-1");
+    expectConverged(a, b);
+    undoA.destroy();
+    undoB.destroy();
+  });
+
+  it("生の親子が循環していて、ユーザーが循環の片方を明示的にルートへ移したら全部書く", () => {
+    const { a, b } = seededPair([node(1, null), node(2, 1), node(3, 1)]);
+    write(a, [node(1, null), node(2, 3), node(3, 1)]);
+    write(b, [node(1, null), node(2, 1), node(3, 2)]);
+    exchange(a, b);
+    expect(projectedParents(a)).toEqual({ 1: null, 2: null, 3: 2 });
+
+    // 3 を明示的にルートへ。2 は投影どおり null（生の値は 3）
+    write(a, [node(1, null), node(2, null), node(3, null)]);
+    exchange(a, b);
+
+    expect(projectedParents(a)).toEqual({ 1: null, 2: null, 3: null });
+    expect(rawParentId(a, 2)).toBeNull();
+    expectConverged(a, b);
+  });
+
+  it("削除された親の id を新しいノードが再利用したら、補正した子の parentId を書く", () => {
+    const { a, b } = seededPair([node(1, null), node(2, 1)]);
+    write(a, [node(1, null)]);
+    write(b, [node(1, null), node(2, 1), node(3, 2)]);
+    exchange(a, b);
+
+    // 新しいノード 2 を 1 の下に作る。3 は投影どおりルートのまま
+    write(a, [node(1, null), node(2, 1, { label: "new-2" }), node(3, null)]);
+    exchange(a, b);
+
+    expect(rawParentId(a, 3)).toBeNull();
+    expect(projectedParents(a)).toEqual({ 1: null, 2: 1, 3: null });
     expectConverged(a, b);
   });
 });

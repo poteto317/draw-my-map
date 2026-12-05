@@ -218,12 +218,20 @@ function setIfChanged(map: Y.Map<unknown>, key: string, value: unknown): void {
   map.set(key, next);
 }
 
-/** ノード 1 個のフィールドを差分で書く。node に無いフィールドは delete する */
-function writeNodeFields(yNode: Y.Map<unknown>, node: Node): void {
+/**
+ * ノード 1 個のフィールドを差分で書く。node に無いフィールドは delete する。
+ * keepParentId が true なら parentId は書かず、Y.Doc の値を残す（keepRepairedParentIds）。
+ */
+function writeNodeFields(
+  yNode: Y.Map<unknown>,
+  node: Node,
+  { keepParentId }: { keepParentId: boolean },
+): void {
   const written = new Set<string>();
   for (const [key, value] of Object.entries(node)) {
     if (value === undefined) continue;
     written.add(key);
+    if (key === "parentId" && keepParentId) continue;
     setIfChanged(yNode, key, value);
   }
   for (const key of [...yNode.keys()]) {
@@ -264,8 +272,61 @@ function normalizeDocument(
   };
 }
 
-/** ノードを id で突き合わせて差分で書く。document に無いノードは delete する */
+function sameParents(left: readonly Node[], right: readonly Node[]): boolean {
+  return left.every((current, index) => current.parentId === right[index]?.parentId);
+}
+
+/**
+ * 投影の補正（repairMapDocumentGraph）で null になっただけの parentId を Y.Doc に書き戻さないノードの id を返す。
+ * 書き戻すと、他の参加者の Undo（親の削除の取り消しなど）で親子関係が元に戻らなくなるため。
+ *
+ * 1. ローカルが parentId null で、Y.Doc の生の parentId が数値のノードを候補にする。
+ * 2. 候補の parentId を生の値に戻した配列を補正し、それでも null になる候補を残す（書かない）。
+ * 3. 残したノードを生の値、ほかをローカルの値にした最終のグラフを補正し、投影がローカルと
+ *    一致しなければ何も残さない（全部書く）。循環の片方を明示的にルートへ移した場合などに起きる。
+ */
+function keepRepairedParentIds(
+  nodesMap: Y.Map<unknown>,
+  nodes: readonly Node[],
+): ReadonlySet<number> {
+  const rawParentById = new Map<number, number>();
+  for (const current of nodes) {
+    if (current.parentId !== null) continue;
+    const existing = nodesMap.get(String(current.id));
+    if (!(existing instanceof Y.Map)) continue;
+    const rawParentId: unknown = existing.get("parentId");
+    if (typeof rawParentId === "number") rawParentById.set(current.id, rawParentId);
+  }
+  if (rawParentById.size === 0) return new Set();
+
+  const withRawParents = (ids: ReadonlySet<number>): Node[] =>
+    nodes.map((current) => {
+      const rawParentId = rawParentById.get(current.id);
+      return ids.has(current.id) && rawParentId !== undefined
+        ? { ...current, parentId: rawParentId }
+        : current;
+    });
+
+  const repaired = repairMapDocumentGraph(
+    withRawParents(new Set(rawParentById.keys())),
+  );
+  const kept = new Set<number>();
+  for (const current of repaired) {
+    if (rawParentById.has(current.id) && current.parentId === null) kept.add(current.id);
+  }
+  if (kept.size === 0) return kept;
+
+  return sameParents(repairMapDocumentGraph(withRawParents(kept)), nodes)
+    ? kept
+    : new Set();
+}
+
+/**
+ * ノードを id で突き合わせて差分で書く。document に無いノードは delete する。
+ * 投影の補正で null になっただけの parentId は書かない（keepRepairedParentIds）。
+ */
 function writeNodes(nodesMap: Y.Map<unknown>, nodes: readonly Node[]): void {
+  const keptParentIds = keepRepairedParentIds(nodesMap, nodes);
   const wanted = new Map(nodes.map((current) => [String(current.id), current]));
   for (const key of [...nodesMap.keys()]) {
     if (!wanted.has(key)) nodesMap.delete(key);
@@ -278,7 +339,7 @@ function writeNodes(nodesMap: Y.Map<unknown>, nodes: readonly Node[]): void {
       existing instanceof Y.Map
         ? (existing as Y.Map<unknown>)
         : nodesMap.set(key, new Y.Map<unknown>());
-    writeNodeFields(yNode, current);
+    writeNodeFields(yNode, current, { keepParentId: keptParentIds.has(current.id) });
   }
 }
 
