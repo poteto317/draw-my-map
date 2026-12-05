@@ -3,6 +3,21 @@ import {
   TOKEN_PAGE_SOURCES,
   buildHeaderRules,
 } from "@/config/securityHeaders";
+import { modifyRouteRegex } from "next/dist/lib/redirect-status";
+import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
+
+/**
+ * Next がサーバーで headers の source を照合するときと同じ組み立て
+ * （next/dist/server/lib/router-utils/filesystem.js の buildCustomRoute）で照合する。
+ */
+function matchesSource(source: string, pathname: string): boolean {
+  const match = getPathMatch(source, {
+    strict: true,
+    removeUnnamedParams: true,
+    regexModifier: (regex) => modifyRouteRegex(regex),
+  });
+  return match(pathname) !== false;
+}
 
 describe("buildHeaderRules", () => {
   it("先頭は全経路の規則で、5 つのセキュリティヘッダーをちょうど持つ", () => {
@@ -49,5 +64,27 @@ describe("buildHeaderRules", () => {
 
   it("トークン画面の一覧は collab と share（一覧の変更を検知する）", () => {
     expect(TOKEN_PAGE_SOURCES).toEqual(["/collab/:token*", "/share/:token*"]);
+  });
+});
+
+describe("source の照合（Next と同じ照合関数）", () => {
+  it.each(["/", "/favicon.ico", "/_next/static/chunks/a.js", "/api/share/view/t"])(
+    "全経路の規則は %s に当たる",
+    (pathname) => {
+      const [first] = buildHeaderRules();
+      expect(matchesSource(first.source, pathname)).toBe(true);
+    },
+  );
+
+  it.each([
+    ["/share/:token*", "/share/abc"],
+    ["/collab/:token*", "/collab/abc"],
+  ])("%s は %s に当たる", (source, pathname) => {
+    expect(TOKEN_PAGE_SOURCES).toContain(source);
+    expect(matchesSource(source, pathname)).toBe(true);
+  });
+
+  it.each(TOKEN_PAGE_SOURCES)("%s は /api/share/view/abc に当たらない", (source) => {
+    expect(matchesSource(source, "/api/share/view/abc")).toBe(false);
   });
 });
