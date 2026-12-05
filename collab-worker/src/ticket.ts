@@ -1,3 +1,5 @@
+import { isUsableSecret } from "./secret.js";
+
 export type CollabTicketClaims = {
   sessionId: string;
   userId: string;
@@ -48,12 +50,16 @@ function timingSafeEqualStr(a: string, b: string): boolean {
   return diff === 0;
 }
 
-/** HMAC チケット検証。失敗理由に ticket 平文を含めない */
+/**
+ * HMAC チケット検証。失敗理由に ticket 平文を含めない。
+ * 秘密が未設定・空・空白だけなら署名を計算せず null を返す（fail-closed）。
+ */
 export async function verifyCollabTicket(
   ticket: string,
-  secret: string,
+  secret: string | undefined,
   nowMs: number = Date.now(),
 ): Promise<CollabTicketClaims | null> {
+  if (!isUsableSecret(secret)) return null;
   if (typeof ticket !== "string" || ticket.length === 0) return null;
   const parts = ticket.split(".");
   if (parts.length !== 2) return null;

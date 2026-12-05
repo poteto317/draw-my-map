@@ -1,3 +1,4 @@
+import { jest } from "@jest/globals";
 import { issueCollabTicket, verifyCollabTicket } from "../src/ticket";
 
 describe("collab-worker ticket", () => {
@@ -79,5 +80,29 @@ describe("チケットの入力検証", () => {
     const ticket = await issueCollabTicket(claims, secret, now);
     await expect(verifyCollabTicket(ticket, secret, now + 999)).resolves.toEqual(claims);
     await expect(verifyCollabTicket(ticket, secret, now + 1000)).resolves.toBeNull();
+  });
+});
+
+describe("秘密が使えないときのチケット検証", () => {
+  const now = Date.parse("2026-12-05T12:00:00.000Z");
+
+  it.each([undefined, "", "   "])("秘密 %p では null を返す", async (secret) => {
+    const ticket = await issueCollabTicket({ sessionId: "s1", userId: "u1" }, "real-secret", now);
+    expect(await verifyCollabTicket(ticket, secret, now)).toBeNull();
+  });
+
+  it("空白だけの秘密で署名したチケットも受け付けない", async () => {
+    const ticket = await issueCollabTicket({ sessionId: "s1", userId: "u1" }, "   ", now);
+    expect(await verifyCollabTicket(ticket, "   ", now)).toBeNull();
+  });
+
+  it("秘密が使えないときは署名を計算しない", async () => {
+    const importKey = jest.spyOn(crypto.subtle, "importKey");
+    try {
+      expect(await verifyCollabTicket("a.b", undefined, now)).toBeNull();
+      expect(importKey).not.toHaveBeenCalled();
+    } finally {
+      importKey.mockRestore();
+    }
   });
 });
