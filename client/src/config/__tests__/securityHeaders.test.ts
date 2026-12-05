@@ -8,7 +8,9 @@ import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 
 /**
  * Next がサーバーで headers の source を照合するときと同じ組み立て
- * （next/dist/server/lib/router-utils/filesystem.js の buildCustomRoute）で照合する。
+ * （Next 16.4.6 の next/dist/server/lib/router-utils/filesystem.js の buildCustomRoute）で照合する。
+ * 内部 API のため、Next を更新したら buildCustomRoute のオプション（getPathMatch の引数・
+ * modifyRouteRegex の呼び方）と照らし直す。
  */
 function matchesSource(source: string, pathname: string): boolean {
   const match = getPathMatch(source, {
