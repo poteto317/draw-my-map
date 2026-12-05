@@ -1,8 +1,17 @@
 import {
   decodeYjsUpdate,
   encodeDocumentJson,
+  recompactYjsUpdate,
 } from "@/server/collab/collabDocumentCodec";
-import { serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
+import { createFullRewriteYjsUpdate } from "@/server/collab/testing/fullRewriteYjsUpdate";
+import * as Y from "yjs";
+import { applyMapDocumentToYDoc, mapDocumentToYDoc } from "@/domain/collab/mapDocumentYjs";
+import {
+  createMapDocument,
+  parseMapDocumentJson,
+  serializeMapDocument,
+} from "@/domain/persistence/mapDocumentCodec";
+import { createTestNode } from "@/testing/createTestNode";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 
 const sampleDoc: MapDocumentV3 = {
@@ -49,6 +58,72 @@ describe("collabDocumentCodec", () => {
     expect(JSON.parse(decoded.value)).toMatchObject({
       version: 3,
       nodes: [{ id: 1, label: "根" }],
+    });
+  });
+
+  it("decodeYjsUpdate: 同時編集で親を失ったノードはルートにして文書を返す（終了時に保存できる）", () => {
+    const root = createTestNode({ id: 1, parentId: null, label: "根" });
+    const child = createTestNode({ id: 2, parentId: 1, label: "子" });
+    const grandchild = createTestNode({ id: 3, parentId: 2, label: "孫" });
+    const seed = mapDocumentToYDoc(createMapDocument([root, child], "manual"));
+    if (!seed.ok) throw new Error(seed.reason);
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(seed.value));
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(seed.value));
+    applyMapDocumentToYDoc(a, createMapDocument([root], "manual"));
+    applyMapDocumentToYDoc(b, createMapDocument([root, child, grandchild], "manual"));
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b, Y.encodeStateVector(a)));
+
+    const decoded = decodeYjsUpdate(Y.encodeStateAsUpdate(a));
+
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok) return;
+    const parsed = parseMapDocumentJson(decoded.value);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(
+      parsed.value.nodes.map((current) => [current.id, current.parentId]).sort(),
+    ).toEqual([[1, null], [3, null]]);
+  });
+
+  describe("recompactYjsUpdate", () => {
+    const twentyNodes = createMapDocument(
+      Array.from({ length: 20 }, (_, index) =>
+        createTestNode({ id: index + 1, parentId: index === 0 ? null : 1, label: `ノード${index + 1}` }),
+      ),
+      "manual",
+    );
+
+    it("全書き直しで膨らんだ update を同じ文書の小さな update に作り直す", () => {
+      const inflated = createFullRewriteYjsUpdate(twentyNodes, 200);
+      const recompacted = recompactYjsUpdate(inflated);
+      expect(recompacted.ok).toBe(true);
+      if (!recompacted.ok) return;
+      expect(recompacted.value.byteLength * 5).toBeLessThan(inflated.byteLength);
+      expect(decodeYjsUpdate(recompacted.value)).toEqual(decodeYjsUpdate(inflated));
+    });
+
+    it("空の update は export-empty", () => {
+      expect(recompactYjsUpdate(new Uint8Array())).toEqual({ ok: false, reason: "export-empty" });
+    });
+
+    it("壊れた update は decodeYjsUpdate の理由をそのまま返す", () => {
+      const decoded = decodeYjsUpdate(Uint8Array.from([1, 2, 3]));
+      expect(decoded.ok).toBe(false);
+      if (decoded.ok) return;
+      expect(recompactYjsUpdate(Uint8Array.from([1, 2, 3]))).toEqual({ ok: false, reason: decoded.reason });
+    });
+
+    it("ノードが 0 個の文書の update は作り直さず、decodeYjsUpdate の理由を返す", () => {
+      const empty = encodeDocumentJson(serializeMapDocument(createMapDocument([], "manual")));
+      expect(empty.ok).toBe(true);
+      if (!empty.ok) return;
+      // 空の nodes は update に struct を残さないため、decodeYjsUpdate は export-empty ではなく decode-error になる
+      const decoded = decodeYjsUpdate(empty.value);
+      expect(decoded.ok).toBe(false);
+      if (decoded.ok) return;
+      expect(recompactYjsUpdate(empty.value)).toEqual({ ok: false, reason: decoded.reason });
     });
   });
 });

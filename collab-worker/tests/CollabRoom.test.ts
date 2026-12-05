@@ -1,11 +1,18 @@
 import { jest } from "@jest/globals";
 import { CollabRoom, type CollabEnv } from "../src/CollabRoom";
+import * as encoding from "lib0/encoding";
+import * as syncProtocol from "y-protocols/sync";
 import {
   COLLAB_AWARENESS_UPDATE_LIMIT,
+  COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
+  COLLAB_CLOSE_TOO_LARGE,
   COLLAB_DOC_UPDATE_LIMIT,
   COLLAB_EMPTY_ROOM_TTL_MS,
   COLLAB_MAX_CONNECTIONS,
+  COLLAB_MAX_DOC_BYTES,
+  COLLAB_MAX_DOC_STRUCTS,
   COLLAB_RECONNECT_GRACE_MS,
+  MSG_SYNC,
 } from "../src/constants";
 import { issueCollabTicket } from "../src/ticket";
 import { COLLAB_WS_AUTH_TIMEOUT_MS } from "../src/wsAuthTimeout";
@@ -614,5 +621,227 @@ describe("CollabRoom の秘密が使えないとき", () => {
     expect(storage.put.mock.calls[0][0]).toBe("evacuatedUpdate");
     expect(console.log).toHaveBeenCalledWith("evacuate-stored");
     expect(console.log).not.toHaveBeenCalledWith("service-secret-missing");
+  });
+});
+
+function encodeSyncStep2(update: Uint8Array): Uint8Array {
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, MSG_SYNC);
+  encoding.writeVarUint(encoder, syncProtocol.messageYjsSyncStep2);
+  encoding.writeVarUint8Array(encoder, update);
+  return encoding.toUint8Array(encoder);
+}
+
+/** 1 つの Map に base36 の短いキーで値 0 を count 個（150,001 個で約 1.75 MB） */
+function manyKeysUpdate(count: number): Uint8Array {
+  const doc = new Y.Doc();
+  const map = doc.getMap("m");
+  doc.transact(() => {
+    for (let i = 0; i < count; i++) map.set(i.toString(36), 0);
+  });
+  const update = Y.encodeStateAsUpdate(doc);
+  doc.destroy();
+  return update;
+}
+
+let overStructLimitUpdate: Uint8Array | undefined;
+/** struct の上限を 1 つ超える update（作るのが重いので 1 度だけ作る） */
+function overStructLimit(): Uint8Array {
+  overStructLimitUpdate ??= manyKeysUpdate(COLLAB_MAX_DOC_STRUCTS + 1);
+  return overStructLimitUpdate;
+}
+
+/** 差分書き込みの地図に似た文書（ノードごとの Y.Map と、長さ 1 の値だけ） */
+function editedMapDoc(nodes: number, edits: number): Y.Doc {
+  const doc = new Y.Doc();
+  const nodesMap = doc.getMap<Y.Map<unknown>>("nodes");
+  doc.transact(() => {
+    for (let id = 1; id <= nodes; id++) {
+      const yNode = new Y.Map<unknown>();
+      nodesMap.set(String(id), yNode);
+      for (const [key, value] of Object.entries({
+        id, parentId: id === 1 ? null : 1, label: `node-${id}`,
+        x: id * 10, y: id * 5, width: 160, height: 64, importance: "medium",
+      })) yNode.set(key, value);
+    }
+  });
+  for (let edit = 0; edit < edits; edit++) {
+    const yNode = nodesMap.get(String(1 + (edit % nodes)))!;
+    if (edit % 2 === 0) yNode.set("label", `label-${edit}`);
+    else yNode.set("x", edit);
+  }
+  return doc;
+}
+
+async function exportBytes(admin: ReturnType<typeof createRoom>["admin"]): Promise<Uint8Array> {
+  return new Uint8Array(await (await admin("export")).arrayBuffer());
+}
+
+function readSize(update: Uint8Array, name: string): number {
+  const doc = new Y.Doc();
+  Y.applyUpdate(doc, update);
+  const size = doc.getMap(name).size;
+  doc.destroy();
+  return size;
+}
+
+describe("CollabRoom の文書の上限", () => {
+  async function openPair() {
+    const room = createRoom();
+    const sender = await room.open();
+    const receiver = await room.open();
+    await sender.authenticate("sender");
+    await receiver.authenticate("receiver");
+    sender.send.mockClear();
+    receiver.send.mockClear();
+    return { ...room, sender, receiver };
+  }
+
+  function expectTooLarge(socket: TestSocket) {
+    expect(socket.close).toHaveBeenCalledWith(
+      COLLAB_CLOSE_TOO_LARGE,
+      COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
+    );
+    expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=document-too-large");
+    // 判定の結果ごとに副作用は 1 つだけ（上限超えを読めないメッセージとして扱わない）
+    expect(console.log).not.toHaveBeenCalledWith("ws-message-rejected reason=invalid-message");
+  }
+
+  it("適用後の struct の数が上限を超える update は適用・配信せずに 4413 で閉じる", async () => {
+    const { admin, sender, receiver } = await openPair();
+    const update = overStructLimit();
+    expect(update.byteLength).toBeLessThan(COLLAB_MAX_DOC_BYTES);
+    const before = await exportBytes(admin);
+
+    sender.message(encodeSyncUpdate(update));
+
+    expectTooLarge(sender);
+    expect(receiver.send).not.toHaveBeenCalled();
+    expect(sender.send).not.toHaveBeenCalled();
+    expect(await exportBytes(admin)).toEqual(before);
+    expect(receiver.close).not.toHaveBeenCalled();
+  });
+
+  it("適用後の byte 数が上限を超える update は適用・配信せずに 4413 で閉じる", async () => {
+    const { admin, sender, receiver } = await openPair();
+    const doc = new Y.Doc();
+    doc.getMap("map").set("name", "x".repeat(COLLAB_MAX_DOC_BYTES + 1));
+    const update = Y.encodeStateAsUpdate(doc);
+    doc.destroy();
+    const before = await exportBytes(admin);
+
+    sender.message(encodeSyncUpdate(update));
+
+    expectTooLarge(sender);
+    expect(receiver.send).not.toHaveBeenCalled();
+    expect(sender.send).not.toHaveBeenCalled();
+    expect(await exportBytes(admin)).toEqual(before);
+    expect(receiver.close).not.toHaveBeenCalled();
+  });
+
+  it("拒否の後も他の接続は続き、その接続の update は適用・配信される", async () => {
+    const { admin, sender, receiver } = await openPair();
+    sender.message(encodeSyncUpdate(overStructLimit()));
+    expectTooLarge(sender);
+
+    receiver.message(encodeSyncUpdate(makeUpdate("Peer")));
+
+    expect(readName(await exportBytes(admin))).toBe("Peer");
+    expect(receiver.send).toHaveBeenCalled();
+    expect(receiver.close).not.toHaveBeenCalled();
+  });
+
+  it("閉じた接続から後に届いたメッセージは処理しない", async () => {
+    const { admin, sender, receiver } = await openPair();
+    sender.message(encodeSyncUpdate(overStructLimit()));
+    expectTooLarge(sender);
+
+    sender.message(encodeSyncUpdate(makeUpdate("After")));
+    expect(readName(await exportBytes(admin))).toBeUndefined();
+    expect(receiver.send).not.toHaveBeenCalled();
+
+    sender.message(encodeSyncStep1(new Y.Doc()));
+    expect(sender.send).not.toHaveBeenCalled();
+  });
+
+  it("読めない sync メッセージは適用せずに invalid-message を出し、接続は閉じない", async () => {
+    const { admin, sender, receiver } = await openPair();
+
+    sender.message(encodeSyncUpdate(Uint8Array.of(1, 2, 3)));
+    sender.message(Uint8Array.of(MSG_SYNC, 9));
+
+    expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=invalid-message");
+    expect(
+      (console.log as jest.Mock).mock.calls.filter(
+        ([message]) => message === "ws-message-rejected reason=invalid-message",
+      ),
+    ).toHaveLength(2);
+    expect(console.log).not.toHaveBeenCalledWith("ws-message-rejected reason=document-too-large");
+    expect(sender.close).not.toHaveBeenCalled();
+    expect(receiver.send).not.toHaveBeenCalled();
+
+    sender.message(encodeSyncUpdate(makeUpdate("Valid")));
+    expect(readName(await exportBytes(admin))).toBe("Valid");
+  });
+
+  it("Worker の作り直し後、複数の接続が同じ文書を step2 で戻しても通る", async () => {
+    for (const [nodes, edits] of [[500, 1_000], [2_000, 10_000]] as const) {
+      const { admin, sender, receiver } = await openPair();
+      const source = editedMapDoc(nodes, edits);
+      const full = Y.encodeStateAsUpdate(source);
+      source.destroy();
+
+      sender.message(encodeSyncStep2(full));
+      expect(sender.close).not.toHaveBeenCalled();
+      receiver.message(encodeSyncStep2(full));
+      expect(receiver.close).not.toHaveBeenCalled();
+
+      expect(readSize(await exportBytes(admin), "nodes")).toBe(nodes);
+    }
+  });
+
+  it("上限の近くまで育てた文書は空のルームへ step2 で戻しても通る（回帰）", async () => {
+    const { admin, sender } = await openPair();
+    const count = Math.floor(COLLAB_MAX_DOC_STRUCTS * 0.9);
+    const near = manyKeysUpdate(count);
+    // 一律 × 3 の見積もりなら拒否される文書
+    expect(Y.decodeUpdate(near).structs.length * 3).toBeGreaterThan(COLLAB_MAX_DOC_STRUCTS);
+    expect(near.byteLength).toBeLessThan(COLLAB_MAX_DOC_BYTES);
+
+    sender.message(encodeSyncStep2(near));
+
+    expect(sender.close).not.toHaveBeenCalled();
+    expect(readSize(await exportBytes(admin), "m")).toBe(count);
+  });
+
+  it("step1 は判定せずに step2 で応答する（回帰）", async () => {
+    const { sender } = await openPair();
+    sender.message(encodeSyncStep1(new Y.Doc()));
+    expect(sender.send).toHaveBeenCalledTimes(1);
+    expect(sender.close).not.toHaveBeenCalled();
+  });
+
+  it("レート制限を使い切った後の update は上限を判定せずに捨てる", async () => {
+    const { sender } = await openPair();
+    const step1 = encodeSyncStep1(new Y.Doc());
+    for (let count = 0; count < COLLAB_DOC_UPDATE_LIMIT.limit; count++) {
+      sender.message(step1);
+    }
+    expect(sender.send).toHaveBeenCalledTimes(COLLAB_DOC_UPDATE_LIMIT.limit);
+
+    sender.message(encodeSyncUpdate(overStructLimit()));
+
+    expect(sender.close).not.toHaveBeenCalled();
+    expect(console.log).not.toHaveBeenCalledWith("ws-message-rejected reason=document-too-large");
+  });
+
+  it("seed の body が上限を超えると適用せずに 413 を返す", async () => {
+    const { admin } = createRoom();
+
+    await expect(admin("seed", "POST", overStructLimit())).resolves.toMatchObject({ status: 413 });
+
+    expect(console.log).toHaveBeenCalledWith("seed-too-large");
+    expect(await exportBytes(admin)).toEqual(Y.encodeStateAsUpdate(new Y.Doc()));
+    await expect(admin("seed", "POST", makeUpdate("Seed"))).resolves.toMatchObject({ status: 204 });
   });
 });

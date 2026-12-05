@@ -86,14 +86,14 @@ function createTransport(): CollabWsTransport & {
   handlers: {
     onOpen?: () => void;
     onMessage?: (data: Uint8Array) => void;
-    onClose?: () => void;
+    onClose?: (event?: { code: number; reason: string }) => void;
     onError?: (message: string) => void;
   };
 } {
   const handlers: {
     onOpen?: () => void;
     onMessage?: (data: Uint8Array) => void;
-    onClose?: () => void;
+    onClose?: (event?: { code: number; reason: string }) => void;
     onError?: (message: string) => void;
   } = {};
   return {
@@ -451,6 +451,84 @@ describe("useMapEditorCollab（L-166）", () => {
     });
     await waitFor(() => {
       expect(result.current.collabSession.status).toBe("active");
+    });
+  });
+
+  describe("サーバーが再接続しても解消しない理由で閉じたとき（4413）", () => {
+    const DOCUMENT_TOO_LARGE_MESSAGE = "共同編集の文書が大きくなりすぎたため、接続を終了しました。";
+    const CONNECTION_ERROR_MESSAGE = "共同編集の接続に失敗しました。";
+
+    async function renderActiveCollab() {
+      const api = createApi();
+      const transport = createTransport();
+      const { result } = renderHook(() =>
+        useMapEditorCollab({
+          mapId: "m1",
+          shareSession: { userId: "u1", email: "a@example.com", displayName: null },
+          getDocumentJson: () => "{}",
+          getSharedMapId: () => null,
+          getStartGuard: () => baseGuard,
+          api,
+          createTransport: () => transport,
+        }),
+      );
+      await act(async () => {
+        await result.current.onStartCollab();
+      });
+      act(() => {
+        transport.handlers.onOpen?.();
+        transport.handlers.onMessage?.(new Uint8Array([1]));
+      });
+      expect(result.current.collabSession.status).toBe("active");
+      return { api, transport, result };
+    }
+
+    it("document-too-large で閉じられたら error にして文書の上限の文言を出し、再接続しない", async () => {
+      const { api, transport, result } = await renderActiveCollab();
+
+      act(() => {
+        transport.handlers.onClose?.({ code: 4413, reason: "document-too-large" });
+      });
+      expect(result.current.collabSession.status).toBe("error");
+      expect(result.current.notice?.kind).toBe("error");
+      expect(result.current.notice?.message).toBe(DOCUMENT_TOO_LARGE_MESSAGE);
+
+      await act(async () => {});
+      expect(api.reissueTicket).not.toHaveBeenCalled();
+    });
+
+    it("4413 でも理由が document-too-large でなければ接続失敗の文言を出し、再接続しない", async () => {
+      const { api, transport, result } = await renderActiveCollab();
+
+      act(() => {
+        transport.handlers.onClose?.({ code: 4413, reason: "message-too-large" });
+      });
+      expect(result.current.collabSession.status).toBe("error");
+      expect(result.current.notice?.message).toBe(CONNECTION_ERROR_MESSAGE);
+
+      await act(async () => {});
+      expect(api.reissueTicket).not.toHaveBeenCalled();
+    });
+
+    it("document-too-large の後に開始し直した接続の失敗は接続失敗の文言に戻る", async () => {
+      const { transport, result } = await renderActiveCollab();
+
+      act(() => {
+        transport.handlers.onClose?.({ code: 4413, reason: "document-too-large" });
+      });
+      expect(result.current.notice?.message).toBe(DOCUMENT_TOO_LARGE_MESSAGE);
+
+      await act(async () => {
+        await result.current.onStartCollab();
+      });
+      expect(result.current.collabSession.status).toBe("connecting");
+
+      act(() => {
+        transport.handlers.onOpen?.();
+        transport.handlers.onClose?.();
+      });
+      expect(result.current.collabSession.status).toBe("error");
+      expect(result.current.notice?.message).toBe(CONNECTION_ERROR_MESSAGE);
     });
   });
 

@@ -11,11 +11,13 @@ function createFakeTransport(): CollabWsTransport & {
   deliver(data: Uint8Array): void;
   fail(err?: string): void;
   close(): void;
+  closeWith(code: number, reason: string): void;
   sent: Uint8Array[];
 } {
   let onOpen: (() => void) | null = null;
   let onMessage: ((data: Uint8Array) => void) | null = null;
-  let onClose: (() => void) | null = null;
+  let onClose: ((event?: { code: number; reason: string }) => void) | null =
+    null;
   let onError: ((message: string) => void) | null = null;
   const sent: Uint8Array[] = [];
 
@@ -32,6 +34,9 @@ function createFakeTransport(): CollabWsTransport & {
     },
     close() {
       onClose?.();
+    },
+    closeWith(code, reason) {
+      onClose?.({ code, reason });
     },
     open() {
       onOpen?.();
@@ -54,6 +59,7 @@ describe("collabWsSession", () => {
       ticket: "payload.sig",
       transport,
       onStateChange: (s) => states.push(s),
+      onTerminalClose: jest.fn(),
     });
 
     expect(session.getState()).toBe("closed");
@@ -75,6 +81,7 @@ describe("collabWsSession", () => {
       wsUrl: "wss://collab.example.test/collab/s1",
       ticket: "t.sig",
       transport,
+      onTerminalClose: jest.fn(),
     });
     session.connect();
     transport.open();
@@ -89,6 +96,7 @@ describe("collabWsSession", () => {
       wsUrl: "wss://collab.example.test/collab/s1",
       ticket: "t.sig",
       transport,
+      onTerminalClose: jest.fn(),
     });
     session.connect();
     transport.open();
@@ -111,6 +119,7 @@ describe("collabWsSession", () => {
       wsUrl: "wss://collab.example.test/collab/s1",
       ticket: "t.sig",
       transport,
+      onTerminalClose: jest.fn(),
     });
     session.connect();
     transport.open();
@@ -130,6 +139,7 @@ describe("collabWsSession", () => {
       wsUrl: "wss://collab.example.test/collab/s1",
       ticket: "t.sig",
       transport,
+      onTerminalClose: jest.fn(),
     });
     session.connect();
     transport.open();
@@ -144,9 +154,95 @@ describe("collabWsSession", () => {
       wsUrl: "wss://collab.example.test/collab/s1",
       ticket: "t.sig",
       transport,
+      onTerminalClose: jest.fn(),
     });
     session.connect();
     transport.fail("boom");
     expect(session.getState()).toBe("error");
+  });
+
+  describe("再接続しない close コード", () => {
+    function acceptedSession() {
+      const states: CollabConnectionState[] = [];
+      const onTerminalClose = jest.fn();
+      const transport = createFakeTransport();
+      const session = createCollabWsSession({
+        wsUrl: "wss://collab.example.test/collab/s1",
+        ticket: "t.sig",
+        transport,
+        onStateChange: (s) => states.push(s),
+        onTerminalClose,
+      });
+      session.connect();
+      transport.open();
+      transport.deliver(new Uint8Array([1]));
+      expect(session.getState()).toBe("active");
+      return { session, transport, states, onTerminalClose };
+    }
+
+    it("受理後に 4413 で閉じられたら onTerminalClose を呼んで error にし、再接続しない", () => {
+      const { session, transport, states, onTerminalClose } = acceptedSession();
+      transport.closeWith(4413, "document-too-large");
+      expect(onTerminalClose).toHaveBeenCalledTimes(1);
+      expect(onTerminalClose).toHaveBeenCalledWith({
+        code: 4413,
+        reason: "document-too-large",
+      });
+      expect(session.getState()).toBe("error");
+      expect(states).not.toContain("reconnecting");
+    });
+
+    it("4413 なら理由によらず error にする", () => {
+      const { session, transport, onTerminalClose } = acceptedSession();
+      transport.closeWith(4413, "message-too-large");
+      expect(onTerminalClose).toHaveBeenCalledWith({
+        code: 4413,
+        reason: "message-too-large",
+      });
+      expect(session.getState()).toBe("error");
+    });
+
+    it("受理後に 4401 で閉じられたら reconnecting にし、onTerminalClose は呼ばない", () => {
+      const { session, transport, onTerminalClose } = acceptedSession();
+      transport.closeWith(4401, "unauthorized");
+      expect(session.getState()).toBe("reconnecting");
+      expect(onTerminalClose).not.toHaveBeenCalled();
+    });
+
+    it("受理後にコードなしで閉じられたら reconnecting にする", () => {
+      const { session, transport, onTerminalClose } = acceptedSession();
+      transport.close();
+      expect(session.getState()).toBe("reconnecting");
+      expect(onTerminalClose).not.toHaveBeenCalled();
+    });
+
+    it("再接続の試行中に 4413 で閉じられたら onTerminalClose を呼んで error にする", () => {
+      const { session, transport, onTerminalClose } = acceptedSession();
+      transport.close();
+      expect(session.getState()).toBe("reconnecting");
+      session.connect("t2");
+      transport.open();
+      transport.closeWith(4413, "document-too-large");
+      expect(onTerminalClose).toHaveBeenCalledTimes(1);
+      expect(session.getState()).toBe("error");
+    });
+
+    it("受理後の transport エラーの後に 4413 が届いたら onTerminalClose を呼んで error にする", () => {
+      const { session, transport, onTerminalClose } = acceptedSession();
+      transport.fail();
+      // 受理済みなので transport エラーは reconnecting（error ではない）
+      expect(session.getState()).toBe("reconnecting");
+      transport.closeWith(4413, "document-too-large");
+      expect(onTerminalClose).toHaveBeenCalledTimes(1);
+      expect(session.getState()).toBe("error");
+    });
+
+    it("disconnect の後に 4413 が届いても onTerminalClose を呼ばず closed のまま", () => {
+      const { session, transport, onTerminalClose } = acceptedSession();
+      session.disconnect();
+      transport.closeWith(4413, "document-too-large");
+      expect(onTerminalClose).not.toHaveBeenCalled();
+      expect(session.getState()).toBe("closed");
+    });
   });
 });

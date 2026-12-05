@@ -1,11 +1,14 @@
 import * as Y from "yjs";
 import { createMapDocument } from "@/domain/persistence/mapDocumentEncoder";
 import {
+  applyMapDocumentToYDoc,
   initialNextId,
   mapDocumentToYDoc,
   yDocToMapDocument,
 } from "@/domain/collab/mapDocumentYjs";
+import { createCollabUndoManager } from "@/domain/collab/collabUndoManager";
 import { createTestNode } from "@/testing/createTestNode";
+import { readCollabWorkerConstant } from "@/testing/readCollabWorkerConstant";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 import type { Node } from "@/types/node";
 
@@ -289,5 +292,328 @@ describe("mapDocumentToYDoc / yDocToMapDocument", () => {
       ok: false,
       reason: "invalid-document",
     });
+  });
+});
+
+describe("applyMapDocumentToYDoc の差分書き込み", () => {
+  function countStructs(doc: Y.Doc): number {
+    let total = 0;
+    for (const structs of doc.store.clients.values()) total += structs.length;
+    return total;
+  }
+
+  function chain(count: number): Node[] {
+    // 1 が根、2..count は 1 の子（validateMapDocumentGraph を通る形）
+    return Array.from({ length: count }, (_, index) =>
+      node(index + 1, index === 0 ? null : 1),
+    );
+  }
+
+  function withNode(
+    document: MapDocumentV3,
+    id: number,
+    patch: Partial<Node>,
+  ): MapDocumentV3 {
+    return {
+      ...document,
+      nodes: document.nodes.map((current) =>
+        current.id === id ? { ...current, ...patch } : current,
+      ),
+    };
+  }
+
+  function writeOrThrow(
+    doc: Y.Doc,
+    document: MapDocumentV3,
+    origin: unknown = null,
+  ): void {
+    const result = applyMapDocumentToYDoc(doc, document, origin);
+    if (!result.ok) throw new Error(`書き込みに失敗: ${result.reason}`);
+  }
+
+  function findNode(document: MapDocumentV3, id: number): Node {
+    const found = document.nodes.find((current) => current.id === id);
+    if (!found) throw new Error(`ノード ${id} が無い`);
+    return found;
+  }
+
+  it("長い編集でも struct と byte 数が編集回数に比例してしか増えない", () => {
+    const doc = new Y.Doc();
+    let document = createMapDocument(chain(100), "manual");
+    writeOrThrow(doc, document);
+    const initialStructs = countStructs(doc);
+    const initialBytes = Y.encodeStateAsUpdate(doc).byteLength;
+
+    for (let i = 0; i < 200; i += 1) {
+      document = withNode(document, (i % 99) + 2, { label: `edit-${i}` });
+      writeOrThrow(doc, document);
+    }
+
+    expect(countStructs(doc) - initialStructs).toBeLessThanOrEqual(200 + 10);
+    expect(Y.encodeStateAsUpdate(doc).byteLength).toBeLessThanOrEqual(initialBytes * 2);
+    expect(yDocToMapDocument(doc)).toEqual({ ok: true, value: document });
+  });
+
+  it("同じ内容を書いても update を出さない", () => {
+    const doc = new Y.Doc();
+    const document = createMapDocument(chain(10), "manual");
+    writeOrThrow(doc, document);
+
+    const spy = jest.fn();
+    doc.on("update", spy);
+    writeOrThrow(doc, document);
+
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("1 フィールドの変更の update は文書全体の 1/10 未満", () => {
+    const doc = new Y.Doc();
+    const document = createMapDocument(chain(100), "manual");
+    writeOrThrow(doc, document);
+    const full = Y.encodeStateAsUpdate(doc).byteLength;
+
+    const updates: Uint8Array[] = [];
+    doc.on("update", (update: Uint8Array) => updates.push(update));
+    writeOrThrow(doc, withNode(document, 50, { x: findNode(document, 50).x + 1 }));
+
+    expect(updates).toHaveLength(1);
+    expect(updates[0].byteLength * 10).toBeLessThan(full);
+  });
+
+  describe("削除の反映", () => {
+    it("ノードに無いフィールドを delete する", () => {
+      const doc = new Y.Doc();
+      const base = createMapDocument(chain(2), "manual");
+      writeOrThrow(doc, withNode(base, 2, { note: "メモ" }));
+      const nodes = doc.getMap("nodes");
+      expect((nodes.get("2") as Y.Map<unknown>).has("note")).toBe(true);
+
+      writeOrThrow(doc, base);
+
+      expect((nodes.get("2") as Y.Map<unknown>).has("note")).toBe(false);
+      expect(yDocToMapDocument(doc)).toEqual({ ok: true, value: base });
+    });
+
+    it("undefined のフィールドは delete する", () => {
+      const doc = new Y.Doc();
+      const base = createMapDocument(chain(2), "manual");
+      writeOrThrow(doc, withNode(base, 2, { note: "メモ" }));
+
+      const cleared = withNode(base, 2, { note: undefined });
+      writeOrThrow(doc, cleared);
+
+      const yNode = doc.getMap("nodes").get("2") as Y.Map<unknown>;
+      expect(yNode.has("note")).toBe(false);
+      expect(yDocToMapDocument(doc)).toEqual({ ok: true, value: base });
+    });
+
+    it("文書から消えたノードを delete する", () => {
+      const doc = new Y.Doc();
+      writeOrThrow(doc, createMapDocument(chain(3), "manual"));
+
+      const next = createMapDocument(chain(2), "manual");
+      writeOrThrow(doc, next);
+
+      expect(doc.getMap("nodes").has("3")).toBe(false);
+      expect(yDocToMapDocument(doc)).toEqual({ ok: true, value: next });
+    });
+
+    it("文書から消えた meta のキーを delete する", () => {
+      const doc = new Y.Doc();
+      const base = createMapDocument(chain(2), "manual");
+      const withRelations: MapDocumentV3 = {
+        ...base,
+        // 関係の id は nodes∪relations∪groups の共有空間なのでノードの id と重ねない
+        relations: [{ id: 100, fromId: 1, toId: 2, kind: "related", directed: true }],
+      };
+      writeOrThrow(doc, withRelations);
+      expect(yDocToMapDocument(doc)).toEqual({ ok: true, value: withRelations });
+
+      writeOrThrow(doc, base);
+
+      expect(doc.getMap("meta").has("relations")).toBe(false);
+      expect(yDocToMapDocument(doc)).toEqual({ ok: true, value: base });
+    });
+  });
+
+  it("キーの順序だけが違う入れ子の値では update を出さない", () => {
+    const doc = new Y.Doc();
+    const document: MapDocumentV3 = {
+      ...createMapDocument(chain(2), "manual"),
+      layoutSpacing: { childGap: 150, siblingGap: 60 },
+    };
+    writeOrThrow(doc, document);
+    expect(yDocToMapDocument(doc)).toEqual({ ok: true, value: document });
+
+    const meta = doc.getMap("meta");
+    const stored = meta.get("layoutSpacing") as Record<string, unknown>;
+    // リモートの書き込みの代わりに、キーを逆順にした同じ値を入れる
+    const reversed = Object.fromEntries(Object.entries(stored).reverse());
+    meta.set("layoutSpacing", reversed);
+
+    const spy = jest.fn();
+    doc.on("update", spy);
+    writeOrThrow(doc, document);
+
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("Y.Map でないノードの値は作り直す", () => {
+    const doc = new Y.Doc();
+    const document = createMapDocument(chain(2), "manual");
+    writeOrThrow(doc, document);
+    doc.getMap("nodes").set("2", "broken");
+
+    writeOrThrow(doc, document);
+
+    expect(doc.getMap("nodes").get("2")).toBeInstanceOf(Y.Map);
+    expect(yDocToMapDocument(doc)).toEqual({ ok: true, value: document });
+  });
+
+  it("検証に失敗したら Y.Doc を変えない", () => {
+    const doc = new Y.Doc();
+    const document = createMapDocument(chain(2), "manual");
+    writeOrThrow(doc, document);
+
+    const spy = jest.fn();
+    doc.on("update", spy);
+    const result = applyMapDocumentToYDoc(doc, withNode(document, 2, { parentId: 99 }));
+
+    expect(result).toEqual({ ok: false, reason: "invalid-document" });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("開始できる最大に近い文書を 1 万回編集しても文書の上限に収まる（外挿）", () => {
+    const nodes = chain(2000).map((current) => ({
+      ...current,
+      label: `node-${current.id}`,
+    }));
+    let document = createMapDocument(nodes, "manual");
+    // インデントなしで測る。serializeMapDocument はインデント付きで 366,526 文字になり、
+    // 開始の body の上限との比較に使えない。インデントなしで 256 KiB 未満に収まる文書の方が
+    // ノードが多く、大きい文書で試すことになるので安全側。
+    expect(JSON.stringify(document).length).toBeLessThan(256 * 1024);
+
+    const doc = new Y.Doc();
+    writeOrThrow(doc, document);
+    const initialStructs = countStructs(doc);
+    const initialBytes = Y.encodeStateAsUpdate(doc).byteLength;
+
+    const EDITS = 200;
+    for (let i = 0; i < EDITS; i += 1) {
+      const id = ((i * 37) % 1999) + 2;
+      const current = findNode(document, id);
+      document =
+        i % 2 === 0
+          ? withNode(document, id, { label: `${current.label}+` })
+          : withNode(document, id, { x: current.x + i, y: current.y + i });
+      writeOrThrow(doc, document);
+    }
+
+    const perEditStructs = (countStructs(doc) - initialStructs) / EDITS;
+    const perEditBytes = (Y.encodeStateAsUpdate(doc).byteLength - initialBytes) / EDITS;
+    expect(initialStructs + perEditStructs * 10_000).toBeLessThanOrEqual(
+      readCollabWorkerConstant("COLLAB_MAX_DOC_STRUCTS") as number,
+    );
+    expect(initialBytes + perEditBytes * 10_000).toBeLessThanOrEqual(
+      readCollabWorkerConstant("COLLAB_MAX_DOC_BYTES") as number,
+    );
+  }, 60_000);
+});
+
+describe("同時編集で親子関係が壊れても投影できる", () => {
+  function seededPair(nodes: Node[]): { a: Y.Doc; b: Y.Doc } {
+    const seed = mapDocumentToYDoc(createMapDocument(nodes, "manual"));
+    if (!seed.ok) throw new Error(`seed の作成に失敗: ${seed.reason}`);
+    const update = Y.encodeStateAsUpdate(seed.value);
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    Y.applyUpdate(a, update);
+    Y.applyUpdate(b, update);
+    return { a, b };
+  }
+
+  /** 互いに足りない update を送り合う（WebSocket の中継の代わり） */
+  function exchange(a: Y.Doc, b: Y.Doc): void {
+    const toB = Y.encodeStateAsUpdate(a, Y.encodeStateVector(b));
+    const toA = Y.encodeStateAsUpdate(b, Y.encodeStateVector(a));
+    Y.applyUpdate(b, toB);
+    Y.applyUpdate(a, toA);
+  }
+
+  function write(doc: Y.Doc, nodes: Node[]): void {
+    const result = applyMapDocumentToYDoc(doc, createMapDocument(nodes, "manual"), "local");
+    if (!result.ok) throw new Error(`書き込みに失敗: ${result.reason}`);
+  }
+
+  function projectedParents(doc: Y.Doc): Record<number, number | null> {
+    const projected = yDocToMapDocument(doc);
+    if (!projected.ok) throw new Error(`投影に失敗: ${projected.reason}`);
+    return Object.fromEntries(
+      projected.value.nodes.map((current) => [current.id, current.parentId]),
+    );
+  }
+
+  function expectConverged(a: Y.Doc, b: Y.Doc): void {
+    const left = yDocToMapDocument(a);
+    const right = yDocToMapDocument(b);
+    expect(left.ok).toBe(true);
+    expect(right.ok).toBe(true);
+    if (!left.ok || !right.ok) return;
+    const byId = (document: MapDocumentV3) =>
+      [...document.nodes].sort((x, y) => x.id - y.id);
+    expect(byId(left.value)).toEqual(byId(right.value));
+  }
+
+  it("親の削除と子の追加が重なったら、親の無いノードをルートにする", () => {
+    const { a, b } = seededPair([node(1, null), node(2, 1)]);
+    write(a, [node(1, null)]);
+    write(b, [node(1, null), node(2, 1), node(3, 2)]);
+    exchange(a, b);
+
+    expect(projectedParents(a)).toEqual({ 1: null, 3: null });
+    expectConverged(a, b);
+  });
+
+  it("互いを相手の下へ移す移動が重なったら、小さい id のノードをルートにして循環を切る", () => {
+    const { a, b } = seededPair([node(1, null), node(2, 1), node(3, 1)]);
+    write(a, [node(1, null), node(2, 3), node(3, 1)]);
+    write(b, [node(1, null), node(2, 1), node(3, 2)]);
+    exchange(a, b);
+
+    expect(projectedParents(a)).toEqual({ 1: null, 2: null, 3: 2 });
+    expectConverged(a, b);
+  });
+
+  it("移動の Undo が他者の削除した親へ戻したら、そのノードをルートにする", () => {
+    const { a, b } = seededPair([node(1, null), node(2, 1), node(3, 1), node(4, 2)]);
+    const undoManager = createCollabUndoManager(a);
+    write(a, [node(1, null), node(2, 1), node(3, 1), node(4, 3)]);
+    exchange(a, b);
+    write(b, [node(1, null), node(3, 1), node(4, 3)]);
+    exchange(a, b);
+
+    expect(undoManager.undo()).toBe(true);
+    exchange(a, b);
+
+    expect(projectedParents(a)).toEqual({ 1: null, 3: 1, 4: null });
+    expectConverged(a, b);
+    undoManager.destroy();
+  });
+
+  it("補正した投影を書き戻すと Y.Doc の親子関係も直る", () => {
+    const { a, b } = seededPair([node(1, null), node(2, 1)]);
+    write(a, [node(1, null)]);
+    write(b, [node(1, null), node(2, 1), node(3, 2)]);
+    exchange(a, b);
+
+    const projected = yDocToMapDocument(a);
+    if (!projected.ok) throw new Error(projected.reason);
+    write(a, [...projected.value.nodes]);
+    exchange(a, b);
+
+    const yNode = b.getMap("nodes").get("3") as Y.Map<unknown>;
+    expect(yNode.get("parentId")).toBeNull();
+    expectConverged(a, b);
   });
 });

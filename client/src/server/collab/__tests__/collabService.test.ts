@@ -1,7 +1,9 @@
 /** @jest-environment node */
 import { createMapDocument, serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
 import type { ShareSession } from "@/domain/share/shareSession";
+import { decodeYjsUpdate } from "@/server/collab/collabDocumentCodec";
 import { createCollabService } from "@/server/collab/collabService";
+import { createFullRewriteYjsUpdate } from "@/server/collab/testing/fullRewriteYjsUpdate";
 import { createMemoryCollabRoomClient } from "@/server/collab/testing/memoryCollabRoomClient";
 import { createMemoryCollabStore } from "@/server/collab/testing/memoryCollabStore";
 import { createMemoryShareStore } from "@/server/share/testing/memoryShareStore";
@@ -63,6 +65,46 @@ it("前回の退避がない場合は空の部屋を開始しない", async () =
 
   await expect(service.startSession(OWNER, { localMapId: "local-1", seedFromArtifact: true }))
     .resolves.toEqual({ ok: false, reason: "export-empty" });
+  await expect(store.findOpenByOwnerAndLocalMapId("owner", "local-1")).resolves.toBeNull();
+});
+
+async function insertEndedSessionWithArtifact(store: ReturnType<typeof setup>["store"], artifact: Uint8Array) {
+  await store.insertSession({
+    id: SESSION_ID, ownerUserId: "owner", localMapId: "local-1", sharedMapId: null,
+    status: "ended", createdAt: NOW, endedAt: NOW, artifactR2Key: "artifact",
+  });
+  await store.putArtifact("artifact", artifact);
+}
+
+it("前回の成果物を作り直して seed にする", async () => {
+  const { service, store, room } = setup();
+  const twentyNodes = createMapDocument(
+    Array.from({ length: 20 }, (_, index) => createTestNode({ id: index + 1, parentId: index === 0 ? null : 1 })),
+    "manual",
+  );
+  const inflated = createFullRewriteYjsUpdate(twentyNodes, 200);
+  await insertEndedSessionWithArtifact(store, inflated);
+  const seed = jest.spyOn(room, "seed");
+
+  await expect(service.startSession(OWNER, { localMapId: "local-1", seedFromArtifact: true }))
+    .resolves.toMatchObject({ ok: true });
+  expect(seed).toHaveBeenCalledTimes(1);
+  const seeded = seed.mock.calls[0][1];
+  expect(seeded.byteLength).toBeLessThan(inflated.byteLength);
+  expect(decodeYjsUpdate(seeded)).toEqual(decodeYjsUpdate(inflated));
+});
+
+it("成果物を JSON に戻せないときは開始しない", async () => {
+  const { service, store, room } = setup();
+  const broken = Uint8Array.of(1, 2, 3);
+  const decoded = decodeYjsUpdate(broken);
+  if (decoded.ok) throw new Error("壊れた update が戻せてしまった");
+  await insertEndedSessionWithArtifact(store, broken);
+  const seed = jest.spyOn(room, "seed");
+
+  await expect(service.startSession(OWNER, { localMapId: "local-1", seedFromArtifact: true }))
+    .resolves.toEqual({ ok: false, reason: decoded.reason });
+  expect(seed).not.toHaveBeenCalled();
   await expect(store.findOpenByOwnerAndLocalMapId("owner", "local-1")).resolves.toBeNull();
 });
 
