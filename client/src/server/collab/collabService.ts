@@ -5,6 +5,7 @@ import { tokenHash } from "@/domain/share/tokenHash";
 import {
   decodeYjsUpdate,
   encodeDocumentJson,
+  recompactYjsUpdate,
 } from "@/server/collab/collabDocumentCodec";
 import {
   COLLAB_MAX_CONNECTIONS,
@@ -168,7 +169,10 @@ export function createCollabService(deps: CollabServiceDeps) {
             // 空で上書きしない
             return { ok: false, reason: "export-empty" };
           }
-          yjsUpdate = artifact;
+          // 過去の全書き直しで膨らんだ成果物を、JSON を通して作り直してから seed にする（#120）
+          const recompacted = recompactYjsUpdate(artifact);
+          if (!recompacted.ok) return recompacted;
+          yjsUpdate = recompacted.value;
         } else {
           if (typeof input.documentJson !== "string") {
             return { ok: false, reason: "invalid-request" };
