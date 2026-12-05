@@ -72,6 +72,24 @@ export function handleSyncMessage(
   return null;
 }
 
+/**
+ * sync メッセージが step2・update なら中の update を返し、step1 なら null を返す。
+ * 読めない・未知の sync 種別なら例外を投げる（呼び出し側で invalid-message として捨てる）。
+ */
+export function readSyncUpdatePayload(data: Uint8Array): Uint8Array | null {
+  const decoder = decoding.createDecoder(data);
+  decoding.readVarUint(decoder); // MSG_SYNC
+  const syncType = decoding.readVarUint(decoder);
+  if (syncType === syncProtocol.messageYjsSyncStep1) return null;
+  if (
+    syncType === syncProtocol.messageYjsSyncStep2 ||
+    syncType === syncProtocol.messageYjsUpdate
+  ) {
+    return decoding.readVarUint8Array(decoder);
+  }
+  throw new Error("unknown-sync-message");
+}
+
 export function handleAwarenessMessage(
   awareness: awarenessProtocol.Awareness,
   data: Uint8Array,
