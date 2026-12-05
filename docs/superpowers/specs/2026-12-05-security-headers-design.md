@@ -53,6 +53,7 @@
   - どの値にも空文字が無い。
   - 呼ぶたびに新しい配列を返し、返り値を変更しても `SECURITY_HEADERS` が書き換わらない。
   - `TOKEN_PAGE_SOURCES` が collab と share の 2 つである（一覧の変更を検知する）。
+  - Next がサーバーで headers の source を照合するときと同じ `getPathMatch`（`strict`・`removeUnnamedParams`・`modifyRouteRegex`）で、`/:path*` が `/`・`/favicon.ico`・`/_next/static/...`・`/api/share/view/...` に当たり、`/collab/:token*`・`/share/:token*` がそれぞれの画面に当たり、`/api/share/view/...` に当たらないことを確かめる。
 - `client/src/app/__tests__/nextConfig.test.ts`（新規）
   - `nextConfig.poweredByHeader` が `false`。
   - `nextConfig.reactCompiler` が `true`（既存の設定を落としていない）。
