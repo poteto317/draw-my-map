@@ -25,7 +25,9 @@ export function createBrowserCollabWsTransport(): CollabWsTransport {
           });
         }
       });
-      socket.addEventListener("close", () => handlers.onClose());
+      socket.addEventListener("close", (event) =>
+        handlers.onClose({ code: event.code, reason: event.reason }),
+      );
       socket.addEventListener("error", () => handlers.onError("ws-error"));
     },
     send(data) {

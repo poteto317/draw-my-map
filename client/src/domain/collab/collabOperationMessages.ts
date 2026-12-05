@@ -1,4 +1,5 @@
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
+import { COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE } from "@/domain/collab/collabRoomPolicy";
 
 /** API reason → ユーザー向け文言（ticket/token 平文は出さない） */
 export function collabOperationFailureMessage(reason: string): string {
@@ -24,6 +25,8 @@ export function collabOperationFailureMessage(reason: string): string {
       return "共同編集の結果を取得できませんでした。セッションは継続中です。";
     case "connection-error":
       return "共同編集の接続に失敗しました。";
+    case COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE:
+      return "共同編集の文書が大きくなりすぎたため、接続を終了しました。";
     case "dropped-grace":
       return COLLAB_MESSAGES.droppedGrace;
     default:

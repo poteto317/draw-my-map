@@ -84,3 +84,12 @@ it("closes the previous connection and sends only on the active socket", () => {
   expect(second.close).toHaveBeenCalledTimes(1);
   expect(second.send).toHaveBeenCalledTimes(1);
 });
+
+it("close イベントのコードと理由を onClose に渡す", () => {
+  const transport = createBrowserCollabWsTransport();
+  const events = handlers();
+  transport.connect("wss://collab.example.test/session", events);
+  const [socket] = TestSocket.instances;
+  socket.dispatchEvent(Object.assign(new Event("close"), { code: 4413, reason: "document-too-large" }));
+  expect(events.onClose).toHaveBeenCalledWith({ code: 4413, reason: "document-too-large" });
+});
