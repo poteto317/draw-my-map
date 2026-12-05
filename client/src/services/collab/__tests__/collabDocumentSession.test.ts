@@ -24,16 +24,19 @@ const baseDoc: MapDocumentV3 = {
 };
 
 describe("createCollabDocumentSession", () => {
-  it("自操作は Undo でき、リモート origin の変更は消さない", () => {
+  it("最初の push の後は Undo できず、2 回目の自操作だけを Undo し、リモートのノードは残す", () => {
     const session = createCollabDocumentSession({ send: () => {} });
 
     expect(session.pushLocalDocument(baseDoc)).toBe(true);
-    expect(session.undo.canUndo()).toBe(true);
+    expect(session.undo.canUndo()).toBe(false);
 
-    session.pushLocalDocument({
-      ...baseDoc,
-      nodes: [{ ...baseDoc.nodes[0]!, label: "自分" }],
-    });
+    expect(
+      session.pushLocalDocument({
+        ...baseDoc,
+        nodes: [{ ...baseDoc.nodes[0]!, label: "自分" }],
+      }),
+    ).toBe(true);
+    expect(session.undo.canUndo()).toBe(true);
 
     applyMapDocumentToYDoc(
       session.doc,
@@ -56,12 +59,37 @@ describe("createCollabDocumentSession", () => {
       COLLAB_REMOTE_WS_ORIGIN,
     );
 
-    expect(session.readDocument()?.nodes.some((n) => n.id === 2)).toBe(true);
     expect(session.undo.undo()).toBe(true);
     const after = session.readDocument();
-    // 自操作（label=自分）の Undo で前のローカル状態へ。他者ノードはリモート origin のため残る
+    // 自操作（label=自分）だけが戻る。他者ノードはリモート origin のため残る
+    expect(after?.nodes.find((n) => n.id === 1)?.label).toBe("ルート");
     expect(after?.nodes.some((n) => n.id === 2)).toBe(true);
+    session.destroy();
+  });
 
+  it("最初の push は Undo の対象にならず、sync update として送られる", () => {
+    const send = jest.fn();
+    const session = createCollabDocumentSession({ send });
+    expect(session.pushLocalDocument(baseDoc)).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(session.undo.canUndo()).toBe(false);
+    expect(session.undo.undo()).toBe(false);
+    expect(session.readDocument()).toEqual(baseDoc);
+    session.destroy();
+  });
+
+  it("最初の push が検証に失敗したら、次の push が最初の書き込みになる", () => {
+    const send = jest.fn();
+    const session = createCollabDocumentSession({ send });
+    const invalid: MapDocumentV3 = {
+      ...baseDoc,
+      nodes: [{ ...baseDoc.nodes[0]!, parentId: 99 }],
+    };
+    expect(session.pushLocalDocument(invalid)).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+
+    expect(session.pushLocalDocument(baseDoc)).toBe(true);
+    expect(session.undo.canUndo()).toBe(false);
     session.destroy();
   });
 
