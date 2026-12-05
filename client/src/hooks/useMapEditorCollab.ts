@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { collabOperationFailureMessage } from "@/domain/collab/collabOperationMessages";
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
+import { knownTerminalCloseReason } from "@/domain/collab/collabRoomPolicy";
 import {
   collabStartBlockedMessage,
   resolveCollabStartBlocked,
@@ -269,6 +270,8 @@ export function useMapEditorCollab(
     (sessionId: string, ticket: string, wsUrl: string, role: "owner" | "editor") => {
       tearDownRuntime(runtimeRef.current);
       let reconnectingSince: number | null = null;
+      // サーバーが再接続しても解消しない理由で閉じたときの理由（attachWs のたびに作り直すので接続ごとに消える）
+      let terminalCloseReason: string | null = null;
 
       const document = createCollabDocumentSession({
         send: (data) => {
@@ -322,9 +325,8 @@ export function useMapEditorCollab(
           syncYjsHistoryFlags(null);
         }
         if (plan.publishConnectionError) {
-          setNoticeState((prev) =>
-            publishShareError(prev, collabOperationFailureMessage("connection-error")),
-          );
+          const message = collabOperationFailureMessage(terminalCloseReason ?? "connection-error");
+          setNoticeState((prev) => publishShareError(prev, message));
         }
         if (plan.enterActive) {
           publishLocalAwareness(document);
@@ -343,6 +345,10 @@ export function useMapEditorCollab(
         ticket,
         transport: createTransport(),
         onStateChange: applyConnection,
+        // setState("error") の直前に同期で呼ばれるので、applyConnection("error") の時点で理由が入っている
+        onTerminalClose: (event) => {
+          terminalCloseReason = knownTerminalCloseReason(event.reason);
+        },
         onMessage: (data) => {
           document.handleMessage(data, (out) => {
             ws.send(out);

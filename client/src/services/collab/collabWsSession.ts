@@ -1,9 +1,14 @@
+import { isTerminalCollabCloseCode } from "@/domain/collab/collabRoomPolicy";
 import type { CollabConnectionState } from "@/services/collab/collabConnectionTypes";
+
+/** WebSocket の close イベントのコードと理由 */
+export type CollabWsCloseEvent = { code: number; reason: string };
 
 export type CollabWsTransportHandlers = {
   onOpen: () => void;
   onMessage: (data: Uint8Array) => void;
-  onClose: () => void;
+  /** close イベントのコードと理由。取れない transport では省略する */
+  onClose: (event?: CollabWsCloseEvent) => void;
   onError: (message: string) => void;
 };
 
@@ -21,6 +26,8 @@ export type CollabWsSessionOptions = {
   onStateChange?: (state: CollabConnectionState) => void;
   /** 受信バイナリ（Yjs sync / awareness）。ticket 平文は渡さない */
   onMessage?: (data: Uint8Array) => void;
+  /** 再接続しない close コード（`isTerminalCollabCloseCode`）で閉じられたとき。error にする前に呼ぶ。配線漏れを型で検出するため必須（L-060） */
+  onTerminalClose: (event: CollabWsCloseEvent) => void;
 };
 
 export type CollabWsSession = {
@@ -92,12 +99,18 @@ export function createCollabWsSession(options: CollabWsSessionOptions): CollabWs
           }
           options.onMessage?.(data);
         },
-        onClose: () => {
+        onClose: (event) => {
           if (intentionalClose) {
             setState("closed");
             return;
           }
           if (state === "error" || state === "closed") return;
+          // サーバーが再接続しても解消しない理由で閉じた（文書の上限超過など）
+          if (event && isTerminalCollabCloseCode(event.code)) {
+            options.onTerminalClose(event);
+            setState("error");
+            return;
+          }
           // 初回 ticket 未受理の切断のみ error。再接続試行の失敗は grace 内 reconnecting
           if (!ticketAccepted && !everAccepted) {
             setState("error");
