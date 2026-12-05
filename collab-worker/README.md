@@ -36,6 +36,17 @@ npx wrangler secret put SERVICE_SECRET
 - 全員切断後 5 分で成果物退避してルーム破棄
 - 所有者不在でも他参加者は継続
 - ticket 平文はログに出さない
+- 文書の上限: struct の数 150,000（`COLLAB_MAX_DOC_STRUCTS`）、`encodeStateAsUpdate` の byte 数 2 MiB（`COLLAB_MAX_DOC_BYTES`）。sync の step2・update は適用の前に、Worker がすでに持っている部分を除いた残りで適用後の大きさを見積もり、超えるなら適用・配信せずにその接続だけを `4413`（理由 `document-too-large`）で閉じる。ログは `ws-message-rejected reason=document-too-large`。client は `4413` で再接続しない
+  - 見積もりの struct の数は、新しい struct の数に分割数を足す。分割は、新しい item の origin・rightOrigin、または削除範囲の端が Worker の文書の長さ 2 以上の `Y.Item` の内側を指すときだけ数える（削除範囲の端は Worker で削除済みでない struct のときだけ）。update の中どうしの分割は、update の中の長さ 2 以上の `Y.Item` の（長さ − 1）の合計で上を抑える
+  - 現在の struct の数には、依存の欠けた update（pending）の struct を予約として足す（`Y.Item` は「長さ + 2」、`GC` は 1）
+  - 新しい struct が 0 の update（参加者の step2 など）は struct の数を判定せず、byte 数だけで判定する。pending の予約で上限を超えた後もルームへの参加は妨げない
+- 読めない sync メッセージは適用せずに捨てる（ログ `ws-message-rejected reason=invalid-message`。接続は閉じない）
+- 管理 API の `seed` も同じ上限で判定し、超えるなら 413（ログ `seed-too-large`）。Next は `seed-failed` になる
+- 上限の値は `src/constants.ts` の 1 か所で変える。close コードと理由を変えるときは client の `client/src/domain/collab/collabRoomPolicy.ts` も合わせ、`collabRoomPolicy.sync.test.ts` を通す
+
+## 配備の順序
+
+#120（文書の上限）を含む版は、**Next（client）を先、Worker を後**に配備する。古い client は close コードを見ないため、Worker を先に更新すると、膨らんだ Y.Doc を持つ古いタブが `4413` の後に再接続を繰り返す（ページの再読み込みで止まる）。
 
 ## テスト
 
