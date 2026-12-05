@@ -14,6 +14,7 @@ import {
 } from "@/domain/collab/collabRemotePresence";
 import type { CollabParticipant } from "@/domain/collab/collabSessionUi";
 import {
+  COLLAB_INITIAL_LOCAL_ORIGIN,
   COLLAB_LOCAL_ORIGIN,
   createCollabUndoManager,
   type CollabUndoManager,
@@ -42,7 +43,7 @@ export type CollabDocumentSession = {
   readonly undo: CollabUndoManager;
   /** WS 受信バイナリを処理。応答は send へ */
   handleMessage: (data: Uint8Array, send: (data: Uint8Array) => void) => void;
-  /** ローカル MapDocument を Yjs 正本へ（自操作 Undo 対象） */
+  /** ローカル MapDocument を Yjs 正本へ。セッション最初の成功した書き込みは Undo 対象外、2 回目以降は自操作 Undo 対象 */
   pushLocalDocument: (document: MapDocumentV3) => boolean;
   /** Yjs → MapDocument。失敗時 null（空成功に倒さない） */
   readDocument: () => MapDocumentV3 | null;
@@ -74,6 +75,8 @@ export function createCollabDocumentSession(
   let destroyed = false;
   /** pushLocalDocument 中は observer から投影しない（既に UI が正） */
   let pushingLocal = false;
+  /** 最初の書き込み（全ノードの作成）は Undo しない。成功したときだけ立てる */
+  let initialPushDone = false;
 
   const notifyProjection = () => {
     if (pushingLocal || destroyed) return;
@@ -138,7 +141,11 @@ export function createCollabDocumentSession(
       if (destroyed) return false;
       pushingLocal = true;
       try {
-        const result = applyMapDocumentToYDoc(doc, document, COLLAB_LOCAL_ORIGIN);
+        const origin = initialPushDone
+          ? COLLAB_LOCAL_ORIGIN
+          : COLLAB_INITIAL_LOCAL_ORIGIN;
+        const result = applyMapDocumentToYDoc(doc, document, origin);
+        if (result.ok) initialPushDone = true;
         return result.ok;
       } finally {
         pushingLocal = false;
