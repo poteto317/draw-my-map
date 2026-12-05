@@ -1,3 +1,4 @@
+import { equalityDeep } from "lib0/function";
 import * as Y from "yjs";
 import {
   normalizeGroups,
@@ -195,13 +196,31 @@ function optionalMetaFromYMeta(meta: Y.Map<unknown>): OptionalMetaInput {
   };
 }
 
-function encodeNodeToYMap(node: Node): Y.Map<unknown> {
-  const yNode = new Y.Map<unknown>();
+/**
+ * 値が変わったときだけ set する（深い比較はキーの順序によらない）。
+ * 値が undefined なら delete する。保存する値も比べる値も cloneJsonValue を通す。
+ */
+function setIfChanged(map: Y.Map<unknown>, key: string, value: unknown): void {
+  if (value === undefined) {
+    if (map.has(key)) map.delete(key);
+    return;
+  }
+  const next = cloneJsonValue(value);
+  if (map.has(key) && equalityDeep(map.get(key), next)) return;
+  map.set(key, next);
+}
+
+/** ノード 1 個のフィールドを差分で書く。node に無いフィールドは delete する */
+function writeNodeFields(yNode: Y.Map<unknown>, node: Node): void {
+  const written = new Set<string>();
   for (const [key, value] of Object.entries(node)) {
     if (value === undefined) continue;
-    yNode.set(key, cloneJsonValue(value));
+    written.add(key);
+    setIfChanged(yNode, key, value);
   }
-  return yNode;
+  for (const key of [...yNode.keys()]) {
+    if (!written.has(key)) yNode.delete(key);
+  }
 }
 
 function normalizeDocument(
@@ -237,6 +256,45 @@ function normalizeDocument(
   };
 }
 
+/** ノードを id で突き合わせて差分で書く。document に無いノードは delete する */
+function writeNodes(nodesMap: Y.Map<unknown>, nodes: readonly Node[]): void {
+  const wanted = new Map(nodes.map((current) => [String(current.id), current]));
+  for (const key of [...nodesMap.keys()]) {
+    if (!wanted.has(key)) nodesMap.delete(key);
+  }
+  for (const [key, current] of wanted) {
+    const existing = nodesMap.get(key);
+    // 無いノード・Y.Map でない値（壊れたリモートの書き込み）は新しい Y.Map で作り直す。
+    // 新しい Y.Map は先に文書へ入れてから（統合後に）フィールドを書く。
+    const yNode =
+      existing instanceof Y.Map
+        ? (existing as Y.Map<unknown>)
+        : nodesMap.set(key, new Y.Map<unknown>());
+    writeNodeFields(yNode, current);
+  }
+}
+
+/** meta を差分で書く。document に無い任意のキーは delete する */
+function writeMeta(meta: Y.Map<unknown>, document: MapDocumentV3): void {
+  setIfChanged(meta, "nextId", initialNextId(document.nodes));
+  setIfChanged(meta, "version", document.version);
+  setIfChanged(meta, "layoutMode", document.layoutMode);
+
+  for (const key of [
+    "treeDirection",
+    "layoutSpacing",
+    "layoutStyle",
+    "branchLayouts",
+    "relations",
+    "groups",
+    "tour",
+    "learn",
+  ] as const) {
+    // 無いキーと undefined のキーは delete（setIfChanged が undefined を delete する）
+    setIfChanged(meta, key, Object.hasOwn(document, key) ? document[key] : undefined);
+  }
+}
+
 function writeDocumentIntoYDoc(
   ydoc: Y.Doc,
   document: MapDocumentV3,
@@ -246,38 +304,8 @@ function writeDocumentIntoYDoc(
   const meta = ydoc.getMap(META_KEY);
 
   ydoc.transact(() => {
-    for (const key of [...nodesMap.keys()]) {
-      nodesMap.delete(key);
-    }
-    for (const current of document.nodes) {
-      nodesMap.set(String(current.id), encodeNodeToYMap(current));
-    }
-
-    meta.set("nextId", initialNextId(document.nodes));
-    meta.set("version", document.version);
-    meta.set("layoutMode", document.layoutMode);
-
-    for (const key of [
-      "treeDirection",
-      "layoutSpacing",
-      "layoutStyle",
-      "branchLayouts",
-      "relations",
-      "groups",
-      "tour",
-      "learn",
-    ] as const) {
-      if (!Object.hasOwn(document, key)) {
-        if (meta.has(key)) meta.delete(key);
-        continue;
-      }
-      const value = document[key];
-      if (value === undefined) {
-        if (meta.has(key)) meta.delete(key);
-        continue;
-      }
-      meta.set(key, cloneJsonValue(value));
-    }
+    writeNodes(nodesMap, document.nodes);
+    writeMeta(meta, document);
   }, origin);
 }
 
@@ -345,6 +373,7 @@ export function yDocToMapDocument(ydoc: Y.Doc): CollabCodecResult<MapDocumentV3>
       rawNodes.push(raw);
     }
 
+    // フィールド単位のマージで親子関係が壊れうるので、検証の前に決まった規則で直す（全員が同じ結果を得る）
     const nodesResult = normalizeNodes(rawNodes);
     if (!nodesResult.ok) return nodesResult;
 
