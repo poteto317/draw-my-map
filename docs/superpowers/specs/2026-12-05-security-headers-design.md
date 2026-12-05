@@ -41,7 +41,7 @@
 - next.config の `headers()` は route handler の同名ヘッダーより優先されるため、今後 handler 側で要件 1 の 5 つのヘッダーを付けても効かない。このことを `securityHeaders.ts` のコメントに残す。
 - **CSP は `frame-ancestors 'none'` だけを強制する。** スクリプトやスタイルを制限する完全な CSP（nonce 方式）は、Next.js のインラインスクリプト、Pixi の WebGL・Worker、AI イラストの data URL などへの影響を洗い出す必要があり、1 つの計画に収まらない。別カード #119 で扱う。`Content-Security-Policy-Report-Only` も、報告先が無いと利用者のコンソールに出るだけなので今回は入れない。
 - **HSTS は常に送り、`includeSubDomains` と `preload` は付けない。** ブラウザは HTTP の応答の HSTS を無視するので、ローカル開発（`http://localhost`）に影響しない。配信先のドメインの他のサブドメインに影響しないよう、`includeSubDomains` は付けない。
-- **`X-Frame-Options: DENY` と `frame-ancestors 'none'` を両方付ける。** 古いブラウザは `frame-ancestors` を解釈しないため。アプリ自身を iframe に埋め込む画面は無い（`src` に `<iframe` の使用が無いことを確認済み）。
+- **`X-Frame-Options: DENY` と `frame-ancestors 'none'` を両方付ける。** 古いブラウザは `frame-ancestors` を解釈しないため。アプリ自身のページを iframe に埋め込む画面は無い。`src` で iframe を作るのは印刷用の `client/src/services/printExport/printMapSvg.ts`（`createPrintFrame()`）だけで、これは `about:blank` を読み込むだけなので応答ヘッダーを持たず、埋め込まれる側の応答に付く `X-Frame-Options`・`frame-ancestors` の影響を受けない。
 - **Permissions-Policy は、使う機能（マイク）だけを `self` に許し、使わないカメラと位置情報を止める。** それ以外の機能は今回は列挙しない。
 - 配信先（Vercel など）が自動で付けるヘッダーは確認できないため、アプリ側で必要なものをすべて付ける。
 
@@ -70,5 +70,5 @@
 
 ## 対象外
 
-- スクリプト・スタイルを制限する完全な CSP。カード #119（https://scrum-board-ajs5phscdq-an.a.run.app/items/119?project=5）で起票済み。URL を PR 本文に、カード番号を ROADMAP に記す（ROADMAP の既存の書き方に合わせる）。別カードで洗い出す影響範囲: Next のインラインスクリプト、Pixi の WebGL・Worker、イラストの `data:` 画像、`NodeNoteMarkdown` の外部画像、`connect-src` に入る collab-worker の WebSocket の接続先、AI・STT の API 呼び出し先。
+- スクリプト・スタイルを制限する完全な CSP。カード #119（https://scrum-board-ajs5phscdq-an.a.run.app/items/119?project=5）で起票済み。URL を PR 本文に、カード番号を ROADMAP に記す（ROADMAP の既存の書き方に合わせる）。別カードで洗い出す影響範囲: Next のインラインスクリプト、Pixi の WebGL・Worker、イラストの `data:` 画像、`NodeNoteMarkdown` の外部画像、`connect-src` に入る collab-worker の WebSocket の接続先、AI・STT の API 呼び出し先、印刷用 iframe（`printMapSvg.ts`。`about:blank` の iframe は親文書の CSP を継承するため、iframe 内で読む印刷画像の `blob:` URL が `img-src` で阻まれないか）。
 - 配信先の設定でのヘッダー付与
