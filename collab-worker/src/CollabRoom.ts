@@ -1,7 +1,12 @@
 import {
   COLLAB_AWARENESS_UPDATE_LIMIT,
+  COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
+  COLLAB_CLOSE_TOO_LARGE,
   COLLAB_DOC_UPDATE_LIMIT,
+  COLLAB_MAX_DOC_BYTES,
+  COLLAB_MAX_DOC_STRUCTS,
 } from "./constants.js";
+import { createDocumentBudget, type DocumentGrowth } from "./documentBudget.js";
 import {
   postParticipantDrop,
   resolveParticipantDropTarget,
@@ -22,8 +27,10 @@ import {
   encodeSyncUpdate,
   handleAwarenessMessage,
   handleSyncMessage,
+  readSyncUpdatePayload,
   Y,
 } from "./yjsProtocol.js";
+import { countDocStructs, measureNovelUpdate } from "./yjsDocumentGrowth.js";
 
 export type CollabEnv = {
   COLLAB_ROOM: DurableObjectNamespace;
@@ -35,10 +42,15 @@ export type CollabEnv = {
   PARTICIPANT_DROP_URL?: string;
 };
 
+/** sync メッセージの入場判定の結果 */
+type SyncMessageVerdict = "admit" | "invalid-message" | "document-too-large";
+
 type SessionSocket = {
   userId: string;
   socket: WebSocket;
   authed: boolean;
+  /** 拒否して閉じた接続。以後のメッセージは処理しない */
+  rejected: boolean;
   clearAuthTimeout?: () => void;
 };
 
@@ -77,6 +89,12 @@ export class CollabRoom implements DurableObject {
   private readonly awarenessLimiter = createSlidingWindowLimiter(
     COLLAB_AWARENESS_UPDATE_LIMIT,
   );
+  /** 文書の大きさの上限の判定（クロージャで this.doc を遅れて読む） */
+  private readonly documentBudget = createDocumentBudget({
+    countStructs: () => countDocStructs(this.doc),
+    encodedBytes: () => encodeStateAsUpdate(this.doc).byteLength,
+    limits: { maxStructs: COLLAB_MAX_DOC_STRUCTS, maxBytes: COLLAB_MAX_DOC_BYTES },
+  });
   private evacuated = false;
   private sessionId: string | null = null;
 
@@ -169,6 +187,11 @@ export class CollabRoom implements DurableObject {
     if (body.byteLength === 0) {
       return new Response("Empty", { status: 400 });
     }
+    // 壊れた seed の例外は捕まえない（今までどおり applySeedUpdate と同じ扱い）
+    if (!this.documentBudget.admit(measureNovelUpdate(this.doc, body))) {
+      logSafe("seed-too-large");
+      return new Response("Payload Too Large", { status: 413 });
+    }
     applySeedUpdate(this.doc, body);
     this.evacuated = false;
     logSafe("seed-ok");
@@ -203,6 +226,7 @@ export class CollabRoom implements DurableObject {
       userId: "",
       socket: server,
       authed: false,
+      rejected: false,
     };
     this.sockets.set(server, session);
     session.clearAuthTimeout = armWsAuthTimeout(server, () => session.authed);
@@ -225,6 +249,7 @@ export class CollabRoom implements DurableObject {
     session: SessionSocket,
     raw: unknown,
   ): Promise<void> {
+    if (session.rejected) return;
     const data =
       typeof raw === "string"
         ? new TextEncoder().encode(raw)
@@ -281,6 +306,20 @@ export class CollabRoom implements DurableObject {
     const now = Date.now();
     if (kind === "sync") {
       if (!this.docLimiter.allow(`${session.userId}:doc`, now)) return;
+      const verdict = this.judgeSyncMessage(data);
+      if (verdict === "invalid-message") {
+        logSafe("ws-message-rejected reason=invalid-message");
+        return;
+      }
+      if (verdict === "document-too-large") {
+        this.rejectSocket(
+          session,
+          COLLAB_CLOSE_TOO_LARGE,
+          COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
+          "document-too-large",
+        );
+        return;
+      }
       const reply = handleSyncMessage(this.doc, data);
       if (reply) {
         try {
@@ -294,6 +333,40 @@ export class CollabRoom implements DurableObject {
     if (kind === "awareness") {
       if (!this.awarenessLimiter.allow(`${session.userId}:aw`, now)) return;
       handleAwarenessMessage(this.awareness, data);
+    }
+  }
+
+  /**
+   * sync メッセージを適用してよいかを判定する（ログ・close はしない。呼び出し側が判定に応じて行う）。
+   * step1 は文書を増やさないので通す。読めなければ invalid-message（接続は閉じない。#100 で決める）。
+   * 適用後の文書が上限を超えるなら document-too-large（4413 で閉じる）。
+   * 通したときは documentBudget が通した量を次の見積もりに足す。
+   */
+  private judgeSyncMessage(data: Uint8Array): SyncMessageVerdict {
+    let growth: DocumentGrowth;
+    try {
+      const update = readSyncUpdatePayload(data);
+      if (update === null) return "admit";
+      growth = measureNovelUpdate(this.doc, update);
+    } catch {
+      return "invalid-message";
+    }
+    return this.documentBudget.admit(growth) ? "admit" : "document-too-large";
+  }
+
+  /** 接続を拒否して閉じる。以後その接続のメッセージは処理しない（#100 もこれを使う） */
+  private rejectSocket(
+    session: SessionSocket,
+    code: number,
+    reason: string,
+    logReason: string,
+  ): void {
+    session.rejected = true;
+    logSafe(`ws-message-rejected reason=${logReason}`);
+    try {
+      session.socket.close(code, reason);
+    } catch {
+      /* ignore */
     }
   }
 
