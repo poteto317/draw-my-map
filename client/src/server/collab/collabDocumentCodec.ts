@@ -42,3 +42,13 @@ export function decodeYjsUpdate(update: Uint8Array): ShareResult<string> {
     return { ok: false, reason: "decode-error" };
   }
 }
+
+/**
+ * Yjs update を MapDocument の JSON に戻してから新しい Y.Doc の update にする（tombstone を落とす）。
+ * JSON に戻せなければ decodeYjsUpdate の理由（export-empty / invalid-document / decode-error など）を返す。
+ */
+export function recompactYjsUpdate(update: Uint8Array): ShareResult<Uint8Array> {
+  const documentJson = decodeYjsUpdate(update);
+  if (!documentJson.ok) return documentJson;
+  return encodeDocumentJson(documentJson.value);
+}
