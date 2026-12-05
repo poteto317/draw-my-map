@@ -520,3 +520,100 @@ describe("applyMapDocumentToYDoc の差分書き込み", () => {
     );
   }, 60_000);
 });
+
+describe("同時編集で親子関係が壊れても投影できる", () => {
+  function seededPair(nodes: Node[]): { a: Y.Doc; b: Y.Doc } {
+    const seed = mapDocumentToYDoc(createMapDocument(nodes, "manual"));
+    if (!seed.ok) throw new Error(`seed の作成に失敗: ${seed.reason}`);
+    const update = Y.encodeStateAsUpdate(seed.value);
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    Y.applyUpdate(a, update);
+    Y.applyUpdate(b, update);
+    return { a, b };
+  }
+
+  /** 互いに足りない update を送り合う（WebSocket の中継の代わり） */
+  function exchange(a: Y.Doc, b: Y.Doc): void {
+    const toB = Y.encodeStateAsUpdate(a, Y.encodeStateVector(b));
+    const toA = Y.encodeStateAsUpdate(b, Y.encodeStateVector(a));
+    Y.applyUpdate(b, toB);
+    Y.applyUpdate(a, toA);
+  }
+
+  function write(doc: Y.Doc, nodes: Node[]): void {
+    const result = applyMapDocumentToYDoc(doc, createMapDocument(nodes, "manual"), "local");
+    if (!result.ok) throw new Error(`書き込みに失敗: ${result.reason}`);
+  }
+
+  function projectedParents(doc: Y.Doc): Record<number, number | null> {
+    const projected = yDocToMapDocument(doc);
+    if (!projected.ok) throw new Error(`投影に失敗: ${projected.reason}`);
+    return Object.fromEntries(
+      projected.value.nodes.map((current) => [current.id, current.parentId]),
+    );
+  }
+
+  function expectConverged(a: Y.Doc, b: Y.Doc): void {
+    const left = yDocToMapDocument(a);
+    const right = yDocToMapDocument(b);
+    expect(left.ok).toBe(true);
+    expect(right.ok).toBe(true);
+    if (!left.ok || !right.ok) return;
+    const byId = (document: MapDocumentV3) =>
+      [...document.nodes].sort((x, y) => x.id - y.id);
+    expect(byId(left.value)).toEqual(byId(right.value));
+  }
+
+  it("親の削除と子の追加が重なったら、親の無いノードをルートにする", () => {
+    const { a, b } = seededPair([node(1, null), node(2, 1)]);
+    write(a, [node(1, null)]);
+    write(b, [node(1, null), node(2, 1), node(3, 2)]);
+    exchange(a, b);
+
+    expect(projectedParents(a)).toEqual({ 1: null, 3: null });
+    expectConverged(a, b);
+  });
+
+  it("互いを相手の下へ移す移動が重なったら、小さい id のノードをルートにして循環を切る", () => {
+    const { a, b } = seededPair([node(1, null), node(2, 1), node(3, 1)]);
+    write(a, [node(1, null), node(2, 3), node(3, 1)]);
+    write(b, [node(1, null), node(2, 1), node(3, 2)]);
+    exchange(a, b);
+
+    expect(projectedParents(a)).toEqual({ 1: null, 2: null, 3: 2 });
+    expectConverged(a, b);
+  });
+
+  it("移動の Undo が他者の削除した親へ戻したら、そのノードをルートにする", () => {
+    const { a, b } = seededPair([node(1, null), node(2, 1), node(3, 1), node(4, 2)]);
+    const undoManager = createCollabUndoManager(a);
+    write(a, [node(1, null), node(2, 1), node(3, 1), node(4, 3)]);
+    exchange(a, b);
+    write(b, [node(1, null), node(3, 1), node(4, 3)]);
+    exchange(a, b);
+
+    expect(undoManager.undo()).toBe(true);
+    exchange(a, b);
+
+    expect(projectedParents(a)).toEqual({ 1: null, 3: 1, 4: null });
+    expectConverged(a, b);
+    undoManager.destroy();
+  });
+
+  it("補正した投影を書き戻すと Y.Doc の親子関係も直る", () => {
+    const { a, b } = seededPair([node(1, null), node(2, 1)]);
+    write(a, [node(1, null)]);
+    write(b, [node(1, null), node(2, 1), node(3, 2)]);
+    exchange(a, b);
+
+    const projected = yDocToMapDocument(a);
+    if (!projected.ok) throw new Error(projected.reason);
+    write(a, [...projected.value.nodes]);
+    exchange(a, b);
+
+    const yNode = b.getMap("nodes").get("3") as Y.Map<unknown>;
+    expect(yNode.get("parentId")).toBeNull();
+    expectConverged(a, b);
+  });
+});

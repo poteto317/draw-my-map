@@ -1,5 +1,6 @@
 import { equalityDeep } from "lib0/function";
 import * as Y from "yjs";
+import { repairMapDocumentGraph } from "@/domain/collab/repairMapDocumentGraph";
 import {
   normalizeGroups,
   normalizeRelations,
@@ -59,8 +60,13 @@ function hasDuplicateNodeIds(nodes: readonly Node[]): boolean {
   return false;
 }
 
+/**
+ * ノードを検証する。repairGraph は Y.Doc から読むときだけ true にする（親子関係の補正。repairMapDocumentGraph）。
+ * ローカルの文書を書くときは補正せず、壊れた親子関係は invalid-document で拒む。
+ */
 function normalizeNodes(
   candidates: readonly unknown[],
+  { repairGraph }: { repairGraph: boolean },
 ): CollabCodecResult<Node[]> {
   const nodes: Node[] = [];
   for (const [index, candidate] of candidates.entries()) {
@@ -73,7 +79,9 @@ function normalizeNodes(
   if (hasDuplicateNodeIds(nodes)) {
     return { ok: false, reason: "id-collision" };
   }
-  const graph = validateMapDocumentGraph(nodes);
+  const graph = validateMapDocumentGraph(
+    repairGraph ? repairMapDocumentGraph(nodes) : nodes,
+  );
   if (!graph.ok) {
     return { ok: false, reason: "invalid-document" };
   }
@@ -236,7 +244,7 @@ function normalizeDocument(
     return { ok: false, reason: "invalid-document" };
   }
 
-  const nodesResult = normalizeNodes(doc.nodes);
+  const nodesResult = normalizeNodes(doc.nodes, { repairGraph: false });
   if (!nodesResult.ok) return nodesResult;
 
   const metaResult = normalizeOptionalMeta(
@@ -374,7 +382,7 @@ export function yDocToMapDocument(ydoc: Y.Doc): CollabCodecResult<MapDocumentV3>
     }
 
     // フィールド単位のマージで親子関係が壊れうるので、検証の前に決まった規則で直す（全員が同じ結果を得る）
-    const nodesResult = normalizeNodes(rawNodes);
+    const nodesResult = normalizeNodes(rawNodes, { repairGraph: true });
     if (!nodesResult.ok) return nodesResult;
 
     const metaResult = normalizeOptionalMeta(
