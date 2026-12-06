@@ -5,13 +5,22 @@ import * as syncProtocol from "y-protocols/sync";
 import {
   COLLAB_AWARENESS_UPDATE_LIMIT,
   COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
+  COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE,
   COLLAB_CLOSE_TOO_LARGE,
   COLLAB_DOC_UPDATE_LIMIT,
   COLLAB_EMPTY_ROOM_TTL_MS,
+  COLLAB_MAX_AWARENESS_MESSAGE_BYTES,
+  COLLAB_MAX_AWARENESS_STATE_NESTED,
   COLLAB_MAX_CONNECTIONS,
   COLLAB_MAX_DOC_BYTES,
+  COLLAB_MAX_DOC_NESTED_VALUES,
   COLLAB_MAX_DOC_STRUCTS,
+  COLLAB_MAX_MESSAGE_BYTES,
+  COLLAB_MAX_STRUCT_VALUES,
+  COLLAB_MAX_SYNC_STEP1_BYTES,
+  COLLAB_MAX_TICKET_MESSAGE_BYTES,
   COLLAB_RECONNECT_GRACE_MS,
+  MSG_AWARENESS,
   MSG_SYNC,
 } from "../src/constants";
 import { issueCollabTicket } from "../src/ticket";
@@ -23,8 +32,10 @@ import {
   encodeSyncUpdate,
   handleAwarenessMessage,
   handleSyncMessage,
+  readAwarenessEntries,
   Y,
 } from "../src/yjsProtocol";
+import { scanUpdate } from "../src/yjsUpdateScan";
 
 const NOW = Date.UTC(2026, 11, 3);
 const SERVICE_SECRET = "service";
@@ -644,6 +655,15 @@ function manyKeysUpdate(count: number): Uint8Array {
   return update;
 }
 
+/** 1 つの Map のキーに {} を count 個の配列を入れた update（入れ子の値は count + 1） */
+function emptyObjectsUpdate(key: string, count: number): Uint8Array {
+  const doc = new Y.Doc();
+  doc.getMap("m").set(key, Array.from({ length: count }, () => ({})));
+  const update = Y.encodeStateAsUpdate(doc);
+  doc.destroy();
+  return update;
+}
+
 let overStructLimitUpdate: Uint8Array | undefined;
 /** struct の上限を 1 つ超える update（作るのが重いので 1 度だけ作る） */
 function overStructLimit(): Uint8Array {
@@ -685,18 +705,23 @@ function readSize(update: Uint8Array, name: string): number {
   return size;
 }
 
-describe("CollabRoom の文書の上限", () => {
-  async function openPair() {
-    const room = createRoom();
-    const sender = await room.open();
-    const receiver = await room.open();
-    await sender.authenticate("sender");
-    await receiver.authenticate("receiver");
-    sender.send.mockClear();
-    receiver.send.mockClear();
-    return { ...room, sender, receiver };
-  }
+/** 開いて userId で認証した接続（認証時の送信は消しておく） */
+async function openAs(open: () => Promise<TestSocket>, userId: string): Promise<TestSocket> {
+  const socket = await open();
+  await socket.authenticate(userId);
+  socket.send.mockClear();
+  return socket;
+}
 
+/** 認証済みの 2 つの接続（送り手と受け手）を開き、認証時の send の記録を消す */
+async function openPair(senderUserId = "sender", receiverUserId = "receiver") {
+  const room = createRoom();
+  const sender = await openAs(room.open, senderUserId);
+  const receiver = await openAs(room.open, receiverUserId);
+  return { ...room, sender, receiver };
+}
+
+describe("CollabRoom の文書の上限", () => {
   function expectTooLarge(socket: TestSocket) {
     expect(socket.close).toHaveBeenCalledWith(
       COLLAB_CLOSE_TOO_LARGE,
@@ -705,7 +730,26 @@ describe("CollabRoom の文書の上限", () => {
     expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=document-too-large");
     // 判定の結果ごとに副作用は 1 つだけ（上限超えを読めないメッセージとして扱わない）
     expect(console.log).not.toHaveBeenCalledWith("ws-message-rejected reason=invalid-message");
+    // 1 通の上限の内側の update は 1 通の上限では拒否しない（文書の上限で判定する）
+    expect(console.log).not.toHaveBeenCalledWith("ws-message-rejected reason=message-too-large");
   }
+
+  it("文書全体の入れ子の値が上限を超える 2 通目は適用せずに document-too-large で閉じる", async () => {
+    // 1 通の入れ子（150,001）は上限の内側、2 通の合計（300,002）は上限を超える
+    expect(150_001).toBeLessThanOrEqual(COLLAB_MAX_DOC_NESTED_VALUES);
+    expect(300_002).toBeGreaterThan(COLLAB_MAX_DOC_NESTED_VALUES);
+    const { admin, sender, receiver } = await openPair();
+    sender.message(encodeSyncUpdate(emptyObjectsUpdate("a", 150_000)));
+    expect(sender.close).not.toHaveBeenCalled();
+    const before = await exportBytes(admin);
+    receiver.send.mockClear();
+
+    sender.message(encodeSyncUpdate(emptyObjectsUpdate("b", 150_000)));
+
+    expectTooLarge(sender);
+    expect(receiver.send).not.toHaveBeenCalled();
+    expect(await exportBytes(admin)).toEqual(before);
+  }, 60_000);
 
   it("適用後の struct の数が上限を超える update は適用・配信せずに 4413 で閉じる", async () => {
     const { admin, sender, receiver } = await openPair();
@@ -784,6 +828,22 @@ describe("CollabRoom の文書の上限", () => {
     expect(readName(await exportBytes(admin))).toBe("Valid");
   });
 
+  it("使わない内容の種類（Y.Text）の update は適用せずに invalid-message を出し、接続は閉じない", async () => {
+    const { admin, sender, receiver } = await openPair();
+    const doc = new Y.Doc();
+    doc.getText("t").insert(0, "abc");
+    const before = await exportBytes(admin);
+
+    sender.message(encodeSyncUpdate(Y.encodeStateAsUpdate(doc)));
+
+    expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=invalid-message");
+    expect(sender.close).not.toHaveBeenCalled();
+    expect(receiver.send).not.toHaveBeenCalled();
+    expect(await exportBytes(admin)).toEqual(before);
+    sender.message(encodeSyncUpdate(makeUpdate("Valid")));
+    expect(readName(await exportBytes(admin))).toBe("Valid");
+  });
+
   it("Worker の作り直し後、複数の接続が同じ文書を step2 で戻しても通る", async () => {
     for (const [nodes, edits] of [[500, 1_000], [2_000, 10_000]] as const) {
       const { admin, sender, receiver } = await openPair();
@@ -843,5 +903,831 @@ describe("CollabRoom の文書の上限", () => {
     expect(console.log).toHaveBeenCalledWith("seed-too-large");
     expect(await exportBytes(admin)).toEqual(Y.encodeStateAsUpdate(new Y.Doc()));
     await expect(admin("seed", "POST", makeUpdate("Seed"))).resolves.toMatchObject({ status: 204 });
+  });
+
+  it("文書全体の入れ子の値が上限を超える seed は適用せずに 413 を返す", async () => {
+    const { admin, sender } = await openPair();
+    sender.message(encodeSyncUpdate(emptyObjectsUpdate("a", 150_000)));
+    expect(sender.close).not.toHaveBeenCalled();
+    const before = await exportBytes(admin);
+
+    await expect(
+      admin("seed", "POST", emptyObjectsUpdate("b", 150_000)),
+    ).resolves.toMatchObject({ status: 413 });
+
+    expect(console.log).toHaveBeenCalledWith("seed-too-large");
+    expect(await exportBytes(admin)).toEqual(before);
+  }, 60_000);
+});
+
+function expectMessageTooLarge(socket: TestSocket) {
+  expect(socket.close).toHaveBeenCalledWith(COLLAB_CLOSE_TOO_LARGE, COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE);
+  expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=message-too-large");
+  expect(console.log).not.toHaveBeenCalledWith("ws-message-rejected reason=document-too-large");
+  expect(console.log).not.toHaveBeenCalledWith("ws-message-rejected reason=invalid-message");
+}
+
+/**
+ * 全体がちょうど totalBytes の step1。state vector は正しい 1 件（client 1・clock 0）の後ろを 0 で埋める
+ * （y-protocols の readSyncStep1 は state vector の後ろの byte を読まない）。
+ */
+function step1OfSize(totalBytes: number): Uint8Array {
+  let svLength = totalBytes - 2;
+  for (;;) {
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, MSG_SYNC);
+    encoding.writeVarUint(encoder, syncProtocol.messageYjsSyncStep1);
+    const sv = new Uint8Array(svLength);
+    sv.set([1, 1, 0]); // 件数 1、client 1、clock 0
+    encoding.writeVarUint8Array(encoder, sv);
+    const message = encoding.toUint8Array(encoder);
+    if (message.byteLength === totalBytes) return message;
+    svLength -= message.byteLength - totalBytes;
+  }
+}
+
+describe("CollabRoom の 1 通の上限", () => {
+  it("step1 はちょうど上限なら step2 で応答し、1 byte 超えると message-too-large で閉じる", async () => {
+    const { sender } = await openPair();
+
+    sender.message(step1OfSize(COLLAB_MAX_SYNC_STEP1_BYTES));
+    expect(sender.close).not.toHaveBeenCalled();
+    expect(sender.send).toHaveBeenCalledTimes(1);
+
+    sender.message(step1OfSize(COLLAB_MAX_SYNC_STEP1_BYTES + 1));
+    expectMessageTooLarge(sender);
+    expect(sender.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("認証後の 1 通はちょうど上限なら閉じず、1 byte 超えると message-too-large で閉じる", async () => {
+    for (const asBuffer of [false, true]) {
+      const { sender } = await openPair();
+      // 先頭 99 は未知の種類（大きさの判定だけを見る）
+      const exact = new Uint8Array(COLLAB_MAX_MESSAGE_BYTES).fill(99);
+      sender.message(asBuffer ? exact.buffer : exact);
+      expect(sender.close).not.toHaveBeenCalled();
+
+      const over = new Uint8Array(COLLAB_MAX_MESSAGE_BYTES + 1).fill(99);
+      sender.message(asBuffer ? over.buffer : over);
+      expectMessageTooLarge(sender);
+      jest.mocked(console.log).mockClear();
+    }
+  });
+
+  it("上限を超える sync の update は適用も配信もせずに message-too-large で閉じる", async () => {
+    const { admin, sender, receiver } = await openPair();
+    const doc = new Y.Doc();
+    doc.getMap("map").set("name", "x".repeat(COLLAB_MAX_MESSAGE_BYTES));
+    const update = Y.encodeStateAsUpdate(doc);
+    doc.destroy();
+    const before = await exportBytes(admin);
+
+    sender.message(encodeSyncUpdate(update));
+
+    expectMessageTooLarge(sender);
+    expect(receiver.send).not.toHaveBeenCalled();
+    expect(await exportBytes(admin)).toEqual(before);
+  });
+
+  it("文字列のメッセージは length で先に拒否し、UTF-8 の byte 数でも拒否する", async () => {
+    const { open } = createRoom();
+    const ascii = await open();
+    await ascii.authenticate("ascii");
+    const encode = jest.spyOn(TextEncoder.prototype, "encode");
+
+    ascii.message("a".repeat(COLLAB_MAX_MESSAGE_BYTES + 1));
+
+    expectMessageTooLarge(ascii);
+    expect(encode).not.toHaveBeenCalled();
+    encode.mockRestore();
+    jest.mocked(console.log).mockClear();
+
+    const multibyte = await open();
+    await multibyte.authenticate("multibyte");
+    const text = "あ".repeat(Math.floor(COLLAB_MAX_MESSAGE_BYTES / 3) + 1);
+    expect(text.length).toBeLessThanOrEqual(COLLAB_MAX_MESSAGE_BYTES);
+    expect(new TextEncoder().encode(text).byteLength).toBeGreaterThan(COLLAB_MAX_MESSAGE_BYTES);
+
+    multibyte.message(text);
+
+    expectMessageTooLarge(multibyte);
+  });
+
+  it("認証前の 1 通が上限を超えると同期的に 4401 で閉じ、ちょうど上限なら大きさでは拒否しない", async () => {
+    const { open } = createRoom();
+    const oversized = `ticket:${"a".repeat(COLLAB_MAX_TICKET_MESSAGE_BYTES)}`;
+    for (const data of [oversized, new TextEncoder().encode(oversized).buffer]) {
+      const socket = await open();
+      socket.message(data);
+      expect(socket.close).toHaveBeenCalledWith(4401, "unauthorized");
+      expect(console.log).toHaveBeenCalledWith("ws-auth-failed reason=message-too-large");
+      expect(console.log).not.toHaveBeenCalledWith("ws-auth-failed reason=invalid-ticket");
+      jest.mocked(console.log).mockClear();
+    }
+
+    const exact = await open();
+    const rejected = new Promise<void>((resolve) => {
+      exact.close.mockImplementationOnce(() => resolve());
+    });
+    exact.message(`ticket:${"a".repeat(COLLAB_MAX_TICKET_MESSAGE_BYTES - "ticket:".length)}`);
+    await rejected;
+    expect(exact.close).toHaveBeenCalledWith(4401, "unauthorized");
+    expect(console.log).toHaveBeenCalledWith("ws-auth-failed reason=invalid-ticket");
+    expect(console.log).not.toHaveBeenCalledWith("ws-auth-failed reason=message-too-large");
+  });
+
+  /**
+   * 次のチケットの検証を、署名の計算を済ませた後の await の途中で止める。
+   * signed は止まったときに解決し、release で検証を再開する。
+   * チケットの発行も sign を呼ぶので、チケットはこれより前に発行する。
+   */
+  function pauseNextTicketVerification() {
+    const sign = crypto.subtle.sign.bind(crypto.subtle);
+    let markSigned!: () => void;
+    const signed = new Promise<void>((resolve) => { markSigned = resolve; });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    jest.spyOn(crypto.subtle, "sign").mockImplementationOnce(async (...args) => {
+      const mac = await sign(...args);
+      markSigned();
+      await gate;
+      return mac;
+    });
+    return { signed, release };
+  }
+
+  /** 署名の計算を済ませた検証の残りは、マイクロタスクだけで進む */
+  async function flushMicrotasks() {
+    for (let i = 0; i < 50; i++) await Promise.resolve();
+  }
+
+  /**
+   * 正当なチケットの検証の await の途中で、同じ接続に interrupt をする。
+   * 検証を終わらせた後、接続が登録されないことを確かめる。
+   */
+  async function expectNotRegisteredAfterInterruptDuringVerification(
+    interrupt: (socket: TestSocket) => void,
+  ) {
+    const { open, admin } = createRoom();
+    const ticket = await issueCollabTicket({ sessionId: "map", userId: "editor" }, TICKET_SECRET);
+    const paused = pauseNextTicketVerification();
+    const socket = await open();
+
+    socket.message(`ticket:${ticket}`);
+    await paused.signed;
+    interrupt(socket);
+    const closeCalls = socket.close.mock.calls.length;
+
+    paused.release();
+    await flushMicrotasks();
+
+    expect(socket.send).not.toHaveBeenCalled();
+    expect(socket.close).toHaveBeenCalledTimes(closeCalls);
+    await expect((await admin("connections")).json()).resolves.toEqual({ count: 0 });
+  }
+
+  /** second で接続が 4401 で閉じた後、検証が成功しても登録しないことを確かめる */
+  async function expectNotRegisteredAfterRejectDuringVerification(second: string) {
+    await expectNotRegisteredAfterInterruptDuringVerification((socket) => {
+      socket.message(second);
+      expect(socket.close).toHaveBeenCalledWith(4401, "unauthorized");
+      expect(socket.close).toHaveBeenCalledTimes(1);
+    });
+  }
+
+  it("チケットの検証中に上限を超える 1 通で閉じた接続は、検証が成功しても登録しない", async () => {
+    await expectNotRegisteredAfterRejectDuringVerification(
+      "a".repeat(COLLAB_MAX_TICKET_MESSAGE_BYTES + 1),
+    );
+    expect(console.log).toHaveBeenCalledWith("ws-auth-failed reason=message-too-large");
+  });
+
+  it("チケットの検証中に ticket: で始まらない 2 通目で閉じた接続は、検証が成功しても登録しない", async () => {
+    await expectNotRegisteredAfterRejectDuringVerification("not a ticket");
+  });
+
+  it("チケットの検証中に client が接続を閉じたら、検証が成功しても登録しない", async () => {
+    await expectNotRegisteredAfterInterruptDuringVerification((socket) => {
+      socket.dispatchEvent(new Event("close"));
+    });
+  });
+
+  it("チケットの検証中に認証の期限が来て閉じた接続は、検証が成功しても登録しない", async () => {
+    await expectNotRegisteredAfterInterruptDuringVerification((socket) => {
+      jest.advanceTimersByTime(COLLAB_WS_AUTH_TIMEOUT_MS);
+      expect(socket.close).toHaveBeenCalledWith(4401, "unauthorized");
+    });
+  });
+
+  it("同じ接続で正当なチケットを 2 通続けて送っても 1 回だけ登録し、切断後の猶予で枠が空く", async () => {
+    const { room, open, admin } = createRoom();
+    const first = await issueCollabTicket({ sessionId: "map", userId: "editor" }, TICKET_SECRET);
+    const second = await issueCollabTicket({ sessionId: "map", userId: "editor" }, TICKET_SECRET);
+    const paused = pauseNextTicketVerification();
+    const socket = await open();
+    const secondAuthed = new Promise<void>((resolve) => {
+      socket.send.mockImplementationOnce(() => resolve());
+    });
+
+    socket.message(`ticket:${first}`);
+    await paused.signed;
+    socket.message(`ticket:${second}`);
+    await secondAuthed;
+    paused.release();
+    await flushMicrotasks();
+
+    expect(socket.send).toHaveBeenCalledTimes(1);
+    await expect((await admin("connections")).json()).resolves.toEqual({ count: 1 });
+    socket.dispatchEvent(new Event("close"));
+    jest.setSystemTime(NOW + COLLAB_RECONNECT_GRACE_MS);
+    await room.alarm();
+    await expect((await admin("connections")).json()).resolves.toEqual({ count: 0 });
+  });
+
+  it("1 通の上限で閉じた後のメッセージは処理しない", async () => {
+    const { admin, sender, receiver } = await openPair();
+    sender.message(new Uint8Array(COLLAB_MAX_MESSAGE_BYTES + 1).fill(99));
+    expectMessageTooLarge(sender);
+
+    sender.message(encodeSyncUpdate(makeUpdate("After")));
+    const awareness = createAwareness(new Y.Doc());
+    awareness.setLocalState({ name: "x" });
+    sender.message(encodeAwarenessUpdate(awareness, [awareness.clientID]));
+
+    expect(readName(await exportBytes(admin))).toBeUndefined();
+    expect(receiver.send).not.toHaveBeenCalled();
+  });
+});
+
+/** 1 つの Map のキーに 0 を count 個の配列を入れた update（1 struct の値の数は count + 1、入れ子は 1） */
+function zerosUpdate(count: number): Uint8Array {
+  const doc = new Y.Doc();
+  doc.getMap("m").set("k", new Array(count).fill(0));
+  const update = Y.encodeStateAsUpdate(doc);
+  doc.destroy();
+  return update;
+}
+
+/** struct を持たず、client 1 の削除範囲（clock 2i から長さ 1）を count 個持つ V1 の update */
+function deleteRangesUpdate(count: number): Uint8Array {
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, 0); // struct の client の数
+  encoding.writeVarUint(encoder, 1); // 削除範囲の client の数
+  encoding.writeVarUint(encoder, 1);
+  encoding.writeVarUint(encoder, count);
+  for (let i = 0; i < count; i++) {
+    encoding.writeVarUint(encoder, i * 2);
+    encoding.writeVarUint(encoder, 1);
+  }
+  return encoding.toUint8Array(encoder);
+}
+
+/** meta の groups だけの文書（1 件が { id, nodeIds: [2 個], label: "" }、id は 13 桁） */
+function groupsOnlyUpdate(count: number): Uint8Array {
+  const doc = new Y.Doc();
+  const base = 1_700_000_000_000;
+  doc.getMap("meta").set(
+    "groups",
+    Array.from({ length: count }, (_, i) => ({
+      id: base + i * 3,
+      nodeIds: [base + i * 3 + 1, base + i * 3 + 2],
+      label: "",
+    })),
+  );
+  const update = Y.encodeStateAsUpdate(doc);
+  doc.destroy();
+  return update;
+}
+
+describe("CollabRoom の 1 通の中の数", () => {
+  /** 1 通の中の数では拒否されず、接続も閉じない */
+  function expectNotRejected(socket: TestSocket) {
+    expect(socket.close).not.toHaveBeenCalled();
+    expect(console.log).not.toHaveBeenCalledWith("ws-message-rejected reason=message-too-large");
+  }
+
+  it("1 通の入れ子の値が上限を超える update は適用も配信もせずに message-too-large で閉じる", async () => {
+    const { admin, sender, receiver } = await openPair();
+    const update = emptyObjectsUpdate("k", 1_000_000);
+    expect(update.byteLength).toBeLessThan(COLLAB_MAX_MESSAGE_BYTES);
+    const before = await exportBytes(admin);
+
+    sender.message(encodeSyncUpdate(update));
+
+    expectMessageTooLarge(sender);
+    expect(receiver.send).not.toHaveBeenCalled();
+    expect(await exportBytes(admin)).toEqual(before);
+  }, 60_000);
+
+  it("struct ごとの値は上限の内側でも、1 通全体の入れ子の値が上限を超える update は message-too-large で閉じる", async () => {
+    const { admin, sender, receiver } = await openPair();
+    const doc = new Y.Doc();
+    const map = doc.getMap("m");
+    map.set("a", Array.from({ length: 130_000 }, () => ({})));
+    map.set("b", Array.from({ length: 130_000 }, () => ({})));
+    const update = Y.encodeStateAsUpdate(doc);
+    doc.destroy();
+    const scan = scanUpdate(update);
+    expect(scan.maxStructValues).toBeLessThan(COLLAB_MAX_STRUCT_VALUES);
+    expect(scan.nested).toBeGreaterThan(COLLAB_MAX_DOC_NESTED_VALUES);
+    const before = await exportBytes(admin);
+
+    sender.message(encodeSyncUpdate(update));
+
+    expectMessageTooLarge(sender);
+    expect(receiver.send).not.toHaveBeenCalled();
+    expect(await exportBytes(admin)).toEqual(before);
+  }, 60_000);
+
+  it("1 通の入れ子の値がちょうど上限なら閉じずに適用・配信する", async () => {
+    const { admin, sender, receiver } = await openPair();
+    // 入れ子の値は配列 1 個 + {} で、ちょうど上限
+    const update = emptyObjectsUpdate("k", COLLAB_MAX_DOC_NESTED_VALUES - 1);
+    const before = await exportBytes(admin);
+
+    sender.message(encodeSyncUpdate(update));
+
+    expectNotRejected(sender);
+    expect(receiver.send).toHaveBeenCalled();
+    expect(await exportBytes(admin)).not.toEqual(before);
+  }, 60_000);
+
+  it("1 struct の値の数が上限を超える update は適用も配信もせずに message-too-large で閉じる", async () => {
+    const { admin, sender, receiver } = await openPair();
+    const update = zerosUpdate(COLLAB_MAX_STRUCT_VALUES);
+    const before = await exportBytes(admin);
+
+    sender.message(encodeSyncUpdate(update));
+
+    expectMessageTooLarge(sender);
+    expect(receiver.send).not.toHaveBeenCalled();
+    expect(await exportBytes(admin)).toEqual(before);
+  }, 60_000);
+
+  it("1 struct の値の数がちょうど上限なら閉じずに適用・配信する", async () => {
+    const { admin, sender, receiver } = await openPair();
+    const update = zerosUpdate(COLLAB_MAX_STRUCT_VALUES - 1);
+    // 文書の上限の内側（文書の上限では拒否されない）
+    expect(update.byteLength).toBeLessThan(COLLAB_MAX_DOC_BYTES);
+    const before = await exportBytes(admin);
+
+    sender.message(encodeSyncUpdate(update));
+
+    expectNotRejected(sender);
+    expect(receiver.send).toHaveBeenCalled();
+    expect(await exportBytes(admin)).not.toEqual(before);
+  }, 60_000);
+
+  it("削除範囲の数が上限を超える update は message-too-large で閉じる", async () => {
+    const { sender } = await openPair();
+
+    sender.message(encodeSyncUpdate(deleteRangesUpdate(COLLAB_MAX_DOC_STRUCTS + 1)));
+
+    expectMessageTooLarge(sender);
+  }, 60_000);
+
+  it("削除範囲の数がちょうど上限なら閉じない", async () => {
+    const { sender } = await openPair();
+
+    // Worker に無い client への削除範囲だけなので pending の削除になり、update は配信されない
+    sender.message(encodeSyncUpdate(deleteRangesUpdate(COLLAB_MAX_DOC_STRUCTS)));
+
+    expectNotRejected(sender);
+  }, 60_000);
+
+  it("1 通の中の数が上限を超える seed は適用せずに 413 を返す", async () => {
+    const { admin } = createRoom();
+
+    await expect(
+      admin("seed", "POST", zerosUpdate(COLLAB_MAX_STRUCT_VALUES)),
+    ).resolves.toMatchObject({ status: 413 });
+
+    expect(console.log).toHaveBeenCalledWith("seed-too-large");
+    expect(await exportBytes(admin)).toEqual(Y.encodeStateAsUpdate(new Y.Doc()));
+    await expect(admin("seed", "POST", makeUpdate("Seed"))).resolves.toMatchObject({ status: 204 });
+  }, 60_000);
+
+  it("使わない内容の種類（Y.Text）の seed は例外になり、適用しない", async () => {
+    const { admin } = createRoom();
+    const doc = new Y.Doc();
+    doc.getText("t").insert(0, "text");
+    const update = Y.encodeStateAsUpdate(doc);
+    doc.destroy();
+
+    await expect(admin("seed", "POST", update)).rejects.toThrow();
+
+    expect(await exportBytes(admin)).toEqual(Y.encodeStateAsUpdate(new Y.Doc()));
+  });
+
+  it("正当な形の最大に近い文書の step2 は空のルームで通る（回帰）", async () => {
+    const { admin, sender } = await openPair();
+    const count = Math.floor((COLLAB_MAX_DOC_BYTES * 0.9) / 50);
+    const update = groupsOnlyUpdate(count);
+    expect(update.byteLength).toBeGreaterThanOrEqual(COLLAB_MAX_DOC_BYTES * 0.85);
+    expect(update.byteLength).toBeLessThan(COLLAB_MAX_DOC_BYTES);
+    // 上限の近くを試していることの確認
+    const scan = scanUpdate(update);
+    expect(scan.nested).toBeGreaterThan(180_000);
+    expect(scan.nested).toBeLessThanOrEqual(COLLAB_MAX_DOC_NESTED_VALUES);
+    expect(scan.maxStructValues).toBeGreaterThan(330_000);
+    expect(scan.maxStructValues).toBeLessThanOrEqual(COLLAB_MAX_STRUCT_VALUES);
+
+    sender.message(encodeSyncStep2(update));
+
+    expect(sender.close).not.toHaveBeenCalled();
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, await exportBytes(admin));
+    expect((doc.getMap("meta").get("groups") as unknown[]).length).toBe(count);
+    doc.destroy();
+  }, 60_000);
+});
+
+describe("1 通の上限の定数", () => {
+  it("認証後の 1 通の上限は文書の byte 数の上限より大きい（文書の上限を上げたときの上げ忘れを防ぐ）", () => {
+    expect(COLLAB_MAX_MESSAGE_BYTES).toBeGreaterThan(COLLAB_MAX_DOC_BYTES);
+  });
+});
+
+/** awareness メッセージ（MSG_AWARENESS 付き）を項目から作る。stateJson を渡せば JSON として読めない状態も作れる */
+function awarenessMessage(
+  entries: Array<{ clientID: number; clock: number; state?: unknown; stateJson?: string }>,
+): Uint8Array {
+  const inner = encoding.createEncoder();
+  encoding.writeVarUint(inner, entries.length);
+  for (const entry of entries) {
+    encoding.writeVarUint(inner, entry.clientID);
+    encoding.writeVarUint(inner, entry.clock);
+    encoding.writeVarString(inner, entry.stateJson ?? JSON.stringify(entry.state ?? null));
+  }
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, MSG_AWARENESS);
+  encoding.writeVarUint8Array(encoder, encoding.toUint8Array(inner));
+  return encoding.toUint8Array(encoder);
+}
+
+/** Worker 自身の Awareness の clientID（private なのでテストだけ型で開ける） */
+function roomClientId(room: CollabRoom): number {
+  return (room as unknown as { awareness: { clientID: number } }).awareness.clientID;
+}
+
+/**
+ * 受け取った awareness の配信を y-protocols の Awareness に適用した結果。
+ * Awareness は期限切れを確かめる interval を持つので、結果を写してから doc を destroy する。
+ */
+function receivedStates(socket: TestSocket): Map<number, unknown> {
+  const doc = new Y.Doc();
+  const observer = createAwareness(doc);
+  for (const [data] of socket.send.mock.calls) {
+    if (data[0] === MSG_AWARENESS) handleAwarenessMessage(observer, data);
+  }
+  const states = new Map<number, unknown>(observer.getStates());
+  doc.destroy();
+  return states;
+}
+
+/** 全体がちょうど totalBytes の、状態付き 1 項目の awareness メッセージ（pad の文字列で合わせる） */
+function awarenessOfSize(clientID: number, totalBytes: number, clock: number): Uint8Array {
+  let pad = totalBytes;
+  for (;;) {
+    const message = awarenessMessage([{ clientID, clock, state: { pad: "x".repeat(pad) } }]);
+    if (message.byteLength === totalBytes) return message;
+    pad -= message.byteLength - totalBytes;
+  }
+}
+
+/** 送った awareness の配信の数（MSG_AWARENESS で始まる send） */
+function awarenessSends(socket: TestSocket): Uint8Array[] {
+  return socket.send.mock.calls.map(([data]) => data).filter((data) => data[0] === MSG_AWARENESS);
+}
+
+describe("CollabRoom の awareness", () => {
+  afterEach(() => {
+    // ログには理由だけを出し、clientID・userId を含めない
+    for (const [line] of jest.mocked(console.log).mock.calls) {
+      expect(String(line)).not.toMatch(/101|102|201|555|556|alice|bob/);
+    }
+  });
+
+  it("1 つの接続は 2 つ目の clientID を状態付きで名乗れず、1 つ目の更新は通り続ける", async () => {
+    const { sender, receiver } = await openPair("alice", "bob");
+    sender.message(awarenessMessage([{ clientID: 101, clock: 1, state: { name: "a" } }]));
+    expect(receivedStates(receiver).get(101)).toEqual({ name: "a" });
+
+    sender.message(awarenessMessage([{ clientID: 102, clock: 1, state: { name: "x" } }]));
+    expect(receivedStates(receiver).has(102)).toBe(false);
+    expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=awareness-client-limit");
+    expect(sender.close).not.toHaveBeenCalled();
+
+    sender.message(awarenessMessage([{ clientID: 101, clock: 2, state: { name: "b" } }]));
+    expect(receivedStates(receiver).get(101)).toEqual({ name: "b" });
+  });
+
+  it("1 通に通す clientID と 2 つ目の clientID が混ざると、通す項目だけを配信する", async () => {
+    const { sender, receiver } = await openPair("alice", "bob");
+    sender.message(
+      awarenessMessage([
+        { clientID: 101, clock: 1, state: { name: "a" } },
+        { clientID: 102, clock: 1, state: { name: "x" } },
+      ]),
+    );
+
+    const states = receivedStates(receiver);
+    expect(states.get(101)).toEqual({ name: "a" });
+    expect(states.has(102)).toBe(false);
+    expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=awareness-client-limit");
+    expect(sender.close).not.toHaveBeenCalled();
+  });
+
+  it("1 通に自分の clientID と Worker の clientID の状態が混ざると、自分の分だけを配信する", async () => {
+    const { room, sender, receiver } = await openPair("alice", "bob");
+    const own = roomClientId(room);
+    const before = (room as unknown as { awareness: { getLocalState(): unknown } }).awareness.getLocalState();
+    sender.message(
+      awarenessMessage([
+        { clientID: 101, clock: 1, state: { name: "a" } },
+        { clientID: own, clock: 100, state: { evil: true } },
+      ]),
+    );
+
+    const states = receivedStates(receiver);
+    expect(states.get(101)).toEqual({ name: "a" });
+    expect(states.has(own)).toBe(false);
+    expect(
+      (room as unknown as { awareness: { getLocalState(): unknown } }).awareness.getLocalState(),
+    ).toEqual(before);
+    expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=awareness-client-limit");
+    expect(sender.close).not.toHaveBeenCalled();
+  });
+
+  it("別の userId の接続は、名乗られた clientID を状態付きで使えない", async () => {
+    const { sender, receiver } = await openPair("alice", "bob");
+    sender.message(awarenessMessage([{ clientID: 101, clock: 1, state: { name: "a" } }]));
+    receiver.message(awarenessMessage([{ clientID: 101, clock: 5, state: { name: "evil" } }]));
+
+    expect(receivedStates(sender).get(101)).toEqual({ name: "a" });
+    expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=awareness-client-limit");
+    expect(receiver.close).not.toHaveBeenCalled();
+  });
+
+  it("同じ userId の新しい接続は、名乗られた clientID を引き継げる", async () => {
+    const { open, sender, receiver } = await openPair("alice", "bob");
+    sender.message(awarenessMessage([{ clientID: 101, clock: 1, state: { name: "a" } }]));
+    const alice2 = await openAs(open, "alice");
+
+    alice2.message(awarenessMessage([{ clientID: 101, clock: 2, state: { name: "a2" } }]));
+    expect(receivedStates(receiver).get(101)).toEqual({ name: "a2" });
+    expect(console.log).not.toHaveBeenCalledWith("ws-message-rejected reason=awareness-client-limit");
+  });
+
+  it("Worker 自身の clientID の状態は配信しない", async () => {
+    const { room, sender, receiver } = await openPair("alice", "bob");
+    const own = roomClientId(room);
+    sender.message(awarenessMessage([{ clientID: own, clock: 100, state: { evil: true } }]));
+
+    expect(awarenessSends(receiver)).toHaveLength(0);
+    expect(receivedStates(receiver).has(own)).toBe(false);
+    expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=awareness-client-limit");
+    expect(sender.close).not.toHaveBeenCalled();
+  });
+
+  it("見ていない clientID の null は黙って落とし、後でその clientID を名乗れる", async () => {
+    const { sender, receiver } = await openPair("alice", "bob");
+    sender.message(awarenessMessage([{ clientID: 555, clock: 1000, state: null }]));
+
+    expect(receiver.send).not.toHaveBeenCalled();
+    expect(sender.close).not.toHaveBeenCalled();
+    const rejections = jest
+      .mocked(console.log)
+      .mock.calls.filter(([line]) => String(line).startsWith("ws-message-rejected"));
+    expect(rejections).toHaveLength(0);
+
+    receiver.message(awarenessMessage([{ clientID: 555, clock: 1, state: { name: "b" } }]));
+    expect(receivedStates(sender).get(555)).toEqual({ name: "b" });
+  });
+
+  it("見たことのある他人の clientID の null は適用し、見ていない clientID の null だけを落とす", async () => {
+    const { sender, receiver } = await openPair("alice", "bob");
+    receiver.message(awarenessMessage([{ clientID: 201, clock: 1, state: { name: "b" } }]));
+    expect(receivedStates(sender).get(201)).toEqual({ name: "b" });
+
+    sender.message(
+      awarenessMessage([
+        { clientID: 201, clock: 1, state: null },
+        { clientID: 556, clock: 1, state: null },
+      ]),
+    );
+    const last = awarenessSends(sender).at(-1)!;
+    expect(readAwarenessEntries(last)).toEqual([
+      expect.objectContaining({ clientID: 201, hasState: false }),
+    ]);
+    expect(receivedStates(receiver).has(201)).toBe(false);
+  });
+
+  it("他人の clientID の null を見ている clock より大きな clock で送っても、持ち主の次の状態は届く", async () => {
+    const { sender, receiver } = await openPair("alice", "bob");
+    receiver.message(awarenessMessage([{ clientID: 201, clock: 1, state: { name: "b" } }]));
+    const sendsBefore = awarenessSends(receiver).length;
+
+    sender.message(
+      awarenessMessage([{ clientID: 201, clock: Number.MAX_SAFE_INTEGER, state: null }]),
+    );
+    expect(awarenessSends(receiver)).toHaveLength(sendsBefore);
+    expect(sender.close).not.toHaveBeenCalled();
+    const rejections = jest
+      .mocked(console.log)
+      .mock.calls.filter(([line]) => String(line).startsWith("ws-message-rejected"));
+    expect(rejections).toHaveLength(0);
+
+    receiver.message(awarenessMessage([{ clientID: 201, clock: 2, state: { name: "b2" } }]));
+    expect(receivedStates(sender).get(201)).toEqual({ name: "b2" });
+  });
+
+  it("1 通の大きさが上限を超える awareness は配信せず、接続は閉じない", async () => {
+    const { sender, receiver } = await openPair("alice", "bob");
+    const atLimit = awarenessOfSize(101, COLLAB_MAX_AWARENESS_MESSAGE_BYTES, 1);
+    sender.message(atLimit);
+    expect(awarenessSends(receiver)).toHaveLength(1);
+
+    receiver.send.mockClear();
+    // clock 2 なので、上限が無ければ適用・配信されるはずのメッセージ
+    sender.message(awarenessOfSize(101, COLLAB_MAX_AWARENESS_MESSAGE_BYTES + 1, 2));
+    expect(awarenessSends(receiver)).toHaveLength(0);
+    expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=awareness-too-large");
+    expect(sender.close).not.toHaveBeenCalled();
+  });
+
+  it("状態の入れ子が上限を超える awareness は配信せず、client が実際に送る形は通す", async () => {
+    const { sender, receiver } = await openPair("alice", "bob");
+    const atLimit = { a: Array.from({ length: COLLAB_MAX_AWARENESS_STATE_NESTED - 3 }, () => ({})) };
+    sender.message(awarenessMessage([{ clientID: 101, clock: 1, state: atLimit }]));
+    expect(receivedStates(receiver).get(101)).toEqual(atLimit);
+
+    const overLimit = { a: Array.from({ length: COLLAB_MAX_AWARENESS_STATE_NESTED - 2 }, () => ({})) };
+    sender.message(awarenessMessage([{ clientID: 101, clock: 2, state: overLimit }]));
+    expect(receivedStates(receiver).get(101)).toEqual(atLimit);
+    expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=awareness-too-large");
+    expect(sender.close).not.toHaveBeenCalled();
+
+    const clientState = {
+      userId: "alice",
+      displayName: "A",
+      color: "#c2410c",
+      selectedNodeIds: Array.from({ length: 11_000 }, (_, i) => 1_700_000_000_000 + i),
+      viewportCenter: { x: 1, y: 2 },
+    };
+    const clientMessage = awarenessMessage([{ clientID: 101, clock: 3, state: clientState }]);
+    expect(clientMessage.byteLength).toBeLessThanOrEqual(COLLAB_MAX_AWARENESS_MESSAGE_BYTES);
+    sender.message(clientMessage);
+    expect(receivedStates(receiver).get(101)).toEqual(clientState);
+  });
+
+  it("読めない awareness は配信せず、invalid-message のログだけを出して接続は閉じない", async () => {
+    const { sender, receiver } = await openPair("alice", "bob");
+    sender.message(Uint8Array.of(MSG_AWARENESS, 5, 1));
+    sender.message(awarenessMessage([{ clientID: 101, clock: 1, stateJson: "{" }]));
+
+    expect(awarenessSends(receiver)).toHaveLength(0);
+    expect(jest.mocked(console.log).mock.calls).toEqual([
+      ["ws-message-rejected reason=invalid-message"],
+      ["ws-message-rejected reason=invalid-message"],
+    ]);
+    expect(sender.close).not.toHaveBeenCalled();
+  });
+});
+
+describe("CollabRoom の切断時の awareness", () => {
+  const docs: Y.Doc[] = [];
+
+  /** client 側の y-protocols の Awareness（afterEach で doc を destroy して interval を止める） */
+  function clientAwareness() {
+    const doc = new Y.Doc();
+    docs.push(doc);
+    return createAwareness(doc);
+  }
+
+  /** 自分の clientID の現在の状態を送る awareness メッセージ */
+  function ownState(aw: ReturnType<typeof createAwareness>): Uint8Array {
+    return encodeAwarenessUpdate(aw, [aw.clientID]);
+  }
+
+  afterEach(() => {
+    for (const doc of docs) doc.destroy();
+    docs.length = 0;
+  });
+
+  it("閉じた接続の awareness の状態は、期限切れを待たずに削除が配信される", async () => {
+    const { sender, receiver } = await openPair("alice", "bob");
+    const a = clientAwareness();
+    a.setLocalState({ name: "A" });
+    sender.message(ownState(a));
+    expect(receivedStates(receiver).get(a.clientID)).toEqual({ name: "A" });
+    const sendsBefore = receiver.send.mock.calls.length;
+    const senderAwarenessBefore = awarenessSends(sender).length;
+
+    sender.dispatchEvent(new Event("close"));
+
+    expect(receiver.send.mock.calls.length).toBeGreaterThan(sendsBefore);
+    expect(receivedStates(receiver).has(a.clientID)).toBe(false);
+    // 閉じた接続には削除を配信しない
+    expect(awarenessSends(sender)).toHaveLength(senderAwarenessBefore);
+  });
+
+  it("再接続した同じ userId の接続は、clock を進めた名乗りで presence をすぐ戻せる", async () => {
+    const { open, sender, receiver } = await openPair("alice", "bob");
+    const a = clientAwareness();
+    a.setLocalState({ name: "A" });
+    const first = ownState(a);
+    sender.message(first);
+    sender.dispatchEvent(new Event("close"));
+    const alice2 = await openAs(open, "alice");
+
+    // 同じ clock の送り直しは y-protocols が適用しない（配信もしない）
+    const receiverAwarenessBefore = awarenessSends(receiver).length;
+    alice2.message(first);
+    expect(awarenessSends(receiver)).toHaveLength(receiverAwarenessBefore);
+    expect(receivedStates(receiver).has(a.clientID)).toBe(false);
+
+    a.setLocalState({ name: "A" });
+    alice2.message(ownState(a));
+    expect(receivedStates(receiver).get(a.clientID)).toEqual({ name: "A" });
+  });
+
+  it("持ち主が新しい接続へ移った後に古い接続が閉じても、状態を消さない", async () => {
+    const { open, sender, receiver } = await openPair("alice", "bob");
+    const a = clientAwareness();
+    a.setLocalState({ name: "A" });
+    sender.message(ownState(a));
+    const alice2 = await openAs(open, "alice");
+    a.setLocalState({ name: "A2" });
+    alice2.message(ownState(a));
+
+    sender.dispatchEvent(new Event("close"));
+    expect(receivedStates(receiver).get(a.clientID)).toEqual({ name: "A2" });
+
+    a.setLocalState({ name: "A3" });
+    alice2.message(ownState(a));
+    expect(receivedStates(receiver).get(a.clientID)).toEqual({ name: "A3" });
+
+    receiver.message(awarenessMessage([{ clientID: a.clientID, clock: 100, state: { name: "evil" } }]));
+    expect(receivedStates(alice2).get(a.clientID)).toEqual({ name: "A3" });
+    expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=awareness-client-limit");
+  });
+
+  it("新しい接続が名乗る前に古い接続が閉じても、削除を受けた後の名乗りで presence が戻る", async () => {
+    const { open, sender, receiver } = await openPair("alice", "bob");
+    const a = clientAwareness();
+    a.setLocalState({ name: "A" });
+    sender.message(ownState(a));
+    const alice2 = await openAs(open, "alice");
+
+    sender.dispatchEvent(new Event("close"));
+    const removals = awarenessSends(alice2);
+    expect(removals).toHaveLength(1);
+    // 自分の clientID の null を受けた client は clock を進め、状態は残す
+    handleAwarenessMessage(a, removals[0]);
+    expect(a.getLocalState()).toEqual({ name: "A" });
+
+    a.setLocalState({ name: "A" });
+    alice2.message(ownState(a));
+    expect(receivedStates(receiver).get(a.clientID)).toEqual({ name: "A" });
+  });
+
+  it("close と error の両方が届いても、削除の配信は 1 回だけ", async () => {
+    const { sender, receiver } = await openPair("alice", "bob");
+    const a = clientAwareness();
+    a.setLocalState({ name: "A" });
+    sender.message(ownState(a));
+    const sendsBefore = awarenessSends(receiver).length;
+
+    sender.dispatchEvent(new Event("close"));
+    sender.dispatchEvent(new Event("error"));
+
+    expect(awarenessSends(receiver)).toHaveLength(sendsBefore + 1);
+    expect(receivedStates(receiver).has(a.clientID)).toBe(false);
+  });
+
+  it("error と close の両方が届いても、同じ userId の別の接続は数えられたまま", async () => {
+    const { room, open, admin } = createRoom();
+    const first = await openAs(open, "alice");
+    await openAs(open, "alice");
+
+    first.dispatchEvent(new Event("error"));
+    first.dispatchEvent(new Event("close"));
+    jest.setSystemTime(NOW + COLLAB_RECONNECT_GRACE_MS);
+    await room.alarm();
+
+    await expect((await admin("connections")).json()).resolves.toEqual({ count: 1 });
+  });
+
+  it("閉じた後に届いた awareness は適用・配信しない", async () => {
+    const { sender, receiver } = await openPair("alice", "bob");
+    const a = clientAwareness();
+    a.setLocalState({ name: "A" });
+    sender.dispatchEvent(new Event("close"));
+
+    sender.message(ownState(a));
+
+    expect(awarenessSends(receiver)).toHaveLength(0);
+    expect(receivedStates(receiver).has(a.clientID)).toBe(false);
   });
 });

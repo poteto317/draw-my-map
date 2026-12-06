@@ -23,8 +23,11 @@ export const COLLAB_AWARENESS_UPDATE_LIMIT = { limit: 20, windowMs: 1_000 } as c
 export const MSG_SYNC = 0;
 export const MSG_AWARENESS = 1;
 
-/** 文書の struct の数の上限（#120。生きた struct で約 66〜72 MB） */
-export const COLLAB_MAX_DOC_STRUCTS = 150_000;
+/**
+ * 文書の struct の数の上限（#120、#100 で 150,000 から下げた。最悪の形で約 53 MB。メモリの合計の見積もりは #100 の設計書）。
+ * 1 通の中の削除範囲の数の上限にも使う（updateAdmission）。
+ */
+export const COLLAB_MAX_DOC_STRUCTS = 100_000;
 
 /** 文書の encodeStateAsUpdate の byte 数の上限（#120） */
 export const COLLAB_MAX_DOC_BYTES = 2 * 1024 * 1024;
@@ -34,3 +37,27 @@ export const COLLAB_CLOSE_TOO_LARGE = 4413;
 
 /** 適用後の文書が上限を超えるときの close の理由 */
 export const COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE = "document-too-large";
+
+/** 1 通が大きすぎるときの close の理由（`4413`） */
+export const COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE = "message-too-large";
+
+/** 認証後の 1 通の上限（文書の上限 2 MiB ＋ 512 KiB。Worker の作り直し後の step2 を通すため） */
+export const COLLAB_MAX_MESSAGE_BYTES = (2 * 1024 + 512) * 1024;
+
+/** 認証前の 1 通（チケット）の上限 */
+export const COLLAB_MAX_TICKET_MESSAGE_BYTES = 4 * 1024;
+
+/** sync の step1（state vector の問い合わせ）の 1 通の上限 */
+export const COLLAB_MAX_SYNC_STEP1_BYTES = 64 * 1024;
+
+/** awareness の 1 通の上限 */
+export const COLLAB_MAX_AWARENESS_MESSAGE_BYTES = 256 * 1024;
+
+/** 入れ子の値（ContentAny の中の object・array と object のキー）の数の上限。文書全体と 1 通の両方に使う */
+export const COLLAB_MAX_DOC_NESTED_VALUES = 250_000;
+
+/** 1 つの struct の中の値（入れ子の中まで数えた値と object のキー）の数の上限 */
+export const COLLAB_MAX_STRUCT_VALUES = 450_000;
+
+/** awareness の状態の入れ子の値（object・array と object のキー）の数の上限 */
+export const COLLAB_MAX_AWARENESS_STATE_NESTED = 64;
