@@ -19,3 +19,8 @@ updates:
         update-types:
           - minor
           - patch
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # .github/workflows/ci.yml の uses: はコミット SHA で固定している。SHA と行末の # vX.Y.Z を一緒に更新させる（L-1057）。
