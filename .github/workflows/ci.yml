@@ -17,7 +17,7 @@ jobs:
   client:
     # ネイティブバイナリ（tailwind の oxide・Next の SWC）が glibc に依存するので、イメージを変えるときは意図して変える（L-1348）。
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: client
