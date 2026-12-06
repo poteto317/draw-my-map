@@ -18,7 +18,7 @@
 - `permissions` はワークフローの最上位の `contents: read` だけ。ジョブごとの上書きはしない。
 - 使う Action はすべて 40 桁のコミット SHA で固定し、行末に `# vX.Y.Z` を書く。checkout は `with:` の下に `persist-credentials: false`。
 - `continue-on-error` と job の `if` は書かない（step の `if` も書かない）。
-- `runs-on: ubuntu-24.04`（`ubuntu-latest` にしない）。`timeout-minutes` は client 20・collab-worker 10。
+- `runs-on: ubuntu-24.04`（`ubuntu-latest` にしない）。`timeout-minutes` は client 25・collab-worker 10（PR レビューで client を 20 から 25 に変更）。
 - Node の版の正本はリポジトリのルートの `.nvmrc`（中身 `24`）。`package.json` に `engines` を足さない。
 - client の Jest の時間帯は `client/jest.globalSetup.ts` で `process.env.TZ = "Asia/Tokyo"` にする。ワークフローの `env` の `TZ` や `package.json` の `TZ=… jest` では直さない。
 - 新しいテストファイルは作らない（既存の 3 ファイルを `TZ=UTC` で走らせて RED → GREEN を確かめる）。
@@ -188,6 +188,7 @@ assert "paths" not in on["pull_request"] and "paths" not in on["push"]
 assert wf["permissions"] == {"contents": "read"}, wf["permissions"]
 assert set(wf["jobs"]) == {"client", "collab-worker"}, list(wf["jobs"])
 assert "continue-on-error" not in text
+assert wf["concurrency"]["group"] == "${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}", wf["concurrency"]
 assert wf["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}", wf["concurrency"]
 uses_lines = [l for l in text.splitlines() if l.strip().startswith(("uses:", "- uses:"))]
 assert uses_lines, "uses: が無い"
@@ -216,7 +217,7 @@ for name, job in wf["jobs"].items():
 runs = {n: [s["run"] for s in j["steps"] if "run" in s] for n, j in wf["jobs"].items()}
 assert runs["client"] == ["npm ci", "npm run verify"], runs["client"]
 assert runs["collab-worker"] == ["npm ci", "npm run typecheck", "npm test"], runs["collab-worker"]
-assert wf["jobs"]["client"]["timeout-minutes"] == 20
+assert wf["jobs"]["client"]["timeout-minutes"] == 25
 assert wf["jobs"]["collab-worker"]["timeout-minutes"] == 10
 assert wf["jobs"]["client"]["env"] == {"NEXT_TELEMETRY_DISABLED": "1"}
 assert "env" not in wf["jobs"]["collab-worker"] and "env" not in wf
@@ -255,14 +256,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   client:
     # ネイティブバイナリ（tailwind の oxide・Next の SWC）が glibc に依存するので、イメージを変えるときは意図して変える（L-1348）。
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: client
@@ -593,3 +594,8 @@ git status --short -uall
 **PR 作成後に確かめること（この計画の外。`pr-ja` の後に行う）:** `gh pr checks` で `client`・`collab-worker` の 2 つのチェックが出て成功していること（L-194・L-642）。ログで各ジョブの作業ディレクトリと実行したスクリプト（L-1615）、Jest の件数が手元と同じこと（L-1309）。`uses:` の形式を検査するガードのスクリプトを別カードとして Todo へ起票する（設計書の「対象外」）。
 
 **ローカルレビューで追加した変更:** Jest の設定を説明する文書に `globalSetup` が無かったため、`docs/architecture/overview.md`（5.1 の `client/jest.config.ts` の列挙に `globalSetup` を足し、`client/jest.globalSetup.ts` の項目を追加）、`client/README.md`（「Jest テスト環境」の見出しに `jest.globalSetup.ts` を加え、時間帯を Asia/Tokyo に固定することを追記）、`docs/development/developer-guide.md`（3.1 に、テストは Asia/Tokyo で動き `process.env.TZ` をテストファイルに書かないこと、正本は `client/jest.globalSetup.ts` であることの 1 行）を更新した。Task 5 Step 6 の期待するファイルの一覧には、このうち `docs/architecture/overview.md`・`client/README.md` が加わる。あわせて設計書の「テスト」の確認手順を、Task 5 Step 1 の `git ls-files … | tar` による書き出しに合わせた。
+
+**PR レビューで変えた点:**
+
+- `concurrency.group` の末尾を `github.ref` から `github.sha` にした。push のグループが `refs/heads/main` の 1 つだと、`cancel-in-progress: false` でも待機中の実行が後続の push に置き換えられて取り消され（既定の `queue: single`）、main の途中のコミットが検証されないため。PR は従来どおり PR 番号でまとめて古い実行を取り消す。`check_ci.py` に `group` の assert を足した。
+- client の `timeout-minutes` を 20 から 25 にした。PR の実際の実行（run 47642960889）で client が 10 分 39 秒かかり、設計時の手元の計測（約 5.6 分）と合わなかったため。L-1818 の約 2 倍に揺れの分を足した値で、根拠は設計書の「決めたこと」に書いた。`check_ci.py` の assert も 25 にした。

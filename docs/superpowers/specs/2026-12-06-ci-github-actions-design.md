@@ -59,14 +59,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   client:
     # ネイティブバイナリ（tailwind の oxide・Next の SWC）が glibc に依存するので、イメージを変えるときは意図して変える（L-1348）。
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: client
@@ -143,8 +143,8 @@ jobs:
 - **`runs-on: ubuntu-24.04` に固定する。** `ubuntu-latest` は指す先が変わる（L-1348）。Node は `setup-node` が入れるのでイメージの既定の Node には依存しないが、ネイティブバイナリ（client は tailwind の oxide・Next の SWC、collab-worker は wrangler の workerd。workerd は `npm ci` の postinstall で実行される）が glibc に依存するため、イメージを変えるときは意図して変える。
 - **`permissions: contents: read` をワークフローの最上位に書く。** ジョブごとの上書きはしない。
 - **公式の `actions/*` もコミット SHA で固定する。** タグは書き換えられる（L-1057）。更新は Dependabot の `github-actions` に任せる。`uses:` の形式を検査するガードのスクリプトは今回は足さない（Action は 2 種類 4 か所だけで、レビューで見られる。足すなら別カード）。
-- **`concurrency` で同じ PR の古い実行を取り消す。** main への push は取り消さない（`cancel-in-progress` を `pull_request` のときだけ真にする）。main の各コミットの結果を残すため。
-- **`timeout-minutes` は client 20 分、collab-worker 10 分。** 4 vCPU・16 GB の Linux（public リポジトリの標準ランナーと同じ）で、client は `npm ci` 16 秒＋`verify` 318 秒の約 5.6 分、collab-worker は数分以内だった。L-1818 の「約 2 倍」より余裕を持たせ、client は約 3.5 倍の 20 分にした（2 vCPU で CPU を取り合った計測では Jest だけで 20 分かかり、時間切れのテストも出たため、ランナーの混み具合の揺れを見込む）。Jest の 5 秒のテストの時間切れが CI で続くなら、別カードでテスト側を直す。
+- **`concurrency` で同じ PR の古い実行を取り消す。** main への push は取り消さない（`cancel-in-progress` を `pull_request` のときだけ真にする）。main の各コミットの結果を残すため。グループは PR では PR 番号、push ではコミットの SHA（`github.sha`）にする。GitHub Actions の concurrency は `cancel-in-progress: false` でも、同じグループで待機中（pending）の実行を 1 つしか持てず、後から来た実行が待機中の実行を取り消して置き換える（既定の `queue: single`。https://docs.github.com/en/actions/using-jobs/using-concurrency ）。push のグループを `github.ref`（`refs/heads/main` の 1 つ）にすると、client の実行中（約 11 分）に main へ続けてマージしたとき途中のコミットの CI が取り消されるため、コミットごとに別のグループにする（PR レビューで変更）。
+- **`timeout-minutes` は client 25 分、collab-worker 10 分。** PR #113 の実際の実行（run 47642960889、`ubuntu-24.04` の public リポジトリの標準ランナー、npm のキャッシュなし）で、client は 10 分 39 秒（`npm ci` 1 分 9 秒、`verify` 9 分 21 秒のうち Jest `--runInBand` 459.9 秒・`next build` 約 45 秒）、collab-worker は 34 秒だった。L-1818 の「測った時間の約 2 倍」（約 21 分）に、ランナーの混み具合による Jest の揺れを見込んで少し足し、client は約 2.3 倍の 25 分にした（これ以上延ばすと、固まったときに気づくのが遅れる）。collab-worker は約 17 倍の 10 分のまま（`npm ci` の postinstall で workerd を取得する時間の揺れを見込む）。設計時の手元の計測（4 vCPU・16 GB の Linux のコンテナで client 約 5.6 分）は実際のランナーより速く、PR レビューで実測に合わせて 20 分から変えた。Jest の 5 秒のテストの時間切れが CI で続くなら、別カードでテスト側を直す。
 - **環境変数は `NEXT_TELEMETRY_DISABLED=1` だけ。** 秘密でも、ビルドに要る値でもない（CI から Next のテレメトリを送らないため）。秘密もダミーの値も書かない（上の「調べた事実」）。
 - **client の Jest の時間帯は `globalSetup` で固定する（推奨案）。** ほかの案: (a) ワークフローの `env` に `TZ: Asia/Tokyo` を書く — CI でだけ直り、手元の時間帯が違う開発者では落ちたままで、CI と手元の検査がずれる（L-637）。(b) `package.json` の `test` を `TZ=Asia/Tokyo jest` にする — Windows の npm（cmd）で動かない。`globalSetup` は手元と CI の両方で同じに効く。 固定によって「時間帯に依存しないこと」はテストで確かめられなくなる（L-181）。時間帯に依存してはいけない処理のテストは、ローカルの getter を spy で差し替える方式で個別に固定する（今回は該当するコードの追加なし。`mapTimestamp.ts` は意図してローカル時刻で整形している）。
 - **Next のビルドキャッシュ（`.next/cache`）はキャッシュしない。** 最小の CI にとどめる。
