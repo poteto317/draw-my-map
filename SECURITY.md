@@ -38,7 +38,7 @@ Update steps (run commands in `client/`):
 
 1. Read the upstream changelog (release notes) and the GitHub Security Advisories to check for breaking changes and security fixes. Run `npm audit --omit=dev` and check the findings for `next-auth`, `@auth/core`, and their dependency tree.
 2. Run `npm install next-auth@<version> --save-exact`.
-3. Check the lockfile changes with `git diff main -- package-lock.json`:
+3. Check the lockfile changes with `git fetch origin && git diff --merge-base origin/main -- package-lock.json` (it compares the working tree with the branch point, so both uncommitted and committed changes are included):
    - Only packages in the `next-auth` dependency tree may change. To check a package, use `npm explain <package>` or look under `next-auth` in `npm ls --all` (peer dependencies shown as `deduped`, such as `next` and `react`, are not part of the tree).
    - If anything else changes, find the cause and do not include unintended updates.
    - A package removed from the lockfile cannot be checked with `npm explain` after the update, so check that it was in the `next-auth` tree before the update (for example, with `npm ls --all` on `main`).

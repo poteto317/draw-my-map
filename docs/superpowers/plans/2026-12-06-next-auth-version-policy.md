@@ -129,7 +129,7 @@ Update steps (run commands in `client/`):
 
 1. Read the upstream changelog (release notes) and the GitHub Security Advisories to check for breaking changes and security fixes. Run `npm audit --omit=dev` and check the findings for `next-auth`, `@auth/core`, and their dependency tree.
 2. Run `npm install next-auth@<version> --save-exact`.
-3. Check the lockfile changes with `git diff main -- package-lock.json`:
+3. Check the lockfile changes with `git fetch origin && git diff --merge-base origin/main -- package-lock.json` (it compares the working tree with the branch point, so both uncommitted and committed changes are included):
    - Only packages in the `next-auth` dependency tree may change. To check a package, use `npm explain <package>` or look under `next-auth` in `npm ls --all` (peer dependencies shown as `deduped`, such as `next` and `react`, are not part of the tree).
    - If anything else changes, find the cause and do not include unintended updates.
    - A package removed from the lockfile cannot be checked with `npm explain` after the update, so check that it was in the `next-auth` tree before the update (for example, with `npm ls --all` on `main`).
@@ -146,7 +146,7 @@ When the stable 5.0.0 release is published, upgrade with the same steps and keep
 Auth.js is now part of Better Auth. Migrating to another library (such as Better Auth) will be decided in a separate task.
 ```
 
-- [x] **Step 3: 確かめる（GREEN）** — 次を実行する（期待件数は、上の文書を挿入した `SECURITY.md` で数えて確かめたもの。ローカルレビュー第 2 周の修正後に数え直した値）。
+- [x] **Step 3: 確かめる（GREEN）** — 次を実行する（期待件数は、上の文書を挿入した `SECURITY.md` で数えて確かめたもの。ローカルレビュー第 2 周の修正後と、PR レビューの修正後に数え直した値）。
 
 ```sh
 grep -n "^##" SECURITY.md
@@ -263,3 +263,5 @@ cd /Users/mash/Desktop/draw-my-map && grep -c "^- #103（next-auth の版の方�
 **ローカルレビューで変えた点:** `SECURITY.md` の節（Task 2 Step 2 の文書）に 4 文を足した。`@auth/core` 自身の範囲指定の依存（`jose`・`oauth4webapi`・`@panva/hkdf` など）を lockfile の差分ごとに確かめること、Dependabot の PR はそのブランチで手順 1 と 3〜6 を行うこと（手順 2 は lockfile の差分が手順 3 を満たさないときだけ）、手順 3 で lockfile から消えたパッケージは更新前の木（main の `npm ls --all` など）で確かめること、動いたパッケージの公開日を `npm view <package>@<version> time` で確かめ、日が浅い版は理由（GHSA の修正など）が無ければ入れないこと。設計書の「SECURITY.md に足す節（英語）」にも同じ趣旨を足した。Task 2 Step 3 の期待値は数え直して変わらない。
 
 **ローカルレビュー第 2 周で変えた点:** `SECURITY.md` の節を 6 点直した。手順 3 の差分を `git diff main -- package-lock.json` にし、Dependabot の PR ではブランチを checkout したら手順 3 の前に `npm ci` を実行すると足した。手順 3 を下位の箇条書きにし、`rm -rf node_modules && npm ci` を独立した行にした。公開日の目安を「7 日以内」とした（目安で、GHSA の修正など理由があれば入れてよい）。言い回し（`is pinned to an exact version`・`Test in a real browser`・`accept`・`will be decided`・`based on GitHub Security Advisories`）を直し、「Update steps」の 2 行を 1 行にまとめ、手順 6 を PR の作成と CI の成功にした。これに合わせ Task 2 Step 3 の期待値（`## Response headers` の行番号 57、`exact pin` 1 件、numstat 36 行）を数え直した。
+
+**PR レビューで変えた点:** `SECURITY.md` の手順 3 の差分のコマンドを `git diff main -- package-lock.json` から `git fetch origin && git diff --merge-base origin/main -- package-lock.json` に直した（ローカルの main が古いときや分岐後に main へ別の依存更新が入ったときの無関係の差分を除き、手動の更新のコミット前の作業ツリーも含めるため。三点の `origin/main...HEAD` は作業ツリーを含まないので使わない）。設計書の手順 3 も揃えた。Task 2 Step 3 の期待値は数え直して変わらない（見出し 21・23・57 行、版の番号 0、`exact pin` 1、`client/package.json` 1、numstat `36	0`）。

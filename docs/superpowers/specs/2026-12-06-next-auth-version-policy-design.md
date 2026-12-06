@@ -59,7 +59,7 @@
 - 更新の手順（コマンドはすべて `client` で実行する）:
   1. 上流の changelog（リリースノート）と GHSA を読み、破壊的変更とセキュリティ修正を確かめる。`npm audit --omit=dev` を実行し、next-auth・`@auth/core` と、その依存の木に出ている指摘を確かめる。
   2. `npm install next-auth@<version> --save-exact`。
-  3. `git diff main -- package-lock.json` で lockfile の差分を確かめる（手動の更新でも Dependabot のブランチでも同じ結果になるように main と比べる）。手順 3 は次の下位の箇条書きにする。
+  3. `git fetch origin && git diff --merge-base origin/main -- package-lock.json` で lockfile の差分を確かめる（作業ツリーを `origin/main` との分岐点と比べる。手動の更新のコミット前でも Dependabot のブランチでも、そのブランチで変えた差分だけが出る。`git diff main` はローカルの main が古いときや分岐後に main へ別の依存更新が入ったときに無関係の差分が混ざり、三点の `origin/main...HEAD` は作業ツリーを含まないので使わない）。手順 3 は次の下位の箇条書きにする。
      - 動いてよいのは next-auth の依存の木のパッケージだけ。パッケージごとに、`npm explain <pkg>` で next-auth から辿れるか、`npm ls --all` の出力の `next-auth@…` の下にあるかで確かめる（`deduped` と表示される peer の `next`・`react` は木に含めない。`npm ls next-auth --all` は next-auth までの経路しか出さないので使わない）。
      - それ以外が動いたら原因を調べ、意図しない更新を入れない。
      - lockfile から消えたパッケージは更新後には `npm explain` できないので、更新前の木（例: main での `npm ls --all`）で next-auth の木にあったことを確かめる。
