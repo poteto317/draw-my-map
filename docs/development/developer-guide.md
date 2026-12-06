@@ -111,6 +111,7 @@ config・types は全レイヤーから参照する
 - `describe` には対象の関数・フック名を、`it` には「条件 → 結果」を日本語で書きます（例: `it("success が false なら upstream-error", ...)`）。
 - 入力だけが違うケースは `it.each` でまとめます。`%s` で表名を入れると、失敗したケースが分かりやすくなります。
 - import はパスエイリアス `@/` を使います（`@/domain/nodes/nodeTree`）。
+- テストは時間帯 Asia/Tokyo で動きます。テストファイルに `process.env.TZ` を書かないでください（効きません）。正本は `client/jest.globalSetup.ts` です。
 
 ### 3.2 レイヤーごとの書き方
 
