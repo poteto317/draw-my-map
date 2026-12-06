@@ -248,7 +248,7 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 
    ```bash
    cd collab-worker
-   npm install
+   npm ci
    ```
 
 2. Worker に次の秘密を設定する（値はリポジトリ・ログ・画面共有に出さない）。

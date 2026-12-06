@@ -14,13 +14,13 @@ Draw My Map の開発に新しく参加する人が、最初の変更を安全�
 
 ### 1.1 必要なもの
 
-- Node.js 20 以上と npm 10 以上
+- Node.js 24（リポジトリのルートの `.nvmrc`。CI と同じ）と npm 10 以上
 - アプリ本体はすべて `client/` にあります。npm のコマンドは `client/` で実行します。
 
 ```bash
 git clone https://github.com/poteto317/draw-my-map.git
 cd draw-my-map/client
-npm install
+npm ci
 npm run dev        # http://localhost:3000
 ```
 
@@ -46,6 +46,8 @@ cp -n .env.example .env.local
 | `npm run verify` | Tailwind のスキャン → lint → 型チェック → テスト（`--runInBand`）→ 本番ビルド。変更を終えたら必ず実行する |
 
 `npm run verify` はビルドまで含むので時間がかかります。作業中は、変更したモジュールのテストと `npm run typecheck`・`npm run lint` を回し、最後に `verify` を流すのが効率的です。
+
+PR（main 宛て）と main への push では、GitHub Actions（`.github/workflows/ci.yml`）が、ジョブ `client` で `client` の `npm ci` と `npm run verify` を、ジョブ `collab-worker` で `collab-worker` の `npm ci`・`npm run typecheck`・`npm test` を実行します。
 
 ### 1.4 作業の進め方
 
