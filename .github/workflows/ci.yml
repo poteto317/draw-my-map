@@ -10,6 +10,7 @@ permissions:
   contents: read
 
 concurrency:
+  # PR は PR 番号で古い実行を取り消す。push はコミットごとにグループを分ける（同じグループの待機中の実行は後続に置き換えられ、途中のコミットが検証されないため）。
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
