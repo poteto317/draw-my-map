@@ -141,3 +141,5 @@ node -e 'const a=JSON.parse(require("child_process").execSync("git show HEAD:col
 ```
 
 - [x] **Step 2: 最終確認** — `git status --short` で、変更が `.github/dependabot.yml`、`collab-worker/package.json`、`collab-worker/package-lock.json`、`ROADMAP.md`、設計書・計画だけであることを確かめる。`client` は変えていないので `npm run verify` は不要（設計書のテスト節）。
+
+**ローカルレビュー・PR レビューで追加した変更:** `collab-worker/README.md` の「依存の更新」節（workers-types 5 の型と `compatibility_date` のずれの注意を含む）とテスト手順の前提（`npm ci`・Node.js 22.12 以上）、`.github/dependabot.yml` の `groups` に足した、運用は README を参照するという 1 行のコメント。このため Task 3 Step 2 の変更ファイルには `collab-worker/README.md` も含まれる。
