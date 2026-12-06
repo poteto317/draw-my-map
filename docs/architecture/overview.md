@@ -1090,7 +1090,8 @@ Draw My Map では、レイヤードアーキテクチャの利点を最大限�
 ### 5.1 レイヤー別テスト方針と Jest 設定
 
 - **Jest テスト環境設定**:
-  - `client/jest.config.ts`: `next/jest.js` の `createJestConfig` が返す設定をラップし、`testEnvironment: "jest-environment-jsdom"`、`setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"]`、パスエイリアス解決 `moduleNameMapper: { "^@/(.*)$": "<rootDir>/src/$1" }` に加え、`transformIgnorePatterns` を `["^.+\\.module\\.(css|sass|scss)$"]` に設定して `react-markdown` / `remark-gfm` 等の ESM パッケージを SWC 変換に通しています。
+  - `client/jest.config.ts`: `next/jest.js` の `createJestConfig` が返す設定をラップし、`testEnvironment: "jest-environment-jsdom"`、`globalSetup: "<rootDir>/jest.globalSetup.ts"`、`setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"]`、パスエイリアス解決 `moduleNameMapper: { "^@/(.*)$": "<rootDir>/src/$1" }` に加え、`transformIgnorePatterns` を `["^.+\\.module\\.(css|sass|scss)$"]` に設定して `react-markdown` / `remark-gfm` 等の ESM パッケージを SWC 変換に通しています。
+  - `client/jest.globalSetup.ts`: Jest の親プロセスでテストの環境を作る前に 1 回だけ走り、`process.env.TZ = "Asia/Tokyo"` を設定します。親の環境変数を引き継ぐ並列のワーカーと `--runInBand` の両方で、ホストの時間帯によらず Asia/Tokyo で動きます。テストファイルで `process.env.TZ` を書いても、Jest はファイルごとに `process.env` の写しを渡すので効きません。時間帯に依存してはいけない処理のテストは、ローカルの getter を spy で差し替えて個別に固定します。
   - `client/jest.setup.ts`: `import "@testing-library/jest-dom";` を読み込み、DOM マッチャーを全テストで利用可能にしています。
 
 | レイヤー | テスト種別 | 主なツール | 検証内容・目標 |

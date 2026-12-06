@@ -239,8 +239,9 @@ Draw My Map では、コードの信頼性と保守性を維持するため、�
 ### 2. テスト駆動開発 (TDD) とテストハーネス構成
 - 機能追加やバグ修正時は、実装コードを書く前に対応するテストケース（Jest + React Testing Library）を記述します。
 - 失敗するテスト（RED）を確認した後に実装を行い、テストがパスすること（GREEN）を確認してからリファクタリングを行います。
-- **Jest テスト環境 (`jest.config.ts` / `jest.setup.ts`)**:
+- **Jest テスト環境 (`jest.config.ts` / `jest.globalSetup.ts` / `jest.setup.ts`)**:
   - `next/jest` + `jest-environment-jsdom` 環境（パスエイリアス `@/*` 対応、`@testing-library/jest-dom` 読み込み）。
+  - `jest.globalSetup.ts` で時間帯を Asia/Tokyo に固定（ホストの時間帯によらない。テストファイルで `process.env.TZ` を書いても効かない）。
 - **共通テストフィクスチャ & Pixi テストハーネス**:
   - `src/testing/createTestNode.ts` / `src/testing/jpegFixture.ts`: テスト用 `Node` ファクトリおよび有効な JPEG SOF0 バイナリ・Data URL フィクスチャ。
   - `src/testing/createTestStorageSession.ts` / `src/testing/mapLibraryTestStorage.ts`: フックのテスト用の偽の `MapStorageSession`、ページのテスト用にインデックスと本体を書き込む `seedMapLibrary`・現在のマップの本体を読む `readActiveMapJson`・書き込みの順序を記録する偽の `Storage`。
