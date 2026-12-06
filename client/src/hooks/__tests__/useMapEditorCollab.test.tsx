@@ -456,6 +456,7 @@ describe("useMapEditorCollab（L-166）", () => {
 
   describe("サーバーが再接続しても解消しない理由で閉じたとき（4413）", () => {
     const DOCUMENT_TOO_LARGE_MESSAGE = "共同編集の文書が大きくなりすぎたため、接続を終了しました。";
+    const MESSAGE_TOO_LARGE_MESSAGE = "送信するデータが大きすぎるため、共同編集の接続を終了しました。";
     const CONNECTION_ERROR_MESSAGE = "共同編集の接続に失敗しました。";
 
     async function renderActiveCollab() {
@@ -497,11 +498,25 @@ describe("useMapEditorCollab（L-166）", () => {
       expect(api.reissueTicket).not.toHaveBeenCalled();
     });
 
-    it("4413 でも理由が document-too-large でなければ接続失敗の文言を出し、再接続しない", async () => {
+    it("message-too-large で閉じられたら error にして送信が大きすぎる旨の文言を出し、再接続しない", async () => {
       const { api, transport, result } = await renderActiveCollab();
 
       act(() => {
         transport.handlers.onClose?.({ code: 4413, reason: "message-too-large" });
+      });
+      expect(result.current.collabSession.status).toBe("error");
+      expect(result.current.notice?.kind).toBe("error");
+      expect(result.current.notice?.message).toBe(MESSAGE_TOO_LARGE_MESSAGE);
+
+      await act(async () => {});
+      expect(api.reissueTicket).not.toHaveBeenCalled();
+    });
+
+    it("4413 でも理由が知らないものなら接続失敗の文言を出し、再接続しない", async () => {
+      const { api, transport, result } = await renderActiveCollab();
+
+      act(() => {
+        transport.handlers.onClose?.({ code: 4413, reason: "unknown-reason" });
       });
       expect(result.current.collabSession.status).toBe("error");
       expect(result.current.notice?.message).toBe(CONNECTION_ERROR_MESSAGE);
@@ -798,6 +813,59 @@ describe("useMapEditorCollab（L-166）", () => {
     expect(result.current.remoteSelections.get("u2")).toEqual([1, 2]);
     expect(result.current.remoteViewports.get("u2")).toEqual({ x: 40, y: 50 });
     expect(result.current.remoteSelections.has("missing")).toBe(false);
+  });
+
+  it("再接続して active に戻ったとき local awareness を送る", async () => {
+    const api = createApi();
+    const transport = createTransport();
+    const { result } = renderHook(() =>
+      useMapEditorCollab({
+        mapId: "m1",
+        shareSession: { userId: "u1", email: "a@example.com", displayName: null },
+        getDocumentJson: () => "{}",
+        getSharedMapId: () => null,
+        getStartGuard: () => baseGuard,
+        api,
+        createTransport: () => transport,
+        getAwarenessProfile: () => ({ userId: "u1", displayName: "自分" }),
+        getAwarenessSelection: () => ({
+          selectedNodeIds: [],
+          viewportCenter: { x: 1, y: 2 },
+        }),
+      }),
+    );
+
+    await act(async () => {
+      await result.current.onStartCollab();
+    });
+    act(() => {
+      transport.handlers.onOpen?.();
+      transport.handlers.onMessage?.(new Uint8Array([1]));
+    });
+    await waitFor(() => {
+      expect(result.current.collabSession.status).toBe("active");
+    });
+
+    mockSetLocalAwareness.mockClear();
+    act(() => {
+      transport.handlers.onClose?.();
+    });
+    expect(result.current.collabSession.status).toBe("reconnecting");
+    await waitFor(() => {
+      expect(api.reissueTicket).toHaveBeenCalledWith("s1");
+    });
+
+    act(() => {
+      transport.handlers.onOpen?.();
+      transport.handlers.onMessage?.(new Uint8Array([1]));
+    });
+    await waitFor(() => {
+      expect(result.current.collabSession.status).toBe("active");
+    });
+    // 回数は固定しない（rAF の effect でも publishLocalAwareness が呼ばれ、回数がぶれるため）
+    await waitFor(() => {
+      expect(mockSetLocalAwareness).toHaveBeenCalled();
+    });
   });
 
   it("getAwarenessSelection が null のとき {0,0} を捏造して publish しない（L-002）", async () => {

@@ -1,5 +1,8 @@
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
-import { COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE } from "@/domain/collab/collabRoomPolicy";
+import {
+  COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
+  COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE,
+} from "@/domain/collab/collabRoomPolicy";
 
 /** API reason → ユーザー向け文言（ticket/token 平文は出さない） */
 export function collabOperationFailureMessage(reason: string): string {
@@ -27,6 +30,8 @@ export function collabOperationFailureMessage(reason: string): string {
       return "共同編集の接続に失敗しました。";
     case COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE:
       return "共同編集の文書が大きくなりすぎたため、接続を終了しました。";
+    case COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE:
+      return "送信するデータが大きすぎるため、共同編集の接続を終了しました。";
     case "dropped-grace":
       return COLLAB_MESSAGES.droppedGrace;
     default:

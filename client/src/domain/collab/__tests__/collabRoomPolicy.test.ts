@@ -1,5 +1,6 @@
 import {
   COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
+  COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE,
   COLLAB_CLOSE_TOO_LARGE,
   isTerminalCollabCloseCode,
   knownTerminalCloseReason,
@@ -21,7 +22,11 @@ describe("knownTerminalCloseReason", () => {
     expect(knownTerminalCloseReason(COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE)).toBe("document-too-large");
   });
 
-  it.each(["", "unknown", "Document-Too-Large", "connection-error"])("%p は知らない理由として null を返す", (reason) => {
+  it("message-too-large はそのまま返す", () => {
+    expect(knownTerminalCloseReason(COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE)).toBe("message-too-large");
+  });
+
+  it.each(["", "unknown", "Document-Too-Large", "Message-Too-Large", "connection-error"])("%p は知らない理由として null を返す", (reason) => {
     expect(knownTerminalCloseReason(reason)).toBeNull();
   });
 });

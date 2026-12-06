@@ -6,6 +6,7 @@ import { COLLAB_RECONNECT_GRACE_MS } from "@/domain/collab/collabConnectionTypes
 import {
   COLLAB_AWARENESS_UPDATE_LIMIT,
   COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
+  COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE,
   COLLAB_CLOSE_TOO_LARGE,
   COLLAB_DOC_UPDATE_LIMIT,
   COLLAB_EMPTY_ROOM_TTL_MS,
@@ -28,6 +29,9 @@ describe("collabRoomPolicy sync with collab-worker", () => {
     expect(COLLAB_CLOSE_TOO_LARGE).toBe(readCollabWorkerConstant("COLLAB_CLOSE_TOO_LARGE"));
     expect(COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE).toBe(
       readCollabWorkerConstant("COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE"),
+    );
+    expect(COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE).toBe(
+      readCollabWorkerConstant("COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE"),
     );
   });
 });
