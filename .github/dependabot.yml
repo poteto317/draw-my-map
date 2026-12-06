@@ -13,7 +13,7 @@ updates:
     groups:
       # dev 依存のマイナー・パッチは 1 つの PR にまとめる（wrangler と @cloudflare/workers-types の peer を同じ PR で揃える。L-1538）。
       # 本番の依存（yjs・lib0・y-protocols）とメジャー更新は個別の PR にする。
-      # peer で結ばれた依存（wrangler と @cloudflare/workers-types、jest と ts-jest・@types/jest）のメジャーの断片 PR は個別にマージせず、一括の PR で揃えてから閉じる（L-1538）。
+      # peer で結ばれた依存のメジャーの断片 PR の扱いなどの運用は collab-worker/README.md の「依存の更新」を参照（L-1538）。
       collab-worker-dev-minor-patch:
         dependency-type: development
         update-types:
