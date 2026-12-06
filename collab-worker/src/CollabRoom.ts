@@ -338,7 +338,7 @@ export class CollabRoom implements DurableObject {
 
   /**
    * sync メッセージを適用してよいかを判定する（ログ・close はしない。呼び出し側が判定に応じて行う）。
-   * step1 は文書を増やさないので通す。読めなければ invalid-message（接続は閉じない。#100 で決める）。
+   * step1 は文書を増やさないので通す。読めなければ invalid-message（接続は閉じない）。
    * 適用後の文書が上限を超えるなら document-too-large（4413 で閉じる）。
    * 通したときは documentBudget が通した量を次の見積もりに足す。
    */
@@ -354,7 +354,7 @@ export class CollabRoom implements DurableObject {
     return this.documentBudget.admit(growth) ? "admit" : "document-too-large";
   }
 
-  /** 接続を拒否して閉じる。以後その接続のメッセージは処理しない（#100 もこれを使う） */
+  /** 接続を拒否して閉じる。以後その接続のメッセージは処理しない */
   private rejectSocket(
     session: SessionSocket,
     code: number,

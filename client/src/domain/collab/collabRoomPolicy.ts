@@ -22,7 +22,7 @@ export const COLLAB_CLOSE_TOO_LARGE = 4413;
 /** `4413` の理由: 適用後の文書が Worker の上限を超えた */
 export const COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE = "document-too-large";
 
-/** 再接続しない close コードか（#100 が `4400` を足す） */
+/** 再接続しない close コードか */
 export function isTerminalCollabCloseCode(code: number | undefined): boolean {
   return code === COLLAB_CLOSE_TOO_LARGE;
 }
