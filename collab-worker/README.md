@@ -36,11 +36,21 @@ npx wrangler secret put SERVICE_SECRET
 - 全員切断後 5 分で成果物退避してルーム破棄
 - 所有者不在でも他参加者は継続
 - ticket 平文はログに出さない
-- 文書の上限: struct の数 150,000（`COLLAB_MAX_DOC_STRUCTS`）、`encodeStateAsUpdate` の byte 数 2 MiB（`COLLAB_MAX_DOC_BYTES`）。sync の step2・update は適用の前に、Worker がすでに持っている部分を除いた残りで適用後の大きさを見積もり、超えるなら適用・配信せずにその接続だけを `4413`（理由 `document-too-large`）で閉じる。ログは `ws-message-rejected reason=document-too-large`。client は `4413` で再接続しない
+- 文書の上限: struct の数 100,000（`COLLAB_MAX_DOC_STRUCTS`）、`encodeStateAsUpdate` の byte 数 2 MiB（`COLLAB_MAX_DOC_BYTES`）、入れ子の値（`ContentAny` の中の object・array と object のキー）の数 250,000（`COLLAB_MAX_DOC_NESTED_VALUES`）。sync の step2・update は適用の前に、Worker がすでに持っている部分を除いた残りで適用後の大きさを見積もり、超えるなら適用・配信せずにその接続だけを `4413`（理由 `document-too-large`）で閉じる。ログは `ws-message-rejected reason=document-too-large`。client は `4413` で再接続しない
+  - `Y.diffUpdate` と decode の前に、新しい部分を実体化せずに数えた struct の数・byte 数・入れ子の値の数（下限）で判定し、超えるなら decode しない
   - 見積もりの struct の数は、新しい struct の数に分割数を足す。分割は、新しい item の origin・rightOrigin、または削除範囲の端が Worker の文書の長さ 2 以上の `Y.Item` の内側を指すときだけ数える（削除範囲の端は Worker で削除済みでない struct のときだけ）。update の中どうしの分割は、update の中の長さ 2 以上の `Y.Item` の（長さ − 1）の合計で上を抑える
   - 現在の struct の数には、依存の欠けた update（pending）の struct を予約として足す（`Y.Item` は「長さ + 2」、`GC` は 1）
   - 新しい struct が 0 の update（参加者の step2 など）は struct の数を判定せず、byte 数だけで判定する。pending の予約で上限を超えた後もルームへの参加は妨げない
-- 読めない sync メッセージは適用せずに捨てる（ログ `ws-message-rejected reason=invalid-message`。接続は閉じない）
+- 1 通の上限: 認証後は 2.5 MiB（`COLLAB_MAX_MESSAGE_BYTES`）で、超えると `4413`（理由 `message-too-large`）で閉じる。sync の step1 は 64 KiB（`COLLAB_MAX_SYNC_STEP1_BYTES`）で、超えると同じく `4413`（`message-too-large`）。ログは `ws-message-rejected reason=message-too-large`。認証前（チケット）は 4 KiB（`COLLAB_MAX_TICKET_MESSAGE_BYTES`）で、超えると `4401`（`unauthorized`）で閉じ、ログは `ws-auth-failed reason=message-too-large`。文字列のメッセージは `length` で先に判定し、UTF-8 の byte 数でもう一度判定する
+  - client が将来自分から step1 を送るようにするときは、`COLLAB_MAX_SYNC_STEP1_BYTES` とこの上限の記述を見直す
+- 認証前に閉じた接続（`4401`・`4429`・`4410`）は登録しない。チケットの検証を待つ間に、拒否・切断・認証の期限切れ・同じ接続の 2 通目のチケットでの認証があったときも登録しない。閉じた接続に後から届いたメッセージは捨て、close と error の両方が届いても切断の処理は 1 回だけ行う
+- sync の step2・update と seed は、`Y.diffUpdate` の前に値を実体化せずに読み通す（`src/yjsUpdateScan.ts`）。使う内容の種類は `GC`・`Skip`・`Item`（`ContentDeleted`・`ContentAny`・Y.Map の `ContentType`）だけ。ほかの種類と途中で切れた update は適用せずに捨てる（`invalid-message`。接続は閉じない。seed は捨てずに例外を投げ、管理 API はエラーになる。Next は `seed-failed` になる）。1 通の中の入れ子の値 250,000（`COLLAB_MAX_DOC_NESTED_VALUES`）・1 struct の値 450,000（`COLLAB_MAX_STRUCT_VALUES`）・削除範囲 100,000（`COLLAB_MAX_DOC_STRUCTS`）を超えると `4413`（`message-too-large`）で閉じる（seed は 413・`seed-too-large`）。yjs と lib0 の版を上げるときは `tests/yjsUpdateScan.test.ts` で確かめる。許す内容の種類を変えるときは `client/src/domain/collab/__tests__/mapDocumentYjsContentKinds.test.ts` の一覧も合わせる
+- 読めない sync メッセージは適用せずに捨てる（ログ `ws-message-rejected reason=invalid-message`。接続は閉じない。使わない内容の種類は上の箇条のとおり）
+- awareness: 1 通 256 KiB（`COLLAB_MAX_AWARENESS_MESSAGE_BYTES`）、状態の入れ子 64（`COLLAB_MAX_AWARENESS_STATE_NESTED`）を超えるものは捨てる（ログ `ws-message-rejected reason=awareness-too-large`）。読めない awareness も捨てる（`invalid-message`）。どれも接続は閉じない
+  - 状態付きで名乗れる clientID は接続ごとに 1 個。Worker 自身の clientID と、別の userId が最後に名乗った clientID は名乗れず、その項目を落とす（`awareness-client-limit`）。同じ userId の別の接続の名乗りは持ち主を移す（再接続）。clientID と最後に名乗った userId の対応は持ち主の切断の後も覚えるが、Worker が作り直されると消える
+  - 見ていない clientID と Worker 自身の clientID の `null`（状態の削除）はログを出さずに捨てる。この接続が持ち主でない clientID の `null` は、clock が Worker の見ている clock（`awareness.meta`）以下のときだけ通し、超えればログを出さずに捨てる（大きな clock で持ち主の presence を止められないように）
+  - 接続が閉じたら、その接続が持ち主の clientID の状態を消して全員へ配信する
+- ログは理由だけを出し、userId・clientID・byte 数・数えた値・メッセージの中身は出さない
 - 管理 API の `seed` も同じ上限で判定し、超えるなら 413（ログ `seed-too-large`）。Next は `seed-failed` になる
 - 上限の値は `src/constants.ts` の 1 か所で変える。close コードと理由を変えるときは client の `client/src/domain/collab/collabRoomPolicy.ts` も合わせ、`collabRoomPolicy.sync.test.ts` を通す
 
