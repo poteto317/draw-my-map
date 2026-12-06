@@ -48,9 +48,18 @@ npx wrangler secret put SERVICE_SECRET
 
 #120（文書の上限）を含む版は、**Next（client）を先、Worker を後**に配備する。古い client は close コードを見ないため、Worker を先に更新すると、膨らんだ Y.Doc を持つ古いタブが `4413` の後に再接続を繰り返す（ページの再読み込みで止まる）。
 
+## 依存の更新
+
+- Dependabot が週次で PR を作る。dev 依存のマイナー・パッチは 1 つのグループ PR、本番の依存（yjs・lib0・y-protocols）とメジャー更新は個別の PR になる
+- peer で結ばれた依存（wrangler と `@cloudflare/workers-types`、jest と ts-jest・`@types/jest`）のメジャーの断片 PR は個別にマージせず、一括の PR で揃えてから閉じる
+- 脆弱性の修正は `npm audit fix` を使わず、対象のパッケージだけを上げる。lockfile の差分が対象とその依存だけかを確かめる
+- `@cloudflare/workers-types` は wrangler の peer に合わせる（`overrides` で抑えない）
+
 ## テスト
 
+Node.js 22.12 以上が必要（wrangler 4 の要件）。
+
 ```bash
-npm install
+npm ci
 npm test
 ```
