@@ -89,7 +89,7 @@
 - client が載せるのは `userId`・`displayName`・`color`・`selectedNodeIds`・`viewportCenter`（`client/src/services/collab/collabDocumentSession.ts:160-173`）。範囲選択（`marqueeSelectGesture.ts`）で多数のノードを選べる。ノードの id は `Date.now()` を元にした 13 桁の整数（`client/src/domain/nodes/nodeIdGenerator.ts`）で、JSON の配列では 1 個 14 B になる。
 - 正当な client の振る舞い:
   - 1 接続で 1 つの clientID だけを状態付きで送る。Awareness は `createCollabDocumentSession`（`collabDocumentSession.ts:72`）で作り、再接続をまたいで同じもので、clientID は作成時に固定される。参加し直すと clientID も変わるが、そのときはソケットも新しい。
-  - 他人の clientID は `null` の状態でだけ送る。y-protocols の Awareness は、30 秒更新のない他人の状態を `removeAwarenessStates(…, 'timeout')` で消して `update` を出し、client の `onAwarenessUpdate`（107-121 行）は origin が `remote-ws` のときだけ送らないため、この削除を送る。
+  - 他人の clientID は `null` の状態でだけ送る。y-protocols の Awareness は、30 秒更新のない他人の状態を `removeAwarenessStates(…, 'timeout')` で消して `update` を出し、client の `onAwarenessUpdate`（107-121 行）は origin が `remote-ws` のときだけ送らないため、この削除を送る。Worker はこの削除を適用せずに落とす（要件 10。持ち主が接続中なら Worker は持ち主の更新を受けているので要らず、持ち主がいなければ Worker の Awareness に消す状態が無い）。
   - **Worker の作り直し後は、Worker が一度も見ていない clientID の `null` を送る。** client は作り直し前の他人の状態（作り直し前の Worker 自身の clientID を含む）を持ったまま再接続し、30 秒後にそれらを期限切れで消して `null` を送る。
   - ネットワーク断の後の再接続では、Worker が古いソケットの切断にまだ気づいていないうちに、新しいソケットが同じ clientID を名乗ることがある。再接続した client は `enterActive` で `setLocalState` を呼び（`useMapEditorCollab.ts` の `publishLocalAwareness`）、clock を 1 つ進めた状態を送る。
 - **削除と clock。** y-protocols 1.0.7 の `removeAwarenessStates`（`awareness.js:165-185`）は、消す clientID が**その Awareness 自身の clientID のときだけ** `meta` の clock を 1 つ進める（176 行の `if (clientID === awareness.clientID)`）。他人の clientID を消すときは `meta` を変えない。`applyAwarenessUpdate`（245 行から）は `currClock < clock` のとき、または同じ clock の `null` で状態を持っているときに適用する（256 行）。
@@ -132,9 +132,9 @@
       - clientID を最後に名乗った userId（持ち主として記録した接続の userId）が、この接続の userId と違う。この userId の記録は、要件 11 で持ち主の記録を消した後も残す。
       - この接続が、別の clientID の持ち主である（同じメッセージで先に名乗った clientID を含む）。接続ごとに 1 個まで。
     - 通した状態付きの項目の clientID は、この接続を持ち主にする。同じ userId の別の接続が持ち主なら、この接続へ移す。
-    - **状態が `null` の項目**は、clientID が Worker 自身のもの、または Worker の Awareness が一度も見ていない（`awareness.meta` に無い）なら、黙って落とす（ログも出さない）。この接続が持ち主でない clientID は、項目の clock が Worker の `meta` の clock 以下のときだけ通し、超えれば黙って落とす（ログも出さない）。この接続が持ち主の clientID の `null` は、clock によらず通す。
-      - 正当な期限切れの削除は、client の `removeAwarenessStates` が他人の clock を進めない（背景の「削除と clock」）ので、Worker の `meta` の clock 以下で届く。
-      - 大きな clock（例: `Number.MAX_SAFE_INTEGER`）の `null` を通すと、`applyAwarenessUpdate` が Worker の `meta` の clock をその値にし、持ち主の以後の状態は clock が追いつかないのですべて捨てられる（ルームが続く間 presence を止められる）。
+    - **状態が `null` の項目**は、この接続が持ち主の clientID のものだけを clock によらず通し、それ以外（持ち主が別の接続にいる clientID、持ち主のいない clientID、Worker 自身の clientID、Worker の Awareness が一度も見ていない clientID）はすべて黙って落とす（ログも出さない）。
+      - 持ち主が別の接続にいる clientID の `null` を通すと、`applyAwarenessUpdate` は同じ clock の `null` でも状態を消す（背景の「削除と clock」）ので、持ち主の更新を受けるたびに同じ clock の `null` を送り返せば、その人の presence を消し続けられる。大きな clock（例: `Number.MAX_SAFE_INTEGER`）なら、Worker の `meta` の clock がその値になり、持ち主の以後の状態は clock が追いつかないのですべて捨てられる。正当な client が他人の clientID の `null` を送るのは期限切れの削除だけで、持ち主が接続中なら Worker は持ち主の更新を受けているので、適用しなくてよい。
+      - 持ち主のいない clientID は、Worker の Awareness に状態が無い（状態があるのは持ち主のいる clientID と Worker 自身だけ。要件 11）ので、適用しても消すものが無く、`meta` の clock を進めて再接続した持ち主の状態を捨てさせるだけになる。
 11. **接続が閉じたら、その接続の awareness の状態を消す。** 接続が閉じたら、その接続が持ち主として記録されている clientID について、持ち主の記録を消し（最後に名乗った userId の記録は残す）、Worker の Awareness からその状態を消して、削除を全員へ配信する。別の接続へ移した後の clientID は、記録も状態も消さない。消した clientID を別の userId の接続が状態付きで名乗っても、要件 10 で落とす。消した clientID を、同じ userId の接続が後から状態付きで名乗ったら（再接続した client が `enterActive` で送る状態）、通常の名乗りとして適用し、全員へ配信する（presence は再接続ですぐに戻る。背景の「削除と clock」）。
 12. **読めない awareness メッセージ。** 要件 9・10 のために項目を読めない（長さが足りない、状態が JSON として読めないなど）なら、適用せずに捨て、`ws-message-rejected reason=invalid-message` をログに出す。接続は閉じない。
 13. **閉じた後のメッセージは無視する。** 要件 1・2・4・5 で閉じた接続に、その後に届いたメッセージは処理しない（#120 の `rejected` を使う）。
@@ -196,7 +196,7 @@
   - `encodeAwarenessEntries(entries: AwarenessEntry[]): Uint8Array`: 項目から awareness メッセージを作り直す（`stateJson` はそのまま書く）。
 - 新しいファイル `awarenessOwnership.ts` に `createAwarenessOwnership<S extends { userId: string }>()` を作る。awareness の clientID の持ち主だけを持ち、Yjs と WebSocket には依存しない。
   - 内部に `owners: Map<number, S>`（clientID → 持ち主の接続）、`held: WeakMap<S, number>`（接続 → 名乗った clientID。`release` を取りこぼしても閉じた接続への参照を残さない）、`lastUserId: Map<number, string>`（clientID → 最後に名乗った userId。`release` の後も消さない）を持つ。**持ち主の判定は `owners` だけで行う。** `held` は「この接続が持っている clientID」を引く索引で、`owners.get(held.get(session)) === session` のときだけ有効とみなす。
-  - `judge(session, entries, context: { roomClientId: number; clockOf: (id: number) => number | undefined }): { admitted: AwarenessEntry[]; claim: number | null; rejectedState: boolean }`: 要件 10 の規則で通す項目を選ぶ。記録は変えない。`clockOf` は Worker の Awareness の `meta` にある clock を返し、見たことの無い clientID には `undefined` を返す（`CollabRoom` は `this.awareness.meta.get(id)?.clock` を渡す）。
+  - `judge(session, entries, context: { roomClientId: number }): { admitted: AwarenessEntry[]; claim: number | null; rejectedState: boolean }`: 要件 10 の規則で通す項目を選ぶ。記録は変えない。`null` の項目は持ち主の記録だけで判定するので、Worker の Awareness の `meta` は渡さない。
   - `commit(session, clientId)`: この接続を持ち主にし、`lastUserId` をこの接続の userId にする。前の持ち主（同じ userId の別の接続）の `held` は消さない。`judge` と `release` が `owners` で確かめるので、移された古い接続の索引は無効とみなされる（持ち主の判定の正本を `owners` に一本化し、二重の守りでどちらかがテストに固定されない状態を避ける）。
   - `release(session): number | null`: `held` からこの接続を消し、`owners.get(clientId) === session` のときだけ `owners` から消して、その clientID を返す。持ち主でなければ `null`。`lastUserId` は消さない。
 
@@ -286,7 +286,7 @@
   - 利用者から見える変化: 他の参加者が切断すると、30 秒待たずにすぐ参加者一覧と presence から消える。ネットワーク断でも、Worker が切断に気づいた時点で消える。再接続した client は `enterActive` で clock を 1 つ進めた状態を送るので、presence は再接続した時点ですぐに戻る（背景の「削除と clock」。Worker が消すのは他人の clientID なので、`removeAwarenessStates` は clock を進めず、再接続の状態は無視されない）。client のコードは変えない。参加者の脱落（2 分の猶予）は Worker の接続の記録で決まり、awareness とは別なので変わらない。
   - 1 通の上限を正当な最大（約 200 KB）まで下げる案は採らない。状態のヒープは入れ子の数で抑えたので、byte 数を下げても約 2 割しか減らず、id の桁や表示名の長さで正当な選択を落とす危険が増える。ルーム全体の awareness の byte 数に上限を設ける案も、状態の数が 9 個に収まったので採らない。
 - **awareness の clientID は、状態付きの項目だけを 1 接続 1 個に制限し、違反は閉じずに落とす。**
-  - 正当な client は、状態付きでは自分の clientID だけを送る（背景）。他人の clientID の `null` は正当な期限切れの削除なので通す。ただし Worker の `meta` の clock を超える他人の `null` は、正当な client は送らず、通すと持ち主の presence をルームが続く間止められるので、黙って落とす。ログは、見ていない clientID の `null` と同じく出さない（`awareness-client-limit` は状態付きの名乗りの違反を表すもので、`null` の落とし方は見ていない clientID と揃える。Worker の作り直しの直後などに正当な client が送る `null` と区別できず、正当な経路でログが出るのを避ける）。
+  - 正当な client は、状態付きでは自分の clientID だけを送る（背景）。`null` は、この接続が持ち主の clientID のものだけを通し、他人の clientID の `null` は黙って落とす。正当な client が他人の clientID の `null` を送るのは期限切れの削除だけで、持ち主が接続中なら Worker は持ち主の更新を受けているので要らず、持ち主がいなければ Worker の Awareness に消す状態が無い。通すと、同じ clock の `null` の繰り返しで持ち主の presence を消し続けられ、大きな clock ならルームが続く間止められる。ログは、見ていない clientID の `null` と同じく出さない（`awareness-client-limit` は状態付きの名乗りの違反を表すもので、`null` の落とし方は見ていない clientID と揃える。正当な client の期限切れの削除と区別できず、正当な経路でログが出るのを避ける）。
   - 見ていない clientID の `null` は、Worker の作り直し後に正当な client が送る（背景）ので、拒否して閉じると作り直しの 30 秒後に全員が切断される。適用すると `meta` が増え、clock が固定されて後の正当な状態が無視されるので、黙って落とす。ログも出さない（正当な経路で毎回起きるため）。
   - 同じ userId の別の接続からの名乗りは、再接続のために持ち主を移す。別の userId の clientID を状態付きで名乗るのはなりすましなので落とす。
   - 持ち主の判定は `owners` に一本化する（`awarenessOwnership.ts`）。接続ごとの索引（`held`）は、`owners` がその接続を指すときだけ有効とみなす。持ち主を移しても前の接続の索引は消さず（`owners` が前の接続を指さなくなるので無効になる）、接続が閉じたときは `owners` がその接続を指す clientID だけを消す（状態もそのときだけ消す）。こうしないと、移した後に古い接続が閉じたとき、新しい接続の記録と状態まで消え、別の userId の接続がその clientID を名乗れるようになる。
@@ -328,12 +328,12 @@ collab-worker（`npm test -- tests/<file>`）:
   - 別の userId の接続が持つ clientID の状態付きの項目は落ちる。同じ userId の別の接続が持つ clientID は通り、`commit` で持ち主が移る。
   - 移した後に古い接続を `release` すると `null` が返り、新しい接続はその clientID の状態を送り続けられ、別の userId の接続は名乗れない。新しい接続を `release` するとその clientID が返り、同じ userId の接続は名乗れる（別の userId の接続は `release` の後も名乗れない）。
   - `release` した clientID は、別の userId の接続には名乗れず、同じ userId の別の接続は名乗れる。
-  - 他人が持つ clientID の `null` の項目は通り、`claim` にならず、持ち主は変わらない。
-  - 状態付きと `null` を混ぜた 1 通は、受けた順を保ち、状態付きの clientID が `claim` になる。
+  - 他人が持つ clientID の `null` の項目は落ち、`claim` にならず、持ち主は変わらない。
+  - 状態付きと自分の clientID の `null` と持ち主のいない clientID の `null` を混ぜた 1 通は、受けた順を保って前の 2 つだけを通し、状態付きの clientID が `claim` になる。
   - 移された古い接続は、別の clientID を新しく名乗れる（索引が `owners` で無効になる）。
   - Worker 自身の clientID の状態付きの項目は落ちる（`rejectedState`）。`null` の項目は黙って落ちる（`rejectedState` にならない）。
-  - 見ていない clientID の `null` は黙って落ち、見たことのある他人の clientID の `null` は通る。
-  - 他人の clientID の `null` は、clock が `meta` の clock 以下なら通り、超えれば黙って落ちる（持ち主を移された古い接続・`release` した clientID も同じ）。この接続が持ち主の clientID の `null` は、clock によらず通る。
+  - 持ち主のいない clientID の `null` は黙って落ちる（`release` した clientID は同じ userId の別の接続からでも落ちる）。
+  - 持ち主がいる他人の clientID の `null` は、clock によらず黙って落ちる（持ち主を移された古い接続も同じ）。この接続が持ち主の clientID の `null` は、clock によらず通る。
 - `yjsDocumentGrowth`:
   - `readNovelUpdate` が、空の文書では update 全体を、同じ内容を持つ文書では削除の情報だけを新しい部分として返し、`lowerBound` が新しい部分の struct の数・byte 数・入れ子の値の数になる。
   - 既存の `measureNovelUpdate` のテストは、`Y.diffUpdate` で取り出した新しい部分を `measureNovelGrowth` で数えるテスト内の補助関数（`novelGrowthWithoutScan`。分割のテストは `Y.Text` を使い走査で拒否されるため、`scanUpdate` を通さない）に置き換え、期待値（struct の数と byte 数）は変えない。
@@ -366,7 +366,7 @@ collab-worker（`npm test -- tests/<file>`）:
     - 新しい接続が名乗る前に古い接続が閉じ、削除が新しい接続にも届く順序でも、その後の名乗り（clock を 2 つ進めた状態）は適用されて配信される。
     - Worker 自身の clientID を状態付きで名乗ると適用されない（RED）。
     - 見ていない clientID の `null` を大きな clock で送った後、その clientID を持つ正当な接続が小さな clock で状態を送ると、適用されて配信される（RED: 今は `meta` の clock が固定され、無視される）。`null` を送った接続は閉じられず、ログも出ない。
-    - 見たことのある他人の clientID の `null`（期限切れの削除）は適用され、削除として配信される。見ていない clientID と見たことのある clientID の `null` を 1 通に混ぜると、見たことのある方だけが配信される。
+    - bob が clientID 201 を名乗った後、alice が 201 の `null` を同じ clock で送っても配信されず、受信側の 201 の状態は残る（接続は閉じず、ログも出ない）。bob が次の clock で更新した後に、alice が同じ clock の `null` を送り直しても消えない（繰り返しの攻撃）。
     - bob が clientID 201 を clock 1 で名乗った後、alice が 201 の `null` を `Number.MAX_SAFE_INTEGER` の clock で送っても配信されず（接続は閉じず、ログも出ない）、bob の次の clock 2 の状態が受信側に届く。
     - `COLLAB_MAX_AWARENESS_MESSAGE_BYTES` を超える awareness は適用されず、`awareness-too-large` を出し、接続は閉じない（RED）。ちょうどなら通る。
     - 状態の入れ子が `COLLAB_MAX_AWARENESS_STATE_NESTED` を超える awareness は適用されず、`awareness-too-large` を出す（RED）。ちょうどなら通る。client が実際に送る形の状態（`selectedNodeIds` を 11,000 個）は通る。
@@ -416,7 +416,7 @@ client（`client` で `npm run verify`）:
 - **32 MiB までの受信そのもの。** 1 通の上限を超えるメッセージも、Cloudflare の runtime が受け取った後に判定する。受信のバッファは runtime が持つので、Worker の側では減らせない。
 - **上限の近くでの測り直しの頻度（CPU）。** 「決めたこと」のとおり、別のカードで扱う。
 - **1 秒あたりの byte 数（帯域）の制限。** 2.5 MiB × 40 回/秒の配信で送信のバッファが膨らむ問題は、回数と 1 通の上限で抑えるにとどめる。
-- **awareness の中身の検証。** 状態の `userId`・`displayName` は client が自分で書く値で、Worker はチケットの userId と照らさない。他人の名前で presence を出すことは、clientID の制限とは別に今も可能。期限切れの削除として、見たことのある他人の clientID の `null` を Worker の見ている clock 以下で送れば、その人の presence を次の更新（15 秒以内）まで消せることも同じ（clock を超える `null` は要件 10 で落とすので、それより長くは止められない）。また、Worker が作り直されると clientID と userId の対応（`lastUserId`）はメモリから消える。作り直しの後、他人の clientID を本人より先に名乗った参加者がいると、本人の presence はルームが続く間（本人が再読み込みして新しい clientID になるまで）届かない。認証済みの参加者だけが起こせ、影響は presence に限られる（文書は変わらない）。
+- **awareness の中身の検証。** 状態の `userId`・`displayName` は client が自分で書く値で、Worker はチケットの userId と照らさない。他人の名前で presence を出すことは、clientID の制限とは別に今も可能。他人の clientID の `null` は要件 10 で落とすので、`null` を繰り返し送っても他人の presence は消せない。また、Worker が作り直されると clientID と userId の対応（`lastUserId`）はメモリから消える。作り直しの後、他人の clientID を本人より先に名乗った参加者がいると、本人の presence はルームが続く間（本人が再読み込みして新しい clientID になるまで）届かない。認証済みの参加者だけが起こせ、影響は presence に限られる（文書は変わらない）。
 - **y-protocols の `meta` が消えないこと。** 要件 10 で増え方を抑えるにとどめる。
 - **`4410`・`4429` などほかの close コードで再接続しないこと。**
 - **壊れた sync・awareness、使わない内容の種類を送り続ける接続を閉じること。** 捨てるだけにし、回数はレート制限で抑える。

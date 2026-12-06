@@ -48,7 +48,7 @@ npx wrangler secret put SERVICE_SECRET
 - 読めない sync メッセージは適用せずに捨てる（ログ `ws-message-rejected reason=invalid-message`。接続は閉じない。使わない内容の種類は上の箇条のとおり）
 - awareness: 1 通 256 KiB（`COLLAB_MAX_AWARENESS_MESSAGE_BYTES`）、状態の入れ子 64（`COLLAB_MAX_AWARENESS_STATE_NESTED`）を超えるものは捨てる（ログ `ws-message-rejected reason=awareness-too-large`）。読めない awareness も捨てる（`invalid-message`）。どれも接続は閉じない
   - 状態付きで名乗れる clientID は接続ごとに 1 個。Worker 自身の clientID と、別の userId が最後に名乗った clientID は名乗れず、その項目を落とす（`awareness-client-limit`）。同じ userId の別の接続の名乗りは持ち主を移す（再接続）。clientID と最後に名乗った userId の対応は持ち主の切断の後も覚えるが、Worker が作り直されると消える
-  - 見ていない clientID と Worker 自身の clientID の `null`（状態の削除）はログを出さずに捨てる。この接続が持ち主でない clientID の `null` は、clock が Worker の見ている clock（`awareness.meta`）以下のときだけ通し、超えればログを出さずに捨てる（大きな clock で持ち主の presence を止められないように）
+  - `null`（状態の削除）は、この接続が持ち主の clientID のものだけを通し、ほかの clientID（別の接続が持ち主、持ち主がいない、Worker 自身、見ていない）のものはログを出さずに捨てる（同じ clock の `null` の繰り返しや大きな clock で、他人の presence を消せないように）
   - 接続が閉じたら、その接続が持ち主の clientID の状態を消して全員へ配信する
 - ログは理由だけを出し、userId・clientID・byte 数・数えた値・メッセージの中身は出さない
 - 管理 API の `seed` も同じ上限で判定し、超えるなら 413（ログ `seed-too-large`）。Next は `seed-failed` になる
