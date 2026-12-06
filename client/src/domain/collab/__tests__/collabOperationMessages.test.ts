@@ -1,6 +1,7 @@
 import { collabOperationFailureMessage } from "@/domain/collab/collabOperationMessages";
 import {
   COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
+  COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE,
   knownTerminalCloseReason,
 } from "@/domain/collab/collabRoomPolicy";
 
@@ -11,11 +12,18 @@ describe("collabOperationFailureMessage", () => {
     );
   });
 
-  it("knownTerminalCloseReason が返す 4413 の理由は専用の文言になる（汎用の文言に倒れない）", () => {
-    const reason = knownTerminalCloseReason(COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE);
-    expect(reason).not.toBeNull();
-    expect(collabOperationFailureMessage(reason!)).toBe(
-      "共同編集の文書が大きくなりすぎたため、接続を終了しました。",
+  it("message-too-large は送信するデータが大きすぎる旨の文言を返す", () => {
+    expect(collabOperationFailureMessage("message-too-large")).toBe(
+      "送信するデータが大きすぎるため、共同編集の接続を終了しました。",
     );
+  });
+
+  it.each([
+    [COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE, "共同編集の文書が大きくなりすぎたため、接続を終了しました。"],
+    [COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE, "送信するデータが大きすぎるため、共同編集の接続を終了しました。"],
+  ])("knownTerminalCloseReason が返す 4413 の理由 %p は専用の文言になる（汎用の文言に倒れない）", (closeReason, message) => {
+    const reason = knownTerminalCloseReason(closeReason);
+    expect(reason).not.toBeNull();
+    expect(collabOperationFailureMessage(reason!)).toBe(message);
   });
 });
