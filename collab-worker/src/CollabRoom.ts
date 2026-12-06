@@ -400,7 +400,6 @@ export class CollabRoom implements DurableObject {
     }
     const { admitted, claim, rejectedState } = this.awarenessOwnership.judge(session, entries, {
       roomClientId: this.awareness.clientID,
-      clockOf: (clientId) => this.awareness.meta.get(clientId)?.clock,
     });
     if (admitted.length === 0) {
       return { kind: "drop", logReason: rejectedState ? "awareness-client-limit" : null };
