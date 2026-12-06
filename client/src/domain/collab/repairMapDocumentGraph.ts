@@ -45,3 +45,47 @@ export function repairMapDocumentGraph(nodes: readonly Node[]): readonly Node[] 
     detached.has(current.id) ? { ...current, parentId: null } : current,
   );
 }
+
+function sameParents(left: readonly Node[], right: readonly Node[]): boolean {
+  return left.every((current, index) => current.parentId === right[index]?.parentId);
+}
+
+/**
+ * 投影の補正（repairMapDocumentGraph）で null になっただけで、Y.Doc に書き戻さず生の parentId を残すノードの id を選ぶ。
+ * 書き戻すと、他の参加者の Undo（親の削除の取り消しなど）で親子関係が元に戻らなくなるため。
+ *
+ * rawParentById は、ローカルで parentId が null のノードについて、Y.Doc の生の parentId（数値）を持つ。
+ *
+ * 1. rawParentById のノードを候補にする。
+ * 2. 候補の parentId を生の値に戻した配列を補正し、それでも null になる候補を残す。
+ * 3. 残したノードを生の値、ほかをローカルの値にした最終のグラフを補正し、投影がローカルと
+ *    一致しなければ何も残さない（全部書く）。循環の片方を明示的にルートへ移した場合などに起きる。
+ *    比較は repairMapDocumentGraph が配列の順序を変えないことに依存する。
+ */
+export function selectRawParentIdsToKeep(
+  nodes: readonly Node[],
+  rawParentById: ReadonlyMap<number, number>,
+): ReadonlySet<number> {
+  if (rawParentById.size === 0) return new Set();
+
+  const withRawParents = (ids: ReadonlySet<number>): Node[] =>
+    nodes.map((current) => {
+      const rawParentId = rawParentById.get(current.id);
+      return ids.has(current.id) && rawParentId !== undefined
+        ? { ...current, parentId: rawParentId }
+        : current;
+    });
+
+  const repaired = repairMapDocumentGraph(
+    withRawParents(new Set(rawParentById.keys())),
+  );
+  const kept = new Set<number>();
+  for (const current of repaired) {
+    if (rawParentById.has(current.id) && current.parentId === null) kept.add(current.id);
+  }
+  if (kept.size === 0) return kept;
+
+  return sameParents(repairMapDocumentGraph(withRawParents(kept)), nodes)
+    ? kept
+    : new Set();
+}

@@ -1,4 +1,7 @@
-import { repairMapDocumentGraph } from "@/domain/collab/repairMapDocumentGraph";
+import {
+  repairMapDocumentGraph,
+  selectRawParentIdsToKeep,
+} from "@/domain/collab/repairMapDocumentGraph";
 import { validateMapDocumentGraph } from "@/domain/persistence/mapDocumentGraph";
 import { createTestNode } from "@/testing/createTestNode";
 import type { Node } from "@/types/node";
@@ -70,5 +73,43 @@ describe("repairMapDocumentGraph", () => {
     expect(repaired[0]).toBe(nodes[0]);
     expect(repaired[1]).toBe(nodes[1]);
     expect(repaired[2]).toEqual({ ...nodes[2], parentId: null });
+  });
+});
+
+describe("selectRawParentIdsToKeep", () => {
+  it("生の値が無ければ何も残さない", () => {
+    const nodes = [node(1, null), node(2, 1)];
+    expect(selectRawParentIdsToKeep(nodes, new Map())).toEqual(new Set());
+  });
+
+  it("生の値に戻しても補正で null になるノードは残す（親が削除された）", () => {
+    const nodes = [node(1, null), node(3, null), node(4, 3)];
+    expect(selectRawParentIdsToKeep(nodes, new Map([[3, 2]]))).toEqual(new Set([3]));
+  });
+
+  it("生の値に戻すと親が存在するノードは残さない（明示的にルートへ移した）", () => {
+    const nodes = [node(1, null), node(2, null)];
+    expect(selectRawParentIdsToKeep(nodes, new Map([[2, 1]]))).toEqual(new Set());
+  });
+
+  it("削除された親の id を新しいノードが再利用していれば残さない", () => {
+    const nodes = [node(1, null), node(2, null), node(3, null)];
+    expect(selectRawParentIdsToKeep(nodes, new Map([[3, 2]]))).toEqual(new Set());
+  });
+
+  it("残した後のグラフの補正がローカルと食い違えば何も残さない（循環の片方をルートへ移した）", () => {
+    // 生の値は 2 → 3、3 → 2 の循環。ユーザーが 3 を明示的にルートへ移した
+    const nodes = [node(1, null), node(2, null), node(3, null)];
+    const rawParentById = new Map([
+      [2, 3],
+      [3, 2],
+    ]);
+    expect(selectRawParentIdsToKeep(nodes, rawParentById)).toEqual(new Set());
+  });
+
+  it("循環が補正でそのまま切れるなら、切られた最小 id のノードを残す", () => {
+    // 生の値は 2 → 3、3 → 2 の循環で、投影どおり 2 がルート、3 は 2 の下
+    const nodes = [node(1, null), node(2, null), node(3, 2)];
+    expect(selectRawParentIdsToKeep(nodes, new Map([[2, 3]]))).toEqual(new Set([2]));
   });
 });

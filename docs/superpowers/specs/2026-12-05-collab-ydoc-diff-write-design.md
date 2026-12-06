@@ -174,7 +174,7 @@ Yjs では、Y.Map のキーを上書き・削除しても、元の item は削�
     1. 親が存在しないノードはルート（`parentId: null`）にする。文書はもともとルートを複数持てる（`validateMapDocumentGraph` はルートの数を見ない）。
     2. 循環は、循環の中で一番小さい id のノードをルートにして切る。
   - 補正した `parentId` は Y.Doc に書き戻さない。ローカルの文書は補正後の投影から作られるので、そのまま書くと、他の参加者の無関係な編集（ラベルの変更など）の書き込みのついでに補正後の `null` が Y.Doc に入って恒久化し、Undo が効かなくなる。例: A が 2 を消し、同時に B が 2 の下へ 3 を足す（投影で 3 はルート）。B がノード 1 のラベルだけ変えて書くと 3 の `parentId` が `null` で上書きされ、A が削除を Undo しても 3 は 2 の下へ戻らない。また B がラベルの変更を Undo すると `parentId` も戻る。
-  - そこで `writeNodes`（`mapDocumentYjs.ts`）は、次の規則で `parentId` を書かないノードを決める（`keepRepairedParentIds`）。
+  - そこで `writeNodes`（`mapDocumentYjs.ts`）は、次の規則で `parentId` を書かないノードを決める。規則は Y.Doc に依存しない純粋な計算なので `repairMapDocumentGraph.ts` の `selectRawParentIdsToKeep(nodes, rawParentById)` に置き、`mapDocumentYjs.ts` は Y.Doc から生の `parentId` を集めて渡すだけにする。
     1. ローカルが `parentId: null` で、Y.Doc の生の `parentId` が数値のノードを候補にする。
     2. 候補の `parentId` を生の値に戻した配列に `repairMapDocumentGraph` をかけ、それでも `null` になる候補は `parentId` を書かない（生の値を残す）。それ以外は今までどおり書く（ユーザーが明示的にルートへ移した場合や、削除された親の id を新しいノードが再利用した場合は、補正では `null` にならないので書かれる）。
     3. 安全確認として、残すと決めた後の最終のグラフ（残したノードは生の値、ほかはローカルの値）をもう一度補正し、全ノードの `parentId` がローカルと一致するかを確かめる。一致しなければ何も残さず、全部書く（補正後の値が Y.Doc に入る）。例: 生の値が循環（2 → 3、3 → 2）していて、ユーザーが 3 を明示的にルートへ移した場合。手順 2 では補正が最小 id の 2 だけを切るので 2 を残すことになるが、3 に `null` を書くと循環が解けて投影で 2 が 3 の下に入り、ローカルと食い違う。
