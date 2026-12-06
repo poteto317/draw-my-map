@@ -190,7 +190,7 @@
   - `handleSeed` も同じ順序にする（要件 4 の数の上限を超えたら 413 と `seed-too-large`。例外は今までどおり捕まえない）。
   - awareness: レート制限の後、要件 8 の byte 数を見て、`readAwarenessEntries` で読み（要件 9 の数もここで数える）、`awarenessOwnership.judge` で通す項目を選ぶ。判定は private メソッド `judgeAwarenessMessage(session, data)` が `{ kind: "apply"; message: Uint8Array; claim: number | null; rejectedState: boolean } | { kind: "drop"; logReason: string | null }` を返すだけにし（ログ・適用はしない）、ログと適用と `commit` は `onSocketMessage` が行う（#120 の `judgeSyncMessage` と同じ分け方）。全部通したときは受けたメッセージを、一部を落としたときは `encodeAwarenessEntries(admitted)` を `handleAwarenessMessage` に渡す。
   - `onSocketClose` で `awarenessOwnership.release(session)` を呼び、持ち主だった clientID が返ったら `awarenessProtocol.removeAwarenessStates(this.awareness, [clientId], null)` で状態を消す（Awareness の `update` から既存の配信で全員へ届く）。
-  - Worker 自身の clientID は `this.awareness.clientID`、見たことがあるかは `this.awareness.meta.has(id)` で渡す。
+  - Worker 自身の clientID は `this.awareness.clientID` で渡す（`meta` は渡さない）。
 - `yjsProtocol.ts` に純関数を足す。
   - `readAwarenessEntries(data: Uint8Array): AwarenessEntry[]`: awareness メッセージ（`MSG_AWARENESS`、`varUint8Array` の update）を読み、項目ごとに `{ clientID: number; clock: number; stateJson: string; hasState: boolean; nested: number }` を返す。y-protocols と同じ形式（個数、clientID・clock・状態の JSON 文字列）で読み、状態は `JSON.parse` して `null` かを見て、入れ子の値の数を数える。読めない・JSON として読めないなら例外を投げる。`JSON.parse` の結果は返さない（判定の後に捨てる）。
   - `encodeAwarenessEntries(entries: AwarenessEntry[]): Uint8Array`: 項目から awareness メッセージを作り直す（`stateJson` はそのまま書く）。
