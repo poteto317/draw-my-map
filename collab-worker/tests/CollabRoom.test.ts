@@ -1505,22 +1505,29 @@ describe("CollabRoom の awareness", () => {
     expect(receivedStates(sender).get(555)).toEqual({ name: "b" });
   });
 
-  it("見たことのある他人の clientID の null は適用し、見ていない clientID の null だけを落とす", async () => {
+  it("持ち主が接続中の他人の clientID の null は、同じ clock で繰り返し送っても適用せず、ログも出さない", async () => {
     const { sender, receiver } = await openPair("alice", "bob");
     receiver.message(awarenessMessage([{ clientID: 201, clock: 1, state: { name: "b" } }]));
     expect(receivedStates(sender).get(201)).toEqual({ name: "b" });
+    const sendsBefore = awarenessSends(receiver).length;
 
-    sender.message(
-      awarenessMessage([
-        { clientID: 201, clock: 1, state: null },
-        { clientID: 556, clock: 1, state: null },
-      ]),
-    );
-    const last = awarenessSends(sender).at(-1)!;
-    expect(readAwarenessEntries(last)).toEqual([
-      expect.objectContaining({ clientID: 201, hasState: false }),
-    ]);
-    expect(receivedStates(receiver).has(201)).toBe(false);
+    sender.message(awarenessMessage([{ clientID: 201, clock: 1, state: null }]));
+    expect(awarenessSends(receiver)).toHaveLength(sendsBefore);
+    expect(receivedStates(receiver).get(201)).toEqual({ name: "b" });
+
+    // 持ち主が次の clock で更新するたびに、同じ clock の null を送り返す攻撃でも消えない
+    receiver.message(awarenessMessage([{ clientID: 201, clock: 2, state: { name: "b2" } }]));
+    const sendsAfterUpdate = awarenessSends(receiver).length;
+    sender.message(awarenessMessage([{ clientID: 201, clock: 2, state: null }]));
+    expect(awarenessSends(receiver)).toHaveLength(sendsAfterUpdate);
+    expect(receivedStates(receiver).get(201)).toEqual({ name: "b2" });
+    expect(receivedStates(sender).get(201)).toEqual({ name: "b2" });
+
+    expect(sender.close).not.toHaveBeenCalled();
+    const rejections = jest
+      .mocked(console.log)
+      .mock.calls.filter(([line]) => String(line).startsWith("ws-message-rejected"));
+    expect(rejections).toHaveLength(0);
   });
 
   it("他人の clientID の null を見ている clock より大きな clock で送っても、持ち主の次の状態は届く", async () => {

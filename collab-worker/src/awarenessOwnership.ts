@@ -2,8 +2,6 @@
 export type AwarenessOwnershipContext = {
   /** Worker 自身の Awareness の clientID */
   roomClientId: number;
-  /** Worker の Awareness の meta にある clientID の clock。見たことが無ければ undefined */
-  clockOf: (clientId: number) => number | undefined;
 };
 
 export type AwarenessJudgement<E> = {
@@ -57,14 +55,15 @@ export function createAwarenessOwnership<S extends { userId: string }>(): Awaren
       for (const entry of entries) {
         const { clientID } = entry;
         if (!entry.hasState) {
-          // 状態の削除（null）。Worker 自身と、見ていない clientID は黙って落とす。
-          if (clientID === context.roomClientId) continue;
-          const knownClock = context.clockOf(clientID);
-          if (knownClock === undefined) continue;
-          // この接続が持ち主でない clientID は、Worker の見ている clock 以下のときだけ通す。
-          // 正当な期限切れの削除は他人の clock を進めない（removeAwarenessStates）ので、この範囲で届く。
-          // 大きな clock を通すと meta の clock がその値になり、持ち主の以後の状態がすべて捨てられる。
-          if (clientID !== current && entry.clock > knownClock) continue;
+          // 状態の削除（null）は、この接続が持ち主の clientID だけを clock によらず通し、ほかは黙って落とす。
+          // - 持ち主が別の接続にいる clientID: y-protocols は同じ clock の null でも状態を消すので、
+          //   持ち主の更新を受けるたびに同じ clock の null を送り返せば presence を消し続けられる。
+          //   正当な client が他人の null を送るのは期限切れの削除だけで、持ち主が接続中なら
+          //   Worker は持ち主の更新を受けているので要らない。
+          // - 持ち主のいない clientID: Worker の Awareness で状態があるのは持ち主のいる clientID だけなので、
+          //   適用しても消すものが無い（大きな clock で meta を進め、再接続した持ち主の状態を捨てさせるだけ）。
+          // Worker 自身の clientID は状態付きで名乗れない（current にならない）ので、ここで落ちる。
+          if (clientID !== current) continue;
           admitted.push(entry);
           continue;
         }
