@@ -15,14 +15,11 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20251122.0",
+    "@cloudflare/workers-types": "^5.20261203.1",
     "@types/jest": "^30.0.0",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.5",
     "typescript": "^5",
-    "wrangler": "^4.51.0"
-  },
-  "overrides": {
-    "@cloudflare/workers-types": "^4.20251122.0"
+    "wrangler": "^4.171.0"
   }
 }
