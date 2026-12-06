@@ -1,5 +1,3 @@
-process.env.TZ = "Asia/Tokyo";
-
 import {
   formatMapArchivedAt,
   formatMapDeletedAt,
