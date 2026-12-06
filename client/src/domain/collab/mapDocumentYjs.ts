@@ -1,6 +1,9 @@
 import { equalityDeep } from "lib0/function";
 import * as Y from "yjs";
-import { repairMapDocumentGraph } from "@/domain/collab/repairMapDocumentGraph";
+import {
+  repairMapDocumentGraph,
+  selectRawParentIdsToKeep,
+} from "@/domain/collab/repairMapDocumentGraph";
 import {
   normalizeGroups,
   normalizeRelations,
@@ -220,7 +223,7 @@ function setIfChanged(map: Y.Map<unknown>, key: string, value: unknown): void {
 
 /**
  * ノード 1 個のフィールドを差分で書く。node に無いフィールドは delete する。
- * keepParentId が true なら parentId は書かず、Y.Doc の値を残す（keepRepairedParentIds）。
+ * keepParentId が true なら parentId は書かず、Y.Doc の値を残す（selectRawParentIdsToKeep）。
  */
 function writeNodeFields(
   yNode: Y.Map<unknown>,
@@ -272,23 +275,13 @@ function normalizeDocument(
   };
 }
 
-function sameParents(left: readonly Node[], right: readonly Node[]): boolean {
-  return left.every((current, index) => current.parentId === right[index]?.parentId);
-}
-
 /**
- * 投影の補正（repairMapDocumentGraph）で null になっただけの parentId を Y.Doc に書き戻さないノードの id を返す。
- * 書き戻すと、他の参加者の Undo（親の削除の取り消しなど）で親子関係が元に戻らなくなるため。
- *
- * 1. ローカルが parentId null で、Y.Doc の生の parentId が数値のノードを候補にする。
- * 2. 候補の parentId を生の値に戻した配列を補正し、それでも null になる候補を残す（書かない）。
- * 3. 残したノードを生の値、ほかをローカルの値にした最終のグラフを補正し、投影がローカルと
- *    一致しなければ何も残さない（全部書く）。循環の片方を明示的にルートへ移した場合などに起きる。
+ * ローカルで parentId が null のノードについて、Y.Doc の生の parentId（数値）を集める（selectRawParentIdsToKeep に渡す）。
  */
-function keepRepairedParentIds(
+function collectRawParentIds(
   nodesMap: Y.Map<unknown>,
   nodes: readonly Node[],
-): ReadonlySet<number> {
+): Map<number, number> {
   const rawParentById = new Map<number, number>();
   for (const current of nodes) {
     if (current.parentId !== null) continue;
@@ -297,36 +290,18 @@ function keepRepairedParentIds(
     const rawParentId: unknown = existing.get("parentId");
     if (typeof rawParentId === "number") rawParentById.set(current.id, rawParentId);
   }
-  if (rawParentById.size === 0) return new Set();
-
-  const withRawParents = (ids: ReadonlySet<number>): Node[] =>
-    nodes.map((current) => {
-      const rawParentId = rawParentById.get(current.id);
-      return ids.has(current.id) && rawParentId !== undefined
-        ? { ...current, parentId: rawParentId }
-        : current;
-    });
-
-  const repaired = repairMapDocumentGraph(
-    withRawParents(new Set(rawParentById.keys())),
-  );
-  const kept = new Set<number>();
-  for (const current of repaired) {
-    if (rawParentById.has(current.id) && current.parentId === null) kept.add(current.id);
-  }
-  if (kept.size === 0) return kept;
-
-  return sameParents(repairMapDocumentGraph(withRawParents(kept)), nodes)
-    ? kept
-    : new Set();
+  return rawParentById;
 }
 
 /**
  * ノードを id で突き合わせて差分で書く。document に無いノードは delete する。
- * 投影の補正で null になっただけの parentId は書かない（keepRepairedParentIds）。
+ * 投影の補正で null になっただけの parentId は書かない（selectRawParentIdsToKeep）。
  */
 function writeNodes(nodesMap: Y.Map<unknown>, nodes: readonly Node[]): void {
-  const keptParentIds = keepRepairedParentIds(nodesMap, nodes);
+  const keptParentIds = selectRawParentIdsToKeep(
+    nodes,
+    collectRawParentIds(nodesMap, nodes),
+  );
   const wanted = new Map(nodes.map((current) => [String(current.id), current]));
   for (const key of [...nodesMap.keys()]) {
     if (!wanted.has(key)) nodesMap.delete(key);
