@@ -14,7 +14,7 @@ export type AwarenessJudgement<E> = {
 };
 
 export type AwarenessOwnership<S> = {
-  judge<E extends { clientID: number; clock: number; hasState: boolean }>(
+  judge<E extends { clientID: number; hasState: boolean }>(
     session: S,
     entries: readonly E[],
     context: AwarenessOwnershipContext,
