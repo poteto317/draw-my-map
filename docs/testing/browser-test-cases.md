@@ -12,7 +12,7 @@
 
 ## 事前準備
 
-1. `cd client && npm install`（初回のみ）。
+1. `cd client && npm ci`（初回のみ）。
 2. イラスト生成を試すときは、`client/.env.local` に Cloudflare の認証情報を設定する（`docs/setup/illustration-generation-setup.md` を参照）。**トークンをチャットや画面共有、スクリーンショットに出さない**。
 3. `npm run dev` で起動し、`http://localhost:3000` を開く。
 4. ブラウザの開発者ツールのコンソールを開いておく（エラーが出ていないかを、全ケースを通して見る）。

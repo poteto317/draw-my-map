@@ -62,13 +62,14 @@ npx wrangler secret put SERVICE_SECRET
 
 - Dependabot が週次で PR を作る。dev 依存のマイナー・パッチは 1 つのグループ PR、本番の依存（yjs・lib0・y-protocols）とメジャー更新は個別の PR になる
 - peer で結ばれた依存（wrangler と `@cloudflare/workers-types`、jest と ts-jest・`@types/jest`）のメジャーの断片 PR は個別にマージせず、一括の PR で揃えてから閉じる
+- Dependabot の PR では CI の `collab-worker` ジョブ（`.github/workflows/ci.yml` の `npm ci`・typecheck・test）が走る。peer の断片 PR は、このチェックの `npm ci` が ERESOLVE で失敗するので分かる
 - 脆弱性の修正は `npm audit fix` を使わず、対象のパッケージだけを上げる。lockfile の差分が対象とその依存だけかを確かめる
 - `@cloudflare/workers-types` は wrangler の peer に合わせる（`overrides` で抑えない）
 - `@cloudflare/workers-types` 5 のルートの型は最新の Workers ランタイムのもので、`wrangler.toml` の `compatibility_date` とは一致しない（v5 には日付別のエントリが無い）。新しい Workers API を使うときは、その API が `compatibility_date` で使えるかを確かめる
 
 ## テスト
 
-Node.js 22.12 以上が必要（wrangler 4 の要件）。
+Node.js 24 を使う（リポジトリのルートの `.nvmrc`。CI と同じ。wrangler 4 の要件は 22.12 以上）。
 
 ```bash
 npm ci
