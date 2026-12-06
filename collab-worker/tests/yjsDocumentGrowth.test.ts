@@ -1,11 +1,24 @@
 import {
   countDocStructs,
-  measureNovelUpdate,
+  measureDocumentSize,
+  measureNovelGrowth,
+  readNovelUpdate,
   SPLIT_STATE_BYTES,
 } from "../src/yjsDocumentGrowth";
 import * as encoding from "lib0/encoding";
 import * as Y from "yjs";
 import { createDocumentBudget } from "../src/documentBudget";
+import { scanUpdate } from "../src/yjsUpdateScan";
+
+/**
+ * Y.diffUpdate の新しい部分を measureNovelGrowth で数えた結果（{ structs, bytes }。走査はしない）。
+ * 分割のテストは Y.Text（ContentString）を使い、readNovelUpdate の走査では拒否されるため、Y.diffUpdate を直接呼ぶ。
+ */
+function novelGrowthWithoutScan(doc: Y.Doc, update: Uint8Array): { structs: number; bytes: number } {
+  const novel = Y.diffUpdate(update, Y.encodeStateVector(doc));
+  const { structs, bytes } = measureNovelGrowth(doc, novel, 0);
+  return { structs, bytes };
+}
 
 function countStructs(doc: Y.Doc): number {
   let total = 0;
@@ -43,11 +56,11 @@ function editedMapDoc(nodes: number, edits: number): Y.Doc {
   return doc;
 }
 
-describe("measureNovelUpdate", () => {
+describe("measureNovelGrowth（Y.diffUpdate の新しい部分）", () => {
   it("空の文書には update 全体の byte 数と struct の数を返す", () => {
     const source = editedMapDoc(50, 100);
     const update = Y.encodeStateAsUpdate(source);
-    expect(measureNovelUpdate(new Y.Doc(), update)).toEqual({
+    expect(novelGrowthWithoutScan(new Y.Doc(), update)).toEqual({
       bytes: update.byteLength,
       structs: countStructs(source),
     });
@@ -58,14 +71,14 @@ describe("measureNovelUpdate", () => {
     const update = Y.encodeStateAsUpdate(source);
     const target = new Y.Doc();
     Y.applyUpdate(target, update);
-    const growth = measureNovelUpdate(target, update);
+    const growth = novelGrowthWithoutScan(target, update);
     expect(growth.structs).toBe(0);
     expect(growth.bytes).toBe(Y.diffUpdate(update, Y.encodeStateVector(target)).byteLength);
     expect(growth.bytes * 10).toBeLessThan(update.byteLength);
   });
 
   it("壊れた update で例外を投げる", () => {
-    expect(() => measureNovelUpdate(new Y.Doc(), Uint8Array.of(1, 2, 3))).toThrow();
+    expect(() => novelGrowthWithoutScan(new Y.Doc(), Uint8Array.of(1, 2, 3))).toThrow();
   });
 
   it("既存の item の途中を指す挿入の分割を数え、実際の増加を下回らない", () => {
@@ -84,7 +97,7 @@ describe("measureNovelUpdate", () => {
     const worker = new Y.Doc();
     Y.applyUpdate(worker, baseUpdate);
     const before = countStructs(worker);
-    const growth = measureNovelUpdate(worker, attack);
+    const growth = novelGrowthWithoutScan(worker, attack);
     Y.applyUpdate(worker, attack);
     const actual = countStructs(worker) - before;
     // 分割を数えない見積もり（新しい struct の数だけ）は実際を下回る
@@ -94,7 +107,7 @@ describe("measureNovelUpdate", () => {
 
     const full = Y.encodeStateAsUpdate(attacker);
     const empty = new Y.Doc();
-    const emptyGrowth = measureNovelUpdate(empty, full);
+    const emptyGrowth = novelGrowthWithoutScan(empty, full);
     Y.applyUpdate(empty, full);
     expect(emptyGrowth.structs).toBeGreaterThanOrEqual(countStructs(empty));
   });
@@ -106,7 +119,7 @@ describe("measureNovelUpdate", () => {
       for (let id = 2; id <= 101; id++) nodesMap.delete(String(id));
     });
     const update = Y.encodeStateAsUpdate(doc);
-    expect(measureNovelUpdate(new Y.Doc(), update)).toEqual({
+    expect(novelGrowthWithoutScan(new Y.Doc(), update)).toEqual({
       bytes: update.byteLength,
       structs: countStructs(doc),
     });
@@ -126,7 +139,7 @@ describe("measureNovelUpdate", () => {
     Y.applyUpdate(target, baseUpdate);
     const before = countStructs(target);
     const novelBytes = Y.diffUpdate(deletion, Y.encodeStateVector(target)).byteLength;
-    const growth = measureNovelUpdate(target, deletion);
+    const growth = novelGrowthWithoutScan(target, deletion);
     Y.applyUpdate(target, deletion);
     expect(growth.structs).toBeGreaterThanOrEqual(countStructs(target) - before);
     expect(growth.bytes).toBeGreaterThanOrEqual(novelBytes + 2 * SPLIT_STATE_BYTES);
@@ -171,7 +184,7 @@ function sixCharDoc(): Y.Doc {
   return doc;
 }
 
-describe("measureNovelUpdate の分割の数え方", () => {
+describe("measureNovelGrowth の分割の数え方", () => {
   it("まとめた update を空の文書に当てるときは、update の中の長い Item の分割を数える", () => {
     const base = new Y.Doc();
     base.getText("t").insert(0, "a".repeat(1_000));
@@ -186,7 +199,7 @@ describe("measureNovelUpdate の分割の数え方", () => {
     const merged = Y.mergeUpdates([baseUpdate, Y.encodeStateAsUpdate(editor, sv)]);
 
     const empty = new Y.Doc();
-    const growth = measureNovelUpdate(empty, merged);
+    const growth = novelGrowthWithoutScan(empty, merged);
     Y.applyUpdate(empty, merged);
     expect(growth.structs).toBeGreaterThanOrEqual(countStructs(empty));
   });
@@ -200,7 +213,7 @@ describe("measureNovelUpdate の分割の数え方", () => {
     map.set("z", 3);
     const gapped = Y.mergeUpdates([updates[0], updates[2]]);
     expect(Y.decodeUpdate(gapped).structs.some((struct) => struct instanceof Y.Skip)).toBe(true);
-    expect(measureNovelUpdate(new Y.Doc(), gapped)).toEqual({ structs: 2, bytes: gapped.byteLength });
+    expect(novelGrowthWithoutScan(new Y.Doc(), gapped)).toEqual({ structs: 2, bytes: gapped.byteLength });
   });
 
   it("Item の先頭の前・末尾の後への挿入では分割を数えない", () => {
@@ -215,7 +228,7 @@ describe("measureNovelUpdate の分割の数え方", () => {
     const update = Y.encodeStateAsUpdate(editor, sv);
     const novel = Y.diffUpdate(update, Y.encodeStateVector(worker));
     const before = countStructs(worker);
-    expect(measureNovelUpdate(worker, update)).toEqual({ structs: 2, bytes: novel.byteLength });
+    expect(novelGrowthWithoutScan(worker, update)).toEqual({ structs: 2, bytes: novel.byteLength });
     Y.applyUpdate(worker, update);
     expect(countStructs(worker) - before).toBe(2);
   });
@@ -224,7 +237,7 @@ describe("measureNovelUpdate の分割の数え方", () => {
     const worker = sixCharDoc();
     const update = singleCharUpdate({ client: 2, clock: 0 }, { client: 1, clock: 2 }, null);
     const before = countStructs(worker);
-    expect(measureNovelUpdate(worker, update)).toEqual({
+    expect(novelGrowthWithoutScan(worker, update)).toEqual({
       structs: 2,
       bytes: update.byteLength + SPLIT_STATE_BYTES,
     });
@@ -237,7 +250,7 @@ describe("measureNovelUpdate の分割の数え方", () => {
     const worker = sixCharDoc();
     const update = singleCharUpdate({ client: 2, clock: 0 }, null, { client: 1, clock: 3 });
     const before = countStructs(worker);
-    expect(measureNovelUpdate(worker, update)).toEqual({
+    expect(novelGrowthWithoutScan(worker, update)).toEqual({
       structs: 2,
       bytes: update.byteLength + SPLIT_STATE_BYTES,
     });
@@ -268,7 +281,7 @@ describe("measureNovelUpdate の分割の数え方", () => {
     editor.getMap<Y.Text>("m").get("k")!.insert(3, "X");
     const update = Y.encodeStateAsUpdate(editor, sv);
     const novel = Y.diffUpdate(update, Y.encodeStateVector(worker));
-    expect(measureNovelUpdate(worker, update)).toEqual({ structs: 1, bytes: novel.byteLength });
+    expect(novelGrowthWithoutScan(worker, update)).toEqual({ structs: 1, bytes: novel.byteLength });
   });
 
   it("削除範囲の始まりだけ・終わりだけが Item の内側にあると分割を 1 つ数える", () => {
@@ -283,7 +296,7 @@ describe("measureNovelUpdate の分割の数え方", () => {
       const update = Y.encodeStateAsUpdate(editor, sv);
       const novel = Y.diffUpdate(update, Y.encodeStateVector(worker));
       const before = countStructs(worker);
-      expect(measureNovelUpdate(worker, update)).toEqual({
+      expect(novelGrowthWithoutScan(worker, update)).toEqual({
         structs: 1,
         bytes: novel.byteLength + SPLIT_STATE_BYTES,
       });
@@ -298,7 +311,7 @@ describe("pending が解けるときの増加", () => {
   function expectBoundedSequence(updates: Uint8Array[]): Y.Doc {
     const worker = new Y.Doc();
     for (const update of updates) {
-      const bound = countDocStructs(worker) + measureNovelUpdate(worker, update).structs;
+      const bound = countDocStructs(worker) + novelGrowthWithoutScan(worker, update).structs;
       Y.applyUpdate(worker, update);
       expect(countStructs(worker)).toBeLessThanOrEqual(bound);
     }
@@ -382,7 +395,7 @@ describe("削除済みの Item への削除範囲", () => {
     expect(structs[0].deleted).toBe(true);
 
     const novel = Y.diffUpdate(staleDeletion, Y.encodeStateVector(worker));
-    expect(measureNovelUpdate(worker, staleDeletion)).toEqual({ structs: 0, bytes: novel.byteLength });
+    expect(novelGrowthWithoutScan(worker, staleDeletion)).toEqual({ structs: 0, bytes: novel.byteLength });
     const before = countStructs(worker);
     Y.applyUpdate(worker, staleDeletion);
     expect(countStructs(worker)).toBe(before);
@@ -400,8 +413,11 @@ describe("pending の予約で上限を超えた後の判定", () => {
     Y.applyUpdate(worker, Y.encodeStateAsUpdate(participant));
     const budget = createDocumentBudget({
       countStructs: () => countDocStructs(worker),
-      encodedBytes: () => Y.encodeStateAsUpdate(worker).byteLength,
-      limits: { maxStructs: 100, maxBytes: 1_000_000 },
+      measureDocument: () => {
+        const u = Y.encodeStateAsUpdate(worker);
+        return { bytes: u.byteLength, nested: 0 };
+      },
+      limits: { maxStructs: 100, maxBytes: 1_000_000, maxNested: 1_000_000 },
     });
 
     const b = new Y.Doc();
@@ -412,24 +428,29 @@ describe("pending の予約で上限を超えた後の判定", () => {
       for (let i = 0; i < 40; i++) map.set(`k${i}`, i);
     });
     const pendingUpdate = bUpdates[1];
-    expect(budget.admit(measureNovelUpdate(worker, pendingUpdate))).toBe(true);
+    const pendingGrowth = { ...novelGrowthWithoutScan(worker, pendingUpdate), nested: 0 };
+    expect(budget.admit(pendingGrowth, () => pendingGrowth)).toBe(true);
     Y.applyUpdate(worker, pendingUpdate);
     // 予約（40 × 3）で上限を超える
     expect(countDocStructs(worker)).toBeGreaterThan(100);
 
     const step2 = Y.encodeStateAsUpdate(participant, Y.encodeStateVector(worker));
-    const growth = measureNovelUpdate(worker, step2);
+    const growth = novelGrowthWithoutScan(worker, step2);
     expect(growth.structs).toBe(0);
     expect(growth.bytes).toBeGreaterThan(2);
-    expect(budget.admit(growth)).toBe(true);
+    const step2Growth = { ...growth, nested: 0 };
+    expect(budget.admit(step2Growth, () => step2Growth)).toBe(true);
   });
 
   it("pending の予約で上限を超えた後も、削除済みの Item への削除だけの古い step2 は通る", () => {
     const { worker, staleDeletion } = deletedTextScenario();
     const budget = createDocumentBudget({
       countStructs: () => countDocStructs(worker),
-      encodedBytes: () => Y.encodeStateAsUpdate(worker).byteLength,
-      limits: { maxStructs: 100, maxBytes: 1_000_000 },
+      measureDocument: () => {
+        const u = Y.encodeStateAsUpdate(worker);
+        return { bytes: u.byteLength, nested: 0 };
+      },
+      limits: { maxStructs: 100, maxBytes: 1_000_000, maxNested: 1_000_000 },
     });
     const b = new Y.Doc();
     const bUpdates = recordUpdates(b);
@@ -438,11 +459,92 @@ describe("pending の予約で上限を超えた後の判定", () => {
     b.transact(() => {
       for (let i = 0; i < 40; i++) map.set(`k${i}`, i);
     });
-    expect(budget.admit(measureNovelUpdate(worker, bUpdates[1]))).toBe(true);
+    const pendingGrowth = { ...novelGrowthWithoutScan(worker, bUpdates[1]), nested: 0 };
+    expect(budget.admit(pendingGrowth, () => pendingGrowth)).toBe(true);
     Y.applyUpdate(worker, bUpdates[1]);
     expect(countDocStructs(worker)).toBeGreaterThan(100);
 
-    expect(budget.admit(measureNovelUpdate(worker, staleDeletion))).toBe(true);
+    const staleGrowth = { ...novelGrowthWithoutScan(worker, staleDeletion), nested: 0 };
+    expect(budget.admit(staleGrowth, () => staleGrowth)).toBe(true);
+  });
+});
+
+describe("readNovelUpdate", () => {
+  it("空の文書には diffUpdate の結果を返し、下限は走査の struct・入れ子の数と novel の byte 数", () => {
+    const update = Y.encodeStateAsUpdate(editedMapDoc(50, 100));
+    const { novel, lowerBound } = readNovelUpdate(new Y.Doc(), update);
+    expect(novel).toEqual(Y.diffUpdate(update, Y.encodeStateVector(new Y.Doc())));
+    expect(novel.byteLength).toBe(update.byteLength);
+    const scan = scanUpdate(update);
+    expect(lowerBound).toEqual({ structs: scan.structs, bytes: update.byteLength, nested: scan.nested });
+  });
+
+  it("同じ内容を持つ文書には struct も入れ子の値も 0 を返す", () => {
+    const update = Y.encodeStateAsUpdate(editedMapDoc(50, 100));
+    const target = new Y.Doc();
+    Y.applyUpdate(target, update);
+    const { novel, lowerBound } = readNovelUpdate(target, update);
+    expect(lowerBound.structs).toBe(0);
+    expect(novel).toEqual(Y.diffUpdate(update, Y.encodeStateVector(target)));
+    expect(lowerBound.bytes).toBe(novel.byteLength);
+    expect(lowerBound.nested).toBe(0);
+  });
+
+  it("入れ子の値（配列 1・object 1・キー 5）を数える", () => {
+    const doc = new Y.Doc();
+    doc.getMap("meta").set("relations", [{ id: 1, fromId: 2, toId: 3, kind: "x", directed: true }]);
+    const update = Y.encodeStateAsUpdate(doc);
+    const { lowerBound } = readNovelUpdate(new Y.Doc(), update);
+    expect(lowerBound.nested).toBe(7);
+    expect(lowerBound.nested).toBe(scanUpdate(update).nested);
+  });
+
+  it("struct の数は decode した後に数える増加以下（下限）", () => {
+    const source = editedMapDoc(50, 100);
+    const nodes = source.getMap<Y.Map<unknown>>("nodes");
+    for (let id = 1; id <= 10; id++) nodes.delete(String(id));
+    const update = Y.encodeStateAsUpdate(source);
+    expect(
+      Y.decodeUpdate(update).structs.some((struct) => struct instanceof Y.GC && struct.length >= 2),
+    ).toBe(true);
+    const empty = new Y.Doc();
+    const { novel, lowerBound } = readNovelUpdate(empty, update);
+    expect(lowerBound.structs).toBeLessThanOrEqual(
+      measureNovelGrowth(empty, novel, lowerBound.nested).structs,
+    );
+  });
+
+  it("使わない内容の種類（Y.Text）の update で例外を投げる", () => {
+    const doc = new Y.Doc();
+    doc.getText("t").insert(0, "abc");
+    expect(() => readNovelUpdate(new Y.Doc(), Y.encodeStateAsUpdate(doc))).toThrow();
+  });
+});
+
+describe("measureNovelGrowth", () => {
+  it("nested は渡した走査の値をそのまま返す", () => {
+    const update = Y.encodeStateAsUpdate(editedMapDoc(5, 0));
+    expect(measureNovelGrowth(new Y.Doc(), update, 123).nested).toBe(123);
+  });
+});
+
+describe("measureDocumentSize", () => {
+  it("空の文書は encodeStateAsUpdate の byte 数と入れ子の値 0", () => {
+    const doc = new Y.Doc();
+    expect(measureDocumentSize(doc)).toEqual({
+      bytes: Y.encodeStateAsUpdate(doc).byteLength,
+      nested: 0,
+    });
+  });
+
+  it("encodeStateAsUpdate の byte 数と、その走査の入れ子の値の数を返す", () => {
+    const doc = new Y.Doc();
+    doc.getMap("m").set("v", { a: [1, 2], b: { c: 3 } });
+    const state = Y.encodeStateAsUpdate(doc);
+    const size = measureDocumentSize(doc);
+    expect(size).toEqual({ bytes: state.byteLength, nested: scanUpdate(state).nested });
+    // object 1 + キー 2、配列 1、object 1 + キー 1
+    expect(size.nested).toBe(6);
   });
 });
 

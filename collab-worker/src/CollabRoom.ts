@@ -1,12 +1,21 @@
+import { createAwarenessOwnership } from "./awarenessOwnership.js";
 import {
   COLLAB_AWARENESS_UPDATE_LIMIT,
   COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
+  COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE,
   COLLAB_CLOSE_TOO_LARGE,
   COLLAB_DOC_UPDATE_LIMIT,
+  COLLAB_MAX_AWARENESS_MESSAGE_BYTES,
+  COLLAB_MAX_AWARENESS_STATE_NESTED,
   COLLAB_MAX_DOC_BYTES,
+  COLLAB_MAX_DOC_NESTED_VALUES,
   COLLAB_MAX_DOC_STRUCTS,
+  COLLAB_MAX_MESSAGE_BYTES,
+  COLLAB_MAX_SYNC_STEP1_BYTES,
+  COLLAB_MAX_TICKET_MESSAGE_BYTES,
 } from "./constants.js";
-import { createDocumentBudget, type DocumentGrowth } from "./documentBudget.js";
+import { createDocumentBudget } from "./documentBudget.js";
+import { readInboundMessage } from "./inboundMessage.js";
 import {
   postParticipantDrop,
   resolveParticipantDropTarget,
@@ -15,22 +24,27 @@ import { createSlidingWindowLimiter } from "./rateLimit.js";
 import { RoomConnectionCore } from "./roomCore.js";
 import { isUsableSecret } from "./secret.js";
 import { verifyCollabTicket } from "./ticket.js";
+import { judgeUpdateAdmission, type UpdateAdmissionVerdict } from "./updateAdmission.js";
 import { armWsAuthTimeout } from "./wsAuthTimeout.js";
 import {
   applySeedUpdate,
+  type AwarenessEntry,
+  awarenessProtocol,
   classifyMessage,
   createAwareness,
   createRoomDoc,
+  encodeAwarenessEntries,
   encodeAwarenessUpdate,
   encodeStateAsUpdate,
   encodeSyncStep1,
   encodeSyncUpdate,
   handleAwarenessMessage,
   handleSyncMessage,
+  readAwarenessEntries,
   readSyncUpdatePayload,
   Y,
 } from "./yjsProtocol.js";
-import { countDocStructs, measureNovelUpdate } from "./yjsDocumentGrowth.js";
+import { countDocStructs, measureDocumentSize } from "./yjsDocumentGrowth.js";
 
 export type CollabEnv = {
   COLLAB_ROOM: DurableObjectNamespace;
@@ -43,7 +57,12 @@ export type CollabEnv = {
 };
 
 /** sync メッセージの入場判定の結果 */
-type SyncMessageVerdict = "admit" | "invalid-message" | "document-too-large";
+type SyncMessageVerdict = UpdateAdmissionVerdict | "invalid-message";
+
+/** awareness メッセージの判定の結果 */
+type AwarenessMessageVerdict =
+  | { kind: "apply"; message: Uint8Array; claim: number | null; rejectedState: boolean }
+  | { kind: "drop"; logReason: "awareness-too-large" | "invalid-message" | "awareness-client-limit" | null };
 
 type SessionSocket = {
   userId: string;
@@ -51,6 +70,8 @@ type SessionSocket = {
   authed: boolean;
   /** 拒否して閉じた接続。以後のメッセージは処理しない */
   rejected: boolean;
+  /** close・error を受けた接続。onSocketClose は 1 回だけ処理し、以後のメッセージは処理しない。検証中のチケットが後から成功しても登録しない */
+  closed: boolean;
   clearAuthTimeout?: () => void;
 };
 
@@ -82,18 +103,24 @@ function requireServiceAuth(request: Request, secret: string | undefined): boole
  */
 export class CollabRoom implements DurableObject {
   private readonly doc: Y.Doc;
-  private readonly awareness;
+  private readonly awareness: awarenessProtocol.Awareness;
   private readonly connections: RoomConnectionCore;
   private readonly sockets = new Map<WebSocket, SessionSocket>();
   private readonly docLimiter = createSlidingWindowLimiter(COLLAB_DOC_UPDATE_LIMIT);
   private readonly awarenessLimiter = createSlidingWindowLimiter(
     COLLAB_AWARENESS_UPDATE_LIMIT,
   );
+  /** awareness の clientID の持ち主（接続ごとに状態付きで名乗れる clientID は 1 つ） */
+  private readonly awarenessOwnership = createAwarenessOwnership<SessionSocket>();
   /** 文書の大きさの上限の判定（クロージャで this.doc を遅れて読む） */
   private readonly documentBudget = createDocumentBudget({
     countStructs: () => countDocStructs(this.doc),
-    encodedBytes: () => encodeStateAsUpdate(this.doc).byteLength,
-    limits: { maxStructs: COLLAB_MAX_DOC_STRUCTS, maxBytes: COLLAB_MAX_DOC_BYTES },
+    measureDocument: () => measureDocumentSize(this.doc),
+    limits: {
+      maxStructs: COLLAB_MAX_DOC_STRUCTS,
+      maxBytes: COLLAB_MAX_DOC_BYTES,
+      maxNested: COLLAB_MAX_DOC_NESTED_VALUES,
+    },
   });
   private evacuated = false;
   private sessionId: string | null = null;
@@ -187,8 +214,8 @@ export class CollabRoom implements DurableObject {
     if (body.byteLength === 0) {
       return new Response("Empty", { status: 400 });
     }
-    // 壊れた seed の例外は捕まえない（今までどおり applySeedUpdate と同じ扱い）
-    if (!this.documentBudget.admit(measureNovelUpdate(this.doc, body))) {
+    // 壊れた seed・使わない内容の種類の例外は捕まえない（今までどおり applySeedUpdate と同じ扱い）
+    if (judgeUpdateAdmission(this.doc, this.documentBudget, body) !== "admit") {
       logSafe("seed-too-large");
       return new Response("Payload Too Large", { status: 413 });
     }
@@ -227,9 +254,14 @@ export class CollabRoom implements DurableObject {
       socket: server,
       authed: false,
       rejected: false,
+      closed: false,
     };
     this.sockets.set(server, session);
-    session.clearAuthTimeout = armWsAuthTimeout(server, () => session.authed);
+    // 期限切れも認証前の拒否として扱い、検証中のチケットが後から成功しても登録しない
+    session.clearAuthTimeout = armWsAuthTimeout(
+      { close: () => this.rejectUnauthenticated(session, null) },
+      () => session.authed,
+    );
 
     server.addEventListener("message", (event) => {
       void this.onSocketMessage(sessionId, session, event.data);
@@ -249,43 +281,44 @@ export class CollabRoom implements DurableObject {
     session: SessionSocket,
     raw: unknown,
   ): Promise<void> {
-    if (session.rejected) return;
-    const data =
-      typeof raw === "string"
-        ? new TextEncoder().encode(raw)
-        : raw instanceof ArrayBuffer
-          ? new Uint8Array(raw)
-          : raw instanceof Uint8Array
-            ? raw
-            : null;
-    if (!data) return;
+    // 閉じた接続のメッセージは処理しない（閉じた接続を awareness の持ち主にしない）
+    if (session.rejected || session.closed) return;
+    const inbound = readInboundMessage(
+      raw,
+      session.authed ? COLLAB_MAX_MESSAGE_BYTES : COLLAB_MAX_TICKET_MESSAGE_BYTES,
+    );
+    if (inbound.kind === "ignored") return;
+    if (inbound.kind === "too-large") {
+      this.rejectOversizedMessage(session);
+      return;
+    }
+    const { data } = inbound;
 
     if (!session.authed) {
       const text = new TextDecoder().decode(data);
       if (!text.startsWith(TICKET_PREFIX)) {
-        session.socket.close(4401, "unauthorized");
+        this.rejectUnauthenticated(session, null);
         return;
       }
       const ticket = text.slice(TICKET_PREFIX.length);
       if (!isUsableSecret(this.env.TICKET_SECRET)) {
-        logSafe("ws-auth-failed reason=ticket-secret-missing");
-        session.socket.close(4401, "unauthorized");
+        this.rejectUnauthenticated(session, "ticket-secret-missing");
         return;
       }
       const claims = await verifyCollabTicket(ticket, this.env.TICKET_SECRET);
+      // 検証の await の間に、拒否・切断された、または同じ接続の別のチケットで認証済みになったら、登録しない
+      if (session.rejected || session.authed || session.closed) return;
       if (!claims || claims.sessionId !== sessionId) {
-        logSafe("ws-auth-failed reason=invalid-ticket");
-        session.socket.close(4401, "unauthorized");
+        this.rejectUnauthenticated(session, "invalid-ticket");
         return;
       }
       const connected = this.connections.connect(claims.userId);
       if (!connected.ok) {
         if (connected.reason === "too-many-connections") {
-          logSafe("ws-auth-failed reason=too-many-connections");
-          session.socket.close(4429, "too-many-connections");
+          this.closeUnauthenticated(session, 4429, "too-many-connections", "too-many-connections");
           return;
         }
-        session.socket.close(4410, "room-gone");
+        this.closeUnauthenticated(session, 4410, "room-gone", null);
         return;
       }
       session.userId = claims.userId;
@@ -311,6 +344,10 @@ export class CollabRoom implements DurableObject {
         logSafe("ws-message-rejected reason=invalid-message");
         return;
       }
+      if (verdict === "message-too-large") {
+        this.rejectOversizedMessage(session);
+        return;
+      }
       if (verdict === "document-too-large") {
         this.rejectSocket(
           session,
@@ -332,26 +369,98 @@ export class CollabRoom implements DurableObject {
     }
     if (kind === "awareness") {
       if (!this.awarenessLimiter.allow(`${session.userId}:aw`, now)) return;
-      handleAwarenessMessage(this.awareness, data);
+      const verdict = this.judgeAwarenessMessage(session, data);
+      if (verdict.kind === "drop") {
+        if (verdict.logReason) logSafe(`ws-message-rejected reason=${verdict.logReason}`);
+        return;
+      }
+      if (verdict.rejectedState) logSafe("ws-message-rejected reason=awareness-client-limit");
+      handleAwarenessMessage(this.awareness, verdict.message);
+      if (verdict.claim !== null) this.awarenessOwnership.commit(session, verdict.claim);
     }
   }
 
   /**
+   * awareness メッセージを適用してよいかを判定する（ログ・適用・commit は呼び出し側）。
+   * 256 KiB を超える・状態の入れ子が上限を超えるなら awareness-too-large、読めなければ invalid-message で捨てる。
+   * clientID の規則（awarenessOwnership）で通す項目を選び、一部を落としたら通す項目だけで作り直す。
+   */
+  private judgeAwarenessMessage(session: SessionSocket, data: Uint8Array): AwarenessMessageVerdict {
+    if (data.byteLength > COLLAB_MAX_AWARENESS_MESSAGE_BYTES) {
+      return { kind: "drop", logReason: "awareness-too-large" };
+    }
+    let entries: AwarenessEntry[];
+    try {
+      entries = readAwarenessEntries(data);
+    } catch {
+      return { kind: "drop", logReason: "invalid-message" };
+    }
+    if (entries.some((entry) => entry.hasState && entry.nested > COLLAB_MAX_AWARENESS_STATE_NESTED)) {
+      return { kind: "drop", logReason: "awareness-too-large" };
+    }
+    const { admitted, claim, rejectedState } = this.awarenessOwnership.judge(session, entries, {
+      roomClientId: this.awareness.clientID,
+      clockOf: (clientId) => this.awareness.meta.get(clientId)?.clock,
+    });
+    if (admitted.length === 0) {
+      return { kind: "drop", logReason: rejectedState ? "awareness-client-limit" : null };
+    }
+    const message = admitted.length === entries.length ? data : encodeAwarenessEntries(admitted);
+    return { kind: "apply", message, claim, rejectedState };
+  }
+
+  /**
    * sync メッセージを適用してよいかを判定する（ログ・close はしない。呼び出し側が判定に応じて行う）。
-   * step1 は文書を増やさないので通す。読めなければ invalid-message（接続は閉じない）。
-   * 適用後の文書が上限を超えるなら document-too-large（4413 で閉じる）。
-   * 通したときは documentBudget が通した量を次の見積もりに足す。
+   * step1 は 64 KiB（COLLAB_MAX_SYNC_STEP1_BYTES）までなら通す（state vector は読まない）。超えれば message-too-large。
+   * step2・update は judgeUpdateAdmission で判定する（message-too-large・document-too-large は 4413 で閉じる）。
+   * 使わない内容の種類・途中で切れた update は invalid-message（接続は閉じない）。
    */
   private judgeSyncMessage(data: Uint8Array): SyncMessageVerdict {
-    let growth: DocumentGrowth;
     try {
       const update = readSyncUpdatePayload(data);
-      if (update === null) return "admit";
-      growth = measureNovelUpdate(this.doc, update);
+      if (update === null) return data.byteLength > COLLAB_MAX_SYNC_STEP1_BYTES ? "message-too-large" : "admit";
+      return judgeUpdateAdmission(this.doc, this.documentBudget, update);
     } catch {
       return "invalid-message";
     }
-    return this.documentBudget.admit(growth) ? "admit" : "document-too-large";
+  }
+
+  /** 1 通が大きすぎる接続を閉じる。認証前は既存の認証失敗と同じ 4401、認証後は 4413 */
+  private rejectOversizedMessage(session: SessionSocket): void {
+    if (session.authed) {
+      this.rejectSocket(
+        session,
+        COLLAB_CLOSE_TOO_LARGE,
+        COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE,
+        "message-too-large",
+      );
+      return;
+    }
+    this.rejectUnauthenticated(session, "message-too-large");
+  }
+
+  /**
+   * 認証前の接続を 4401 で拒否して閉じる。以後その接続のメッセージは処理せず、
+   * 検証中のチケットが後から成功しても登録しない。logReason が null ならログを出さない。
+   */
+  private rejectUnauthenticated(session: SessionSocket, logReason: string | null): void {
+    this.closeUnauthenticated(session, 4401, "unauthorized", logReason);
+  }
+
+  /** 認証前の接続を閉じる。以後その接続のメッセージは処理しない。logReason が null ならログを出さない */
+  private closeUnauthenticated(
+    session: SessionSocket,
+    code: number,
+    reason: string,
+    logReason: string | null,
+  ): void {
+    session.rejected = true;
+    if (logReason !== null) logSafe(`ws-auth-failed reason=${logReason}`);
+    try {
+      session.socket.close(code, reason);
+    } catch {
+      /* ignore */
+    }
   }
 
   /** 接続を拒否して閉じる。以後その接続のメッセージは処理しない */
@@ -371,9 +480,17 @@ export class CollabRoom implements DurableObject {
   }
 
   private onSocketClose(session: SessionSocket): void {
+    // close と error の両方が届いても 1 回だけ処理する（disconnect の参照カウントを余分に減らさない）
+    if (session.closed) return;
+    session.closed = true;
     session.clearAuthTimeout?.();
     session.clearAuthTimeout = undefined;
     this.sockets.delete(session.socket);
+    const released = this.awarenessOwnership.release(session);
+    if (released !== null) {
+      // Worker から見て他人の clientID なので clock は進まない（再接続の clock＋1 の名乗りは適用される）
+      awarenessProtocol.removeAwarenessStates(this.awareness, [released], null);
+    }
     if (session.authed && session.userId) {
       // 参照カウント: 同一 userId の別 WS が残っていれば空室 TTL に入らない
       this.connections.disconnect(session.userId);
