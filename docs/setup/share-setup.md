@@ -315,7 +315,9 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
    | `CF_SHARE_R2_BUCKET` | R2 バケット名 |
    | `CF_SHARE_R2_ENDPOINT` | R2 の S3 互換エンドポイント URL |
    | `CF_SHARE_TOKEN_SECRET` | 閲覧トークンの keyed hash 用。**本番では必須**（空のとき `AUTH_SECRET` を使うのは開発とテストだけ） |
-   | `CF_SHARE_PUBLIC_ORIGIN` | 共有リンク URL の origin（優先）。無ければ `AUTH_URL` → `NEXT_PUBLIC_APP_URL` → リクエスト origin |
+   | `CF_SHARE_PUBLIC_ORIGIN` | 共有リンク（発行 URL）の origin（優先）。無ければ `AUTH_URL` → `NEXT_PUBLIC_APP_URL` → リクエスト origin。通知メールのリンクは表の下の注記を参照 |
+
+   通知メールのリンク `{origin}/share/{token}` は、env（`CF_SHARE_PUBLIC_ORIGIN` → `AUTH_URL` → `NEXT_PUBLIC_APP_URL` の順）の最初の非空の値の origin だけで作る。その値が http/https の URL として読めないときも後ろの env へは進まない。リクエストの origin は使わない。値が無い・読めないときはリンクの行を省き、ログは出ない（メールの件名と要約は届く）。リンクを出すには、本番で `CF_SHARE_PUBLIC_ORIGIN`（または `AUTH_URL`・`NEXT_PUBLIC_APP_URL`）を必ず設定する。
 
 4. コメント通知メール（Phase 38 / #89）を送るときは、続けて次も入れます（名前の見本は `client/.env.example`。値はリポジトリに書かない）。空のままでもアプリ内通知は動きます（メールだけ skip）。
 
@@ -374,7 +376,7 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 通知メール（Phase 38・#89。4.1b と `EMAIL_*` を用意したあと）:
 
 1. 受信者・行為者の両方が一度以上ログイン済み（`share_user_emails` に upsert 済み）で、返信やメンションを行う。
-2. 受信者のメールに件名と要約テキストが届く。トークン経路のコメントなら本文に `/share/{token}` のリンク行がある（所有者経路のみの操作ではリンク行が無いことがある）。
+2. 受信者のメールに件名と要約テキストが届く。トークン経路のコメントで、env の origin（`CF_SHARE_PUBLIC_ORIGIN` など）が設定されているときは、本文に `/share/{token}` のリンク行がある（所有者経路のみの操作ではリンク行が無いことがある）。
 3. `EMAIL_*` を空／`EMAIL_ENABLED=false` にすると、アプリ内通知は従来どおり成功し、メールだけ送られない。
 
 通知ミュート・配信設定（Phase 38・#90。4.1c のテーブルを作ったあと）:
