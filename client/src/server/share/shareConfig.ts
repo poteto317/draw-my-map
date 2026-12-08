@@ -1,5 +1,6 @@
 import { createD1Client, type D1Client } from "@/services/share/d1Client";
 import { createR2Client, type R2Client } from "@/services/share/r2Client";
+import { readDedicatedSecret } from "@/server/secrets/dedicatedSecret";
 
 export type ShareEnvConfig = {
   tokenSecret: string;
@@ -27,16 +28,20 @@ export type ShareEmailEnvConfig = {
   enabled?: boolean;
 };
 
+/** 空文字だけを未設定にする（空白だけの扱いは readDedicatedSecret と異なる。専用の秘密以外は今は変えない） */
 function nonEmpty(value: string | undefined): string | null {
   if (typeof value !== "string" || value.length === 0) return null;
   return value;
 }
 
-/** 共有用 env。欠落時は null（ルートは 503） */
+/**
+ * 共有用 env。欠落時は null（ルートは 503）。
+ * 閲覧トークンの秘密は CF_SHARE_TOKEN_SECRET（未設定で AUTH_SECRET へ倒すのは開発とテストだけ）。
+ */
 export function readShareEnvConfig(
   env: Record<string, string | undefined>,
 ): ShareEnvConfig | null {
-  const tokenSecret = nonEmpty(env.CF_SHARE_TOKEN_SECRET) ?? nonEmpty(env.AUTH_SECRET);
+  const tokenSecret = readDedicatedSecret(env, "CF_SHARE_TOKEN_SECRET");
   const accountId = nonEmpty(env.CF_SHARE_ACCOUNT_ID);
   const apiToken = nonEmpty(env.CF_SHARE_API_TOKEN);
   const databaseId = nonEmpty(env.CF_SHARE_D1_DATABASE_ID);
