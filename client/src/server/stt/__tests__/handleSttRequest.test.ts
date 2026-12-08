@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { createShareRateLimiter } from "@/server/share/shareRateLimit";
+import { createShareRateLimiter, type ShareRateLimiter } from "@/server/share/shareRateLimit";
 import { handleSttStatusRequest, handleSttTranscribeRequest } from "@/server/stt/handleSttRequest";
 import { STT_MAX_AUDIO_BYTES, STT_RATE_LIMIT } from "@/server/stt/sttConfig";
 import { SttError } from "@/server/stt/sttErrors";
@@ -207,5 +207,41 @@ describe("Host の許可リスト", () => {
     const host = "192.168.1.10:3000";
     const status = handleSttStatusRequest(new Request("http://x/api/stt/status", { headers: { host } }), { env });
     expect(status.status).toBe(200);
+  });
+});
+describe("handleSttTranscribeRequest のレート制限のキー（#104）", () => {
+  /** take に渡ったキーを記録し、常に許可する */
+  function recordingLimiter(): ShareRateLimiter & { keys: string[] } {
+    const keys: string[] = [];
+    return {
+      keys,
+      take(key) {
+        keys.push(key);
+        return true;
+      },
+      size: () => 0,
+    };
+  }
+
+  it("TRUSTED_IP_HEADER が無ければ x-forwarded-for・cf-connecting-ip を付けてもキーは stt:ip:unknown", async () => {
+    const limiter = recordingLimiter();
+    const audio = new Blob([new Uint8Array([1])], { type: "audio/webm" });
+    const response = await handleSttTranscribeRequest(
+      multipart(audio, { "x-forwarded-for": "198.51.100.9, 203.0.113.5", "cf-connecting-ip": "198.51.100.1" }),
+      { ...deps(), rateLimiter: limiter },
+    );
+    expect(response.status).toBe(200);
+    expect(limiter.keys).toEqual(["stt:ip:unknown"]);
+  });
+
+  it("TRUSTED_IP_HEADER: x-forwarded-for なら先頭を偽装しても末尾の値がキーになる", async () => {
+    const limiter = recordingLimiter();
+    const audio = new Blob([new Uint8Array([1])], { type: "audio/webm" });
+    const response = await handleSttTranscribeRequest(
+      multipart(audio, { "x-forwarded-for": "1.2.3.4, 5.6.7.8, 203.0.113.5", "cf-connecting-ip": "198.51.100.1" }),
+      { ...deps(), env: { ...ENV, TRUSTED_IP_HEADER: "x-forwarded-for" }, rateLimiter: limiter },
+    );
+    expect(response.status).toBe(200);
+    expect(limiter.keys).toEqual(["stt:ip:203.0.113.5"]);
   });
 });
