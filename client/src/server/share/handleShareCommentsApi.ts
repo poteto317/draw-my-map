@@ -2,10 +2,8 @@ import { hasOnlyKeys, isRecord } from "@/domain/shared/unknownRecord";
 import type { ShareCommentsScope } from "@/domain/share/shareComment";
 import { SHARE_COMMENT_MAX_BODY_BYTES } from "@/domain/share/shareCommentLimits";
 import type { ShareResult } from "@/domain/share/shareResult";
-import {
-  clientIpFromRequest,
-  type ShareApiDeps,
-} from "@/server/share/handleShareApi";
+import { clientIpFromRequest } from "@/server/clientIp/trustedClientIp";
+import type { ShareApiDeps } from "@/server/share/handleShareApi";
 import { readJsonBody } from "@/server/share/shareBody";
 import { createShareCommentServiceFromApiDeps } from "@/server/share/createShareApiDeps";
 import type {
@@ -44,7 +42,9 @@ function takeWriteRateLimit(
   const limiter =
     deps.commentWriteRateLimiter ?? processShareCommentWriteRateLimiter;
   if (!limiter.take(`comment-write:user:${userId}`)) return false;
-  return limiter.take(`comment-write:ip:${clientIpFromRequest(request)}`);
+  return limiter.take(
+    `comment-write:ip:${clientIpFromRequest(request, deps.trustedClientIp)}`,
+  );
 }
 
 /**
