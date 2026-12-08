@@ -1,6 +1,9 @@
 import { isRecord } from "@/domain/shared/unknownRecord";
 import type { ShareCommenter, ShareSession } from "@/domain/share/shareSession";
-import type { TrustedClientIpConfig } from "@/server/clientIp/trustedClientIp";
+import {
+  clientIpFromRequest,
+  type TrustedClientIpConfig,
+} from "@/server/clientIp/trustedClientIp";
 import { readJsonBody, SHARE_MAX_BODY_BYTES } from "@/server/share/shareBody";
 import type { EmailSender } from "@/server/share/emailSender";
 import type { ShareCommentService } from "@/server/share/shareCommentService";
@@ -233,18 +236,6 @@ export async function handleDeleteShareMap(
   });
 }
 
-/** クライアント識別（CF / 転送ヘッダ）。無いときは unknown で共有窓 */
-export function clientIpFromRequest(request: Request): string {
-  const cf = request.headers.get("cf-connecting-ip")?.trim();
-  if (cf) return cf;
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  return "unknown";
-}
-
 export async function handleViewShare(
   request: Request,
   token: string,
@@ -252,7 +243,7 @@ export async function handleViewShare(
 ): Promise<Response> {
   const limiter = viewLimiter(deps);
   const [ipKey, tokenKey] = shareViewRateKeys(
-    clientIpFromRequest(request),
+    clientIpFromRequest(request, deps.trustedClientIp),
     token,
     deps.tokenSecret,
   );

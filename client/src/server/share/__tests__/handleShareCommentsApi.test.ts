@@ -10,6 +10,7 @@ import {
   SHARE_COMMENT_MAX_THREADS_PER_MAP,
 } from "@/domain/share/shareCommentLimits";
 import type { ShareCommenter, ShareSession } from "@/domain/share/shareSession";
+import type { TrustedClientIpConfig } from "@/server/clientIp/trustedClientIp";
 import type { ShareApiDeps } from "@/server/share/handleShareApi";
 import {
   handleCreateCommentThread,
@@ -64,6 +65,8 @@ const OWNER_COMMENTER: ShareCommenter = {
 const ALICE: ShareCommenter = { userId: ALICE_ID, displayName: "Alice" };
 const BOB: ShareCommenter = { userId: BOB_ID, displayName: "Bob" };
 const STORAGE_ERROR_BODY = { ok: false, reason: "storage-error" };
+// env の読み取り（readTrustedClientIpConfig）はハンドラーのテストに持ち込まず、設定の値を直接渡す
+const TRUST_CF: TrustedClientIpConfig = { kind: "single", header: "cf-connecting-ip" };
 
 function documentJson(): string {
   return serializeMapDocument(
@@ -534,7 +537,10 @@ describe("コメント API: 判定順", () => {
   it("書込みの枠はユーザー → IP の順で取る（一覧では取らない）", async () => {
     const f = await setup();
     const writeLimiter = recordingLimiter();
-    const d = f.deps(AS_ALICE, { commentWriteRateLimiter: writeLimiter });
+    const d = f.deps(AS_ALICE, {
+      commentWriteRateLimiter: writeLimiter,
+      trustedClientIp: TRUST_CF,
+    });
     await handleListCommentThreads(
       jsonRequest("GET"),
       tokenScope(f.mapA.commentToken),
@@ -558,6 +564,57 @@ describe("コメント API: 判定順", () => {
     expect(writeLimiter.keys).toEqual([
       `comment-write:user:${ALICE_ID}`,
       "comment-write:ip:203.0.113.7",
+    ]);
+  });
+
+  it("書込みの IP キーは、設定 cf-connecting-ip なら x-forwarded-for を付けても cf-connecting-ip の値のまま", async () => {
+    const f = await setup();
+    const writeLimiter = recordingLimiter();
+    const d = f.deps(AS_ALICE, {
+      commentWriteRateLimiter: writeLimiter,
+      trustedClientIp: TRUST_CF,
+    });
+    const response = await handleCreateCommentThread(
+      new Request(URL_BASE, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "cf-connecting-ip": "203.0.113.7",
+          "x-forwarded-for": "198.51.100.77",
+        },
+        body: JSON.stringify({ nodeId: 1, body: "x" }),
+      }),
+      tokenScope(f.mapA.commentToken),
+      d,
+    );
+    expect(response.status).toBe(200);
+    expect(writeLimiter.keys).toEqual([
+      `comment-write:user:${ALICE_ID}`,
+      "comment-write:ip:203.0.113.7",
+    ]);
+  });
+
+  it("書込みの IP キーは、既定（none）では cf-connecting-ip・x-forwarded-for を付けても comment-write:ip:unknown", async () => {
+    const f = await setup();
+    const writeLimiter = recordingLimiter();
+    const d = f.deps(AS_ALICE, { commentWriteRateLimiter: writeLimiter });
+    const response = await handleCreateCommentThread(
+      new Request(URL_BASE, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "cf-connecting-ip": "203.0.113.7",
+          "x-forwarded-for": "198.51.100.77",
+        },
+        body: JSON.stringify({ nodeId: 1, body: "x" }),
+      }),
+      tokenScope(f.mapA.commentToken),
+      d,
+    );
+    expect(response.status).toBe(200);
+    expect(writeLimiter.keys).toEqual([
+      `comment-write:user:${ALICE_ID}`,
+      "comment-write:ip:unknown",
     ]);
   });
 
@@ -692,6 +749,44 @@ describe("コメント API: 経路のレート制限", () => {
     const d = f.deps(ANON, { viewRateLimiter: limiter });
     const response = await handleListCommentThreads(
       jsonRequest("GET"),
+      tokenScope(""),
+      d,
+    );
+    expect(response.status).toBe(404);
+    expect(limiter.keys).toEqual(["view:ip:unknown", "view:empty"]);
+  });
+
+  it("トークン経路の読み取り枠は、設定 cf-connecting-ip なら x-forwarded-for を付けても view:ip:<cf-connecting-ip の値>", async () => {
+    const f = await setup();
+    const limiter = recordingLimiter();
+    const d = f.deps(ANON, { viewRateLimiter: limiter, trustedClientIp: TRUST_CF });
+    const response = await handleListCommentThreads(
+      new Request(URL_BASE, {
+        method: "GET",
+        headers: {
+          "cf-connecting-ip": "203.0.113.9",
+          "x-forwarded-for": "198.51.100.99",
+        },
+      }),
+      tokenScope(""),
+      d,
+    );
+    expect(response.status).toBe(404);
+    expect(limiter.keys).toEqual(["view:ip:203.0.113.9", "view:empty"]);
+  });
+
+  it("トークン経路の読み取り枠は、既定（none）では cf-connecting-ip・x-forwarded-for を付けても view:ip:unknown", async () => {
+    const f = await setup();
+    const limiter = recordingLimiter();
+    const d = f.deps(ANON, { viewRateLimiter: limiter });
+    const response = await handleListCommentThreads(
+      new Request(URL_BASE, {
+        method: "GET",
+        headers: {
+          "cf-connecting-ip": "203.0.113.9",
+          "x-forwarded-for": "198.51.100.99",
+        },
+      }),
       tokenScope(""),
       d,
     );

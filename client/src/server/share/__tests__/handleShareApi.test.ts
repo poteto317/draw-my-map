@@ -6,6 +6,7 @@ import {
 } from "@/domain/persistence/mapDocumentCodec";
 import type { ShareSession } from "@/domain/share/shareSession";
 import { tokenHash } from "@/domain/share/tokenHash";
+import type { TrustedClientIpConfig } from "@/server/clientIp/trustedClientIp";
 import {
   handleCreateShareLink,
   handleCreateShareMap,
@@ -23,6 +24,7 @@ import {
   createShareRateLimiter,
   SHARE_OWNER_RATE_LIMIT,
   SHARE_VIEW_RATE_LIMIT,
+  type ShareRateLimiter,
 } from "@/server/share/shareRateLimit";
 import { SHARE_VIEW_CACHE_CONTROL } from "@/server/share/shareResponses";
 import { createMemoryShareCommentStore } from "@/server/share/testing/memoryShareCommentStore";
@@ -36,6 +38,33 @@ import { createTestNode } from "@/testing/createTestNode";
 const OWNER: ShareSession = { userId: "user-1", email: "a@example.com", displayName: null };
 const OTHER: ShareSession = { userId: "user-2", email: "b@example.com", displayName: null };
 const SECRET = "test-token-secret";
+// env の読み取り（readTrustedClientIpConfig）はハンドラーのテストに持ち込まず、設定の値を直接渡す
+const TRUST_CF: TrustedClientIpConfig = { kind: "single", header: "cf-connecting-ip" };
+
+/** take に渡ったキーを記録し、判定は元の制限器（1 分 limit 回）へ委ねる */
+function recordingViewLimiter(limit: number): ShareRateLimiter & { keys: string[] } {
+  const inner = createShareRateLimiter({ limit, windowMs: 60_000 });
+  const keys: string[] = [];
+  return {
+    keys,
+    take(key) {
+      keys.push(key);
+      return inner.take(key);
+    },
+    size: () => inner.size(),
+  };
+}
+
+function ipKeys(limiter: { keys: string[] }): string[] {
+  return limiter.keys.filter((key) => key.startsWith("view:ip:"));
+}
+
+function viewRequest(token: string, headers: Record<string, string>): Request {
+  return new Request(`http://localhost/api/share/view/${token}`, {
+    method: "GET",
+    headers,
+  });
+}
 
 function validDocumentJson(): string {
   return serializeMapDocument(
@@ -488,51 +517,109 @@ describe("Share API 契約", () => {
   });
 
   it("view API は異なるトークンでも同一 IP ならレート制限する", async () => {
-    const viewRateLimiter = createShareRateLimiter({ limit: 1, windowMs: 60_000 });
+    const viewRateLimiter = recordingViewLimiter(1);
+    const d = deps({ viewRateLimiter, trustedClientIp: TRUST_CF });
+    const first = await handleViewShare(
+      viewRequest("tok-a", { "cf-connecting-ip": "203.0.113.10" }),
+      "tok-a",
+      d,
+    );
+    expect(first.status).toBe(404);
+    const second = await handleViewShare(
+      viewRequest("tok-b", { "cf-connecting-ip": "203.0.113.10" }),
+      "tok-b",
+      d,
+    );
+    expect(second.status).toBe(429);
+    expect(await second.json()).toEqual({ ok: false, reason: "rate-limited" });
+    expect(ipKeys(viewRateLimiter)).toEqual([
+      "view:ip:203.0.113.10",
+      "view:ip:203.0.113.10",
+    ]);
+  });
+
+  it("view API は IP が違えば別バケット（token 単位制限は維持）", async () => {
+    const viewRateLimiter = recordingViewLimiter(1);
+    const d = deps({ viewRateLimiter, trustedClientIp: TRUST_CF });
+    const a = await handleViewShare(
+      viewRequest("tok-a", { "cf-connecting-ip": "203.0.113.1" }),
+      "tok-a",
+      d,
+    );
+    expect(a.status).toBe(404);
+    // トークンも変え、IP の枠だけで許可／429 が決まるようにする
+    const b = await handleViewShare(
+      viewRequest("tok-b", { "cf-connecting-ip": "203.0.113.2" }),
+      "tok-b",
+      d,
+    );
+    expect(b.status).toBe(404);
+    // 新しい IP でも、同じトークン（tok-a）は token 側の枠で 429
+    const c = await handleViewShare(
+      viewRequest("tok-a", { "cf-connecting-ip": "203.0.113.3" }),
+      "tok-a",
+      d,
+    );
+    expect(c.status).toBe(429);
+    expect(ipKeys(viewRateLimiter)).toEqual([
+      "view:ip:203.0.113.1",
+      "view:ip:203.0.113.2",
+      "view:ip:203.0.113.3",
+    ]);
+  });
+
+  it("view API は既定（none）では cf-connecting-ip・x-forwarded-for を毎回変えても同じ IP の枠に当たり 429", async () => {
+    const viewRateLimiter = recordingViewLimiter(1);
     const d = deps({ viewRateLimiter });
     const first = await handleViewShare(
-      new Request("http://localhost/api/share/view/tok-a", {
-        method: "GET",
-        headers: { "cf-connecting-ip": "203.0.113.10" },
+      viewRequest("tok-a", {
+        "cf-connecting-ip": "203.0.113.21",
+        "x-forwarded-for": "198.51.100.31",
       }),
       "tok-a",
       d,
     );
     expect(first.status).toBe(404);
     const second = await handleViewShare(
-      new Request("http://localhost/api/share/view/tok-b", {
-        method: "GET",
-        headers: { "cf-connecting-ip": "203.0.113.10" },
+      viewRequest("tok-b", {
+        "cf-connecting-ip": "203.0.113.22",
+        "x-forwarded-for": "198.51.100.32",
       }),
       "tok-b",
       d,
     );
     expect(second.status).toBe(429);
-    expect(await second.json()).toEqual({ ok: false, reason: "rate-limited" });
+    expect(ipKeys(viewRateLimiter)).toEqual([
+      "view:ip:unknown",
+      "view:ip:unknown",
+    ]);
   });
 
-  it("view API は IP が違えば別バケット（token 単位制限は維持）", async () => {
-    const viewRateLimiter = createShareRateLimiter({ limit: 1, windowMs: 60_000 });
-    const d = deps({ viewRateLimiter });
-    const a = await handleViewShare(
-      new Request("http://localhost/api/share/view/same-tok", {
-        method: "GET",
-        headers: { "cf-connecting-ip": "203.0.113.1" },
+  it("view API は設定 cf-connecting-ip なら x-forwarded-for だけを変えても同じ IP の枠に当たり 429", async () => {
+    const viewRateLimiter = recordingViewLimiter(1);
+    const d = deps({ viewRateLimiter, trustedClientIp: TRUST_CF });
+    const first = await handleViewShare(
+      viewRequest("tok-a", {
+        "cf-connecting-ip": "203.0.113.10",
+        "x-forwarded-for": "198.51.100.41",
       }),
-      "same-tok",
+      "tok-a",
       d,
     );
-    expect(a.status).toBe(404);
-    const b = await handleViewShare(
-      new Request("http://localhost/api/share/view/same-tok", {
-        method: "GET",
-        headers: { "cf-connecting-ip": "203.0.113.2" },
+    expect(first.status).toBe(404);
+    const second = await handleViewShare(
+      viewRequest("tok-b", {
+        "cf-connecting-ip": "203.0.113.10",
+        "x-forwarded-for": "198.51.100.42",
       }),
-      "same-tok",
+      "tok-b",
       d,
     );
-    // 同一 tokenHash なので IP が違っても token 側で 429
-    expect(b.status).toBe(429);
+    expect(second.status).toBe(429);
+    expect(ipKeys(viewRateLimiter)).toEqual([
+      "view:ip:203.0.113.10",
+      "view:ip:203.0.113.10",
+    ]);
   });
 
   it("d1/r2 は deps 経由で注入され、store 未指定時に createCloudflareShareStore 経路を使う", async () => {

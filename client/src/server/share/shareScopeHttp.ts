@@ -1,9 +1,7 @@
 import type { ShareCommentsScope } from "@/domain/share/shareComment";
 import type { ShareResult } from "@/domain/share/shareResult";
-import {
-  clientIpFromRequest,
-  type ShareApiDeps,
-} from "@/server/share/handleShareApi";
+import { clientIpFromRequest } from "@/server/clientIp/trustedClientIp";
+import type { ShareApiDeps } from "@/server/share/handleShareApi";
 import {
   processShareOwnerRateLimiter,
   processShareViewRateLimiter,
@@ -42,7 +40,7 @@ export async function takeScopeRateLimit(
   if (scope.kind === "token") {
     const limiter = deps.viewRateLimiter ?? processShareViewRateLimiter;
     const [ipKey, tokenKey] = shareViewRateKeys(
-      clientIpFromRequest(request),
+      clientIpFromRequest(request, deps.trustedClientIp),
       scope.token,
       deps.tokenSecret,
     );
