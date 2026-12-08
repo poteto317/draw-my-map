@@ -152,6 +152,7 @@ async function setup(): Promise<Fixture> {
       r2: clients.r2,
       tokenSecret: SECRET,
       publicOrigin: "http://localhost:3000",
+      trustedClientIp: { kind: "none" },
       store,
       commentStore,
       notificationStore,

@@ -173,4 +173,19 @@ describe.each(routes)("%s %s", (method, path, route, handler, handlerParams) => 
       publicOrigin: "https://maps.example.test",
     }));
   });
+
+  it("passes trustedClientIp read from TRUSTED_IP_HEADER to the handler", async () => {
+    jest.replaceProperty(process, "env", {
+      ...configuredEnv,
+      TRUSTED_IP_HEADER: "cf-connecting-ip",
+    });
+    const request = new Request(new URL(path, "https://maps.example.test"), { method });
+    jest.mocked(handler).mockResolvedValue(new Response("handler result", { status: 202 }));
+
+    await route(request, context);
+
+    expect(handler).toHaveBeenCalledWith(request, ...handlerParams, expect.objectContaining({
+      trustedClientIp: { kind: "single", header: "cf-connecting-ip" },
+    }));
+  });
 });

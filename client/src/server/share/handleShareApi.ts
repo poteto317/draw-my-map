@@ -1,5 +1,6 @@
 import { isRecord } from "@/domain/shared/unknownRecord";
 import type { ShareCommenter, ShareSession } from "@/domain/share/shareSession";
+import type { TrustedClientIpConfig } from "@/server/clientIp/trustedClientIp";
 import { readJsonBody, SHARE_MAX_BODY_BYTES } from "@/server/share/shareBody";
 import type { EmailSender } from "@/server/share/emailSender";
 import type { ShareCommentService } from "@/server/share/shareCommentService";
@@ -41,6 +42,8 @@ export type ShareApiDeps = {
   r2: R2Client;
   tokenSecret: string;
   publicOrigin: string;
+  /** レート制限のクライアント IP の取り出し方（TRUSTED_IP_HEADER）。渡し忘れを型で防ぐため必須（L-060） */
+  trustedClientIp: TrustedClientIpConfig;
   /** テスト用。省略時は d1+r2 から生成 */
   store?: ShareStore;
   /** テスト用。省略時は d1 から生成 */
