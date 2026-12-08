@@ -86,6 +86,7 @@ type Fixture = {
     commenter: ShareCommenter | null;
     commentStore?: ShareCommentStore;
     store?: ShareStore;
+    emailLinkOrigin?: string | null;
   }): ShareCommentService;
 };
 
@@ -163,7 +164,11 @@ async function setup(
         tokenSecret: SECRET,
         getSession: async () => ctx.session,
         getCommenter: async () => ctx.commenter,
-        publicOrigin: "http://localhost:3000",
+        // キーがあれば undefined を明示しても既定値へ倒さない（undefined のケースのテストのため）
+        emailLinkOrigin:
+          "emailLinkOrigin" in ctx
+            ? ctx.emailLinkOrigin
+            : "http://localhost:3000",
         nowIso: now,
         createId: () => `c-${++idSeq}`,
       });
@@ -374,6 +379,43 @@ describe("ShareCommentService.resolveAccess（所有者経路）", () => {
 });
 
 describe("ShareCommentService.resolveAccess（トークン経路）", () => {
+  it.each([
+    ["undefined", undefined],
+    ["null", null],
+  ])("emailLinkOrigin が %s ならトークン経路でも shareUrl は null", async (_label, origin) => {
+    const fx = await setup();
+    const service = fx.service({
+      session: null,
+      commenter: null,
+      emailLinkOrigin: origin,
+    });
+    const result = await service.resolveAccess(tokenScope(fx.mapA), {
+      requireActor: false,
+    });
+    expect(result).toEqual({
+      ok: true,
+      value: expect.objectContaining({ via: "token", shareUrl: null }),
+    });
+  });
+
+  it("emailLinkOrigin があればトークン経路の shareUrl はその origin", async () => {
+    const fx = await setup();
+    const service = fx.service({
+      session: null,
+      commenter: null,
+      emailLinkOrigin: "https://share.example",
+    });
+    const result = await service.resolveAccess(tokenScope(fx.mapA), {
+      requireActor: false,
+    });
+    expect(result).toEqual({
+      ok: true,
+      value: expect.objectContaining({
+        shareUrl: `https://share.example/share/${fx.mapA.commentToken}`,
+      }),
+    });
+  });
+
   it("comment リンク・未ログインの一覧用アクセスは actor null・isOwner false", async () => {
     const fx = await setup();
     const service = fx.service({ session: null, commenter: null });

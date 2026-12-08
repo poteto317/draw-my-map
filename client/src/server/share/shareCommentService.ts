@@ -35,7 +35,7 @@ export type CommentAccess = {
   readonly isOwner: boolean;
   readonly via: "token" | "owner";
   /**
-   * メール内リンク用の絶対 URL。トークン経路のみ `{publicOrigin}/share/{token}`。
+   * メール内リンク用の絶対 URL。トークン経路のみ `{emailLinkOrigin}/share/{token}`。
    * 所有者経路・origin 欠落時は null（リンク行省略）。
    */
   readonly shareUrl: string | null;
@@ -49,8 +49,11 @@ export type ShareCommentServiceDeps = {
   tokenSecret: string;
   getSession: () => Promise<ShareSession>;
   getCommenter: () => Promise<ShareCommenter | null>;
-  /** トークン経路の shareUrl 組み立て用。無ければ shareUrl は null */
-  publicOrigin?: string;
+  /**
+   * 通知メールのリンク用。env だけで決めた origin（リクエストの Host 由来の値を渡さない）。
+   * 無ければトークン経路でも shareUrl は null
+   */
+  emailLinkOrigin?: string | null;
   nowIso?: () => string;
   createId?: () => string;
 };
@@ -169,11 +172,13 @@ function toThreadView(
 }
 
 function buildTokenShareUrl(
-  publicOrigin: string | undefined,
+  emailLinkOrigin: string | null | undefined,
   token: string,
 ): string | null {
-  if (typeof publicOrigin !== "string" || publicOrigin.length === 0) return null;
-  return `${publicOrigin.replace(/\/$/, "")}/share/${token}`;
+  if (typeof emailLinkOrigin !== "string" || emailLinkOrigin.length === 0) {
+    return null;
+  }
+  return `${emailLinkOrigin.replace(/\/$/, "")}/share/${token}`;
 }
 
 export function createShareCommentService(
@@ -188,7 +193,7 @@ export function createShareCommentService(
     tokenSecret,
     getSession,
     getCommenter,
-    publicOrigin,
+    emailLinkOrigin,
   } = deps;
 
   async function resolveTokenAccess(
@@ -213,7 +218,7 @@ export function createShareCommentService(
         actor: toActor(commenter),
         isOwner: commenter !== null && commenter.userId === map.ownerUserId,
         via: "token",
-        shareUrl: buildTokenShareUrl(publicOrigin, token),
+        shareUrl: buildTokenShareUrl(emailLinkOrigin, token),
       },
     };
   }

@@ -44,7 +44,16 @@ export type ShareApiDeps = {
   d1: D1Client;
   r2: R2Client;
   tokenSecret: string;
+  /**
+   * 共有リンクの発行 URL 用（発行した本人への応答に入る）。
+   * リクエストの origin へフォールバックしうるので、メールなど第三者へ届く URL には使わない（emailLinkOrigin を使う）。
+   */
   publicOrigin: string;
+  /**
+   * 通知メールのリンク用。env だけで決めた origin（readSharePublicOriginFromEnv）。
+   * 無ければ null でリンクの行を省く。渡し忘れを型で防ぐため必須（L-060）
+   */
+  emailLinkOrigin: string | null;
   /** レート制限のクライアント IP の取り出し方（TRUSTED_IP_HEADER）。渡し忘れを型で防ぐため必須（L-060） */
   trustedClientIp: TrustedClientIpConfig;
   /** テスト用。省略時は d1+r2 から生成 */

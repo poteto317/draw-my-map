@@ -1567,7 +1567,7 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
           tokenSecret: SECRET,
           getSession: async () => OWNER_SESSION,
           getCommenter: async () => ctx.commenter,
-          publicOrigin: "http://localhost:3000",
+          emailLinkOrigin: "http://localhost:3000",
           nowIso: () =>
             `2026-11-30T12:00:${String(time++).padStart(2, "0")}.000Z`,
           createId: () => `c-${++idSeq}`,
