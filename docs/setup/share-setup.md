@@ -255,7 +255,7 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 
    | Worker 秘密 | Next（`.env.local`） | 意味 |
    |-------------|----------------------|------|
-   | `TICKET_SECRET` | `CF_COLLAB_TICKET_SECRET`（空なら `AUTH_SECRET`） | 参加チケットの署名・検証。**両方で同じ値** |
+   | `TICKET_SECRET` | `CF_COLLAB_TICKET_SECRET` | 参加チケットの署名・検証。**両方で同じ値** |
    | `SERVICE_SECRET` | `CF_COLLAB_SERVICE_SECRET` | Next → Worker 管理 API（seed／export／connections）の共有秘密。**両方で同じ値** |
 
    ```bash
@@ -272,7 +272,14 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
    | `ARTIFACT_EVACUATE_URL` | `https://<app>/api/collab/evacuate` | TTL 退避 POST 先。`Authorization: Bearer SERVICE_SECRET` と `x-collab-session-id`。空 body は拒否（空文書で上書きしない） |
    | `PARTICIPANT_DROP_URL` | `https://<app>/api/collab/drop-participant` | 再接続猶予（120 秒）脱落時の D1 参加者削除。`Authorization: Bearer SERVICE_SECRET` と `x-collab-session-id` / `x-collab-user-id`。クライアント `leave` に依存しない |
 
-   `CF_COLLAB_TICKET_SECRET` が空のときの `AUTH_SECRET` フォールバックは共有トークン（`CF_SHARE_TOKEN_SECRET`）と同型。ローカル開発用。本番では `CF_COLLAB_TICKET_SECRET` を明示し、Worker の `TICKET_SECRET` と同一値にすること。
+   `CF_COLLAB_TICKET_SECRET`・`CF_SHARE_TOKEN_SECRET` が空のときに `AUTH_SECRET` を使うのは、`NODE_ENV` が `development` か `test` のとき（ローカル開発とテスト）だけ。本番では両方を必ず設定し、本番のホストで `NODE_ENV` を `development`・`test` にしない（フォールバックが効いてしまう）。未設定なら共有 API・共同編集 API は 503（`not-configured`）になる。Worker の `TICKET_SECRET` は `CF_COLLAB_TICKET_SECRET` と同一値にし、`AUTH_SECRET` と同じ値にしない。
+
+   **移行の注意**（本番でフォールバックに頼っていた場合）
+
+   - `CF_SHARE_TOKEN_SECRET` を設定せず `AUTH_SECRET` のフォールバックで動かしていた場合、デプロイ後は共有 API が 503 になる。`CF_SHARE_TOKEN_SECRET` を設定する。
+     - 新しいランダムな値にすると、既存の閲覧リンク（トークンの keyed hash を D1 に保存している）は無効になる。既存のリンクを残したい場合は、暫定として、いったん今の `AUTH_SECRET` と同じ値を `CF_SHARE_TOKEN_SECRET` に設定し、後で必ず別のランダムな値へ変えてリンクを発行し直す（同じ値のままにしない）。どちらにするかは運用者が決める。
+   - `CF_COLLAB_TICKET_SECRET` を設定していなかった場合、共同編集 API が 503 になる。共同編集は共有の設定（`CF_SHARE_TOKEN_SECRET` を含む）も必要なので、上の共有の移行も済ませる。新しいランダムな値を `CF_COLLAB_TICKET_SECRET` と Worker の `TICKET_SECRET` の両方に設定する。参加チケットは短命なので、値を変えても既存のデータには影響しない（接続中の参加者は再接続でチケットを取り直す）。Worker の `TICKET_SECRET` に `AUTH_SECRET` と同じ値を置いていた場合は、必ず新しい値へ変える。
+   - 専用の秘密を設定してもデプロイ後に共有 API・共同編集 API が 503 のままなら、秘密が実行環境に届いているか、ほかの必須の env（`CF_SHARE_*`・`CF_COLLAB_WS_ORIGIN`）が揃っているかを確かめる。`NODE_ENV` が `development`・`test` 以外なら `AUTH_SECRET` へは倒れないので、専用の秘密が届いていなければ 503 になる。
 
 ## 5. `.env.local` の作り方
 
@@ -307,7 +314,7 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
    | `CF_SHARE_R2_SECRET_ACCESS_KEY` | R2 シークレット |
    | `CF_SHARE_R2_BUCKET` | R2 バケット名 |
    | `CF_SHARE_R2_ENDPOINT` | R2 の S3 互換エンドポイント URL |
-   | `CF_SHARE_TOKEN_SECRET` | 閲覧トークンの keyed hash 用。**空なら `AUTH_SECRET` を使う** |
+   | `CF_SHARE_TOKEN_SECRET` | 閲覧トークンの keyed hash 用。**本番では必須**（空のとき `AUTH_SECRET` を使うのは開発とテストだけ） |
    | `CF_SHARE_PUBLIC_ORIGIN` | 共有リンク URL の origin（優先）。無ければ `AUTH_URL` → `NEXT_PUBLIC_APP_URL` → リクエスト origin |
 
 4. コメント通知メール（Phase 38 / #89）を送るときは、続けて次も入れます（名前の見本は `client/.env.example`。値はリポジトリに書かない）。空のままでもアプリ内通知は動きます（メールだけ skip）。
@@ -322,7 +329,7 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 
    | 変数 | 意味 |
    |------|------|
-   | `CF_COLLAB_TICKET_SECRET` | 参加チケット署名。**空なら `AUTH_SECRET` を使う**。Worker の `TICKET_SECRET` と同一 |
+   | `CF_COLLAB_TICKET_SECRET` | 参加チケット署名。**本番では必須**（空のとき `AUTH_SECRET` を使うのは開発とテストだけ）。Worker の `TICKET_SECRET` と同一 |
    | `CF_COLLAB_WS_ORIGIN` | 発行する `wsUrl` の origin 正本（`x-forwarded-host` は使わない） |
    | `CF_COLLAB_DO_BINDING` | Durable Object バインディング名（Worker の `COLLAB_ROOM` と揃える） |
    | `CF_COLLAB_SERVICE_SECRET` | Next → collab-worker 管理 API 用。Worker の `SERVICE_SECRET` と同一 |
