@@ -73,6 +73,16 @@ describe("collabConfig", () => {
     ).toBe("ticket");
   });
 
+  it("本番で CF_COLLAB_TICKET_SECRET があっても CF_SHARE_TOKEN_SECRET が無ければ null（共有の設定に依存する）", () => {
+    expect(
+      readCollabEnvConfig({
+        ...productionEnv,
+        CF_SHARE_TOKEN_SECRET: undefined,
+        CF_COLLAB_TICKET_SECRET: "ticket",
+      }),
+    ).toBeNull();
+  });
+
   it("NODE_ENV=test で CF_COLLAB_TICKET_SECRET が無ければ AUTH_SECRET を使う", () => {
     expect(
       readCollabEnvConfig({
