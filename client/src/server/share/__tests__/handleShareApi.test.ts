@@ -68,6 +68,7 @@ function deps(overrides: Partial<ShareApiDeps> & { session?: ShareSession } = {}
     r2: clients.r2,
     tokenSecret: SECRET,
     publicOrigin: "http://localhost:3000",
+    trustedClientIp: { kind: "none" },
     store: createMemoryShareStore(),
     commentStore: createMemoryShareCommentStore(),
     notificationStore: createMemoryShareNotificationStore(),
@@ -544,6 +545,7 @@ describe("Share API 契約", () => {
       r2: clients.r2,
       tokenSecret: SECRET,
       publicOrigin: "http://localhost:3000",
+      trustedClientIp: { kind: "none" },
       // store なし → d1 が呼ばれる
     };
     const response = await handleListShareMaps(

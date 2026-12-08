@@ -2,6 +2,7 @@
 
 import type { ShareCommenter, ShareSession } from "@/domain/share/shareSession";
 import {
+  createShareApiDepsFromEnv,
   createShareCommentServiceFromApiDeps,
   createShareNotificationServiceFromApiDeps,
 } from "@/server/share/createShareApiDeps";
@@ -121,6 +122,7 @@ describe("createShareApiDeps wiring（email・shareUrl）", () => {
         r2: clients.r2,
         tokenSecret: SECRET,
         publicOrigin: "https://app.example",
+        trustedClientIp: { kind: "none" },
         store,
         commentStore,
         notificationStore,
@@ -422,5 +424,47 @@ describe("createShareApiDeps wiring（email・shareUrl）", () => {
     ).toEqual([
       { userId: ALICE_ID, mutedAll: true, emailEnabled: false },
     ]);
+  });
+});
+
+describe("createShareApiDepsFromEnv の trustedClientIp（#104・L-060）", () => {
+  // client/src/app/api/share/__tests__/routes.test.ts の configuredEnv と同じ値
+  const configuredEnv: Record<string, string | undefined> = {
+    NODE_ENV: "test",
+    CF_SHARE_TOKEN_SECRET: "test-token-secret",
+    CF_SHARE_ACCOUNT_ID: "account",
+    CF_SHARE_API_TOKEN: "test-api-token",
+    CF_SHARE_D1_DATABASE_ID: "database",
+    CF_SHARE_R2_ACCESS_KEY_ID: "test-access-key",
+    CF_SHARE_R2_SECRET_ACCESS_KEY: "test-secret-key",
+    CF_SHARE_R2_BUCKET: "bucket",
+    CF_SHARE_R2_ENDPOINT: "https://r2.example.test",
+  };
+
+  it("TRUSTED_IP_HEADER: cf-connecting-ip なら trustedClientIp は single の cf-connecting-ip", () => {
+    const deps = createShareApiDepsFromEnv({
+      ...configuredEnv,
+      TRUSTED_IP_HEADER: "cf-connecting-ip",
+    });
+    expect(deps).not.toBeNull();
+    expect(deps?.trustedClientIp).toEqual({
+      kind: "single",
+      header: "cf-connecting-ip",
+    });
+  });
+
+  it("TRUSTED_IP_HEADER: x-forwarded-for と TRUSTED_PROXY_HOPS: 2 なら forwarded-for の hops 2", () => {
+    const deps = createShareApiDepsFromEnv({
+      ...configuredEnv,
+      TRUSTED_IP_HEADER: "x-forwarded-for",
+      TRUSTED_PROXY_HOPS: "2",
+    });
+    expect(deps?.trustedClientIp).toEqual({ kind: "forwarded-for", hops: 2 });
+  });
+
+  it("TRUSTED_IP_HEADER が無ければ trustedClientIp は none", () => {
+    const deps = createShareApiDepsFromEnv(configuredEnv);
+    expect(deps).not.toBeNull();
+    expect(deps?.trustedClientIp).toEqual({ kind: "none" });
   });
 });

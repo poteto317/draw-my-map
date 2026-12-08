@@ -5,6 +5,7 @@ import {
   type ShareCommenter,
   type ShareSession,
 } from "@/domain/share/shareSession";
+import { readTrustedClientIpConfig } from "@/server/clientIp/trustedClientIp";
 import type { ShareApiDeps } from "@/server/share/handleShareApi";
 import type { EmailSender } from "@/server/share/emailSender";
 import { createResendEmailSender } from "@/server/share/resendEmailSender";
@@ -136,6 +137,7 @@ export function createShareApiDepsFromEnv(
     r2,
     tokenSecret: config.tokenSecret,
     publicOrigin: resolveSharePublicOrigin(env, request),
+    trustedClientIp: readTrustedClientIpConfig(env),
     prefsStore,
     emailStore,
     emailSender,
