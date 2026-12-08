@@ -1,5 +1,5 @@
 import { checkAiAssistRequestOrigin } from "@/server/aiAssist/aiAssistRequestOrigin";
-import { clientIpFromRequest } from "@/server/share/handleShareApi";
+import { clientIpFromRequest, readTrustedClientIpConfig } from "@/server/clientIp/trustedClientIp";
 import type { ShareRateLimiter } from "@/server/share/shareRateLimit";
 import { parseSttMultipartAudio, readSttBodyWithinLimit } from "@/server/stt/sttRequestBody";
 import { readSttAllowedHosts, readSttConfig, STT_MAX_AUDIO_BYTES } from "@/server/stt/sttConfig";
@@ -33,7 +33,8 @@ export async function handleSttTranscribeRequest(request: Request, deps: SttRout
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (contentLength > STT_MAX_AUDIO_BYTES) return errorResponse("too-large", 413);
 
-  if (!deps.rateLimiter.take(`stt:ip:${clientIpFromRequest(request)}`)) {
+  const clientIp = clientIpFromRequest(request, readTrustedClientIpConfig(deps.env));
+  if (!deps.rateLimiter.take(`stt:ip:${clientIp}`)) {
     return errorResponse("rate-limited", 429);
   }
 
