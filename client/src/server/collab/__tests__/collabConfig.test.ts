@@ -7,6 +7,7 @@ import {
 
 const baseShareEnv = {
   AUTH_SECRET: "auth-secret",
+  CF_SHARE_TOKEN_SECRET: "share-secret",
   CF_SHARE_ACCOUNT_ID: "acct",
   CF_SHARE_API_TOKEN: "token",
   CF_SHARE_D1_DATABASE_ID: "db",
@@ -51,5 +52,34 @@ describe("collabConfig", () => {
         CF_COLLAB_TICKET_SECRET: "ticket",
       }),
     ).toBeNull();
+  });
+
+  const productionEnv = {
+    ...baseShareEnv,
+    NODE_ENV: "production",
+    CF_COLLAB_WS_ORIGIN: "wss://collab.example.test",
+  };
+
+  it("本番で CF_COLLAB_TICKET_SECRET が無ければ AUTH_SECRET があっても null（共同編集は無効）", () => {
+    expect(readCollabEnvConfig(productionEnv)).toBeNull();
+  });
+
+  it("本番で CF_COLLAB_TICKET_SECRET があればそれを ticketSecret にする", () => {
+    expect(
+      readCollabEnvConfig({
+        ...productionEnv,
+        CF_COLLAB_TICKET_SECRET: "ticket",
+      })?.ticketSecret,
+    ).toBe("ticket");
+  });
+
+  it("NODE_ENV=test で CF_COLLAB_TICKET_SECRET が無ければ AUTH_SECRET を使う", () => {
+    expect(
+      readCollabEnvConfig({
+        ...baseShareEnv,
+        NODE_ENV: "test",
+        CF_COLLAB_WS_ORIGIN: "wss://collab.example.test",
+      })?.ticketSecret,
+    ).toBe("auth-secret");
   });
 });
