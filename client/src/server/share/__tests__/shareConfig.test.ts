@@ -4,6 +4,7 @@ import {
   isShareEmailDeliveryEnabled,
   readShareEmailEnvConfig,
   readShareEnvConfig,
+  readSharePublicOriginFromEnv,
   resolveSharePublicOrigin,
 } from "@/server/share/shareConfig";
 
@@ -120,6 +121,73 @@ describe("resolveSharePublicOrigin", () => {
       }),
     ).toBe("https://auth.example");
   });
+});
+
+describe("readSharePublicOriginFromEnv", () => {
+  it.each([
+    ["CF_SHARE_PUBLIC_ORIGIN", "https://share.example/"],
+    ["AUTH_URL", "https://auth.example/api/auth"],
+    ["NEXT_PUBLIC_APP_URL", "http://app.example:3000/path"],
+  ])("%s だけがあればその origin を返す（パスと末尾の / を落とす）", (name, value) => {
+    expect(readSharePublicOriginFromEnv({ [name]: value })).toBe(
+      new URL(value).origin,
+    );
+  });
+
+  it.each([
+    ["https://user:pass@share.example:443/x", "https://share.example"],
+    ["HTTPS://SHARE.EXAMPLE", "https://share.example"],
+  ])(
+    "資格情報・パス・既定ポートを返す origin に含めない（第三者宛てメールに出さない）: %s",
+    (value, expected) => {
+      expect(
+        readSharePublicOriginFromEnv({ CF_SHARE_PUBLIC_ORIGIN: value }),
+      ).toBe(expected);
+    },
+  );
+
+  it("3 つともあれば CF_SHARE_PUBLIC_ORIGIN を使う", () => {
+    expect(
+      readSharePublicOriginFromEnv({
+        CF_SHARE_PUBLIC_ORIGIN: "https://share.example",
+        AUTH_URL: "https://auth.example",
+        NEXT_PUBLIC_APP_URL: "https://app.example",
+      }),
+    ).toBe("https://share.example");
+  });
+
+  it("上位が空文字なら次の env を使う", () => {
+    expect(
+      readSharePublicOriginFromEnv({
+        CF_SHARE_PUBLIC_ORIGIN: "",
+        AUTH_URL: "",
+        NEXT_PUBLIC_APP_URL: "https://app.example",
+      }),
+    ).toBe("https://app.example");
+  });
+
+  it.each([
+    ["どれも無い", {}],
+    [
+      "すべて空文字",
+      { CF_SHARE_PUBLIC_ORIGIN: "", AUTH_URL: "", NEXT_PUBLIC_APP_URL: "" },
+    ],
+  ])("%s なら null", (_label, env) => {
+    expect(readSharePublicOriginFromEnv(env)).toBeNull();
+  });
+
+  it.each(["not a url", "foo:bar", "ftp://app.example"])(
+    "最初に見つかった値 %s が使えなければ、後ろに正しい値があっても null",
+    (bad) => {
+      expect(
+        readSharePublicOriginFromEnv({
+          CF_SHARE_PUBLIC_ORIGIN: bad,
+          AUTH_URL: "https://auth.example",
+          NEXT_PUBLIC_APP_URL: "https://app.example",
+        }),
+      ).toBeNull();
+    },
+  );
 });
 
 describe("readShareEnvConfig の tokenSecret", () => {
