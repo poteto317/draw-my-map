@@ -1,6 +1,6 @@
 # Draw My Map API 仕様書
 
-本書は、**Draw My Map** におけるノードアイコン・イラスト生成エンドポイント（`POST /api/illustrations`）の詳細な API 仕様、内部アーキテクチャ、処理パイプライン、クライアント側画像処理、および本番公開に向けた運用・セキュリティ考慮事項をまとめた技術仕様書です。9〜19章ではクライアントAPIを、20章では AI 支援のエンドポイント（`/api/ai-assist/*`）、21章では学習と復習（Phase 35）のクライアント API、22章では共有コメントと変更通知（Phase 38）の API、23章ではサーバー STT（かんばん #60・`/api/stt/*`）を扱います。
+本書は、**Draw My Map** におけるノードアイコン・イラスト生成エンドポイント（`POST /api/illustrations`）の詳細な API 仕様、内部アーキテクチャ、処理パイプライン、クライアント側画像処理、および本番公開に向けた運用・セキュリティ考慮事項をまとめた技術仕様書です。9〜19章ではクライアントAPIを、20章では AI 支援のエンドポイント（`/api/ai-assist/*`）、21章では学習と復習（Phase 35）のクライアント API、22章では共有コメントと変更通知（Phase 38）の API、23章ではサーバー STT（かんばん #60・`/api/stt/*`）を扱います。なお 7.3 節は、共有（22 章）と STT（23 章）にも共通する、レート制限のクライアント IP の設定（`TRUSTED_IP_HEADER`・`TRUSTED_PROXY_HOPS`）の正本です。
 
 ---
 
@@ -423,6 +423,7 @@ export type IllustrationErrorKind =
    - 想定外のオリジンからの呼び出しを遮断するため、Same-Origin ポリシーの適用や `Origin` / `Referer` ヘッダーの厳格な検証を行います。
 3. **レートリミット（Rate Limiting）の導入**:
    - API の連打による無料枠・課金枠の枯渇を防ぐため、IP アドレスまたはユーザー ID 単位でのレート制限を設けます。
+   - IP をキーにするときは、7.3 節の `TRUSTED_IP_HEADER` を設定します。
    - 推奨実装: Upstash Redis（`@upstash/ratelimit`）や Cloudflare WAF / Rate Limiting ルールによる制御（例: 1 ユーザーあたり 1 分間に 3 回まで）。
 4. **リクエストボディサイズの厳格な制限**:
    - 巨大な JSON ボディによる過負荷を防止するため、Next.js の設定またはリバースプロキシでリクエストサイズ上限（例: 10KB）を設定します。
@@ -441,6 +442,32 @@ export type IllustrationErrorKind =
 - 無料枠（10,000 Neurons）はプロジェクト単位ではなく **Cloudflare アカウント全体**で共有されます。他の Workers AI プロジェクトと併用している場合、利用枠の圧迫が早まります。
 - NSFW 再試行が発生した場合、試行した回数分（最大 3 回）の Neurons が消費されます。
 - クォータを使い切ると HTTP 429 が返却され、ユーザーにはリセット時刻（0:00 UTC）までイラスト生成が制限される旨が表示されます。
+
+### 7.3 レート制限に使うクライアント IP（`TRUSTED_IP_HEADER`・`TRUSTED_PROXY_HOPS`）
+
+経路ごとの設定の正本はこの節です（ほかの文書はこの節を参照します）。
+
+- IP をキーにするレート制限は、共有の閲覧 API（`view:ip:<ip>`）、コメント系のトークン経路の読み取り枠（閲覧 API と同じ枠）、コメントの書き込み（`comment-write:ip:<ip>`）、サーバー STT（`stt:ip:<ip>`）です。キーと回数は 22.6 節・23.2 節を参照します。`<ip>` は `client/src/server/clientIp/trustedClientIp.ts` の `clientIpFromRequest` が、次の設定に従って取り出します。
+- **`TRUSTED_IP_HEADER` が未設定なら、どの転送ヘッダーも信頼せず、全員が `unknown` の 1 つの枠を共有します。** ローカルの単一利用者では問題になりませんが、公開すると 1 人の連打で全員が 429 になります。**公開するときは必ず設定します。**
+- ヘッダーを信頼してよいのは、アプリ（`next start` のポート）へ直接つなげず、そのヘッダーを付ける（上書きする）プロキシだけを通る経路にしたときだけです。直接つなげる経路があると、クライアントがヘッダーを付けて IP を偽装できます。
+- 設定値の規則:
+  - `TRUSTED_IP_HEADER`: `cf-connecting-ip`・`x-real-ip`・`x-forwarded-for` のどれか（前後の空白を除き、大文字小文字は問いません）。空・空白だけは未設定と同じです。それ以外の値は、どのヘッダーも信頼しない扱い（全員が `unknown`）になります。
+  - `cf-connecting-ip`・`x-real-ip`: ヘッダーの値の全体を 1 つの IP として読みます（カンマを含むなど、IP の形でなければ `unknown`）。
+  - `x-forwarded-for`: カンマで区切った項目の**末尾から** `TRUSTED_PROXY_HOPS` 番目を読みます（1 が末尾）。先頭はクライアントが自由に書けるので読みません。項目が足りない・選んだ項目が空のときは `unknown` です（先頭側へは戻りません）。
+  - `TRUSTED_PROXY_HOPS`: `TRUSTED_IP_HEADER=x-forwarded-for` のときだけ読みます。既定は 1。前後の空白を除いて 1 以上 10 以下の 10 進の整数だけを受け付け、それ以外（`0`・負・小数・数字以外・11 以上）は、既定の 1 へ戻さず、どのヘッダーも信頼しない扱いになります。
+  - 取り出した値は IP の形（IPv4・IPv6）かを確かめ、IPv6 は小文字にそろえます。IPv6 はアドレス単位（/128）で枠を数えるため、同じ /64 の中でアドレスを変え続けるクライアントは枠を分けられます（既知の制限。/64 への丸めは行っていません）。ヘッダーの値は、ポートや角かっこを付けない IP そのものである必要があります（`203.0.113.1:443`・`[2001:db8::1]` のようにプロキシがポートや角かっこを付けて書く構成では、全員が `unknown` になります）。
+- 経路ごとの設定（本番の配信経路は未定です。経路を決めたら、その行の前提を実地で確かめてから設定します）:
+
+| 経路 | `TRUSTED_IP_HEADER` | `TRUSTED_PROXY_HOPS` | 前提・注意 |
+|---|---|---|---|
+| ローカル（`npm run dev`・`next start` を手元だけで使う） | 未設定 | — | 全員 `unknown`。利用者が 1 人なので問題ない |
+| `next start` をそのまま公開（プロキシ無し） | 未設定 | — | 信頼できるヘッダーが無い（Next は XFF が無いときだけ接続元で埋め、クライアントの XFF は残す）。全員 `unknown` の 1 つの枠になる。この形での公開は勧めない |
+| 1 段のリバースプロキシ（nginx など）→ Node | `x-real-ip`（`proxy_set_header X-Real-IP $remote_addr;`）または `x-forwarded-for` | XFF なら `1`（`$proxy_add_x_forwarded_for`） | Node のポートをプロキシ以外から到達できないようにする（`127.0.0.1` で待ち受けるなど） |
+| Cloudflare のプロキシ → Node | `cf-connecting-ip` または `x-forwarded-for` | XFF なら `1` | オリジンへの接続を Cloudflare の IP に限る。限らないと直接つないで偽装できる（Cloudflare 公式）。クライアントが付けた `CF-Connecting-IP` を Cloudflare が上書きするかは公式に明記が無い（未確認） |
+| Cloudflare Tunnel（`cloudflared`）→ Node | `cf-connecting-ip`（勧める） | — | Node のポートを `cloudflared` 以外から到達できないようにする（`127.0.0.1` で待ち受けるなど）。Tunnel 経由での `X-Forwarded-For` の扱い（`cloudflared` が足すか、段数がいくつになるか）は未確認なので、`x-forwarded-for` は使わず `cf-connecting-ip` を勧める。採用時に実地で確かめる |
+| Cloudflare → nginx → Node | `x-forwarded-for` | `2`（Cloudflare が足した値の後に nginx が足す） | nginx が Cloudflare からの接続だけを受け、Node へは nginx だけがつなげること。段数は実環境のヘッダーを見て確かめる |
+| Cloudflare Workers 上の OpenNext | `cf-connecting-ip` | — | Workers へのリクエストに Cloudflare が付ける値を使う想定。クライアントが付けた値の扱いは未確認なので、採用時に実地で確かめる。`node:net` の `isIP` が Workers で使えるかも未確認（採用時に確かめる） |
+| Vercel | 未確認 | 未確認 | ヘッダーの仕様を確かめていない。採用するときに調べて表を更新する |
 
 ---
 
@@ -1368,6 +1395,7 @@ view リンクや未ログインの書込みは 2 で止まるので、書込み
 | 所有者経路（読み・書き） | `owner:<userId>`（`processShareOwnerRateLimiter`） | `SHARE_OWNER_RATE_LIMIT`（1 分 60 回） |
 | 書込み（両経路に追加） | `comment-write:user:<userId>` と `comment-write:ip:<ip>`（`processShareCommentWriteRateLimiter`） | `SHARE_COMMENT_WRITE_RATE_LIMIT`（1 分 20 回） |
 
+- `<ip>` は `clientIpFromRequest`（`client/src/server/clientIp/trustedClientIp.ts`）が `TRUSTED_IP_HEADER` に従って取り出す値です。未設定なら `unknown`（全員で 1 つの枠。7.3 節）。
 - 平文トークンをレートキー・ログ・エラー文言に載せない（`tokenHash` を使う）。
 - 本文サイズは `readShareBodyWithinLimit(request, SHARE_COMMENT_MAX_BODY_BYTES)`（16 KiB）。
 
@@ -1392,6 +1420,7 @@ export function createShareCommentsApiClient(fetchImpl?: typeof fetch): ShareCom
 
 ### 22.8 関連ソース
 
+- `client/src/server/clientIp/trustedClientIp.ts`（レート制限のクライアント IP の取り出し。#104）
 - `client/src/server/share/`（`shareCommentStore.ts`・`shareCommentService.ts`・`shareNotificationStore.ts`・`shareNotificationService.ts`・`shareNotificationPrefsStore.ts`・`handleShareCommentsApi.ts`・`handleShareNotificationsApi.ts`・`handleShareNotificationPrefsApi.ts`・`resolveShareLinkByToken.ts`・`loadCurrentShareDocument.ts`・`testing/memoryShareCommentStore.ts`・`testing/memoryShareNotificationStore.ts`・`testing/memoryShareNotificationPrefsStore.ts`、変更 `shareService.ts`・`handleShareApi.ts`・`shareResponses.ts`・`shareRateLimit.ts`・`createShareApiDeps.ts`）
 - `client/src/app/api/share/view/[token]/comment-threads/**`・`view/[token]/comments/[commentId]/route.ts`・`view/[token]/comment-participants/route.ts`・`view/[token]/notifications/**`・`view/[token]/notification-prefs/route.ts`・`maps/[id]/comment-threads/**`・`maps/[id]/comments/[commentId]/route.ts`・`maps/[id]/comment-participants/route.ts`・`maps/[id]/notifications/**`・`maps/[id]/notification-prefs/route.ts`
 - `client/src/services/share/shareCommentsApiClient.ts`・`shareNotificationsApiClient.ts`、変更 `shareApiClient.ts`・`d1Client.ts`
@@ -1476,7 +1505,7 @@ POST /api/stt/transcribe
    - `Sec-Fetch-Site`・`Origin` の扱いは AI 支援（20.2 節 0）と同型。
    - POST だけ: `Content-Type` のメディア型が **`multipart/form-data` でない** → 403 `forbidden`。
 1. **サイズ（先読み）**: `Content-Length` が 25 MiB 超 → 413 `too-large`（本文を読まない）。
-2. **レート制限**: 同一 IP 相当キーで **20 回／分**（`STT_RATE_LIMIT`）。超過 → 429 `rate-limited`。
+2. **レート制限**: 同一 IP 相当キー（`stt:ip:<ip>`。`<ip>` の取り出しは 7.3 節。未設定なら全員が 1 つの枠）で **20 回／分**（`STT_RATE_LIMIT`）。超過 → 429 `rate-limited`。
 3. **設定**: `readSttConfig(env)` が `null` → 503 `not-configured`。
 4. **本文読込**: `request.body` を 25 MiB まで読み、超過で打ち切り → 413 `too-large`。読込失敗 → 400 `invalid-request`。
 5. **multipart 解析**: `audio` フィールドが無い・文字列・解析失敗 → 400 `invalid-request`。
@@ -1502,11 +1531,13 @@ POST /api/stt/transcribe
 
 - `/api/stt/*` には **認証はありません**（ローカル利用の前提）。`OPENAI_API_KEY` を設定したまま公開 URL にデプロイすると、許可した `Host` を名乗る呼び出しで Whisper を消費できます。
 - 送信元の確認はブラウザからの別サイト呼び出しと DNS rebinding を拒むためのもので、`curl` などの直接呼び出しは止めません。
+- 公開するときは `TRUSTED_IP_HEADER` を設定します。未設定なら、レート制限の IP は全員が `unknown` の 1 つの枠になります（7.3 節）。
 - 音声・文字起こし結果は **永続保存しません**（処理後破棄）。
 
 ### 23.5 関連ソース
 
 - `client/src/server/stt/*`（`sttConfig.ts`・`sttErrors.ts`・`openaiWhisperTranscriber.ts`・`handleSttRequest.ts`・`createSttRouteDeps.ts`）
+- `client/src/server/clientIp/trustedClientIp.ts`（レート制限のクライアント IP の取り出し。#104）
 - `client/src/app/api/stt/status/route.ts`・`transcribe/route.ts`
 - `client/src/services/stt/sttClient.ts`
 - `client/src/domain/voice/serverSttSession.ts`・`voiceInputAvailability.ts`

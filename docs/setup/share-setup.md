@@ -327,7 +327,9 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
    | `CF_COLLAB_DO_BINDING` | Durable Object バインディング名（Worker の `COLLAB_ROOM` と揃える） |
    | `CF_COLLAB_SERVICE_SECRET` | Next → collab-worker 管理 API 用。Worker の `SERVICE_SECRET` と同一 |
 
-6. 開発サーバーを起動し直します（`npm run dev`）。環境変数は起動時に読みます。
+6. 公開するときは、`TRUSTED_IP_HEADER`（`x-forwarded-for` にするときは必要に応じて `TRUSTED_PROXY_HOPS` も）を入れます（名前の見本は `client/.env.example`）。ローカルでは空のままでかまいません（全員が 1 つのレート制限の枠を共有します）。値は経路によって違うので、`docs/specifications/api.md` の 7.3 節の表を見て決めます。
+
+7. 開発サーバーを起動し直します（`npm run dev`）。環境変数は起動時に読みます。
 
 注意:
 
