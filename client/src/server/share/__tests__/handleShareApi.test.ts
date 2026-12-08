@@ -97,6 +97,7 @@ function deps(overrides: Partial<ShareApiDeps> & { session?: ShareSession } = {}
     r2: clients.r2,
     tokenSecret: SECRET,
     publicOrigin: "http://localhost:3000",
+    emailLinkOrigin: null,
     trustedClientIp: { kind: "none" },
     store: createMemoryShareStore(),
     commentStore: createMemoryShareCommentStore(),
@@ -632,6 +633,7 @@ describe("Share API 契約", () => {
       r2: clients.r2,
       tokenSecret: SECRET,
       publicOrigin: "http://localhost:3000",
+      emailLinkOrigin: null,
       trustedClientIp: { kind: "none" },
       // store なし → d1 が呼ばれる
     };
