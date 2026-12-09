@@ -6,7 +6,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     ignore:
-      # @types/node は実行に使う Node（ルートの .nvmrc）のメジャーに合わせるため、メジャー更新は無視する（L-1538）。
+      # @types/node は実行に使う Node（ルートの .nvmrc）のメジャーに合わせるため、メジャー更新は無視する。
       # メジャーは Node と一緒に手で上げる。手順は docs/development/developer-guide.md の「1.1 必要なもの」を参照。
       - dependency-name: "@types/node"
         update-types:
