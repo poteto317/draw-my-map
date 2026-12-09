@@ -15,6 +15,10 @@ Draw My Map の開発に新しく参加する人が、最初の変更を安全�
 ### 1.1 必要なもの
 
 - Node.js 24（リポジトリのルートの `.nvmrc`。CI と同じ）と npm 10 以上
+- Node のメジャーを上げるときは、次のとおりに揃えます。
+  - 揃える場所: ルートの `.nvmrc`、`client/package.json` と `collab-worker/package.json` の `engines.node`、`client/package.json` の `@types/node`、この節の Node.js の版、`README.md` と `collab-worker/README.md` の Node.js の行。
+  - 漏れの確認: `grep -rnE --exclude-dir=node_modules --exclude-dir=superpowers 'Node\.js(\*\*:)? 2' --include='*.md' .`（`README.md` は `**Node.js**: 24` と書いているため、この形で探します）。
+  - Dependabot: `.github/dependabot.yml` の `@types/node` のメジャー更新の `ignore` は、Node のメジャーを上げた後もそのまま残します（理由は同ファイルのコメント）。
 - アプリ本体はすべて `client/` にあります。npm のコマンドは `client/` で実行します。
 
 ```bash
