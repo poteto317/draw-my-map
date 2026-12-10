@@ -50,4 +50,32 @@ describe("pixiVisibilityTarget", () => {
 
     expect(edge.eventMode).toBe("none");
   });
+
+  it("破棄済みnodeのtargetは各setterを呼んでも例外を出さず何も変更しない", () => {
+    const container = {
+      alpha: 1, visible: true, eventMode: "static", cursor: "pointer", destroyed: true,
+    } as unknown as Container;
+    const target = createNodeVisibilityTarget("node:1", container);
+
+    expect(() => {
+      target.setOpacity(0.1);
+      target.setInteractive(false);
+      target.setRendered(false);
+    }).not.toThrow();
+    expect(container).toMatchObject({ alpha: 1, visible: true, eventMode: "static", cursor: "pointer" });
+  });
+
+  it("破棄済みedgeのtargetは各setterを呼んでも例外を出さず何も変更しない", () => {
+    const edge = {
+      alpha: 1, visible: true, eventMode: "static", destroyed: true,
+    } as unknown as Graphics;
+    const target = createEdgeVisibilityTarget("edge:2", edge);
+
+    expect(() => {
+      target.setOpacity(0.1);
+      target.setInteractive(true);
+      target.setRendered(false);
+    }).not.toThrow();
+    expect(edge).toMatchObject({ alpha: 1, visible: true, eventMode: "static" });
+  });
 });

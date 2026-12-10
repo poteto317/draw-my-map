@@ -8,13 +8,16 @@ export function createNodeVisibilityTarget(
   return {
     key,
     setOpacity: (value) => {
+      if (container.destroyed) return;
       container.alpha = value;
     },
     setInteractive: (enabled) => {
+      if (container.destroyed) return;
       container.eventMode = enabled ? "static" : "none";
       container.cursor = enabled ? "pointer" : "default";
     },
     setRendered: (rendered) => {
+      if (container.destroyed) return;
       container.visible = rendered;
     },
   };
@@ -27,12 +30,15 @@ export function createEdgeVisibilityTarget(
   return {
     key,
     setOpacity: (value) => {
+      if (edge.destroyed) return;
       edge.alpha = value;
     },
     setInteractive: () => {
+      if (edge.destroyed) return;
       edge.eventMode = "none";
     },
     setRendered: (rendered) => {
+      if (edge.destroyed) return;
       edge.visible = rendered;
     },
   };
