@@ -1,36 +1,33 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { ConflictState } from "@/domain/mapLibrary/mapConflict";
 import { isAutoSaveFailedNotice } from "@/domain/mapLibrary/mapLibraryMessages";
 import {
   createMapDocument,
-  parseMapDocumentJsonWithVersion,
   serializeMapDocument,
 } from "@/domain/persistence/mapDocumentCodec";
 import { mapDocumentOptionsFromState } from "@/domain/persistence/mapDocumentState";
-import type { MapSaveStatus } from "@/domain/persistence/mapSaveStatus";
+import {
+  hasPendingContentEdits,
+  resolveConfirmedContentRevision,
+  type MapSaveStatus,
+} from "@/domain/persistence/mapSaveStatus";
 import { useMapConflictController } from "@/hooks/useMapConflictController";
 import { useMapFilePersistence } from "@/hooks/useMapFilePersistence";
 import type { MapLibraryOperationResult } from "@/hooks/useMapLibrary";
-import { useMapStoragePersistence } from "@/hooks/useMapStoragePersistence";
+import { useMapStorageAutoSave } from "@/hooks/useMapStorageAutoSave";
+import { useMapStorageRestoration } from "@/hooks/useMapStorageRestoration";
 import type { MapDocumentResult } from "@/types/mapDocument";
 import type { MapStorageSession } from "@/types/mapStorageSession";
-import type { Node } from "@/types/node";
-import type { NodeLayoutMode } from "@/types/nodeLayout";
 import type { NodeMapState } from "@/types/nodeMapState";
 import type { OperationNotice } from "@/types/operationNotice";
 
 export interface UseMapPersistenceOptions {
-  nodes: readonly Node[];
-  layoutMode: NodeLayoutMode;
-  treeDirection?: NodeMapState["treeDirection"];
-  layoutSpacing?: NodeMapState["layoutSpacing"];
-  layoutStyle?: NodeMapState["layoutStyle"];
-  branchLayouts?: NodeMapState["branchLayouts"];
-  relations?: NodeMapState["relations"];
-  groups?: NodeMapState["groups"];
-  tour?: NodeMapState["tour"];
+  /** 履歴の正本。スナップショットはここから要求時だけ作る。既定値は付けない（L-060） */
+  getPresent: () => NodeMapState;
+  /** apply 内で更新した世代の同期読み。既定値は付けない（L-060） */
+  getContentRevision: () => number;
   replaceMap: (state: NodeMapState) => void;
   storageSession: MapStorageSession;
   storageMode: "persistent" | "protected";
@@ -57,8 +54,10 @@ export interface UseMapPersistenceOptions {
 export interface UseMapPersistenceResult {
   exportJson: () => void;
   importJsonFile: (file: File) => Promise<void>;
-  /** 共有 publish 用の現行スナップショット JSON */
-  currentSnapshot: string;
+  /** 要求時だけ present からシリアライズする */
+  getDocumentSnapshot: () => string;
+  /** 表示用。保存成功の confirmed は同期の getContentRevision() */
+  contentRevision: number;
   notice: OperationNotice | null;
   saveStatus: MapSaveStatus;
   hydrated: boolean;
@@ -74,15 +73,8 @@ export interface UseMapPersistenceResult {
 }
 
 export function useMapPersistence({
-  nodes,
-  layoutMode,
-  treeDirection,
-  layoutSpacing,
-  layoutStyle,
-  branchLayouts,
-  relations,
-  groups,
-  tour,
+  getPresent,
+  getContentRevision,
   replaceMap,
   storageSession,
   storageMode,
@@ -98,60 +90,54 @@ export function useMapPersistence({
   getLocalSaveEnabled,
 }: UseMapPersistenceOptions): UseMapPersistenceResult {
   const [notice, setNotice] = useState<OperationNotice | null>(null);
-  const documentOptions = useMemo(
-    () => mapDocumentOptionsFromState({
-      treeDirection,
-      layoutSpacing,
-      layoutStyle,
-      branchLayouts,
-      relations,
-      groups,
-      tour,
-    }),
-    [treeDirection, layoutSpacing, layoutStyle, branchLayouts, relations, groups, tour],
-  );
-  const currentSnapshot = useMemo(
-    () => serializeMapDocument(createMapDocument(nodes, layoutMode, documentOptions)),
-    [nodes, layoutMode, documentOptions],
-  );
-
-  const canonicalInitialSnapshot = useMemo(() => {
-    const read = storageSession.readBody();
-    if (!read.ok || read.value === null) return null;
-    const parsed = parseMapDocumentJsonWithVersion(read.value);
-    return parsed.ok ? serializeMapDocument(parsed.value.document) : null;
-  }, [storageSession]);
-
-  const [confirmedSnapshot, setConfirmedSnapshot] = useState<string | null>(
-    () => canonicalInitialSnapshot ?? currentSnapshot,
-  );
-
-  const hydratedRef = useRef(false);
+  const [confirmedContentRevision, setConfirmedContentRevision] = useState<number | null>(null);
+  const getPresentRef = useRef(getPresent);
   const rebaseSnapshotRef = useRef<(snapshotJson: string) => void>(() => {});
+
+  const contentRevision = getContentRevision();
+
+  const getDocumentSnapshot = useCallback(() => {
+    const present = getPresentRef.current();
+    return serializeMapDocument(createMapDocument(
+      present.nodes,
+      present.layoutMode,
+      mapDocumentOptionsFromState(present),
+    ));
+  }, []);
+
+  const restoration = useMapStorageRestoration({
+    getContentRevision,
+    getPresent,
+    replaceMap,
+    publishNotice: setNotice,
+    readBody: storageSession.readBody,
+  });
+
+  const effectiveConfirmed = resolveConfirmedContentRevision(
+    confirmedContentRevision,
+    restoration.alignConfirmedBaseline,
+    restoration.initialPersistedContentRevision,
+  );
+  const hasPendingEdits = hasPendingContentEdits({
+    hydrated: restoration.hydrated,
+    contentRevision,
+    confirmedContentRevision: effectiveConfirmed,
+    initialPersistedContentRevision: restoration.initialPersistedContentRevision,
+    restoreOrigin: restoration.restoreOrigin,
+  });
+  const getHasPendingEdits = useCallback(() => hasPendingEdits, [hasPendingEdits]);
 
   const conflictController = useMapConflictController({
     storageSession,
-    nodes,
-    layoutMode,
-    treeDirection,
-    layoutSpacing,
-    layoutStyle,
-    branchLayouts,
-    relations,
-    groups,
-    tour,
+    getDocumentSnapshot,
+    getContentRevision,
     mapName,
-    getHasPendingEdits: () => (
-      !hydratedRef.current && canonicalInitialSnapshot !== null
-        ? false
-        : confirmedSnapshot !== null && currentSnapshot !== confirmedSnapshot
-    ),
+    getHasPendingEdits,
     replaceMapAndReset: replaceMap,
     onSaveCurrentAsNewMap,
     conflictMonitorEnabled,
     getConflictMonitorEnabled,
     rebaseSnapshot: (json) => {
-      setConfirmedSnapshot(json);
       rebaseSnapshotRef.current(json);
     },
   });
@@ -159,62 +145,70 @@ export function useMapPersistence({
   const effectiveConflictState = externalConflictState ?? conflictController.conflictState;
   const effectiveOnWriteConflict = externalOnWriteConflict ?? conflictController.onWriteConflict;
 
-  // 自動保存の失敗の通知だけを消し、ほかの通知は残す
   const clearSaveFailureNotice = useCallback(() => {
     setNotice((current) => (isAutoSaveFailedNotice(current) ? null : current));
   }, []);
 
-  const {
-    requestSnapshotSave,
-    saveStatus,
-    hydrated,
-    restoreOrigin,
-    hasSavedBodyThisMount,
-    rebaseSnapshot,
-  } = useMapStoragePersistence({
-    currentSnapshot,
-    replaceMap,
-    publishNotice: setNotice,
-    storageSession,
+  const autoSave = useMapStorageAutoSave({
+    contentRevision,
+    getContentRevision,
+    getDocumentSnapshot,
+    hydrated: restoration.hydrated,
+    initialPersistedContentRevision: restoration.initialPersistedContentRevision,
+    alignConfirmedBaseline: restoration.alignConfirmedBaseline,
+    restoreOrigin: restoration.restoreOrigin,
     storageMode,
+    saveTarget: {
+      mapId: storageSession.mapId,
+      sessionNumber: storageSession.sessionNumber,
+    },
+    publishNotice: setNotice,
+    writeBody: storageSession.writeBody,
     clearSaveFailureNotice,
     conflictState: effectiveConflictState,
     onWriteConflict: effectiveOnWriteConflict,
-    onSaveSuccess: (snapshot) => {
-      setConfirmedSnapshot(snapshot);
-    },
+    onConfirmedContentRevision: setConfirmedContentRevision,
     localSaveEnabled,
     getLocalSaveEnabled,
   });
 
-  useLayoutEffect(() => {
-    hydratedRef.current = hydrated;
-  }, [hydrated]);
-
-  // 初回マウント時、ストレージに既存データがあるがまだ復元前（!hydrated）の場合は未保存編集とはみなさない
-  const isPendingRestoration = !hydrated && canonicalInitialSnapshot !== null;
-  const hasPendingEdits =
-    !isPendingRestoration && confirmedSnapshot !== null && currentSnapshot !== confirmedSnapshot;
+  const rebaseSnapshot = useCallback((snapshotJson: string) => {
+    storageSession.rebaseSnapshot?.(snapshotJson);
+    // 呼び出し側は、置換が世代を進めたあとだけ呼ぶ。ここは今の世代を確定する。
+    autoSave.confirmContentRevision(getContentRevision());
+  }, [autoSave.confirmContentRevision, getContentRevision, storageSession]);
 
   useLayoutEffect(() => {
+    getPresentRef.current = getPresent;
     rebaseSnapshotRef.current = rebaseSnapshot;
-  }, [rebaseSnapshot]);
+  });
+
+  useLayoutEffect(
+    () => storageSession.registerFlush(autoSave.flushPendingSave),
+    [autoSave.flushPendingSave, storageSession],
+  );
 
   useLayoutEffect(
     () => storageSession.registerBackupSnapshot(() => ({
-      json: currentSnapshot,
-      hydrated,
-      restoreOrigin,
-      hasSavedBodyThisMount: hasSavedBodyThisMount(),
+      json: getDocumentSnapshot(),
+      hydrated: restoration.hydrated,
+      restoreOrigin: restoration.restoreOrigin,
+      hasSavedBodyThisMount: autoSave.hasSavedBodyThisMount(),
     })),
-    [currentSnapshot, hydrated, restoreOrigin, hasSavedBodyThisMount, storageSession],
+    [
+      autoSave.hasSavedBodyThisMount,
+      getDocumentSnapshot,
+      restoration.hydrated,
+      restoration.restoreOrigin,
+      storageSession,
+    ],
   );
 
   const { exportJson, importJsonFile } = useMapFilePersistence({
-    currentSnapshot,
+    getDocumentSnapshot,
     mapName,
     replaceMap,
-    requestSnapshotSave,
+    requestSnapshotSave: autoSave.requestSnapshotSave,
     publishNotice: setNotice,
     downloadJson,
     readFile,
@@ -223,10 +217,11 @@ export function useMapPersistence({
   return {
     exportJson,
     importJsonFile,
-    currentSnapshot,
+    getDocumentSnapshot,
+    contentRevision,
     notice,
-    saveStatus,
-    hydrated,
+    saveStatus: autoSave.saveStatus,
+    hydrated: restoration.hydrated,
     hasPendingEdits,
     rebaseSnapshot,
     conflictState: effectiveConflictState,

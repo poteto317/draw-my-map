@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { encodeMapIndex, type MapIndexV1 } from "@/domain/mapLibrary/mapIndex";
+import { RELOAD_NOT_APPLIED_MESSAGE } from "@/domain/mapLibrary/mapConflictMessages";
 import {
   MAP_INDEX_STORAGE_KEY,
   mapBodyKey,
@@ -14,11 +15,45 @@ import {
   serializeMapDocument,
 } from "@/domain/persistence/mapDocumentCodec";
 import type { Node } from "@/types/node";
-import type { NodeLayoutMode } from "@/types/nodeLayout";
 import {
+  decideExternalReloadConfirm,
   useMapConflictController,
   type UseMapConflictControllerOptions,
 } from "@/hooks/useMapConflictController";
+
+describe("decideExternalReloadConfirm", () => {
+  it("確認を開いた直後の同じ世代は破棄する", () => {
+    expect(decideExternalReloadConfirm({
+      openedAtRevision: 3,
+      revisionNow: 3,
+      hasPendingEdits: true,
+    })).toEqual({ reload: true, openedAtRevision: null });
+  });
+
+  it("開いたあと世代が進み未保存なら破棄せず、記憶を今の世代へ進める", () => {
+    expect(decideExternalReloadConfirm({
+      openedAtRevision: 3,
+      revisionNow: 4,
+      hasPendingEdits: true,
+    })).toEqual({ reload: false, openedAtRevision: 4 });
+  });
+
+  it("世代が進んでも未保存でなければ破棄する", () => {
+    expect(decideExternalReloadConfirm({
+      openedAtRevision: 3,
+      revisionNow: 4,
+      hasPendingEdits: false,
+    })).toEqual({ reload: true, openedAtRevision: null });
+  });
+
+  it("確認を開いていない確定はそのまま破棄する", () => {
+    expect(decideExternalReloadConfirm({
+      openedAtRevision: null,
+      revisionNow: 4,
+      hasPendingEdits: true,
+    })).toEqual({ reload: true, openedAtRevision: null });
+  });
+});
 
 function createDummyStorage(initialItems: Record<string, string> = {}): MapLibraryStorage {
   const map = new Map<string, string>(Object.entries(initialItems));
@@ -66,7 +101,10 @@ describe("useMapConflictController", () => {
   });
 
   function setupController(overrides: Partial<UseMapConflictControllerOptions> = {}) {
-    const replaceMapAndReset = jest.fn();
+    let revision = 1;
+    const replaceMapAndReset = jest.fn(() => {
+      revision += 1;
+    });
     const testSession = createTestStorageSession({
       mapId,
       storage,
@@ -75,8 +113,8 @@ describe("useMapConflictController", () => {
 
     const defaultOptions: UseMapConflictControllerOptions = {
       storageSession: testSession.session,
-      nodes: sampleNodes,
-      layoutMode: "manual" as NodeLayoutMode,
+      getDocumentSnapshot: () => serializeMapDocument(createMapDocument(sampleNodes, "manual")),
+      getContentRevision: () => revision,
       mapName: "テストマップ",
       getHasPendingEdits: () => false,
       replaceMapAndReset,
@@ -174,8 +212,8 @@ describe("useMapConflictController", () => {
       hasEdits = true;
       rerender({
         storageSession: createTestStorageSession({ mapId, storage }).session,
-        nodes: sampleNodes,
-        layoutMode: "manual",
+        getDocumentSnapshot: () => serializeMapDocument(createMapDocument(sampleNodes, "manual")),
+        getContentRevision: () => 1,
         mapName: "テストマップ",
         getHasPendingEdits: () => true,
         replaceMapAndReset: jest.fn(),
@@ -193,8 +231,8 @@ describe("useMapConflictController", () => {
       hasEdits = true;
       rerender({
         storageSession: createTestStorageSession({ mapId, storage }).session,
-        nodes: sampleNodes,
-        layoutMode: "manual",
+        getDocumentSnapshot: () => serializeMapDocument(createMapDocument(sampleNodes, "manual")),
+        getContentRevision: () => 1,
         mapName: "テストマップ",
         getHasPendingEdits: () => true,
         replaceMapAndReset: jest.fn(),
@@ -347,6 +385,34 @@ describe("useMapConflictController", () => {
       expect(rebaseSnapshot).toHaveBeenCalledWith(externalJson);
     });
 
+    it("置換が世代を進めないときは基準を動かさず、読み込み済みにしない", () => {
+      const replaceMapAndReset = jest.fn();
+      const rebaseSnapshot = jest.fn();
+      const { result } = setupController({
+        getHasPendingEdits: () => true,
+        getContentRevision: () => 4,
+        replaceMapAndReset,
+        rebaseSnapshot,
+      });
+
+      act(() => {
+        result.current.onWriteConflict();
+      });
+
+      act(() => {
+        result.current.handleConfirmReload();
+      });
+
+      expect(replaceMapAndReset).toHaveBeenCalledTimes(1);
+      expect(rebaseSnapshot).not.toHaveBeenCalled();
+      expect(result.current.conflictState).toBe("conflict");
+      expect(result.current.isConfirmOpen).toBe(false);
+      expect(result.current.conflictActionNotice).toEqual({
+        kind: "error",
+        message: RELOAD_NOT_APPLIED_MESSAGE,
+      });
+    });
+
     it("読み込み時に readBody が失敗した場合はエラー通知を表示する", () => {
       const { result } = setupController({
         getHasPendingEdits: () => true,
@@ -458,26 +524,55 @@ describe("useMapConflictController", () => {
       expect(result.current.conflictActionNotice).toBeNull();
     });
 
+    it("確認を開いたあと世代が進み未保存のままなら、その確定では読み込まない", () => {
+      let revision = 3;
+      const replaceMapAndReset = jest.fn();
+      const { result } = setupController({
+        getHasPendingEdits: () => true,
+        getContentRevision: () => revision,
+        replaceMapAndReset,
+      });
+
+      act(() => {
+        result.current.handleReloadExternal();
+      });
+      expect(result.current.isConfirmOpen).toBe(true);
+
+      revision = 4;
+      act(() => {
+        result.current.handleConfirmReload();
+      });
+      expect(replaceMapAndReset).not.toHaveBeenCalled();
+      expect(result.current.isConfirmOpen).toBe(true);
+
+      act(() => {
+        result.current.handleConfirmReload();
+      });
+      expect(replaceMapAndReset).toHaveBeenCalledTimes(1);
+    });
+
     it("別名保存の JSON に tour を含めない", () => {
       const onSaveCurrentAsNewMap = jest.fn().mockReturnValue({ ok: true, mapId: "new-map" });
       const { result } = setupController({
         onSaveCurrentAsNewMap,
-        tour: {
-          version: 1,
-          title: "含めない",
-          steps: [{
-            id: "s1",
-            snapshot: {
-              viewport: { offsetX: 0, offsetY: 0, scale: 1 },
-              selectedNodeId: 1,
-              selectedNodeIds: [1],
-              focusRootId: null,
-              collapsedNodeIds: [],
-              resolutionMode: "all",
-              autoResolutionLevel: "all",
-            },
-          }],
-        },
+        getDocumentSnapshot: () => serializeMapDocument(createMapDocument(sampleNodes, "manual", {
+          tour: {
+            version: 1,
+            title: "含めない",
+            steps: [{
+              id: "s1",
+              snapshot: {
+                viewport: { offsetX: 0, offsetY: 0, scale: 1 },
+                selectedNodeId: 1,
+                selectedNodeIds: [1],
+                focusRootId: null,
+                collapsedNodeIds: [],
+                resolutionMode: "all",
+                autoResolutionLevel: "all",
+              },
+            }],
+          },
+        })),
       });
 
       act(() => {

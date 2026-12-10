@@ -1,39 +1,34 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { wasDocumentReplacementApplied } from "@/domain/history/mapHistory";
 import {
   createConflictCopyName,
   type ConflictState,
 } from "@/domain/mapLibrary/mapConflict";
-import { conflictReloadSuccessNotice } from "@/domain/mapLibrary/mapConflictMessages";
 import {
-  createMapDocument,
+  conflictReloadNotAppliedNotice,
+  conflictReloadSuccessNotice,
+} from "@/domain/mapLibrary/mapConflictMessages";
+import {
   parseMapDocumentJson,
   serializeMapDocument,
 } from "@/domain/persistence/mapDocumentCodec";
 import {
-  mapDocumentOptionsForNewMap,
   nodeMapStateFromDocument,
+  omitLearnFromMapDocument,
+  omitTourFromMapDocument,
 } from "@/domain/persistence/mapDocumentState";
 import type { MapLibraryOperationResult } from "@/hooks/useMapLibrary";
 import { useStorageConflictMonitor } from "@/hooks/useStorageConflictMonitor";
 import type { MapStorageSession } from "@/types/mapStorageSession";
-import type { Node } from "@/types/node";
-import type { NodeLayoutMode } from "@/types/nodeLayout";
 import type { NodeMapState } from "@/types/nodeMapState";
 import type { OperationNotice } from "@/types/operationNotice";
 
-export type LayoutMode = NodeLayoutMode;
-
 export interface UseMapConflictControllerOptions {
   storageSession: MapStorageSession;
-  nodes: readonly Node[];
-  layoutMode: LayoutMode;
-  treeDirection?: NodeMapState["treeDirection"];
-  layoutSpacing?: NodeMapState["layoutSpacing"];
-  layoutStyle?: NodeMapState["layoutStyle"];
-  branchLayouts?: NodeMapState["branchLayouts"];
-  relations?: NodeMapState["relations"];
-  groups?: NodeMapState["groups"];
-  tour?: NodeMapState["tour"];
+  /** 別名保存のときに 1 回だけ呼ぶ。描画中の nodes から組み立てない */
+  getDocumentSnapshot: () => string;
+  /** 確認を開いた世代と、確定直前の世代を比べる（L-012） */
+  getContentRevision: () => number;
   mapName: string;
   getHasPendingEdits: () => boolean;
   replaceMapAndReset: (state: NodeMapState) => void;
@@ -43,6 +38,25 @@ export interface UseMapConflictControllerOptions {
   conflictMonitorEnabled?: boolean;
   /** 後段導出の上書き。指定時はイベント時にこれを読む */
   getConflictMonitorEnabled?: () => boolean;
+}
+
+/**
+ * 確認を開いたあと世代が進み、まだ未保存なら、その確定では破棄しない。
+ * 覚えておく世代は今の番号に進める（L-012）。破棄するときは記憶を消す。
+ */
+export function decideExternalReloadConfirm(input: {
+  openedAtRevision: number | null;
+  revisionNow: number;
+  hasPendingEdits: boolean;
+}): { reload: boolean; openedAtRevision: number | null } {
+  if (
+    input.openedAtRevision !== null
+    && input.revisionNow !== input.openedAtRevision
+    && input.hasPendingEdits
+  ) {
+    return { reload: false, openedAtRevision: input.revisionNow };
+  }
+  return { reload: true, openedAtRevision: null };
 }
 
 export interface UseMapConflictControllerResult {
@@ -58,15 +72,8 @@ export interface UseMapConflictControllerResult {
 
 export function useMapConflictController({
   storageSession,
-  nodes,
-  layoutMode,
-  treeDirection,
-  layoutSpacing,
-  layoutStyle,
-  branchLayouts,
-  relations,
-  groups,
-  tour,
+  getDocumentSnapshot,
+  getContentRevision,
   mapName,
   getHasPendingEdits,
   replaceMapAndReset,
@@ -78,6 +85,7 @@ export function useMapConflictController({
   const [conflictState, setConflictState] = useState<ConflictState>("none");
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [conflictActionNotice, setConflictActionNotice] = useState<OperationNotice | null>(null);
+  const confirmOpenedAtRevisionRef = useRef<number | null>(null);
 
   useStorageConflictMonitor({
     mapId: storageSession.mapId,
@@ -98,6 +106,14 @@ export function useMapConflictController({
       : conflictState;
 
   const handleConfirmReload = useCallback(() => {
+    const decision = decideExternalReloadConfirm({
+      openedAtRevision: confirmOpenedAtRevisionRef.current,
+      revisionNow: getContentRevision(),
+      hasPendingEdits: getHasPendingEdits(),
+    });
+    confirmOpenedAtRevisionRef.current = decision.openedAtRevision;
+    if (!decision.reload) return;
+
     const read = storageSession.readBody();
     if (!read.ok) {
       setIsConfirmOpen(false);
@@ -115,58 +131,50 @@ export function useMapConflictController({
       setConflictActionNotice({ kind: "error", message: parsed.error });
       return;
     }
-    rebaseSnapshot?.(read.value);
+    const revisionBefore = getContentRevision();
     replaceMapAndReset(nodeMapStateFromDocument(parsed.value));
+    // 世代が同じままなら画面は手元の編集のまま。基準を確定すると未保存が消え、他タブの JSON が楽観ロックの基準になる。
+    if (!wasDocumentReplacementApplied(revisionBefore, getContentRevision())) {
+      setIsConfirmOpen(false);
+      setConflictActionNotice(conflictReloadNotAppliedNotice());
+      return;
+    }
+    rebaseSnapshot?.(read.value);
     setConflictState("none");
     setIsConfirmOpen(false);
     setConflictActionNotice(conflictReloadSuccessNotice());
-  }, [storageSession, replaceMapAndReset, rebaseSnapshot]);
+  }, [storageSession, replaceMapAndReset, rebaseSnapshot, getContentRevision, getHasPendingEdits]);
 
   const handleReloadExternal = useCallback(() => {
     if (getHasPendingEdits() || effectiveConflictState === "conflict") {
+      confirmOpenedAtRevisionRef.current = getContentRevision();
       setIsConfirmOpen(true);
     } else {
       handleConfirmReload();
     }
-  }, [getHasPendingEdits, effectiveConflictState, handleConfirmReload]);
+  }, [getHasPendingEdits, effectiveConflictState, handleConfirmReload, getContentRevision]);
 
   const handleSaveAsCopy = useCallback(() => {
     if (!onSaveCurrentAsNewMap) return;
     const copyName = createConflictCopyName(mapName);
-    const currentSnapshotJson = serializeMapDocument(createMapDocument(
-      nodes,
-      layoutMode,
-      mapDocumentOptionsForNewMap({
-        treeDirection,
-        layoutSpacing,
-        layoutStyle,
-        branchLayouts,
-        relations,
-        groups,
-        tour,
-      }),
-    ));
-    const result = onSaveCurrentAsNewMap(copyName, currentSnapshotJson);
+    const snapshot = getDocumentSnapshot();
+    const parsed = parseMapDocumentJson(snapshot);
+    if (!parsed.ok) {
+      setConflictActionNotice({ kind: "error", message: parsed.error });
+      return;
+    }
+    // 別名は新しいマップ。tour / learn は含めない（§3.2）
+    const document = omitLearnFromMapDocument(omitTourFromMapDocument(parsed.value));
+    const result = onSaveCurrentAsNewMap(copyName, serializeMapDocument(document));
     if (result.ok) {
       setConflictState("none");
     } else {
       setConflictActionNotice(result.notice);
     }
-  }, [
-    mapName,
-    nodes,
-    layoutMode,
-    treeDirection,
-    layoutSpacing,
-    layoutStyle,
-    branchLayouts,
-    relations,
-    groups,
-    tour,
-    onSaveCurrentAsNewMap,
-  ]);
+  }, [mapName, getDocumentSnapshot, onSaveCurrentAsNewMap]);
 
   const handleCancelConfirm = useCallback(() => {
+    confirmOpenedAtRevisionRef.current = null;
     setIsConfirmOpen(false);
   }, []);
 
