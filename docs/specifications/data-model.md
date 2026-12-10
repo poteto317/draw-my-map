@@ -1449,21 +1449,23 @@ sequenceDiagram
     participant Storage as localStorage
 
     User->>State: ノード追加 / 移動 / 編集
-    State->>Hook: currentSnapshot (JSON文字列) 更新
-    Hook->>Hook: 前回の保存スナップショットと比較
-    alt スナップショットに変更なし
+    State->>Hook: contentRevision 更新
+    Note over Hook: ドラッグの preview では文書 JSON を作らない
+    Hook->>Hook: 最後に保存した content revision と比較
+    alt revision が同じで強制要求も無い
         Hook-->>Hook: スキップ
     else 変更あり
         Hook->>Hook: 300ms デバウンスタイマー起動
         Note over Hook: タイマー中に新たな操作があれば再スケジュール
-        Hook->>Session: writeBody(currentSnapshot)
+        Hook->>Hook: 発火時に getDocumentSnapshot() で JSON を 1 回作る
+        Hook->>Session: writeBody(json)
         alt セッションが古い・保護モード
             Session-->>Hook: { status: "inactive" }（通知しない）
         else 本体の書き込み成功
             Session->>Storage: setItem(mapBodyKey(id), snapshot)
             Session->>Storage: setItem("draw-my-map.maps.v1", 更新日時を変えたインデックス)
             Session-->>Hook: { status: "saved" }
-            Hook->>Hook: lastPersistedSnapshot を更新
+            Hook->>Hook: 保存した content revision を更新
         else QuotaExceededError 発生
             Session-->>Hook: { status: "failed" }
             Hook->>User: publishNotice({ kind: "error", message: AUTO_SAVE_FAILURE_MESSAGE })
@@ -1473,8 +1475,8 @@ sequenceDiagram
 
 1. **300ms デバウンス**:
    ドラッグ移動やキー入力による頻繁な状態変更時、ブラウザの I/O 負荷を軽減するため 300 ミリ秒のデバウンスを適用します。
-2. **スナップショット比較**:
-   `lastPersistedSnapshotRef.current` に直近の保存スナップショット文字列を保持し、シリアライズ結果に実質的な差分がない場合は書き込みを行いません。
+2. **content revision の比較**:
+   直近に保存した content revision を保持し、いまの `contentRevision` が同じで強制保存の要求も無いときは書き込みません。文書 JSON は編集のたびには作らず、書き込むとき（またはバックアップなど要求されたとき）に `getDocumentSnapshot()` で 1 回だけ作ります。`requestSnapshotSave` で渡された文字列があるときは、その文字列を書きます。
 3. **強制保存トリガー (`requestSnapshotSave`)**:
    重要な状態変更や明示的な保存要求時には、比較をバイパスして強制保存を実行するトリガーが用意されています。
 4. **失敗時**: `AUTO_SAVE_FAILURE_MESSAGE`（`domain/mapLibrary/mapLibraryMessages.ts`）の「ブラウザへ自動保存できませんでした。不要なマップを削除するか、JSONで書き出してください。」を通知し、次の変更で再試行します。
@@ -1486,7 +1488,7 @@ sequenceDiagram
 
 複数タブの競合状態 `conflictState` が `"conflict"` のときは `"conflict"`、`"externallyDeleted"` のときは `"externallyDeleted"` を最優先で判定します。
 
-`useMapStorageRestoration` は本体の初回読込結果を `restored`（有効な本体）、`empty`（本体なし）、`failed`（読み取り・解析失敗）で伝えます。`serializeMapDocument(createMapDocument(...))` の現在の snapshot 文字列を完全一致で比較し、V2/V3 の復元では正規化した文字列を確認済み基準にします。V1 は旧文字列を初期比較基準として V3 への書き戻しを待ちます。本体なしと復元失敗の仮の初期基準を、書き込み成功の証拠にはしません。
+`useMapStorageRestoration` は本体の初回読込結果を `restored`（有効な本体）、`empty`（本体なし）、`failed`（読み取り・解析失敗）で伝えます。保存状態と未保存は全文の文字列比較ではなく `contentRevision` で見ます。V2/V3 の復元では、置換後の `contentRevision` を確認済みに揃え、内容が同じなら再書き込みしません。V1 は正規化後の文字列がディスクと違うため、復元直後は確認済みに揃えず、自動保存の 1 回のシリアライズで V3 を書きます。毎編集の dirty 比較では書き戻しを駆動しません。`writeBody` の楽観ロック（書いた文字列と storage の照合）は書き込み時のまま残します。本体なしと復元失敗の仮の初期 content revision を、書き込み成功の証拠にはしません。
 
 `conflictState` の優先判定の後、`storageMode="protected"` を最優先し、復元前は `checking`、明示的な強制保存要求がない確認済み基準への一致は `saved` と判定します。その後、直近の書き込み失敗を `failed` として優先し、仮の初期基準と同じなら `beforeSave` / `restoreFailed`、差分や強制要求があれば `pending` です。同じ snapshot を要求しても `saved` が返るまで `pending` です。書き込み失敗後は新しい編集や仮の基準への復帰では `failed` を維持し、確認済み基準への復帰または次の `saved` で解除します。確認済み基準へ内容変更で戻った際、別 snapshot 向けの古い強制要求は失効させます。仮の基準では失効させず、現在 snapshot 自体への強制要求は実際の `saved` まで維持します。古い強制要求は後続の成功でも消しますが、書き込み中に届いた新しい要求は残します。
 
@@ -1496,7 +1498,7 @@ sequenceDiagram
 
 - 復元が終わる前は `unchanged` を返し、何も書きません（空のマップの内容で、まだ読み込んでいない本体を上書きしないため）。
 - 競合検知中（`conflictState === "conflict"` または `"externallyDeleted"`）は書き込まず即座に `{ status: "conflict" }` を返します。
-- 保存待ちのタイマーを取り消し、最新の `currentSnapshot`（`useLayoutEffect` で同期する ref から読む）が最後に保存した内容と異なるか、強制保存の要求が残っている場合だけ、`writeBody` を同期で呼びます。`saved` なら最後に保存した内容を更新し、`clearSaveFailureNotice()` を呼んで `saved` を返します。`writeBody` が `conflict` を返したときは `{ status: "conflict" }` を返します。`failed` なら、エディタの操作通知バーに自動保存の失敗と同じ通知（`autoSaveFailedNotice()`、`publishNotice` は ref から呼ぶ）を出して `failed` を返します。`inactive` なら `unchanged` を返します。操作ごとの失敗の通知（ダイアログ内）は、呼び出し元が出します。ダイアログ内の通知は閉じると消えるため、エディタにも出して、未保存であることを画面に残します（ダイアログを開いている間はエディタが `inert` なので、読み上げは重なりません）。
+- 保存待ちのタイマーを取り消し、いまの `contentRevision` が最後に保存した世代と異なるか、強制保存の要求が残っている場合だけ、`writeBody` を同期で呼びます。書く JSON は、強制要求の文字列が無いとき `getDocumentSnapshot()` でその場に 1 回作ります。`saved` なら最後に保存した内容を更新し、`clearSaveFailureNotice()` を呼んで `saved` を返します。`writeBody` が `conflict` を返したときは `{ status: "conflict" }` を返します。`failed` なら、エディタの操作通知バーに自動保存の失敗と同じ通知（`autoSaveFailedNotice()`、`publishNotice` は ref から呼ぶ）を出して `failed` を返します。`inactive` なら `unchanged` を返します。操作ごとの失敗の通知（ダイアログ内）は、呼び出し元が出します。ダイアログ内の通知は閉じると消えるため、エディタにも出して、未保存であることを画面に残します（ダイアログを開いている間はエディタが `inert` なので、読み上げは重なりません）。
 - `useMapStoragePersistence` は `useLayoutEffect` で `storageSession.registerFlush(flushPendingSave)` を呼び、cleanup で登録を外します。`useMapLibrary` は「登録したセッション番号」と組で持ち、現在のセッション番号の登録だけを呼びます。登録が無ければ `unchanged` として扱います。
 - `clearSaveFailureNotice` は `useMapPersistence` が渡す関数で、関数形式の state 更新で「現在の通知が自動保存の失敗の通知（`kind: "error"` で文言が `AUTO_SAVE_FAILURE_MESSAGE`）なら `null` にする」だけを行います。JSON の読み込みの結果など、ほかの通知は消しません。
 
@@ -1515,14 +1517,15 @@ sequenceDiagram
    `hydrated` が `false` の初回マウント時（`restoredRef.current === false`）に `storageSession.readBody()` を呼び出します（通常は `readMapBody` が本体キーを読み、保護モードではメモリ上の文字列を返します）。
 2. **本体が無い場合**:
    `readBody` が `{ ok: true, value: null }` を返したときは、通知を出さずに空のマップのまま `hydrated` にします（新規作成の直後など）。
-3. **データ存在時とバージョン別スナップショット同期**:
+3. **データ存在時とバージョン別の確認済みの揃え方**:
    - `parseMapDocumentJsonWithVersion(stored.value)` を実行します。
    - パース成功時: `replaceMap({ layoutMode: document.layoutMode, nodes: document.nodes })` を呼び出して React 状態を復元します。
-   - **初期ベースラインスナップショット (`initialPersistedSnapshot`) の分岐**:
-     - **`sourceVersion === 1` の場合**: `initialPersistedSnapshot` には元の V1 生文字列（`stored.value`）をそのまま設定します。これにより、復元後の `currentSnapshot`（`importance: "medium"` が補完された Version 3 シリアライズ文字列）との間に差分が生じるため、`useMapStorageAutoSave` が働いて **300ms 後に Version 3 形式で本体へ自動移行保存**されます。
-     - **`sourceVersion === 2` または `3` の場合**: `initialPersistedSnapshot` には正規化後の Version 3 シリアライズ文字列（`serializeMapDocument(document)`）を設定します。これにより、復元直後の `currentSnapshot` と一致するため、**起動直後の不要な即時再書き込みを抑止**します。
+   - **初期の content revision (`initialPersistedContentRevision`) と確認済みへの揃え方**:
+     - パース成功後の `replaceMap` のあとの `contentRevision` を `initialPersistedContentRevision` にします。復元のたびに全文 JSON は作りません。
+     - **`sourceVersion === 1` の場合**: 正規化後の文字列がディスク上の V1 と違うため、**復元直後は確認済み（`confirmedContentRevision`）に揃えません**。`useMapStorageAutoSave` が **300ms 後に 1 回だけ** `getDocumentSnapshot()` で V3 を作り、本体へ書き戻します。毎編集の dirty 比較では書き戻しを駆動しません。
+     - **`sourceVersion === 2` または `3` の場合**: 置換後の内容がディスクと同じなら、`contentRevision` を確認済みに揃えて **起動直後の再書き込みはしません**。ラベル高さの増高などでメモリ上の内容がディスクと違うときは確認済みに揃えず、自動保存の 1 回のシリアライズで書き戻します。
 4. **データ破損・復元失敗時**:
-   - 不正な JSON やスキーマ不整合、`readBody` の失敗が発生した場合、ユーザーに次の警告通知を表示し、`initialPersistedSnapshot: currentSnapshot` としてデフォルトの空マップで安全に起動します。本体は、利用者が編集するまで上書きしません（flush も、変更が無ければ書きません）。
+   - 不正な JSON やスキーマ不整合、`readBody` の失敗が発生した場合、ユーザーに次の警告通知を表示し、その時点の `contentRevision` を仮の初期基準にしてデフォルトの空マップで安全に起動します。本体は、利用者が編集するまで上書きしません（flush も、変更が無ければ書きません）。確認済みには揃えません。
      - メッセージ: `"保存データを復元できませんでした。空のマップで開始します。"`（`RESTORE_WARNING`）
      - 種別: `warning`
 
@@ -1576,7 +1579,7 @@ sequenceDiagram
 | :--- | :---: | :--- | :--- |
 | **初期復元失敗**<br/>(`useMapStorageRestoration.ts`) | `warning` | `保存データを復元できませんでした。空のマップで開始します。` | `readBody`（`readMapBody`）の失敗、または保存 JSON のデコード・検証エラー時 |
 | **自動保存失敗**<br/>(`useMapStorageAutoSave.ts`, `mapLibraryMessages.ts`) | `error` | `ブラウザへ自動保存できませんでした。不要なマップを削除するか、JSONで書き出してください。` | `writeBody` が `failed` を返した時（本体の `setItem` の例外。`QuotaExceededError` 等）。文言は定数 `AUTO_SAVE_FAILURE_MESSAGE` |
-| **JSON 書き出し成功**<br/>(`useMapJsonExport.ts`) | `status` | `JSONファイルを書き出しました。` | `downloadJson(currentSnapshot, mapName)` の正常完了時 |
+| **JSON 書き出し成功**<br/>(`useMapJsonExport.ts`) | `status` | `JSONファイルを書き出しました。` | クリック時点の `getDocumentSnapshot()` を `downloadJson` した正常完了時 |
 | **JSON 書き出し失敗**<br/>(`useMapJsonExport.ts`) | `error` | `JSONファイルを書き出せませんでした。` | `downloadJson` 実行中に例外が送出された場合 |
 | **JSON 読み込み成功**<br/>(`useMapJsonImport.ts`) | `status` | `マップを読み込みました。` | JSON ファイルのパース・検証・マップ置換が正常完了した時 |
 | **JSON ファイル読取失敗**<br/>(`useMapJsonImport.ts`, `mapJsonFileReader.ts`) | `error` | `JSONファイルを読み取れませんでした。現在のマップは変更されていません。` | `file.text()` の失敗または `readFile` が例外を送出した場合 |

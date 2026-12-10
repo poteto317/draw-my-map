@@ -815,7 +815,8 @@ sequenceDiagram
    - 閾値付近での微小なズーム往復によるノードのチラつきを防ぐヒステリシス制御ロジックを内包。
 4. **`useMapPersistence`**:
    - マップ状態の変更を検知し、シェルから渡された `storageSession` の `writeBody` で、開いているマップの本体へデバウンス自動保存を実施。切り替えなどの前にシェルが呼ぶ `flushPendingSave` をセッションへ登録する。
-   - `Home` の `storageMode` と復元由来（`restored` / `empty` / `failed`）、確認済み snapshot、強制要求、書き込み結果を `useMapStorageAutoSave` に集め、純粋関数 `deriveMapSaveStatus` で7状態を導く。`MapEditor` から `AppHeader` の常設 `MapSaveStatus` に渡す。状態はマップ本体だけを対象にし、既存の9系統の操作通知を増やさない。失敗の alert と JSON 救出案内は既存通知が担当する。
+   - 文書 JSON は、自動保存の発火・履歴の確定・明示の保存や書き出し・共同編集の開始など、要求されたときだけ `serializeMapDocument` で作る。未保存（`hasPendingEdits`）は全文の文字列比較ではなく、`contentRevision` と確認済みの content revision の一致で見る。
+   - `Home` の `storageMode` と復元由来（`restored` / `empty` / `failed`）、確認済みの content revision、強制要求、書き込み結果を `useMapStorageAutoSave` に集め、純粋関数 `deriveMapSaveStatus` で7状態を導く。`MapEditor` から `AppHeader` の常設 `MapSaveStatus` に渡す。状態はマップ本体だけを対象にし、既存の9系統の操作通知を増やさない。失敗の alert と JSON 救出案内は既存通知が担当する。
    - JSON ファイルのエクスポート（ダウンロード）およびインポート（ファイル読み込み・スキーママイグレーション検証・マップ置換）を提供。
 5. **`useIllustrationGeneration`**:
    - ノードごとのイラスト生成状態（`idle` | `generating` | `succeeded` | `failed`）を管理。

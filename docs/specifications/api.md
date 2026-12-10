@@ -652,7 +652,7 @@ type OutlineRows = {
 
 ## 12. 保存状態表示のクライアントAPI
 
-HTTP エンドポイントと保存形式は追加しません。`MapRestoreOrigin = "restored" | "empty" | "failed"` は `useMapStorageRestoration` が本体の初回読込結果として返し、`MapSaveStatus = "checking" | "saved" | "beforeSave" | "restoreFailed" | "pending" | "failed" | "protected"` は `deriveMapSaveStatus` が現在のエディタの表示用に返します。入力は `hydrated`, `restoreOrigin`, `currentSnapshot`, `initialPersistedSnapshot`, `confirmedSnapshot`, `forcedSnapshot`, `hasSaveFailure`, `storageMode` です。仮の初期 snapshot と `inactive` / `unchanged` は保存成功の根拠にしません。
+HTTP エンドポイントと保存形式は追加しません。`MapRestoreOrigin = "restored" | "empty" | "failed"` は `useMapStorageRestoration` が本体の初回読込結果として返し、`MapSaveStatus = "checking" | "saved" | "beforeSave" | "restoreFailed" | "pending" | "failed" | "protected"` は `deriveMapSaveStatus` が現在のエディタの表示用に返します。入力は `hydrated`, `restoreOrigin`, `contentRevision`, `confirmedContentRevision`, `initialPersistedContentRevision`, `forcedSnapshot`, `hasSaveFailure`, `storageMode` と、任意の `conflictState` です。未保存かどうかは全文 JSON の一致ではなく content revision の一致で見ます。`forcedSnapshot` は「この文字列を必ず書く」印で、番号が一致しても `null` 以外なら保存済みにしません。仮の初期 content revision と `inactive` / `unchanged` は保存成功の根拠にしません。
 
 `useMapStorageAutoSave` は既存の `requestSnapshotSave(snapshot)` と同期 `flushPendingSave()` を保ち、返り値に `saveStatus` を追加します。`useMapStoragePersistence`、`useMapPersistence`、`MapEditor` はシェルの必須 `storageMode: "persistent" | "protected"` を受け渡し、`MapEditor` が `AppHeader` の必須 `saveStatus` に結果を渡します。`MapSaveStatus` は単一の `role="status"` / `aria-live="polite"` と独立した `aria-label` を持ちます。失敗の `role="alert"` と JSON 救出案内は既存通知のままです。詳細な遷移は [data-model.md の 5.5 節](./data-model.md#55-自動保存ライフサイクルusemapstorageautosaveと-flush) を参照してください。
 

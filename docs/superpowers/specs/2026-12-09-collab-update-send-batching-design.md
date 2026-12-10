@@ -12,6 +12,8 @@
   1. 送信の回数。`client/src/components/map/MapEditor.tsx` の effect は `persistence.currentSnapshot` が変わるたびに `collab.pushLocalDocumentJson` を呼ぶ。`client/src/services/collab/collabDocumentSession.ts` の `onDocUpdate` は、ローカルの update が出るたびに 1 通ずつ `options.send` で WebSocket へ送る。ドラッグ中は pointermove ごとに 1 通になり、間引きが無い。60Hz なら 60 通/秒で、collab-worker の `COLLAB_DOC_UPDATE_LIMIT`（`collab-worker/src/constants.ts`、40 通/秒）を超える。超えた分は Worker が捨てるため、後続の update が依存の欠けたまま pending になり、他の参加者の画面が再同期まで止まって見えるおそれがある。
   2. 完了条件の「1 ノードの変更で送る update がそのノード分だけになる」ことを、送信（session の `send`）の側で確かめるテストが無い（domain の `Y.Doc` の update でだけ確かめている）。
 
+pointermove ごとの文書 JSON 化は、当時は関連カード #112 に残した。#112 完了後は残らない。共同編集の文書 push は履歴の確定と開始時の 1 回だけである（「決めたこと」）。
+
 ## 要件
 
 1. **送信を束ねる場所は WebSocket へ送る直前にする。** `collabDocumentSession` の `onDocUpdate` で、ローカル由来（`COLLAB_REMOTE_WS_ORIGIN` 以外）の update を即座に `options.send` せず、送信待ちに積む。手元の `Y.Doc` への書き込み（`pushLocalDocument`）、Undo/Redo、投影（`notifyProjection`）は今までどおり同期で行う。
@@ -57,14 +59,14 @@
 
 - **束ねる場所:** `pushLocalDocument` の手前（React のスナップショット）ではなく、`Y.Doc` の update を送る直前にした（要件 1 の理由）。カードの改善案「ドラッグ中の push は rAF か 50ms 程度で束ね、pointerup で確定する」は、送信を 56ms で束ねることで満たす。pointerup での確定は、タイマーの満了（最大 56ms 後）で最後の状態が送られるため、専用の処理は足さない。
 - **rAF ではなく時間の間隔:** 送信回数の上限を Worker の上限（1 秒あたりの件数）と直接比べられるよう、時間の間隔（56ms）にした。タブが裏に回って rAF が止まっても送信は止まらない。
-- **手元の `Y.Doc` への書き込みの回数は減らさない。** pointermove ごとの `JSON.parse` と差分の書き込みの CPU のコストは残る。これは関連カード「パフォーマンス[中] 編集のたびに文書全体を JSON へシリアライズするのを保存・確定時だけにする」の範囲とする。
+- **#109 の時点では、手元の `Y.Doc` への書き込みの回数は減らさなかった。** pointermove ごとの `JSON.parse` と差分の書き込みは、関連カード #112「編集のたびに文書全体を JSON へシリアライズするのを保存・確定時だけにする」の範囲とした。**#112 完了後、pointermove ごとの文書 JSON 化は残らない。** 共同編集の文書 push は履歴の確定（`onContentCommitted`）と開始時の 1 回だけで、ドラッグ中の途中座標は相手に流れない。
 - **受信側の投影の回数:** 受信側は届いた update ごとに投影するので、送信が 20 通/秒以下になれば投影も 20 回/秒以下になる。受信側の投影を差分にすることは対象外。
 
 - **反映した知見:** L-108（破棄後のタイマー・ID）、L-060（省略可能な引数の既定値の配線漏れ）、L-295・L-355（上限の数え方と数値の写し）、L-883・L-1332・L-861（未送信の編集を捨てる経路）、L-399（上限の無い遅延。間隔で区切るので通知が続いても必ず送る）、L-625・L-628（先行する編集を捨てない）。
 
 ## 対象外
 
-- 手元の `Y.Doc` への書き込みを束ねること、`JSON.parse` の回数を減らすこと（関連カード「パフォーマンス[中]」）。
+- 手元の `Y.Doc` への書き込みを時間で束ねること。pointermove ごとの `JSON.parse` は #112 でやめ、履歴確定と開始時だけ文書 JSON を作って push する（#112 完了後は残らない）。
 - collab-worker の上限の値の変更（#100・#120 の範囲）。
 - update の実サイズと、Worker で捨てられたあとに pending になる挙動の実測（カードの「未確認の点」。今回も実ブラウザ・実 Worker では測らない）。
 - 受信側の投影の差分化。
