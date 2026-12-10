@@ -53,6 +53,7 @@ type HarnessProps = {
   localSaveEnabled?: boolean;
   getContentRevision?: () => number;
   getDocumentSnapshot?: () => string;
+  onConfirmedContentRevision?: (contentRevision: number) => void;
 };
 
 function useHarness({
@@ -72,6 +73,7 @@ function useHarness({
   localSaveEnabled = true,
   getContentRevision,
   getDocumentSnapshot,
+  onConfirmedContentRevision,
 }: HarnessProps) {
   const snapshotRef = useRef(snapshot);
   const revisionRef = useRef(revision);
@@ -97,6 +99,7 @@ function useHarness({
     conflictState,
     onWriteConflict,
     localSaveEnabled,
+    onConfirmedContentRevision,
   });
 }
 
@@ -845,6 +848,123 @@ describe("useMapStorageAutoSave", () => {
       expect(storage.writes).toEqual([]);
     });
 
+    it("競合中に要求したあと世代が2以上進むと、解除後はライブの JSON だけを書き要求文字列では確定しない", () => {
+      const storage = createTestStorageSession();
+      const onConfirmedContentRevision = jest.fn();
+      const { result, rerender } = renderHook(
+        ({
+          revision,
+          conflictState,
+          snapshot,
+        }: {
+          revision: number;
+          conflictState: ConflictState;
+          snapshot: string;
+        }) => useHarness({
+          snapshot,
+          revision,
+          conflictState,
+          writeBody: storage.session.writeBody,
+          onConfirmedContentRevision,
+        }),
+        {
+          initialProps: {
+            revision: 2,
+            conflictState: "conflict" as ConflictState,
+            snapshot: "live-at-2",
+          },
+        },
+      );
+
+      act(() => result.current.requestSnapshotSave("imported-bytes"));
+      rerender({ revision: 3, conflictState: "conflict", snapshot: "live-at-3" });
+      rerender({ revision: 4, conflictState: "conflict", snapshot: "live-at-4" });
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
+      expect(storage.writes).toEqual([]);
+      expect(onConfirmedContentRevision).not.toHaveBeenCalled();
+
+      rerender({ revision: 4, conflictState: "none", snapshot: "live-at-4" });
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
+
+      expect(storage.writes).toEqual(["live-at-4"]);
+      expect(onConfirmedContentRevision).toHaveBeenCalledTimes(1);
+      expect(onConfirmedContentRevision).toHaveBeenCalledWith(4);
+      expect(result.current.hasPendingEdits).toBe(false);
+      expect(result.current.saveStatus).toBe("saved");
+    });
+
+    it("競合中に世代が1度に2以上飛ぶと、解除後はライブの JSON だけを書く", () => {
+      const storage = createTestStorageSession();
+      const onConfirmedContentRevision = jest.fn();
+      const { result, rerender } = renderHook(
+        ({
+          revision,
+          conflictState,
+          snapshot,
+        }: {
+          revision: number;
+          conflictState: ConflictState;
+          snapshot: string;
+        }) => useHarness({
+          snapshot,
+          revision,
+          conflictState,
+          writeBody: storage.session.writeBody,
+          onConfirmedContentRevision,
+        }),
+        {
+          initialProps: {
+            revision: 2,
+            conflictState: "conflict" as ConflictState,
+            snapshot: "live-at-2",
+          },
+        },
+      );
+
+      act(() => result.current.requestSnapshotSave("imported-bytes"));
+      rerender({ revision: 4, conflictState: "conflict", snapshot: "live-at-4" });
+      rerender({ revision: 4, conflictState: "none", snapshot: "live-at-4" });
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
+
+      expect(storage.writes).toEqual(["live-at-4"]);
+      expect(onConfirmedContentRevision).toHaveBeenCalledTimes(1);
+      expect(onConfirmedContentRevision).toHaveBeenCalledWith(4);
+    });
+
+    it("競合中の世代が1回だけ進んだ要求は、解除後もその文字列を書く", () => {
+      const storage = createTestStorageSession();
+      const { result, rerender } = renderHook(
+        ({
+          revision,
+          conflictState,
+          snapshot,
+        }: {
+          revision: number;
+          conflictState: ConflictState;
+          snapshot: string;
+        }) => useHarness({
+          snapshot,
+          revision,
+          conflictState,
+          writeBody: storage.session.writeBody,
+        }),
+        {
+          initialProps: {
+            revision: 2,
+            conflictState: "conflict" as ConflictState,
+            snapshot: "live-at-2",
+          },
+        },
+      );
+
+      act(() => result.current.requestSnapshotSave("imported-bytes"));
+      rerender({ revision: 3, conflictState: "conflict", snapshot: "live-at-3" });
+      rerender({ revision: 3, conflictState: "none", snapshot: "live-at-3" });
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
+
+      expect(storage.writes).toEqual(["imported-bytes"]);
+    });
+
     it("conflict または externallyDeleted のとき自動保存も flush も拒否する", () => {
       const storage = createTestStorageSession();
       const { result, rerender } = renderHook(
@@ -941,6 +1061,10 @@ describe("noteForcedRevision", () => {
     const anchored = noteForcedRevision(force, 3);
     expect(anchored).toEqual({ snapshot: "forced-json", baseRevision: 3, anchored: true });
     expect(noteForcedRevision(anchored, 4)).toBeNull();
+  });
+
+  it("1世代を超える飛びは要求文字列を捨てる", () => {
+    expect(noteForcedRevision(force, 4)).toBeNull();
   });
 
   it("印が無ければ null", () => {
