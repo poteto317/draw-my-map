@@ -457,6 +457,14 @@ export function useMapEditorCollab(
     };
   }, [awarenessRevision, collabSession.status, publishLocalAwareness]);
 
+  // タブを閉じる直前に、束ねて待たせている update を送り切る
+  useEffect(() => {
+    if (collabSession.status === "idle") return;
+    const onPageHide = () => runtimeRef.current?.document.flushPendingUpdates();
+    window.addEventListener("pagehide", onPageHide);
+    return () => window.removeEventListener("pagehide", onPageHide);
+  }, [collabSession.status]);
+
   const onStartCollab = useCallback(async (): Promise<ShareResult<{ sessionId: string }>> => {
     const blocked = resolveCollabStartBlocked({
       ...getStartGuard(),
@@ -498,6 +506,8 @@ export function useMapEditorCollab(
         ? collabSession.sessionId
         : runtimeRef.current?.sessionId;
     setNoticeState((prev) => clearShareNotice(prev));
+    // 送信待ちの編集を Worker の最終文書に入れるため、API より先に送る。
+    runtimeRef.current?.document.flushPendingUpdates();
     if (sessionId) {
       const leaveResult = await resolveApi().leaveSession(sessionId);
       if (!leaveResult.ok && leaveResult.reason !== "not-found") {
@@ -518,6 +528,8 @@ export function useMapEditorCollab(
     }
     const sessionId = collabSession.sessionId;
     setNoticeState((prev) => clearShareNotice(prev));
+    // 送信待ちの編集を Worker の最終文書に入れるため、API より先に送る。
+    runtimeRef.current?.document.flushPendingUpdates();
     const result = await resolveApi().endSession(sessionId);
     if (!result.ok) {
       setNoticeState((prev) =>

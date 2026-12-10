@@ -31,6 +31,7 @@ const mockReadDocument = jest.fn<MapDocumentV3 | null, []>(() => null);
 const mockPushLocalDocument = jest.fn<boolean, [MapDocumentV3]>(() => true);
 const mockOnProjection = jest.fn<() => void, [(document: MapDocumentV3) => void]>(() => () => {});
 const mockHandleMessage = jest.fn<void, [Uint8Array, (data: Uint8Array) => void]>();
+const mockFlushPendingUpdates = jest.fn<void, []>();
 
 jest.mock("@/services/collab/collabDocumentSession", () => ({
   createCollabDocumentSession: () => ({
@@ -43,6 +44,7 @@ jest.mock("@/services/collab/collabDocumentSession", () => ({
     readParticipants: mockReadParticipants,
     readPresenceMaps: mockReadPresenceMaps,
     onRemoteOrUndoDocument: mockOnProjection,
+    flushPendingUpdates: mockFlushPendingUpdates,
     destroy: mockDocumentSessionDestroy,
   }),
 }));
@@ -939,6 +941,7 @@ describe("useMapEditorCollab のセッション操作", () => {
     mockPushLocalDocument.mockReset().mockReturnValue(true);
     mockOnProjection.mockClear();
     mockHandleMessage.mockReset();
+    mockFlushPendingUpdates.mockReset();
     mockSetLocalAwareness.mockClear();
     for (const callback of [mockUndo.undo, mockUndo.redo, mockUndo.canUndo, mockUndo.canRedo]) {
       callback.mockReset().mockReturnValue(false);
@@ -1034,6 +1037,65 @@ describe("useMapEditorCollab のセッション操作", () => {
     expect(leaveOutcome).toEqual({ ok: true, value: undefined });
     expect(api.leaveSession).not.toHaveBeenCalled();
     expect(result.current.collabSession).toEqual({ status: "idle" });
+  });
+
+  it("終了では endSession より先に送信待ちの update を送り切る", async () => {
+    const { result, api, start } = setup();
+    await start();
+
+    await act(async () => result.current.onEndCollab());
+
+    expect(mockFlushPendingUpdates).toHaveBeenCalledTimes(1);
+    expect(api.endSession).toHaveBeenCalledTimes(1);
+    expect(mockFlushPendingUpdates.mock.invocationCallOrder[0]).toBeLessThan(
+      (api.endSession as jest.Mock).mock.invocationCallOrder[0],
+    );
+  });
+
+  it("共同編集中に pagehide が起きると送信待ちの update を送り切る", async () => {
+    const { start } = setup();
+    await start();
+
+    window.dispatchEvent(new Event("pagehide"));
+
+    expect(mockFlushPendingUpdates).toHaveBeenCalledTimes(1);
+  });
+
+  it("unmount 後の pagehide では送信待ちを送らない", async () => {
+    const { start, unmount } = setup();
+    await start();
+    unmount();
+    mockFlushPendingUpdates.mockClear();
+
+    window.dispatchEvent(new Event("pagehide"));
+
+    expect(mockFlushPendingUpdates).not.toHaveBeenCalled();
+  });
+
+  it("退出では leaveSession より先に送信待ちの update を送り切る", async () => {
+    const { result, api, start } = setup();
+    await start();
+
+    await act(async () => result.current.onLeaveCollab());
+
+    expect(mockFlushPendingUpdates).toHaveBeenCalledTimes(1);
+    expect(api.leaveSession).toHaveBeenCalledTimes(1);
+    expect(mockFlushPendingUpdates.mock.invocationCallOrder[0]).toBeLessThan(
+      (api.leaveSession as jest.Mock).mock.invocationCallOrder[0],
+    );
+  });
+
+  it("runtime が無い退出では送信待ちを送らず、例外にもならない", async () => {
+    const api = createApi({
+      startSession: jest.fn(async () => ({ ok: false as const, reason: "seed-failed" })),
+    });
+    const { result } = setup({ api });
+    await act(async () => result.current.onStartCollab());
+
+    await expect(act(async () => result.current.onLeaveCollab())).resolves.toEqual({
+      ok: true, value: undefined,
+    });
+    expect(mockFlushPendingUpdates).not.toHaveBeenCalled();
   });
 
   it("終了 API 失敗時は active を保ち、空の終了文書は適用せず共有も尋ねない", async () => {
