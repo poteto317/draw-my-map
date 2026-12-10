@@ -1,6 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { encodeMapIndex, type MapIndexV1 } from "@/domain/mapLibrary/mapIndex";
-import { RELOAD_NOT_APPLIED_MESSAGE } from "@/domain/mapLibrary/mapConflictMessages";
+import {
+  RELOAD_GENERATION_MOVED_MESSAGE,
+  RELOAD_NOT_APPLIED_MESSAGE,
+} from "@/domain/mapLibrary/mapConflictMessages";
 import {
   MAP_INDEX_STORAGE_KEY,
   mapBodyKey,
@@ -30,12 +33,25 @@ describe("decideExternalReloadConfirm", () => {
     })).toEqual({ reload: true, openedAtRevision: null });
   });
 
-  it("開いたあと世代が進み未保存なら破棄せず、記憶を今の世代へ進める", () => {
+  it("開いたあと世代が進み未保存なら破棄せず、記憶した世代は進めない", () => {
     expect(decideExternalReloadConfirm({
       openedAtRevision: 3,
       revisionNow: 4,
       hasPendingEdits: true,
-    })).toEqual({ reload: false, openedAtRevision: 4 });
+    })).toEqual({ reload: false, openedAtRevision: 3 });
+  });
+
+  it("拒否したあとも開いた世代のままなので、世代がさらに進んでも破棄しない", () => {
+    const first = decideExternalReloadConfirm({
+      openedAtRevision: 3,
+      revisionNow: 4,
+      hasPendingEdits: true,
+    });
+    expect(decideExternalReloadConfirm({
+      openedAtRevision: first.openedAtRevision,
+      revisionNow: 5,
+      hasPendingEdits: true,
+    })).toEqual({ reload: false, openedAtRevision: 3 });
   });
 
   it("世代が進んでも未保存でなければ破棄する", () => {
@@ -524,7 +540,7 @@ describe("useMapConflictController", () => {
       expect(result.current.conflictActionNotice).toBeNull();
     });
 
-    it("確認を開いたあと世代が進み未保存のままなら、その確定では読み込まない", () => {
+    it("確認を開いたあと世代が進み未保存のままなら、同じダイアログの再クリックでも読み込まない", () => {
       let revision = 3;
       const replaceMapAndReset = jest.fn();
       const { result } = setupController({
@@ -544,7 +560,47 @@ describe("useMapConflictController", () => {
       });
       expect(replaceMapAndReset).not.toHaveBeenCalled();
       expect(result.current.isConfirmOpen).toBe(true);
+      expect(result.current.conflictActionNotice).toEqual({
+        kind: "warning",
+        message: RELOAD_GENERATION_MOVED_MESSAGE,
+      });
 
+      revision = 5;
+      act(() => {
+        result.current.handleConfirmReload();
+      });
+      expect(replaceMapAndReset).not.toHaveBeenCalled();
+      expect(result.current.isConfirmOpen).toBe(true);
+    });
+
+    it("キャンセルして開き直した確認では、その時点の世代を破棄できる", () => {
+      let revision = 3;
+      const replaceMapAndReset = jest.fn(() => {
+        revision += 1;
+      });
+      const { result } = setupController({
+        getHasPendingEdits: () => true,
+        getContentRevision: () => revision,
+        replaceMapAndReset,
+      });
+
+      act(() => {
+        result.current.handleReloadExternal();
+      });
+      revision = 4;
+      act(() => {
+        result.current.handleConfirmReload();
+      });
+      expect(replaceMapAndReset).not.toHaveBeenCalled();
+
+      act(() => {
+        result.current.handleCancelConfirm();
+      });
+      expect(result.current.isConfirmOpen).toBe(false);
+
+      act(() => {
+        result.current.handleReloadExternal();
+      });
       act(() => {
         result.current.handleConfirmReload();
       });

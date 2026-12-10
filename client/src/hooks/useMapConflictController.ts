@@ -5,6 +5,7 @@ import {
   type ConflictState,
 } from "@/domain/mapLibrary/mapConflict";
 import {
+  conflictReloadGenerationMovedNotice,
   conflictReloadNotAppliedNotice,
   conflictReloadSuccessNotice,
 } from "@/domain/mapLibrary/mapConflictMessages";
@@ -41,8 +42,8 @@ export interface UseMapConflictControllerOptions {
 }
 
 /**
- * 確認を開いたあと世代が進み、まだ未保存なら、その確定では破棄しない。
- * 覚えておく世代は今の番号に進める（L-012）。破棄するときは記憶を消す。
+ * 確認を開いたあと世代が進み、まだ未保存なら、このダイアログでは破棄しない。
+ * 失敗では openedAtRevision を進めない。キャンセルして開き直したときだけ破棄できる（L-012）。
  */
 export function decideExternalReloadConfirm(input: {
   openedAtRevision: number | null;
@@ -54,7 +55,7 @@ export function decideExternalReloadConfirm(input: {
     && input.revisionNow !== input.openedAtRevision
     && input.hasPendingEdits
   ) {
-    return { reload: false, openedAtRevision: input.revisionNow };
+    return { reload: false, openedAtRevision: input.openedAtRevision };
   }
   return { reload: true, openedAtRevision: null };
 }
@@ -112,7 +113,10 @@ export function useMapConflictController({
       hasPendingEdits: getHasPendingEdits(),
     });
     confirmOpenedAtRevisionRef.current = decision.openedAtRevision;
-    if (!decision.reload) return;
+    if (!decision.reload) {
+      setConflictActionNotice(conflictReloadGenerationMovedNotice());
+      return;
+    }
 
     const read = storageSession.readBody();
     if (!read.ok) {
