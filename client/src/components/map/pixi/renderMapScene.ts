@@ -1,5 +1,6 @@
 import type { Viewport } from "@/components/map/mapViewport";
 import { applyViewportTransform } from "@/components/map/pixi/applyViewportTransform";
+import type { MapVisibilityTarget } from "@/components/map/pixi/mapVisibilityAnimator";
 import { collectVisibleMapKeys } from "@/components/map/pixi/mapVisibilityKeys";
 import type { MarqueeRect } from "@/components/map/pixi/marqueeSelectGesture";
 import type { PixiConstructors } from "@/components/map/pixi/pixiTypes";
@@ -10,13 +11,11 @@ import { projectMapPresenceMarkers, renderMapPresenceMarkers } from "@/component
 import { projectMapRelations, renderMapRelations } from "@/components/map/pixi/renderMapRelations";
 import { drawMarquee, isDrawableMarquee } from "@/components/map/pixi/renderMarquee";
 import { renderSiblingReorderIndicator } from "@/components/map/pixi/renderSiblingReorderIndicator";
-import type { Node } from "@/types/node";
-import type { Application, Container, FederatedPointerEvent } from "pixi.js";
-
-import type { MapVisibilityTarget } from "@/components/map/pixi/mapVisibilityAnimator";
 import type { SiblingReorderIndicator } from "@/components/map/siblingReorderDropSlot";
 import type { MapGroup } from "@/types/mapGroup";
 import type { MapRelation } from "@/types/mapRelation";
+import type { Node } from "@/types/node";
+import type { Application, Container, FederatedPointerEvent } from "pixi.js";
 
 export type RenderMapSceneOptions = Omit<RenderMapNodesOptions, "visibleKeys"> & {
   viewport: Viewport;
