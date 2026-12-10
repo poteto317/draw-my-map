@@ -350,7 +350,7 @@ export function createCollabUpdateSendBatcher(
 ### Task 6: 終了 HTTP に所有者の Yjs update を含める
 
 - [x] Worker の管理 `POST /rooms/:sessionId/export` を追加する。管理認証とサイズ制限を適用し、既存の受け入れ判定を通して room に適用してから同じターンで export する。本文不正や拒否では export しない。GET は維持する。WebSocket に未着の編集・削除と既着の他者編集が同じ export に入る回帰を先に RED にする。
-- [x] Next.js の終了ハンドラ、service、room client とブラウザ API をバイナリ本文で接続する。長さ申告の有無にかかわらず実読取も制限する。所有者の認可前に room を変更せず、拒否された場合は成果物・終了状態を確定しない。従来の本文なしリクエスト、エラー時の再試行を維持する。各境界のテストを先に RED にする。
+- [x] Next.js の `POST /api/collab/sessions/:id/end-with-update`、service、room client とブラウザ API を必須のバイナリ本文で接続する。旧 `/end` は本文なし専用とし、新しいクライアントから旧版サーバーに接続した場合も旧ルートへ切り替えない。長さ申告の有無にかかわらず実読取も制限する。所有者の認可前に room を変更せず、拒否された場合は成果物・終了状態を確定しない。従来の本文なしリクエスト、エラー時の再試行を維持する。各境界のテストを先に RED にする。
 - [x] hook は終了操作時の Y.Doc の update を HTTP に渡す。終了で WebSocket の送信や到着を待つ必要をなくす。退出の flush は維持する。テストを先に RED にする。
 - [x] R2 キーを終了要求ごとに分け、D1 の条件付き更新で終了の成立を 1 件に限定する。別タブが先に終了した場合は失敗を返し、成功した要求の成果物を保持する。退避も確定済みの成果物への参照を保持する。逆順保存と Worker 拒否後の再試行を検証する。
 - [x] ROADMAP の #109 記述と管理 API のデプロイ順を更新。Worker の test/typecheck と client の `npm run verify` を実行する。

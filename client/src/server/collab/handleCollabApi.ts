@@ -151,12 +151,25 @@ export async function handleEndCollabSession(
     const owner = requireOwner(session);
     if (!owner.ok) return collabResultResponse(owner);
 
-    const contentType = request.headers.get("content-type");
-    if (request.body === null && contentType === null) {
-      // 旧クライアントは終了 POST に本文・Content-Type を付けない。
-      return collabResultResponse(await resolveService(deps).endSession(session, sessionId));
+    // 旧クライアントは終了 POST に本文・Content-Type を付けない。
+    if (request.body !== null || request.headers.has("content-type")) {
+      return collabResultResponse({ ok: false, reason: "invalid-request" });
     }
-    if (contentType !== "application/octet-stream") {
+    return collabResultResponse(await resolveService(deps).endSession(session, sessionId));
+  });
+}
+
+export async function handleEndCollabSessionWithUpdate(
+  request: Request,
+  sessionId: string,
+  deps: CollabApiDeps,
+): Promise<Response> {
+  const session = await deps.getSession();
+  return withRateLimit(deps, session, async () => {
+    const owner = requireOwner(session);
+    if (!owner.ok) return collabResultResponse(owner);
+
+    if (request.headers.get("content-type") !== "application/octet-stream") {
       return collabResultResponse({ ok: false, reason: "invalid-request" });
     }
     const body = await readShareBytesWithinLimit(request, deps.maxBodyBytes ?? COLLAB_MAX_END_UPDATE_BYTES);

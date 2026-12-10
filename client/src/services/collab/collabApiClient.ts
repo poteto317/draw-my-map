@@ -49,8 +49,9 @@ export function createCollabApiClient(fetchImpl?: FetchLike): CollabApiClient {
     },
 
     async endSession(sessionId, update) {
+      const action = update === undefined ? "end" : "end-with-update";
       const response = await fetchFn(
-        `/api/collab/sessions/${encodeURIComponent(sessionId)}/end`,
+        `/api/collab/sessions/${encodeURIComponent(sessionId)}/${action}`,
         update === undefined
           ? { method: "POST" }
           : {

@@ -13,6 +13,7 @@ import {
   handleCollabJoin,
   handleCreateCollabSession,
   handleEndCollabSession,
+  handleEndCollabSessionWithUpdate,
   handleGetCollabSession,
   handleLeaveCollabSession,
   handleReissueCollabTicket,
@@ -420,23 +421,33 @@ describe("Collab API 契約", () => {
     const roomExport = jest.spyOn(room, "exportYjsUpdate")
       .mockResolvedValueOnce({ ok: false, reason: "export-failed" });
     const request = (body?: Uint8Array, headers = { "content-type": "application/octet-stream" }) =>
-      new Request("http://localhost/api/collab/sessions/id-1/end", {
+      new Request("http://localhost/api/collab/sessions/id-1/end-with-update", {
         method: "POST",
         headers,
         body: body && Buffer.from(body),
       });
 
+    const legacyWithBody = new Request("http://localhost/api/collab/sessions/id-1/end", {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: Buffer.from(update),
+    });
+    expect((await handleEndCollabSession(legacyWithBody, "id-1", d)).status).toBe(400);
+    const emptyRequest = jsonRequest("http://localhost/api/collab/sessions/id-1/end-with-update", "POST");
+    expect((await handleEndCollabSessionWithUpdate(emptyRequest, "id-1", d)).status).toBe(400);
+    expect((await handleEndCollabSessionWithUpdate(request(new Uint8Array()), "id-1", d)).status).toBe(400);
+
     const unauthorized = { ...d, getSession: async () => OTHER };
-    expect((await handleEndCollabSession(request(update), "id-1", unauthorized)).status).toBe(404);
-    expect((await handleEndCollabSession(request(), "id-1", d)).status).toBe(400);
-    expect((await handleEndCollabSession(request(update), "id-1", { ...d, maxBodyBytes: 1 })).status).toBe(413);
+    expect((await handleEndCollabSessionWithUpdate(request(update), "id-1", unauthorized)).status).toBe(404);
+    expect((await handleEndCollabSessionWithUpdate(request(), "id-1", d)).status).toBe(400);
+    expect((await handleEndCollabSessionWithUpdate(request(update), "id-1", { ...d, maxBodyBytes: 1 })).status).toBe(413);
     expect(roomExport).not.toHaveBeenCalled();
 
-    expect((await handleEndCollabSession(request(update), "id-1", d)).status).toBe(502);
+    expect((await handleEndCollabSessionWithUpdate(request(update), "id-1", d)).status).toBe(502);
     expect(roomExport).toHaveBeenLastCalledWith("id-1", update);
     expect((await store.getSession("id-1"))?.status).toBe("active");
     expect(room.destroyed.has("id-1")).toBe(false);
-    expect((await handleEndCollabSession(request(update), "id-1", d)).status).toBe(200);
+    expect((await handleEndCollabSessionWithUpdate(request(update), "id-1", d)).status).toBe(200);
     expect(roomExport).toHaveBeenLastCalledWith("id-1", update);
   });
 
