@@ -1476,7 +1476,7 @@ sequenceDiagram
 1. **300ms デバウンス**:
    ドラッグ移動やキー入力による頻繁な状態変更時、ブラウザの I/O 負荷を軽減するため 300 ミリ秒のデバウンスを適用します。
 2. **content revision の比較**:
-   直近に保存した content revision を保持し、いまの `contentRevision` が同じで強制保存の要求も無いときは書き込みません。文書 JSON は編集のたびには作らず、書き込むとき（またはバックアップなど要求されたとき）に `getDocumentSnapshot()` で 1 回だけ作ります。`requestSnapshotSave` で渡された文字列があるときは、その文字列を書きます。
+   直近に保存した content revision を保持し、いまの `contentRevision` が同じで強制保存の印も無いときは書き込みません。文書 JSON は編集のたびには作らず、書き込むとき（またはバックアップなど要求されたとき）に `getDocumentSnapshot()` で 1 回だけ作ります。`requestSnapshotSave` の文字列は、印が残っているときだけ書きます。要求世代を見ると印が付き、文字列は残ります。印が付いたあと別の世代を見ると印を捨てます。印が付く前に、要求世代を見ないまま世代が 1 だけ進んだときは、印をその世代へ付け替えて文字列を残します。それより大きい飛びでは印を捨てます。印を捨てたあとは `getDocumentSnapshot()` のライブだけを書き、確定するのはそのライブを書いた世代です。
 3. **強制保存トリガー (`requestSnapshotSave`)**:
    重要な状態変更や明示的な保存要求時には、比較をバイパスして強制保存を実行するトリガーが用意されています。
 4. **失敗時**: `AUTO_SAVE_FAILURE_MESSAGE`（`domain/mapLibrary/mapLibraryMessages.ts`）の「ブラウザへ自動保存できませんでした。不要なマップを削除するか、JSONで書き出してください。」を通知し、次の変更で再試行します。
@@ -1498,7 +1498,7 @@ sequenceDiagram
 
 - 復元が終わる前は `unchanged` を返し、何も書きません（空のマップの内容で、まだ読み込んでいない本体を上書きしないため）。
 - 競合検知中（`conflictState === "conflict"` または `"externallyDeleted"`）は書き込まず即座に `{ status: "conflict" }` を返します。
-- 保存待ちのタイマーを取り消し、いまの `contentRevision` が最後に保存した世代と異なるか、強制保存の要求が残っている場合だけ、`writeBody` を同期で呼びます。書く JSON は、強制要求の文字列が無いとき `getDocumentSnapshot()` でその場に 1 回作ります。`saved` なら最後に保存した内容を更新し、`clearSaveFailureNotice()` を呼んで `saved` を返します。`writeBody` が `conflict` を返したときは `{ status: "conflict" }` を返します。`failed` なら、エディタの操作通知バーに自動保存の失敗と同じ通知（`autoSaveFailedNotice()`、`publishNotice` は ref から呼ぶ）を出して `failed` を返します。`inactive` なら `unchanged` を返します。操作ごとの失敗の通知（ダイアログ内）は、呼び出し元が出します。ダイアログ内の通知は閉じると消えるため、エディタにも出して、未保存であることを画面に残します（ダイアログを開いている間はエディタが `inert` なので、読み上げは重なりません）。
+- 保存待ちのタイマーを取り消し、いまの `contentRevision` が最後に保存した世代と異なるか、強制保存の印が残っている場合だけ、`writeBody` を同期で呼びます。書く JSON は、印が残っているときはその要求文字列、捨てたあとや印が無いときは `getDocumentSnapshot()` のライブです。`saved` なら最後に保存した内容を更新し、`clearSaveFailureNotice()` を呼んで `saved` を返します。`writeBody` が `conflict` を返したときは `{ status: "conflict" }` を返します。`failed` なら、エディタの操作通知バーに自動保存の失敗と同じ通知（`autoSaveFailedNotice()`、`publishNotice` は ref から呼ぶ）を出して `failed` を返します。`inactive` なら `unchanged` を返します。操作ごとの失敗の通知（ダイアログ内）は、呼び出し元が出します。ダイアログ内の通知は閉じると消えるため、エディタにも出して、未保存であることを画面に残します（ダイアログを開いている間はエディタが `inert` なので、読み上げは重なりません）。
 - `useMapStoragePersistence` は `useLayoutEffect` で `storageSession.registerFlush(flushPendingSave)` を呼び、cleanup で登録を外します。`useMapLibrary` は「登録したセッション番号」と組で持ち、現在のセッション番号の登録だけを呼びます。登録が無ければ `unchanged` として扱います。
 - `clearSaveFailureNotice` は `useMapPersistence` が渡す関数で、関数形式の state 更新で「現在の通知が自動保存の失敗の通知（`kind: "error"` で文言が `AUTO_SAVE_FAILURE_MESSAGE`）なら `null` にする」だけを行います。JSON の読み込みの結果など、ほかの通知は消しません。
 
