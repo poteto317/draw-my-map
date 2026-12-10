@@ -21,6 +21,9 @@ export type MapHistoryState = {
   future: NodeMapState[];
   // 操作グループ中は開始時点の状態。グループ外ではnull
   groupStart: NodeMapState | null;
+  // 編集内容の世代。autosave / dirty 用。共同編集の push 信号には使わない。
+  // present が変わったときと reset（previousRevision+1）で増やす。空でないグループの finish では据え置く。
+  contentRevision: number;
 };
 
 export type MapHistoryGroupLease = {
@@ -30,8 +33,20 @@ export type MapHistoryGroupLease = {
   cancel: () => void;
 };
 
-export function createMapHistory(initial: NodeMapState): MapHistoryState {
-  return { past: [], present: initial, future: [], groupStart: null };
+/** reset は世代を進める。番号が同じなら置換は適用されていない（リサイズ中は何もしない）。 */
+export function wasDocumentReplacementApplied(revisionBefore: number, revisionAfter: number): boolean {
+  return revisionAfter !== revisionBefore;
+}
+
+// 省略時の previous は 0 なので初期世代は 1。reset は直前の番号を渡し、0 へ戻さない。
+export function createMapHistory(initial: NodeMapState, previousRevision = 0): MapHistoryState {
+  return {
+    past: [],
+    present: initial,
+    future: [],
+    groupStart: null,
+    contentRevision: previousRevision + 1,
+  };
 }
 
 // 配列の値（links・tags）は要素ごとに比べる。sources は areNodeSourcesEqual、mapLinks は areNodeMapLinksEqual。
@@ -103,6 +118,11 @@ function appendPast(past: NodeMapState[], entry: NodeMapState): NodeMapState[] {
   return [...past, entry].slice(-MAP_HISTORY_LIMIT);
 }
 
+// present の内容が変わったときだけ世代を進める。等価なら据え置く。
+function contentRevisionAfterPresentChange(history: MapHistoryState, present: NodeMapState): number {
+  return areMapStatesEqual(history.present, present) ? history.contentRevision : history.contentRevision + 1;
+}
+
 export function finishMapHistoryGroup(history: MapHistoryState): MapHistoryState {
   const { groupStart } = history;
   if (groupStart === null) return history;
@@ -123,6 +143,7 @@ export function cancelMapHistoryGroup(history: MapHistoryState): MapHistoryState
     ...history,
     present: groupStart,
     groupStart: null,
+    contentRevision: contentRevisionAfterPresentChange(history, groupStart),
   };
 }
 
@@ -134,13 +155,14 @@ export function commitMapHistory(history: MapHistoryState, next: NodeMapState): 
     present: next,
     future: [],
     groupStart: null,
+    contentRevision: closed.contentRevision + 1,
   };
 }
 
 export function previewMapHistory(history: MapHistoryState, next: NodeMapState): MapHistoryState {
   if (history.groupStart === null) return commitMapHistory(history, next);
   if (areMapStatesEqual(history.present, next)) return history;
-  return { ...history, present: next };
+  return { ...history, present: next, contentRevision: history.contentRevision + 1 };
 }
 
 export function beginMapHistoryGroup(history: MapHistoryState): MapHistoryState {
@@ -151,22 +173,26 @@ export function beginMapHistoryGroup(history: MapHistoryState): MapHistoryState 
 export function undoMapHistory(history: MapHistoryState): MapHistoryState {
   const closed = finishMapHistoryGroup(history);
   if (closed.past.length === 0) return closed;
+  const present = closed.past[closed.past.length - 1];
   return {
     past: closed.past.slice(0, -1),
-    present: closed.past[closed.past.length - 1],
+    present,
     future: [closed.present, ...closed.future],
     groupStart: null,
+    contentRevision: contentRevisionAfterPresentChange(closed, present),
   };
 }
 
 export function redoMapHistory(history: MapHistoryState): MapHistoryState {
   const closed = finishMapHistoryGroup(history);
   if (closed.future.length === 0) return closed;
+  const present = closed.future[0];
   return {
     past: appendPast(closed.past, closed.present),
-    present: closed.future[0],
+    present,
     future: closed.future.slice(1),
     groupStart: null,
+    contentRevision: contentRevisionAfterPresentChange(closed, present),
   };
 }
 

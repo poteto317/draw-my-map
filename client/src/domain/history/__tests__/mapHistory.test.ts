@@ -11,6 +11,7 @@ import {
   previewMapHistory,
   redoMapHistory,
   undoMapHistory,
+  wasDocumentReplacementApplied,
 } from "@/domain/history/mapHistory";
 import { createTestNode } from "@/testing/createTestNode";
 import type { NodeMapState } from "@/types/nodeMapState";
@@ -160,6 +161,80 @@ describe("mapHistory", () => {
 
     expect(h.past[0]).toBe(input);
     expect(h.present.nodes[1]).toBe(input.nodes[1]);
+  });
+
+  describe("contentRevision", () => {
+    it("createMapHistory は previousRevision+1 を入れ、省略時は 1", () => {
+      expect(createMapHistory(a).contentRevision).toBe(1);
+      expect(createMapHistory(a, 4).contentRevision).toBe(5);
+    });
+
+    it("グループ中の preview は present が変わるたびに 1 増やす", () => {
+      const start = beginMapHistoryGroup(createMapHistory(a));
+      const once = previewMapHistory(start, b);
+      const twice = previewMapHistory(once, c);
+
+      expect(once.contentRevision).toBe(start.contentRevision + 1);
+      expect(twice.contentRevision).toBe(once.contentRevision + 1);
+      expect(once.past).toEqual([]);
+    });
+
+    it("等価な commit は revision を増やさない", () => {
+      const created = createMapHistory(a);
+      const committed = commitMapHistory(created, b);
+      const same = commitMapHistory(committed, state("b"));
+
+      expect(committed.contentRevision).toBe(created.contentRevision + 1);
+      expect(same).toBe(committed);
+      expect(same.contentRevision).toBe(committed.contentRevision);
+    });
+
+    it("reset 相当の createMapHistory は直前番号+1 で 0 に戻らない", () => {
+      const edited = commitMapHistory(createMapHistory(a), b);
+      const reset = createMapHistory(state("a"), edited.contentRevision);
+
+      expect(reset.contentRevision).toBe(edited.contentRevision + 1);
+      expect(reset.contentRevision).toBeGreaterThan(0);
+      expect(reset.past).toEqual([]);
+      expect(reset.present).toEqual(a);
+    });
+
+    it("空でないグループの finish は present 不変なら revision を増やさない", () => {
+      const start = beginMapHistoryGroup(createMapHistory(a));
+      const previewed = previewMapHistory(start, b);
+      const finished = finishMapHistoryGroup(previewed);
+
+      expect(finished.present).toEqual(previewed.present);
+      expect(finished.past).toEqual([a]);
+      expect(previewed.contentRevision).toBe(start.contentRevision + 1);
+      expect(finished.contentRevision).toBe(previewed.contentRevision);
+    });
+
+    it("undo と redo は present が変わるたびに revision を増やす", () => {
+      const committed = commitMapHistory(createMapHistory(a), b);
+      const undone = undoMapHistory(committed);
+      const redone = redoMapHistory(undone);
+
+      expect(undone.present).toEqual(a);
+      expect(undone.contentRevision).toBe(committed.contentRevision + 1);
+      expect(redone.present).toEqual(b);
+      expect(redone.contentRevision).toBe(undone.contentRevision + 1);
+    });
+
+    it("世代が進んだ置換だけ適用済み。同じ番号は適用していない", () => {
+      expect(wasDocumentReplacementApplied(3, 4)).toBe(true);
+      expect(wasDocumentReplacementApplied(3, 3)).toBe(false);
+    });
+
+    it("cancel で present が戻ると revision は増え、past は積まない", () => {
+      const start = beginMapHistoryGroup(createMapHistory(a));
+      const previewed = previewMapHistory(start, b);
+      const cancelled = cancelMapHistoryGroup(previewed);
+
+      expect(cancelled.present).toEqual(a);
+      expect(cancelled.past).toEqual([]);
+      expect(cancelled.contentRevision).toBe(previewed.contentRevision + 1);
+    });
   });
 
   describe("areMapStatesEqual", () => {

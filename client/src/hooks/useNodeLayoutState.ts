@@ -13,7 +13,7 @@ import {
   projectMapDocumentLayoutSpacing,
 } from "@/domain/persistence/mapDocumentLayoutSpacing";
 import { commitLayoutFieldUpdate } from "@/hooks/commitLayoutFieldUpdate";
-import { useMapHistory } from "@/hooks/useMapHistory";
+import { useMapHistory, type UseMapHistoryOptions } from "@/hooks/useMapHistory";
 import type { BranchLayoutDirection } from "@/types/branchLayout";
 import { projectLayoutStyle, type LayoutStyle } from "@/types/layoutStyle";
 import type { Node } from "@/types/node";
@@ -37,8 +37,12 @@ type UseNodeLayoutStateReturn = {
   learn: NodeMapState["learn"];
   canUndo: boolean;
   canRedo: boolean;
+  // 編集内容の世代。描画用。同期読みは getContentRevision
+  contentRevision: number;
   // 同じイベント内の直前の変更も含めた最新の状態を読み取る。状態と履歴は変えない
   getCurrentState: () => NodeMapState;
+  // apply 内で更新した世代を同期で読む。レンダー中の contentRevision とは別
+  getContentRevision: () => number;
   applyNonStructuralChange: (update: NodeChange) => boolean;
   // 配置モードに依存しない非構造の変更。グループ中は表示上の現在値だけを更新し、グループ外では1操作として確定する
   applyNonStructuralPreview: (update: NodeChange) => boolean;
@@ -98,19 +102,21 @@ function projectLayoutSpacing(spacing: LayoutSpacing): NodeMapState["layoutSpaci
 
 // ノード配列と配置モードの単一所有者は履歴。返すbooleanは候補を受理したかを表し、
 // 同値で履歴が変わらなくても受理した候補ならtrueを返す
-export function useNodeLayoutState(): UseNodeLayoutStateReturn {
+export function useNodeLayoutState(options?: UseMapHistoryOptions): UseNodeLayoutStateReturn {
   const {
     present,
+    contentRevision,
     canUndo,
     canRedo,
     getPresent,
+    getContentRevision,
     commit,
     preview,
     beginGroup,
     reset,
     undo,
     redo,
-  } = useMapHistory(EMPTY_MAP_STATE);
+  } = useMapHistory(EMPTY_MAP_STATE, options);
 
   const replaceLayoutState = useCallback((state: NodeMapState) => {
     reset(state);
@@ -268,7 +274,9 @@ export function useNodeLayoutState(): UseNodeLayoutStateReturn {
     learn: present.learn,
     canUndo,
     canRedo,
+    contentRevision,
     getCurrentState: getPresent,
+    getContentRevision,
     applyNonStructuralChange,
     applyNonStructuralPreview,
     applyManualMove,
