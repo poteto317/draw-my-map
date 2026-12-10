@@ -272,6 +272,28 @@ describe("createCollabDocumentSession の送信の束ね", () => {
     session.destroy();
   });
 
+  it("終了 update には WebSocket で未送信の編集と削除が入る", () => {
+    const { send, session } = setupBatched();
+    const receiver = new Y.Doc();
+    try {
+      const initial = makeLargeDoc(2);
+      expect(session.pushLocalDocument(initial)).toBe(true);
+      handleCollabSyncMessage(receiver, send.mock.calls[0]![0]!);
+
+      const edited = withNode(initial, 1, { label: "終了直前の編集" });
+      const final = { ...edited, nodes: edited.nodes.filter((node) => node.id !== 2) };
+      expect(session.pushLocalDocument(final)).toBe(true);
+      expect(send).toHaveBeenCalledTimes(1);
+
+      Y.applyUpdate(receiver, session.encodeEndUpdate());
+      expect(yDocToMapDocument(receiver)).toEqual({ ok: true, value: final });
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      receiver.destroy();
+      session.destroy();
+    }
+  });
+
   it("flushPendingUpdates は送信待ちをすぐ送り、そのあと時計を進めても送らない", () => {
     const { fake, send, session } = setupBatched();
     expect(session.pushLocalDocument(baseDoc)).toBe(true);

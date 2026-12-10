@@ -32,6 +32,8 @@ const mockPushLocalDocument = jest.fn<boolean, [MapDocumentV3]>(() => true);
 const mockOnProjection = jest.fn<() => void, [(document: MapDocumentV3) => void]>(() => () => {});
 const mockHandleMessage = jest.fn<void, [Uint8Array, (data: Uint8Array) => void]>();
 const mockFlushPendingUpdates = jest.fn<void, []>();
+const endUpdate = Uint8Array.of(0, 255, 128);
+const mockEncodeEndUpdate = jest.fn(() => endUpdate);
 
 jest.mock("@/services/collab/collabDocumentSession", () => ({
   createCollabDocumentSession: () => ({
@@ -45,6 +47,7 @@ jest.mock("@/services/collab/collabDocumentSession", () => ({
     readPresenceMaps: mockReadPresenceMaps,
     onRemoteOrUndoDocument: mockOnProjection,
     flushPendingUpdates: mockFlushPendingUpdates,
+    encodeEndUpdate: mockEncodeEndUpdate,
     destroy: mockDocumentSessionDestroy,
   }),
 }));
@@ -772,7 +775,7 @@ describe("useMapEditorCollab（L-166）", () => {
     });
     expect(onApplyEndedDocument).toHaveBeenCalled();
     expect(onAskPublishAfterEnd).toHaveBeenCalledTimes(1);
-    expect(api.endSession).toHaveBeenCalledWith("s1");
+    expect(api.endSession).toHaveBeenCalledWith("s1", endUpdate);
   });
 
   it("awareness の remote Maps が hook 結果へ伝播する", async () => {
@@ -1039,17 +1042,33 @@ describe("useMapEditorCollab のセッション操作", () => {
     expect(result.current.collabSession).toEqual({ status: "idle" });
   });
 
-  it("終了では endSession より先に送信待ちの update を送り切る", async () => {
+  it("終了では WebSocket の flush と独立して終了 update を API に渡す", async () => {
     const { result, api, start } = setup();
     await start();
 
     await act(async () => result.current.onEndCollab());
 
-    expect(mockFlushPendingUpdates).toHaveBeenCalledTimes(1);
+    expect(mockFlushPendingUpdates).not.toHaveBeenCalled();
     expect(api.endSession).toHaveBeenCalledTimes(1);
-    expect(mockFlushPendingUpdates.mock.invocationCallOrder[0]).toBeLessThan(
-      (api.endSession as jest.Mock).mock.invocationCallOrder[0],
-    );
+    expect(api.endSession).toHaveBeenCalledWith("s1", endUpdate);
+  });
+
+  it("終了コールバックのセッションと runtime が一致しなければ API を呼ばない", async () => {
+    const { result, api, start, rerender, acceptTicket } = setup();
+    await start();
+    const staleEnd = result.current.onEndCollab;
+
+    rerender({ mapId: "m2" });
+    jest.mocked(api.startSession).mockResolvedValueOnce({
+      ok: true, value: { sessionId: "s2", ticket: "t2", wsUrl: "wss://example.test/collab/s2" },
+    });
+    await act(async () => result.current.onStartCollab());
+    acceptTicket();
+    expect(result.current.collabSession).toMatchObject({ status: "active", sessionId: "s2" });
+
+    await expect(act(async () => staleEnd())).resolves.toEqual({ ok: false, reason: "export-failed" });
+    expect(api.endSession).not.toHaveBeenCalled();
+    expect(result.current.collabSession).toMatchObject({ status: "active", sessionId: "s2" });
   });
 
   it("共同編集中に pagehide が起きると送信待ちの update を送り切る", async () => {
@@ -1116,7 +1135,7 @@ describe("useMapEditorCollab のセッション操作", () => {
     expect(result.current.notice?.kind).toBe("error");
     const endSuccess = await act(async () => result.current.onEndCollab());
     expect(endSuccess).toEqual({ ok: true, value: undefined });
-    expect(endSession.mock.calls).toEqual([["s1"], ["s1"]]);
+    expect(endSession.mock.calls).toEqual([["s1", endUpdate], ["s1", endUpdate]]);
     expect(result.current.collabSession.status).toBe("idle");
     expect(onApplyEndedDocument).not.toHaveBeenCalled();
     expect(onAskPublishAfterEnd).not.toHaveBeenCalled();

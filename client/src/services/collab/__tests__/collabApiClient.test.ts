@@ -60,6 +60,21 @@ describe("createCollabApiClient", () => {
     expect(result).toEqual(responseBody);
   });
 
+  it("終了 update はバイナリ本文で送る", async () => {
+    const fetchImpl = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockResolvedValue(Response.json({ ok: true, value: { documentJson: "{}" } }));
+    const bytes = Uint8Array.of(0, 255, 128);
+    const api = collab.createCollabApiClient(fetchImpl);
+
+    await api.endSession(SESSION.sessionId, bytes);
+
+    const [url, init] = fetchImpl.mock.calls[0];
+    const request = new Request(new URL(String(url), "https://example.test"), init);
+    expect(request.method).toBe("POST");
+    expect(request.headers.get("content-type")).toBe("application/octet-stream");
+    expect(new Uint8Array(await request.arrayBuffer())).toEqual(bytes);
+  });
+
   it("API の拒否理由と JSON 以外の応答を呼び出し側に返す", async () => {
     const fetchImpl = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
       .mockResolvedValueOnce(Response.json({ ok: false, reason: "room-full", detail: "private" }, { status: 409 }))

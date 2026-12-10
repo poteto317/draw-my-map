@@ -57,7 +57,9 @@ export type CollabDocumentSession = {
   readPresenceMaps: (excludeUserId?: string) => PresenceMaps;
   /** リモート／Undo 反映後の投影用。local push では呼ばない */
   onRemoteOrUndoDocument: (listener: (doc: MapDocumentV3) => void) => () => void;
-  /** 送信待ちの doc update をすぐ送る。終了・退出の前に呼ぶ */
+  /** 終了操作時の Y.Doc を削除情報込みで符号化する。 */
+  encodeEndUpdate: () => Uint8Array;
+  /** 送信待ちの doc update をすぐ送る。退出・pagehide の前に呼ぶ。 */
   flushPendingUpdates: () => void;
   destroy: () => void;
 };
@@ -209,6 +211,10 @@ export function createCollabDocumentSession(
       return () => {
         remoteListeners.delete(listener);
       };
+    },
+
+    encodeEndUpdate() {
+      return Y.encodeStateAsUpdate(doc);
     },
 
     flushPendingUpdates() {

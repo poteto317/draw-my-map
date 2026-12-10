@@ -527,10 +527,14 @@ export function useMapEditorCollab(
       return { ok: false, reason: "busy" };
     }
     const sessionId = collabSession.sessionId;
+    const runtime = runtimeRef.current;
     setNoticeState((prev) => clearShareNotice(prev));
-    // 送信待ちの編集を Worker の最終文書に入れるため、API より先に送る。
-    runtimeRef.current?.document.flushPendingUpdates();
-    const result = await resolveApi().endSession(sessionId);
+    // WebSocket の到着順に依存せず、終了操作時点の編集を成果物へ含める。
+    const result = runtime?.sessionId === sessionId
+      ? await resolveApi()
+          .endSession(sessionId, runtime.document.encodeEndUpdate())
+          .catch(() => ({ ok: false, reason: "export-failed" } as const))
+      : { ok: false, reason: "export-failed" } as const;
     if (!result.ok) {
       setNoticeState((prev) =>
         publishShareError(prev, collabOperationFailureMessage(result.reason)),

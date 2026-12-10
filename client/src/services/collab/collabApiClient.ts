@@ -18,7 +18,7 @@ export type CollabApiClient = {
   joinSession: (input: {
     token: string;
   }) => Promise<ShareResult<CollabSessionStartValue>>;
-  endSession: (sessionId: string) => Promise<ShareResult<CollabSessionEndValue>>;
+  endSession: (sessionId: string, update?: Uint8Array) => Promise<ShareResult<CollabSessionEndValue>>;
   /** 退出。D1 参加者削除（枠解放）。ルームは存続 */
   leaveSession: (sessionId: string) => Promise<ShareResult<void>>;
   getSession: (sessionId: string) => Promise<ShareResult<CollabSessionGetValue>>;
@@ -48,10 +48,16 @@ export function createCollabApiClient(fetchImpl?: FetchLike): CollabApiClient {
       return parseShareResult<CollabSessionStartValue>(response);
     },
 
-    async endSession(sessionId) {
+    async endSession(sessionId, update) {
       const response = await fetchFn(
         `/api/collab/sessions/${encodeURIComponent(sessionId)}/end`,
-        { method: "POST" },
+        update === undefined
+          ? { method: "POST" }
+          : {
+              method: "POST",
+              headers: { "Content-Type": "application/octet-stream" },
+              body: new Uint8Array(update),
+            },
       );
       return parseShareResult<CollabSessionEndValue>(response);
     },
