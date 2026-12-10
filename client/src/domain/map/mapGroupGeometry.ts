@@ -23,7 +23,14 @@ export function computeGroupAabb(
   nodeIds: readonly number[],
   visibleNodeIds?: ReadonlySet<number>,
 ): GroupAabb | null {
-  const byId = new Map(nodes.map((node) => [node.id, node]));
+  return computeIndexedGroupAabb(new Map(nodes.map((node) => [node.id, node])), nodeIds, visibleNodeIds);
+}
+
+function computeIndexedGroupAabb(
+  byId: ReadonlyMap<number, Node>,
+  nodeIds: readonly number[],
+  visibleNodeIds?: ReadonlySet<number>,
+): GroupAabb | null {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -63,9 +70,10 @@ export function listDrawableMapGroups(
   visibleNodeIds: ReadonlySet<number>,
 ): DrawableMapGroup[] {
   if (groups === undefined || groups.length === 0) return [];
+  const byId = new Map(nodes.map((node) => [node.id, node]));
   const drawable: DrawableMapGroup[] = [];
   for (const group of groups) {
-    const aabb = computeGroupAabb(nodes, group.nodeIds, visibleNodeIds);
+    const aabb = computeIndexedGroupAabb(byId, group.nodeIds, visibleNodeIds);
     if (aabb === null) continue;
     drawable.push({ group, aabb });
   }
