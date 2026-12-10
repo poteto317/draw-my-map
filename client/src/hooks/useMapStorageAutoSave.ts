@@ -80,15 +80,15 @@ function forcedStamp(force: ForcedSave | null): string | null {
 }
 
 /**
- * 明示要求の文字列を、取り込み直後の 1 世代までは維持し、その次の編集では捨てる。
- * 引数は変えず、次の印を返す。
+ * 明示要求の文字列を、次の 1 世代までは維持し、それを超えた世代では捨てる。
+ * 1 世代を超える飛びは付け替えない。引数は変えず、次の印を返す。
  */
 export function noteForcedRevision(force: ForcedSave | null, revision: number): ForcedSave | null {
   if (!force) return null;
   if (revision === force.baseRevision) {
     return force.anchored ? force : { ...force, anchored: true };
   }
-  if (force.anchored) return null;
+  if (force.anchored || revision !== force.baseRevision + 1) return null;
   return { snapshot: force.snapshot, baseRevision: revision, anchored: true };
 }
 
@@ -132,6 +132,8 @@ export function useMapStorageAutoSave({
   const pendingTimerRef = useRef<number | null>(null);
   const reservedSaveRef = useRef<ReservedSave | null>(null);
   const seenRevisionRef = useRef<number | null>(null);
+  /** 書かないあいだに通した世代。同じ世代の再実行では印を消費しない */
+  const notedContentRevisionRef = useRef(contentRevision);
   const saveTargetRef = useRef(saveTarget);
   const writeBodyRef = useRef(writeBody);
   const publishNoticeRef = useRef(publishNotice);
@@ -296,15 +298,24 @@ export function useMapStorageAutoSave({
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
-    if (!resolveLocalSaveEnabled() || (conflictState && conflictState !== "none")) {
+    const saveBlocked =
+      !hydrated
+      || !resolveLocalSaveEnabled()
+      || (conflictState !== undefined && conflictState !== "none");
+    if (saveBlocked) {
       if (pendingTimerRef.current !== null) {
         window.clearTimeout(pendingTimerRef.current);
         pendingTimerRef.current = null;
       }
+      // 競合中なども世代の変化だけは印に通す。書かない。1 世代を超えたらここで捨てる。
+      if (notedContentRevisionRef.current !== contentRevision) {
+        forcedSnapshotRef.current = noteForcedRevision(forcedSnapshotRef.current, contentRevision);
+        notedContentRevisionRef.current = contentRevision;
+      }
       return;
     }
 
+    notedContentRevisionRef.current = contentRevision;
     forcedSnapshotRef.current = noteForcedRevision(forcedSnapshotRef.current, contentRevision);
     const mustForce = forcedSnapshotRef.current !== null;
     if (!mustForce && contentRevision === lastPersistedRevisionRef.current) return;
