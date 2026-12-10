@@ -18,11 +18,13 @@ import {
   RELOAD_CONFIRM_TITLE,
   RELOAD_EXTERNAL_BUTTON_LABEL,
   RELOAD_EXTERNAL_CONTENT_BUTTON_LABEL,
+  RELOAD_GENERATION_MOVED_MESSAGE,
   RELOAD_NOT_APPLIED_MESSAGE,
   RELOAD_SUCCESS_MESSAGE,
   SAVE_AS_COPY_BUTTON_LABEL,
   conflictBranchMoveRejectedNotice,
   conflictNotice,
+  conflictReloadGenerationMovedNotice,
   conflictReloadNotAppliedNotice,
   conflictReloadSuccessNotice,
   conflictRestoreRejectedNotice,
@@ -705,6 +707,9 @@ describe("mapConflict", () => {
       expect(RELOAD_NOT_APPLIED_MESSAGE).toBe(
         "読み込みを反映できませんでした。操作を終えてから、もう一度読み込んでください。",
       );
+      expect(RELOAD_GENERATION_MOVED_MESSAGE).toBe(
+        "確認を開いた後に編集が進んだため、読み込みを中止しました。キャンセルしてから、もう一度読み込んでください。",
+      );
 
       expect(CONFLICT_SWITCH_MAP_REJECTED_MESSAGE).toBe(
         "競合中のため切り替えられません。『別名で保存』または『最新を読み込む』で解決してください。",
@@ -737,6 +742,10 @@ describe("mapConflict", () => {
       expect(conflictReloadNotAppliedNotice()).toEqual({
         kind: "error",
         message: RELOAD_NOT_APPLIED_MESSAGE,
+      });
+      expect(conflictReloadGenerationMovedNotice()).toEqual({
+        kind: "warning",
+        message: RELOAD_GENERATION_MOVED_MESSAGE,
       });
       expect(conflictSwitchMapRejectedNotice()).toEqual({
         kind: "warning",
