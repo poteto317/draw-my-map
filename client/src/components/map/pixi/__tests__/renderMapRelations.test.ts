@@ -1,4 +1,4 @@
-import { renderMapRelations } from "@/components/map/pixi/renderMapRelations";
+import { projectMapRelations, renderMapRelations } from "@/components/map/pixi/renderMapRelations";
 import { createPixiTestHarness } from "../testing/pixiTestHarness";
 import { createTestNode } from "@/testing/createTestNode";
 import type { MapRelation } from "@/types/mapRelation";
@@ -31,7 +31,7 @@ describe("renderMapRelations", () => {
     renderMapRelations(
       harness.app.stage as never,
       { Graphics } as never,
-      {
+      projectMapRelations({
         relations: [
           relation({ id: 10, fromId: 1, toId: 2, kind: "dependency", directed: true }),
           relation({ id: 11, fromId: 2, toId: 3 }),
@@ -40,8 +40,8 @@ describe("renderMapRelations", () => {
         visibleNodeIds: new Set([1, 2]),
         highlightNodeIds: new Set(),
         selectedRelationId: 10,
-        onRelationPointerDown,
-      },
+      }),
+      onRelationPointerDown,
     );
 
     // 1–2 のみ（2–3 は 3 が非可視）
@@ -70,14 +70,14 @@ describe("renderMapRelations", () => {
     renderMapRelations(
       harness.app.stage as never,
       { Graphics } as never,
-      {
+      projectMapRelations({
         relations: [relation({ id: 10, fromId: 1, toId: 2 })],
         nodes,
         visibleNodeIds: new Set([1]),
         highlightNodeIds: new Set(),
         selectedRelationId: null,
-        onRelationPointerDown: jest.fn(),
-      },
+      }),
+      jest.fn(),
     );
 
     expect(Graphics).not.toHaveBeenCalled();
@@ -100,14 +100,14 @@ describe("renderMapRelations", () => {
     renderMapRelations(
       harness.app.stage as never,
       { Graphics } as never,
-      {
+      projectMapRelations({
         relations: [relation({ id: 10, fromId: 1, toId: 2, kind: "conflict", directed: true })],
         nodes,
         visibleNodeIds: new Set([1, 2]),
         highlightNodeIds: new Set(),
         selectedRelationId: null,
-        onRelationPointerDown: jest.fn(),
-      },
+      }),
+      jest.fn(),
     );
 
     const g = Graphics.mock.results[0]!.value;
@@ -131,14 +131,14 @@ describe("renderMapRelations", () => {
     renderMapRelations(
       harness.app.stage as never,
       { Graphics } as never,
-      {
+      projectMapRelations({
         relations: [relation({ id: 10, fromId: 1, toId: 2, kind: "dependency", directed: true })],
         nodes,
         visibleNodeIds: new Set([1, 2]),
         highlightNodeIds: new Set(),
         selectedRelationId: null,
-        onRelationPointerDown: jest.fn(),
-      },
+      }),
+      jest.fn(),
     );
 
     const g = Graphics.mock.results[0]!.value;

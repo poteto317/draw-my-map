@@ -5,12 +5,12 @@ import {
   type ScreenSize,
   type Viewport,
 } from "@/components/map/mapViewport";
-import { applyViewportTransform } from "@/components/map/pixi/applyViewportTransform";
 import {
-  renderMapScene,
+  createMapSceneRenderer,
   type RenderedMapScene,
   type RenderMapSceneOptions,
 } from "@/components/map/pixi/renderMapScene";
+import type { MarqueeRect } from "@/components/map/pixi/marqueeSelectGesture";
 import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
 import { useMapPresenceRenderOptions } from "@/components/map/useMapPresenceRenderOptions";
 import { useLatestRef } from "@/hooks/useLatestRef";
@@ -28,6 +28,7 @@ export type UseRenderedMapSceneOptions = {
     | "presenceEdgeChildIds"
     | "presenceNodes"
   > & {
+    marqueeRect?: MarqueeRect | null;
     createNodePointerDownHandler: () => RenderMapSceneOptions["onNodePointerDown"];
     createResizeHandlePointerDownHandler?: () => NonNullable<
       RenderMapSceneOptions["onResizeHandlePointerDown"]
@@ -74,9 +75,8 @@ export function useRenderedMapScene({
     selectedGroupId = null,
     onGroupPointerDown,
   } = options;
-  const sceneRef = useRef<RenderedMapScene | null>(null);
-  const appliedViewportRef = useRef<Viewport | null>(null);
-  const [scene, setScene] = useState<RenderedMapScene | null>(null);
+  const rendererRef = useRef<ReturnType<typeof createMapSceneRenderer> | null>(null);
+  const [published, setPublished] = useState<{ runtime: PixiRuntime; scene: RenderedMapScene } | null>(null);
   // 親の callback 差し替えだけで scene を再生成しない（keydown 登録と同様）
   const onRelationPointerDownRef = useLatestRef(onRelationPointerDown);
   const onGroupPointerDownRef = useLatestRef(onGroupPointerDown);
@@ -124,10 +124,21 @@ export function useRenderedMapScene({
   });
 
   useEffect(() => {
-    if (!runtime) return;
+    if (!runtime?.app.stage || runtime.app.stage.destroyed) return;
 
-    const renderedViewport = viewportRef.current;
-    const renderedScene = renderMapScene(runtime.app, runtime.constructors, {
+    const renderer = createMapSceneRenderer(runtime.app, runtime.constructors);
+    rendererRef.current = renderer;
+    return () => {
+      rendererRef.current = null;
+      renderer.destroy();
+    };
+  }, [runtime]);
+
+  useEffect(() => {
+    const renderer = rendererRef.current;
+    if (!runtime || !renderer) return;
+
+    const scene = renderer.update({
       learnDisplay,
       nodes: renderNodes,
       taskProgress,
@@ -135,7 +146,6 @@ export function useRenderedMapScene({
       selectedNodeIds,
       editingNodeId,
       connectionTargetNodeId,
-      marqueeRect,
       siblingReorderSourceNodeId,
       siblingReorderIndicator,
       visibleNodeIds,
@@ -155,30 +165,20 @@ export function useRenderedMapScene({
       onNodePointerDown: createNodePointerDownHandler(),
       resizeHandlesEnabled,
       onResizeHandlePointerDown: createResizeHandlePointerDownHandler?.(),
-      viewport: renderedViewport,
+      viewport: viewportRef.current,
       ...(presenceOptions ?? {}),
     });
-    sceneRef.current = renderedScene;
-    appliedViewportRef.current = renderedViewport;
-    setScene(renderedScene);
-
-    return () => {
-      if (sceneRef.current !== renderedScene) return;
-      sceneRef.current = null;
-      appliedViewportRef.current = null;
-      setScene(null);
-    };
+    setPublished((previous) => previous?.scene === scene ? previous : { runtime, scene });
   }, [
     runtime,
     learnDisplay,
     renderNodes,
-    nodes,
+    viewportRef,
     taskProgress,
     commentNodeCounts,
     selectedNodeIds,
     editingNodeId,
     connectionTargetNodeId,
-    marqueeRect,
     siblingReorderSourceNodeId,
     siblingReorderIndicator,
     createNodePointerDownHandler,
@@ -198,11 +198,14 @@ export function useRenderedMapScene({
   ]);
 
   useEffect(() => {
-    const worldContainer = sceneRef.current?.worldContainer;
-    if (!worldContainer || appliedViewportRef.current === viewport) return;
-    applyViewportTransform(worldContainer, viewport);
-    appliedViewportRef.current = viewport;
-  }, [viewport]);
+    rendererRef.current?.updateMarquee(marqueeRect);
+  }, [runtime, marqueeRect]);
 
-  return scene;
+  useEffect(() => {
+    rendererRef.current?.updateViewport(viewport);
+  }, [runtime, viewport]);
+
+  // runtime が作り直された直後は published が古い runtime の scene を指したままになる。
+  // runtime の一致を確認して、破棄済みの旧 runtime の scene を返さないようにする。
+  return published?.runtime === runtime && !published.scene.worldContainer.destroyed ? published.scene : null;
 }

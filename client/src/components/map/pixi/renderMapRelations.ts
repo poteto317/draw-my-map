@@ -6,13 +6,12 @@ import type { MapRelation } from "@/types/mapRelation";
 import type { Node } from "@/types/node";
 import type { Container, FederatedPointerEvent, Graphics } from "pixi.js";
 
-export type RenderMapRelationsOptions = {
+export type ProjectMapRelationsOptions = {
   relations: readonly MapRelation[] | undefined;
   nodes: readonly Node[];
   visibleNodeIds: ReadonlySet<number>;
   highlightNodeIds: ReadonlySet<number>;
   selectedRelationId: number | null;
-  onRelationPointerDown: (relationId: number, event: FederatedPointerEvent) => void;
 };
 
 function resolveRelationAlpha(
@@ -53,42 +52,42 @@ function drawArrowHead(
     .fill({ color });
 }
 
-/** 親子線と別。両端が visibleNodeIds に含まれるときのみ描画。ヒット有効。 */
-export function renderMapRelations(
-  stage: Container,
-  constructors: Pick<PixiConstructors, "Graphics">,
-  options: RenderMapRelationsOptions,
-): void {
-  const {
-    relations,
-    nodes,
-    visibleNodeIds,
-    highlightNodeIds,
-    selectedRelationId,
-    onRelationPointerDown,
-  } = options;
-  if (relations === undefined || relations.length === 0) return;
+export function projectMapRelations({
+  relations, nodes, visibleNodeIds, highlightNodeIds, selectedRelationId,
+}: ProjectMapRelationsOptions) {
+  if (relations === undefined || relations.length === 0) return [];
 
   const nodesById = new Map<number, Node>();
   for (const node of nodes) {
     if (!nodesById.has(node.id)) nodesById.set(node.id, node);
   }
 
-  for (const relation of relations) {
-    if (!visibleNodeIds.has(relation.fromId) || !visibleNodeIds.has(relation.toId)) continue;
-    const fromNode = nodesById.get(relation.fromId);
-    const toNode = nodesById.get(relation.toId);
-    if (fromNode === undefined || toNode === undefined) continue;
-
+  return relations.flatMap((relation) => {
+    const { id, fromId, toId, directed, kind } = relation;
+    if (!visibleNodeIds.has(fromId) || !visibleNodeIds.has(toId)) return [];
+    const fromNode = nodesById.get(fromId);
+    const toNode = nodesById.get(toId);
+    if (!fromNode || !toNode) return [];
     const segment = relationSegmentOutsideNodes(fromNode, toNode);
-    if (segment === null) continue;
-    const { start: from, end: to } = segment;
+    if (!segment) return [];
 
-    const color = RELATION_KIND_COLORS[relation.kind];
-    const selected = selectedRelationId === relation.id;
-    const strokeWidth = selected ? 4 : 2.5;
-    const alpha = resolveRelationAlpha(relation.fromId, relation.toId, highlightNodeIds);
+    return [{
+      id, directed, segment,
+      color: RELATION_KIND_COLORS[kind],
+      strokeWidth: selectedRelationId === id ? 4 : 2.5,
+      alpha: resolveRelationAlpha(fromId, toId, highlightNodeIds),
+    }];
+  });
+}
 
+/** 親子線と別。両端が見える線を描画し、ヒットを有効にする。 */
+export function renderMapRelations(
+  stage: Container,
+  constructors: Pick<PixiConstructors, "Graphics">,
+  drawable: ReturnType<typeof projectMapRelations>,
+  onRelationPointerDown: (relationId: number, event: FederatedPointerEvent) => void,
+): void {
+  for (const { id, directed, segment: { start: from, end: to }, color, strokeWidth, alpha } of drawable) {
     const graphics = new constructors.Graphics();
     graphics.alpha = alpha;
     graphics.eventMode = "static";
@@ -102,12 +101,12 @@ export function renderMapRelations(
       .moveTo(from.x, from.y)
       .lineTo(to.x, to.y)
       .stroke({ width: strokeWidth, color });
-    if (relation.directed) {
+    if (directed) {
       drawArrowHead(graphics, from, to, color);
     }
     graphics.on("pointerdown", (event: FederatedPointerEvent) => {
       event.stopPropagation();
-      onRelationPointerDown(relation.id, event);
+      onRelationPointerDown(id, event);
     });
     stage.addChild(graphics);
   }

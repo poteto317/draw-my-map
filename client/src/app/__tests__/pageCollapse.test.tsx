@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import Home from "@/app/page";
 import {
   lastWorldContainer,
-  mockContainers,
+  renderedNodeContainers,
   mockNodePointerHandlers,
   mockStageBounds,
   mockStage,
@@ -57,9 +57,9 @@ function select(index: number, count = TREE_SIZE) {
   });
 }
 function toggle() { fireEvent.click(screen.getByRole("button", { name: /枝を折りたたむ|枝を展開/ })); }
-function visible(count = TREE_SIZE) { return mockContainers.slice(-count).map((node) => node.eventMode === "static"); }
+function visible(count = TREE_SIZE) { return renderedNodeContainers().slice(-count).map((node) => node.eventMode === "static"); }
 function positions() {
-  return mockContainers.slice(-TREE_SIZE).map((node) => node.addChild.mock.calls[0][0].rect.mock.lastCall.slice(0, 2));
+  return renderedNodeContainers().map((node) => node.position.set.mock.lastCall);
 }
 function exported() {
   mockDownloadMapJson.mockClear();

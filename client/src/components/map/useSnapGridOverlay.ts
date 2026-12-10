@@ -22,6 +22,12 @@ type UseSnapGridOverlayOptions = {
   snapPrefs: LayoutSnapPrefs;
 };
 
+function destroyGrid(graphics: Graphics | null): void {
+  if (graphics === null || graphics.destroyed) return;
+  graphics.parent?.removeChild(graphics);
+  graphics.destroy();
+}
+
 function viewportTransformKey(viewport: Viewport, screen: ScreenSize): string {
   return `${viewport.offsetX}:${viewport.offsetY}:${viewport.scale}:${screen.width}:${screen.height}`;
 }
@@ -43,15 +49,18 @@ export function useSnapGridOverlay({
     && snapPrefs.showGrid
     && screenSize !== null;
 
+  useLayoutEffect(() => () => {
+    destroyGrid(graphicsRef.current);
+    graphicsRef.current = null;
+    lastKeyRef.current = null;
+    lastStepRef.current = null;
+  }, []);
+
   useLayoutEffect(() => {
     const worldContainer = scene?.worldContainer ?? null;
 
     if (!runtime || !worldContainer || !shouldShow) {
-      const graphics = graphicsRef.current;
-      if (graphics && graphics.parent) {
-        graphics.parent.removeChild(graphics);
-        graphics.destroy();
-      }
+      destroyGrid(graphicsRef.current);
       graphicsRef.current = null;
       lastKeyRef.current = null;
       lastStepRef.current = null;

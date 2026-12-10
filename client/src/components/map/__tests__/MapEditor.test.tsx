@@ -6,7 +6,7 @@ import { Application, Text } from "pixi.js";
 import { MapEditor } from "@/components/map/MapEditor";
 import {
   mockNodePointerHandlers,
-  mockContainers,
+  renderedNodeContainers,
   mockGraphicsPointerHandlers,
   lastWorldContainer,
   mockStage,
@@ -280,9 +280,7 @@ async function navigateBySearch(user: ReturnType<typeof userEvent.setup>, label:
 
 function findInteractiveCanvasNode(label: string) {
   const textMock = jest.mocked(Text);
-  const worldChildren = lastWorldContainer()?.addChild.mock.calls.map(([child]) => child);
-  return mockContainers.findLast((container) => worldChildren?.includes(container)
-    && container.eventMode === "static"
+  return renderedNodeContainers().find((container) => container.eventMode === "static"
     && container.addChild.mock.calls.some(([child]) => textMock.mock.calls.some(
       ([options], index) => typeof options === "object" && "text" in options
         && options.text === label && child === textMock.mock.results[index].value,

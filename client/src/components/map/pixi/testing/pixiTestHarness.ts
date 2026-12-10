@@ -1,7 +1,13 @@
 type PointerHandler = (event: unknown) => void;
 
 type MockContainer = {
+  children: unknown[];
   addChild: jest.Mock;
+  addChildAt: jest.Mock;
+  removeChild: jest.Mock;
+  removeChildren: jest.Mock;
+  setChildIndex: jest.Mock;
+  destroyed: boolean;
   position: { set: jest.Mock };
   scale: { set: jest.Mock };
   on: jest.Mock;
@@ -15,10 +21,28 @@ export function createPixiTestHarness() {
   const containerHandlers: Array<Record<string, PointerHandler>> = [];
   const containers: MockContainer[] = [];
   const stage = {
+    children,
+    addChildAt: jest.fn((child: { parent?: unknown }, index: number) => {
+      child.parent = stage;
+      children.splice(index, 0, child);
+    }),
+    setChildIndex: jest.fn((child: unknown, index: number) => {
+      children.splice(children.indexOf(child), 1);
+      children.splice(index, 0, child);
+    }),
     removeChildren: jest.fn(() => children.splice(0)),
-    addChild: jest.fn((child: unknown) => children.push(child)),
+    addChild: jest.fn((child: { parent?: unknown }) => {
+      child.parent = stage;
+      children.push(child);
+    }),
+    removeChild: jest.fn((child: { parent?: unknown }) => {
+      child.parent = null;
+      children.splice(children.indexOf(child), 1);
+    }),
   };
   const Graphics = jest.fn().mockImplementation(() => ({
+    clear: jest.fn().mockReturnThis(),
+    roundRect: jest.fn().mockReturnThis(),
     rect: jest.fn().mockReturnThis(),
     circle: jest.fn().mockReturnThis(),
     fill: jest.fn().mockReturnThis(),
@@ -29,7 +53,8 @@ export function createPixiTestHarness() {
     on: jest.fn(),
     eventMode: "none",
     cursor: "default",
-    destroy: jest.fn(),
+    destroyed: false,
+    destroy: jest.fn(function (this: { destroyed: boolean }) { this.destroyed = true; }),
   }));
   const Text = jest.fn().mockImplementation((
     options: { style?: { fontSize?: number; wordWrapWidth?: number } } | unknown,
@@ -58,8 +83,18 @@ export function createPixiTestHarness() {
   const Texture = { from: jest.fn() };
   const Container = jest.fn().mockImplementation(() => {
     const handlers: Record<string, PointerHandler> = {};
+    const children: unknown[] = [];
     const container: MockContainer = {
-      addChild: jest.fn(),
+      children,
+      destroyed: false,
+      addChild: jest.fn((...added: unknown[]) => children.push(...added)),
+      addChildAt: jest.fn((child: unknown, index: number) => children.splice(index, 0, child)),
+      removeChild: jest.fn((child: unknown) => children.splice(children.indexOf(child), 1)),
+      removeChildren: jest.fn(() => children.splice(0)),
+      setChildIndex: jest.fn((child: unknown, index: number) => {
+        children.splice(children.indexOf(child), 1);
+        children.splice(index, 0, child);
+      }),
       position: { set: jest.fn() },
       scale: { set: jest.fn() },
       on: jest.fn((event: string, handler: PointerHandler) => {
@@ -67,7 +102,7 @@ export function createPixiTestHarness() {
       }),
       eventMode: "none",
       cursor: "default",
-      destroy: jest.fn(),
+      destroy: jest.fn(() => { container.destroyed = true; }),
     };
     containers.push(container);
     containerHandlers.push(handlers);

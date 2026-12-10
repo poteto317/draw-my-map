@@ -140,11 +140,13 @@ describe("renderMapNodes", () => {
 
   it("draws a node rectangle and centered default label", () => {
     const { stage, Graphics, Text } = render();
-    const container = stage.addChild.mock.calls[0][0] as { addChild: jest.Mock };
+    const container = stage.addChildAt.mock.calls[0][0] as { addChild: jest.Mock; position: { set: jest.Mock } };
     const rectangle = Graphics.mock.results[0].value;
     const text = Text.mock.results[0].value;
 
-    expect(rectangle.rect).toHaveBeenCalledWith(50, 30, 100, 60);
+    // 子要素はローカル座標で描き、ワールド上の位置は Container の position（ノードの x/y）で表す
+    expect(container.position.set).toHaveBeenCalledWith(50, 30);
+    expect(rectangle.rect).toHaveBeenCalledWith(0, 0, 100, 60);
     expect(rectangle.fill).toHaveBeenCalledWith({ color: 0xffffff });
     expect(rectangle.stroke).toHaveBeenCalledWith({ width: 2, color: 0x3b82f6 });
     expect(Text).toHaveBeenCalledWith({
@@ -158,7 +160,7 @@ describe("renderMapNodes", () => {
       },
     });
     expect(text.anchor.set).toHaveBeenCalledWith(0.5);
-    expect(text).toMatchObject({ x: 100, y: 60 });
+    expect(text).toMatchObject({ x: 50, y: 30 });
     expect(container.addChild.mock.calls.map(([child]: [unknown]) => child))
       .toEqual([rectangle, text]);
   });
@@ -210,7 +212,7 @@ describe("renderMapNodes", () => {
       height: number;
     };
     const underline = harness.Graphics.mock.results[1].value;
-    const container = harness.stage.addChild.mock.calls[0][0] as { addChild: jest.Mock };
+    const container = harness.stage.addChildAt.mock.calls[0][0] as { addChild: jest.Mock };
     expect(container.addChild.mock.calls.map(([child]: [unknown]) => child))
       .toEqual([harness.Graphics.mock.results[0].value, text, underline]);
     expect(underline.moveTo).toHaveBeenCalledWith(
@@ -438,14 +440,19 @@ describe("renderMapNodes", () => {
 
   it("ノード Container に pointerType 対応の hitArea を設定する", () => {
     const { stage } = render();
-    const container = stage.addChild.mock.calls[0][0] as { hitArea: { contains: (x: number, y: number) => boolean } };
-    expect(container.hitArea.contains(50, 30)).toBe(true);
-    expect(container.hitArea.contains(49, 30)).toBe(false);
+    const container = stage.addChildAt.mock.calls[0][0] as {
+      hitArea: { contains: (x: number, y: number) => boolean };
+      position: { set: jest.Mock };
+    };
+    // hitArea はローカル座標。Container の position がノードの x/y（50, 30）
+    expect(container.position.set).toHaveBeenCalledWith(50, 30);
+    expect(container.hitArea.contains(0, 0)).toBe(true);
+    expect(container.hitArea.contains(-1, 0)).toBe(false);
   });
 
   it("非表示ノードは即時に非描画・非インタラクティブにする", () => {
     const { stage } = render({ visibleKeys: new Set() });
-    const container = stage.addChild.mock.calls[0][0] as {
+    const container = stage.addChildAt.mock.calls[0][0] as {
       alpha: number;
       visible: boolean;
       eventMode: string;
@@ -462,7 +469,7 @@ describe("renderMapNodes", () => {
 
   it("強調集合が空なら contentAlpha は通常のまま", () => {
     const { stage, Graphics } = render({ highlightNodeIds: new Set<number>() });
-    const container = stage.addChild.mock.calls[0][0] as { addChild: jest.Mock; eventMode: string };
+    const container = stage.addChildAt.mock.calls[0][0] as { addChild: jest.Mock; eventMode: string };
     const shape = Graphics.mock.results[0].value as { alpha?: number };
 
     expect(shape.alpha).toBe(1);
@@ -488,8 +495,8 @@ describe("renderMapNodes", () => {
       highlightNodeIds: new Set([1]),
       pinnedNodeIds: new Set<number>(),
     });
-    const containers = harness.stage.addChild.mock.calls.map(
-      ([container]: [unknown]) => container as { addChild: jest.Mock; eventMode: string },
+    const containers = harness.stage.addChildAt.mock.calls.map(
+      ([container]: [unknown, number]) => container as { addChild: jest.Mock; eventMode: string },
     );
     const shapeAlpha = (index: number) => (
       containers[index].addChild.mock.calls[0][0] as { alpha: number }
@@ -510,7 +517,7 @@ describe("renderMapNodes", () => {
       highlightNodeIds: new Set<number>(),
       pinnedNodeIds: new Set<number>(),
     });
-    const container = harness.stage.addChild.mock.calls[0][0] as {
+    const container = harness.stage.addChildAt.mock.calls[0][0] as {
       alpha: number; visible: boolean; eventMode: string; cursor: string;
     };
     const target = targets.get("node:1")!;
@@ -555,17 +562,19 @@ describe("renderMapNodes", () => {
 
       expect(Sprite).toHaveBeenCalledWith(texture);
       const sprite = Sprite.mock.results[0].value;
-      expect(sprite).toMatchObject({ x: 10 + (100 - 48) / 2, y: 20 + 8, width: 48, height: 48 });
-      const container = stage.addChild.mock.calls[0][0] as { addChild: jest.Mock };
+      const container = stage.addChildAt.mock.calls[0][0] as { addChild: jest.Mock; position: { set: jest.Mock } };
+      expect(container.position.set).toHaveBeenCalledWith(10, 20);
+      expect(sprite).toMatchObject({ x: (100 - 48) / 2, y: 8, width: 48, height: 48 });
       expect(container.addChild.mock.calls.map(([child]: [unknown]) => child))
         .toEqual([Graphics.mock.results[0].value, sprite, Text.mock.results[0].value]);
     });
 
     it("テクスチャが未読み込みでも、テキストはイラスト用の位置に置く（スプライトは作らない）", () => {
-      const { Sprite, Text } = renderIllustrated();
+      const { Sprite, Text, stage } = renderIllustrated();
+      expect((stage.addChildAt.mock.calls[0][0] as { position: { set: jest.Mock } }).position.set).toHaveBeenCalledWith(10, 20);
 
       expect(Sprite).not.toHaveBeenCalled();
-      expect(Text.mock.results[0].value.y).toBe(20 + 116 / 2 + 56 / 2);
+      expect(Text.mock.results[0].value.y).toBe(116 / 2 + 56 / 2);
     });
   });
 
@@ -590,8 +599,8 @@ describe("renderMapNodes", () => {
         pinnedNodeIds: new Set<number>(),
         illustrationTextures: new Map([[IMAGE, {} as Texture]]),
       });
-      const containers = harness.stage.addChild.mock.calls.map(
-        ([container]: [unknown]) => container as { alpha: number; addChild: jest.Mock },
+      const containers = harness.stage.addChildAt.mock.calls.map(
+        ([container]: [unknown, number]) => container as { alpha: number; addChild: jest.Mock },
       );
       const childrenOf = (index: number) => containers[index].addChild.mock.calls.map(
         ([child]: [unknown]) => child as { alpha?: number },
@@ -641,8 +650,8 @@ describe("renderMapNodes", () => {
         highlightNodeIds: new Set<number>(),
         pinnedNodeIds: new Set<number>(),
       });
-      const containers = harness.stage.addChild.mock.calls.map(
-        ([container]: [unknown]) => container as { addChild: jest.Mock },
+      const containers = harness.stage.addChildAt.mock.calls.map(
+        ([container]: [unknown, number]) => container as { addChild: jest.Mock },
       );
       const childrenOf = (index: number) => containers[index].addChild.mock.calls.map(
         ([child]: [unknown]) => child as { alpha?: number },
@@ -658,7 +667,7 @@ describe("renderMapNodes", () => {
       expect(childrenOf(0)).toEqual([Graphics.mock.results[0].value, Text.mock.results[0].value]);
       const marker = Graphics.mock.results[2].value;
       expect(childrenOf(1)).toEqual([Graphics.mock.results[1].value, Text.mock.results[1].value, marker]);
-      expect(marker.circle).toHaveBeenCalledWith(320, 30, 6);
+      expect(marker.circle).toHaveBeenCalledWith(120, 0, 6);
       expect(marker.fill).toHaveBeenCalledWith({ color: 0x3b82f6 });
       expect(marker.stroke).toHaveBeenCalledWith({ width: 2, color: 0xffffff });
     });
@@ -681,7 +690,7 @@ describe("renderMapNodes", () => {
       });
 
       expect(harness.Graphics).toHaveBeenCalledTimes(2);
-      expect(harness.Graphics.mock.results[1].value.circle).toHaveBeenCalledWith(320, 30, 6);
+      expect(harness.Graphics.mock.results[1].value.circle).toHaveBeenCalledWith(120, 0, 6);
     });
   });
 
@@ -722,7 +731,7 @@ describe("renderMapNodes", () => {
       });
 
       const marker = harness.Graphics.mock.results[2].value;
-      expect(marker.circle).toHaveBeenCalledWith(320, 100, 6);
+      expect(marker.circle).toHaveBeenCalledWith(120, 60, 6);
       expect(marker.fill).toHaveBeenCalledWith({ color: 0x71717a });
       expect(marker.stroke).toHaveBeenCalledWith({ width: 2, color: 0xffffff });
     });
@@ -752,7 +761,7 @@ describe("renderMapNodes", () => {
       // 枠 2 + ピン印 1
       expect(harness.Graphics).toHaveBeenCalledTimes(3);
       const marker = harness.Graphics.mock.results[2].value;
-      expect(marker.circle).toHaveBeenCalledWith(200, 40, 6);
+      expect(marker.circle).toHaveBeenCalledWith(0, 0, 6);
       expect(marker.fill).toHaveBeenCalledWith({ color: 0xf59e0b });
       expect(marker.stroke).toHaveBeenCalledWith({ width: 2, color: 0xffffff });
     });
@@ -780,7 +789,7 @@ describe("renderMapNodes", () => {
       });
 
       const bar = harness.Graphics.mock.results[1].value;
-      expect(bar.rect).toHaveBeenCalledWith(50, 30, 4, 60);
+      expect(bar.rect).toHaveBeenCalledWith(0, 0, 4, 60);
       expect(bar.fill).toHaveBeenCalledWith({ color: 0x3b82f6 });
       expect(bar.stroke).not.toHaveBeenCalled();
       expect(bar).not.toHaveProperty("filters");
@@ -866,7 +875,7 @@ describe("renderMapNodes", () => {
     const progressCall = harness.Text.mock.calls.find(([options]) => options.text === "33% 残2");
     expect(progressCall).toBeDefined();
     const badge = harness.Text.mock.results[harness.Text.mock.calls.indexOf(progressCall!)].value as { y: number };
-    const bandTop = decorated.y + decorated.height - Math.min(16, (decorated.height - ILLUSTRATION_AREA_HEIGHT) / 3);
+    const bandTop = decorated.height - Math.min(16, (decorated.height - ILLUSTRATION_AREA_HEIGHT) / 3);
     expect(badge.y).toBeGreaterThanOrEqual(bandTop - 2);
 
     const upper = harness.containers.find((container) => container.scale.set.mock.calls.length > 0);
@@ -916,8 +925,8 @@ describe("コメント件数バッジ", () => {
     const badgeCircles = graphics.filter((g) => g.circle.mock.calls.some(
       ([, , radius]: [number, number, number]) => radius === COMMENT_BADGE_RADIUS,
     ));
-    const containers = harness.stage.addChild.mock.calls.map(
-      ([container]: [unknown]) => container as { addChild: jest.Mock },
+    const containers = harness.stage.addChildAt.mock.calls.map(
+      ([container]: [unknown, number]) => container as { addChild: jest.Mock },
     );
     const childrenOf = (index: number) => containers[index].addChild.mock.calls.map(([child]: [unknown]) => child);
     return { ...harness, texts, commentTexts, badgeCircles, childrenOf };
@@ -949,12 +958,12 @@ describe("コメント件数バッジ", () => {
     });
 
     expect(badgeCircles).toHaveLength(1);
-    expect(badgeCircles[0].circle).toHaveBeenCalledWith(200, 100, COMMENT_BADGE_RADIUS);
+    expect(badgeCircles[0].circle).toHaveBeenCalledWith(0, 60, COMMENT_BADGE_RADIUS);
     expect(badgeCircles[0].fill).toHaveBeenCalledWith({ color: 0x2563eb });
     const [count] = commentTexts("3");
     expect(count).toBeDefined();
     expect(count.anchor.set).toHaveBeenCalledWith(0.5);
-    expect(count).toMatchObject({ x: 200, y: 100 });
+    expect(count).toMatchObject({ x: 0, y: 60 });
     expect(count.options).toMatchObject({ style: { fontSize: 9, fill: 0xffffff } });
     expect(childrenOf(0)).not.toContain(badgeCircles[0]);
     expect(childrenOf(1)).toEqual(expect.arrayContaining([badgeCircles[0], count]));
@@ -1057,7 +1066,7 @@ describe("コメント件数バッジ", () => {
     expect(commentTexts("4")).toHaveLength(1);
 
     const [cx, cy, radius] = badgeCircles[0].circle.mock.calls[0] as [number, number, number];
-    expect([cx, cy]).toEqual([target.x, target.y + target.height]);
+    expect([cx, cy]).toEqual([0, target.height]);
     // 描画は進捗バッジを内側の幅（width - 16）まで縮小する。テスト用 Text には scale が無いので、その上限を幅に反映する
     const progressWidth = Math.min(progress.width, target.width - 16);
     const rect = {
@@ -1128,32 +1137,32 @@ describe("renderMapNodes resize handles", () => {
 
   it("ハンドル表示時は hitArea がハンドル半分外側まで含む（Pixi hitPrune 対策）", () => {
     const harness = renderWithResize();
-    const container = harness.app.stage.addChild.mock.calls[0][0] as {
+    const container = harness.app.stage.addChildAt.mock.calls[0][0] as {
       hitArea: { contains: (x: number, y: number) => boolean };
     };
     const half = RESIZE_HANDLE_SIZE / 2;
-    const midY = node.y + node.height / 2;
-    const midX = node.x + node.width / 2;
+    const midY = 0 + node.height / 2;
+    const midX = 0 + node.width / 2;
 
     // 辺ハンドルの外側半分（ノード矩形外）がヒット対象
-    expect(container.hitArea.contains(node.x + node.width + half, midY)).toBe(true);
-    expect(container.hitArea.contains(node.x - half, midY)).toBe(true);
-    expect(container.hitArea.contains(midX, node.y - half)).toBe(true);
-    expect(container.hitArea.contains(midX, node.y + node.height + half)).toBe(true);
+    expect(container.hitArea.contains(node.width + half, midY)).toBe(true);
+    expect(container.hitArea.contains(-half, midY)).toBe(true);
+    expect(container.hitArea.contains(midX, -half)).toBe(true);
+    expect(container.hitArea.contains(midX, node.height + half)).toBe(true);
     // 拡張の外側は除外
-    expect(container.hitArea.contains(node.x + node.width + half + 1, midY)).toBe(false);
+    expect(container.hitArea.contains(node.width + half + 1, midY)).toBe(false);
   });
 
   it("ハンドル非表示時は hitArea をノード矩形に留め、外側を含めない", () => {
     const harness = renderWithResize({ resizeHandlesEnabled: false });
-    const container = harness.app.stage.addChild.mock.calls[0][0] as {
+    const container = harness.app.stage.addChildAt.mock.calls[0][0] as {
       hitArea: { contains: (x: number, y: number) => boolean };
     };
     const half = RESIZE_HANDLE_SIZE / 2;
-    const midY = node.y + node.height / 2;
+    const midY = 0 + node.height / 2;
 
-    expect(container.hitArea.contains(node.x + node.width, midY)).toBe(true);
-    expect(container.hitArea.contains(node.x + node.width + half, midY)).toBe(false);
+    expect(container.hitArea.contains(node.width, midY)).toBe(true);
+    expect(container.hitArea.contains(node.width + half, midY)).toBe(false);
   });
 
   it("ハンドル pointerdown は resize callback を呼びノード本体の移動開始へ伝播しない", () => {

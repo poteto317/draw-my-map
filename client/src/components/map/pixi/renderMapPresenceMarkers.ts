@@ -11,7 +11,7 @@ const PRESENCE_EDGE_STROKE_MIN = 0.5;
 
 const PRESENCE_MARKER_COLOR = 0x64748b;
 
-export type RenderPresenceMarkersOptions = {
+export type ProjectPresenceMarkersOptions = {
   /** 表示座標（折りたたみ投影後） */
   nodes: readonly Node[];
   presenceNodeIds: ReadonlySet<number>;
@@ -48,27 +48,39 @@ function buildNodesById(nodes: readonly Node[]): Map<number, Node> {
   return nodesById;
 }
 
+export function projectMapPresenceMarkers(options: ProjectPresenceMarkersOptions) {
+  if (options.presenceNodeIds.size === 0 && options.presenceEdgeChildIds.length === 0) {
+    return { edges: [], markers: [] };
+  }
+  const nodesById = buildNodesById(options.nodes);
+  const strokeWidth = presenceEdgeStrokeWidth(options.scale);
+  const radius = presenceMarkerWorldRadius(options.scale);
+  const edges = options.presenceEdgeChildIds.flatMap((childId) => {
+    const child = nodesById.get(childId);
+    if (!child || child.parentId === null) return [];
+    const parent = nodesById.get(child.parentId);
+    return parent ? [{ from: nodeCenter(parent), to: nodeCenter(child), strokeWidth }] : [];
+  });
+  const markers = [...options.presenceNodeIds].flatMap((id) => {
+    const node = nodesById.get(id);
+    return node ? [{ center: nodeCenter(node), radius }] : [];
+  });
+
+  return { edges, markers };
+}
+
 /** 全 children eventMode none。ラベル無し。edge を先・点を後（線が点を覆わない） */
 export function renderMapPresenceMarkers(
   constructors: PixiConstructors,
-  options: RenderPresenceMarkersOptions,
+  drawable: ReturnType<typeof projectMapPresenceMarkers>,
+  layers?: PresenceMarkerLayers,
 ): PresenceMarkerLayers {
-  const edges = new constructors.Container();
+  const edges = layers?.edges ?? new constructors.Container();
   edges.eventMode = "none";
-  const markers = new constructors.Container();
+  const markers = layers?.markers ?? new constructors.Container();
   markers.eventMode = "none";
 
-  const nodesById = buildNodesById(options.nodes);
-
-  // 1. edges 先（点を覆わない／scene では通常 nodes の前）
-  const strokeWidth = presenceEdgeStrokeWidth(options.scale);
-  for (const childId of options.presenceEdgeChildIds) {
-    const child = nodesById.get(childId);
-    if (!child || child.parentId === null) continue;
-    const parent = nodesById.get(child.parentId);
-    if (!parent) continue;
-    const from = nodeCenter(parent);
-    const to = nodeCenter(child);
+  for (const { from, to, strokeWidth } of drawable.edges) {
     const edge = new constructors.Graphics();
     edge.eventMode = "none";
     edge.moveTo(from.x, from.y).lineTo(to.x, to.y).stroke({
@@ -78,12 +90,7 @@ export function renderMapPresenceMarkers(
     edges.addChild(edge);
   }
 
-  // 2. markers（点）後
-  const radius = presenceMarkerWorldRadius(options.scale);
-  for (const id of options.presenceNodeIds) {
-    const node = nodesById.get(id);
-    if (!node) continue;
-    const center = nodeCenter(node);
+  for (const { center, radius } of drawable.markers) {
     const marker = new constructors.Graphics();
     marker.eventMode = "none";
     marker.circle(center.x, center.y, radius).fill({ color: PRESENCE_MARKER_COLOR });

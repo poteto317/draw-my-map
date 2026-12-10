@@ -3,7 +3,7 @@ const inactiveLearnDisplay = { learningActive: false, revealedNodeIds: new Set<n
 import { act, fireEvent } from "@testing-library/react";
 import { MapStage } from "@/components/map/MapStage";
 import {
-  mockContainers,
+  renderedNodeContainers,
   mockNodePointerHandlers,
   mockStageBounds,
   mockStageHandlers,
@@ -95,17 +95,17 @@ describe("MapStage visibility boundary", () => {
     await renderReady(<MapStage
         learnDisplay={inactiveLearnDisplay} taskProgress={new Map()} {...defaultProps} nodes={connectedNodes} visibleNodeIds={new Set([1, 2])} />);
     const pixi = jest.requireMock("pixi.js") as { Graphics: jest.Mock };
-    const edge = pixi.Graphics.mock.results[0].value as { alpha: number };
+    const edge = pixi.Graphics.mock.results.find(({ value }) => value.bezierCurveTo.mock.calls.length)!.value as { alpha: number };
 
-    expect(mockContainers[1].alpha).toBe(0);
+    expect(renderedNodeContainers()[0].alpha).toBe(0);
     expect(edge.alpha).toBe(0);
     now = 80;
     act(() => callbacks.get(1)?.(80));
-    expect(mockContainers[1].alpha).toBe(0.875);
+    expect(renderedNodeContainers()[0].alpha).toBe(0.875);
     expect(edge.alpha).toBe(0.875);
     now = 160;
     act(() => callbacks.get(2)?.(160));
-    expect(mockContainers[1].alpha).toBe(1);
+    expect(renderedNodeContainers()[0].alpha).toBe(1);
     expect(edge.alpha).toBe(1);
   });
 
@@ -137,21 +137,21 @@ describe("MapStage visibility boundary", () => {
     );
     now = 80;
     act(() => callbacks.get(1)?.(80));
-    expect(mockContainers[1].alpha).toBe(0.875);
+    expect(renderedNodeContainers()[0].alpha).toBe(0.875);
 
     rendered.rerender(
       <MapStage
         learnDisplay={inactiveLearnDisplay} taskProgress={new Map()} {...defaultProps} nodes={connectedNodes} visibleNodeIds={new Set()} />,
     );
 
-    expect(mockContainers.at(-2)?.alpha).toBe(0.875);
-    expect(mockContainers.at(-2)?.eventMode).toBe("none");
+    expect(renderedNodeContainers()[0]?.alpha).toBe(0.875);
+    expect(renderedNodeContainers()[0]?.eventMode).toBe("none");
     now = 160;
     act(() => callbacks.get(2)?.(160));
-    expect(mockContainers.at(-2)?.alpha).toBe(0.109375);
+    expect(renderedNodeContainers()[0]?.alpha).toBe(0.109375);
   });
 
-  it("80ms途中のscene rebuildは進行中opacityを引き継ぐ", async () => {
+  it("80ms途中のノード差し替えは進行中opacityを引き継ぐ", async () => {
     let now = 0;
     let nextFrameId = 1;
     const callbacks = new Map<number, FrameRequestCallback>();
@@ -182,13 +182,13 @@ describe("MapStage visibility boundary", () => {
 
     rendered.rerender(
       <MapStage
-        learnDisplay={inactiveLearnDisplay} taskProgress={new Map()} {...defaultProps} nodes={[...connectedNodes]} visibleNodeIds={new Set([1, 2])} />,
+        learnDisplay={inactiveLearnDisplay} taskProgress={new Map()} {...defaultProps} nodes={[{ ...connectedNodes[0], label: "変更" }, connectedNodes[1]]} visibleNodeIds={new Set([1, 2])} />,
     );
 
-    expect(mockContainers.at(-2)?.alpha).toBe(0.875);
+    expect(renderedNodeContainers()[0]?.alpha).toBe(0.875);
     now = 120;
     act(() => callbacks.get(2)?.(120));
-    expect(mockContainers.at(-2)?.alpha).toBe(0.984375);
+    expect(renderedNodeContainers()[0]?.alpha).toBe(0.984375);
   });
 
   it("prefers-reduced-motionではMapStage targetを即時endpointへ適用する", async () => {
@@ -200,7 +200,7 @@ describe("MapStage visibility boundary", () => {
     await renderReady(<MapStage
         learnDisplay={inactiveLearnDisplay} taskProgress={new Map()} {...defaultProps} nodes={sampleNodes} visibleNodeIds={new Set([1, 2])} />);
 
-    expect(mockContainers[1].alpha).toBe(1);
+    expect(renderedNodeContainers()[0].alpha).toBe(1);
     expect(window.requestAnimationFrame).not.toHaveBeenCalled();
   });
 
@@ -237,7 +237,7 @@ describe("MapStage visibility boundary", () => {
     );
 
     expect(onSelectNode).toHaveBeenCalledWith(null);
-    expect(mockContainers.at(-2)).toMatchObject({ eventMode: "none" });
+    expect(renderedNodeContainers()[0]).toMatchObject({ eventMode: "none" });
     expect(callbacks.get(1)).toBeDefined();
   });
 

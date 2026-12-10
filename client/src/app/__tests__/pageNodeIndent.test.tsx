@@ -13,7 +13,7 @@ import {
   v3Json,
 } from "@/app/testing/pageTestHelpers";
 import {
-  mockContainers,
+  renderedNodeContainers,
   mockNodePointerHandlers,
   mockStageHandlers,
   pointer,
@@ -119,7 +119,7 @@ function selectCollapsibleB() {
 
 // R・A・A1・B のコンテナが見えている（操作できる）か。順は nodes 配列の順
 function collapsibleMapVisibility(): boolean[] {
-  return mockContainers.slice(-4).map((container) => container.eventMode === "static");
+  return renderedNodeContainers().map((container) => container.eventMode === "static");
 }
 
 function pressAlt(
@@ -449,7 +449,7 @@ describe("ページの階層の上げ下げ（隠れた兄弟）", () => {
     await renderPage();
     await user.click(screen.getByRole("button", { name: "表示 高のみ" }));
     // 表示で隠れた L もコンテナとハンドラは登録されるので、4つで数える
-    expect(mockContainers.slice(-4).map((container) => container.eventMode === "static"))
+    expect(renderedNodeContainers().map((container) => container.eventMode === "static"))
       .toEqual([true, true, false, true]);
     selectNode(3, 4, 270, 230);
 

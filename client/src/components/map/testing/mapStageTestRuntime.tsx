@@ -27,6 +27,15 @@ export type StageEvent =
 
 export type MockContainer = {
   addChild: jest.Mock;
+  addChildAt: jest.Mock;
+  removeChild: jest.Mock;
+  removeChildren: jest.Mock;
+  setChildIndex: jest.Mock;
+  destroy: jest.Mock;
+  destroyed: boolean;
+  children: unknown[];
+  handlers: Partial<Record<"pointerdown", MockPointerHandler>>;
+  parent?: typeof mockStage | null;
   on: jest.Mock<void, [event: "pointerdown", handler: MockPointerHandler]>;
   position: { set: jest.Mock };
   scale: { set: jest.Mock };
@@ -47,7 +56,14 @@ export const mockContainers: MockContainer[] = [];
 
 export const mockStage = {
   removeChildren: jest.fn(() => []),
-  addChild: jest.fn(),
+  addChild: jest.fn((child: MockContainer) => {
+    child.parent = mockStage;
+    syncNodeHandlers();
+  }),
+  removeChild: jest.fn((child: MockContainer) => {
+    child.parent = null;
+    syncNodeHandlers();
+  }),
   on: jest.fn((event: StageEvent, handler: MockPointerHandler) => {
     mockStageHandlers[event] = handler;
   }),
@@ -57,6 +73,17 @@ export const mockStage = {
   eventMode: "none",
   hitArea: null as unknown,
 };
+
+export function renderedNodeContainers(): MockContainer[] {
+  const world = lastWorldContainer();
+  if (world?.parent !== mockStage) return [];
+  return world.children.flatMap((layer) => (layer as Partial<MockContainer>).children ?? [])
+    .filter((child): child is MockContainer => Boolean((child as Partial<MockContainer>).handlers?.pointerdown));
+}
+
+function syncNodeHandlers(): void {
+  mockNodePointerHandlers.splice(0, mockNodePointerHandlers.length, ...renderedNodeContainers().map((node) => node.handlers));
+}
 
 export function createMockPixiModule({ init }: { init?: () => Promise<void> } = {}) {
   return {
@@ -82,6 +109,8 @@ export function createMockPixiModule({ init }: { init?: () => Promise<void> } = 
     Graphics: jest.fn().mockImplementation(() => {
       const handlers: Partial<Record<"pointerdown", MockPointerHandler>> = {};
       return {
+        clear: jest.fn().mockReturnThis(),
+        destroy: jest.fn(),
         rect: jest.fn().mockReturnThis(),
         circle: jest.fn().mockReturnThis(),
         roundRect: jest.fn().mockReturnThis(),
@@ -107,16 +136,34 @@ export function createMockPixiModule({ init }: { init?: () => Promise<void> } = 
     })),
     Container: jest.fn().mockImplementation(() => {
       const handlers: Partial<Record<"pointerdown", MockPointerHandler>> = {};
+      const children: unknown[] = [];
       const container: MockContainer & {
         on: (event: "pointerdown", handler: MockPointerHandler) => void;
         cursor: string;
       } = {
-        addChild: jest.fn(),
+        children,
+        handlers,
+        destroyed: false,
+        destroy: jest.fn(() => { container.destroyed = true; }),
+        addChild: jest.fn((...items: unknown[]) => children.push(...items)),
+        addChildAt: jest.fn((item: unknown, index: number) => {
+          children.splice(index, 0, item);
+          syncNodeHandlers();
+        }),
+        removeChild: jest.fn((item: unknown) => {
+          children.splice(children.indexOf(item), 1);
+          syncNodeHandlers();
+        }),
+        removeChildren: jest.fn(() => children.splice(0)),
+        setChildIndex: jest.fn((item: unknown, index: number) => {
+          children.splice(children.indexOf(item), 1);
+          children.splice(index, 0, item);
+          syncNodeHandlers();
+        }),
         position: { set: jest.fn() },
         scale: { set: jest.fn() },
         on: jest.fn((event: "pointerdown", handler: MockPointerHandler) => {
           handlers[event] = handler;
-          mockNodePointerHandlers.push(handlers);
         }),
         eventMode: "none",
         cursor: "default",
@@ -183,7 +230,7 @@ export function mockStageBounds(container: HTMLElement, left = 0, top = 0) {
 }
 
 export function lastWorldContainer(): MockContainer | undefined {
-  return mockContainers.findLast((container) => container.scale.set.mock.calls.length > 0);
+  return mockStage.addChild.mock.lastCall?.[0];
 }
 
 import { setViewportCullingEnabled } from "@/components/map/viewportCullingPolicy";

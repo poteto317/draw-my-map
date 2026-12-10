@@ -364,7 +364,7 @@ describe("MapStage boundary", () => {
     const badgeCircles = jest.mocked(Graphics).mock.results
       .map(({ value }) => value as { circle: jest.Mock })
       .filter((graphics) => graphics.circle.mock.calls.some(
-        ([x, y, radius]: [number, number, number]) => x === 40 && y === 80 && radius === 7,
+        ([x, y, radius]: [number, number, number]) => x === 0 && y === 60 && radius === 7,
       ));
     expect(badgeCircles.length).toBeGreaterThan(0);
   });
@@ -588,11 +588,14 @@ describe("MapStage boundary", () => {
     expect(worldContainer?.position.set).toHaveBeenLastCalledWith(20, 10);
   });
 
-  it("scene再生成とviewport更新が同じcommitでもtransformを1回だけ適用する", async () => {
+  it("シーンの差分更新と viewport 更新が同じ commit でも transform を1回だけ追加適用する", async () => {
     const { rerender } = await renderReady(
       <MapStage
         learnDisplay={inactiveLearnDisplay} taskProgress={new Map()} {...defaultProps} nodes={sampleNodes} />,
     );
+
+    const worldContainer = lastWorldContainer();
+    const transformCount = worldContainer?.position.set.mock.calls.length ?? 0;
 
     act(() => {
       mockStageHandlers.pointerdown?.(pointer(0, 0, { target: mockStage }));
@@ -615,9 +618,10 @@ describe("MapStage boundary", () => {
     });
 
     const updatedWorldContainer = lastWorldContainer();
-    expect(updatedWorldContainer?.position.set).toHaveBeenCalledTimes(1);
+    expect(updatedWorldContainer).toBe(worldContainer);
+    expect(updatedWorldContainer?.position.set).toHaveBeenCalledTimes(transformCount + 1);
     expect(updatedWorldContainer?.position.set).toHaveBeenCalledWith(20, 10);
-    expect(updatedWorldContainer?.scale.set).toHaveBeenCalledTimes(1);
+    expect(updatedWorldContainer?.scale.set).toHaveBeenCalledTimes(transformCount + 1);
   });
 
   it("パン後の空白double-clickを変換済みworld座標で追加へ渡す", async () => {
@@ -1736,18 +1740,15 @@ describe("MapStage boundary", () => {
         mockStageHandlers.pointermove?.(pointer(pointerX, dropY));
       });
 
-      const line = mockedGraphics.mock.results.at(-1)!.value as { fill: jest.Mock; rect: jest.Mock };
+      const line = mockedGraphics.mock.results.findLast(({ value }) => isIndicatorLine(value))!.value as { fill: jest.Mock; rect: jest.Mock; destroy: jest.Mock };
       expect(line.fill).toHaveBeenCalledWith({ color: 0x2563eb });
       expect(line.rect.mock.calls[0][3]).toBe(6);
-      const createdBeforeDrop = mockedGraphics.mock.results.length;
 
       act(() => {
         mockStageHandlers.pointerup?.(pointer(pointerX, dropY));
       });
 
-      const createdAfterDrop = mockedGraphics.mock.results.slice(createdBeforeDrop);
-      expect(createdAfterDrop.length).toBeGreaterThan(0);
-      expect(createdAfterDrop.some(({ value }) => isIndicatorLine(value))).toBe(false);
+      expect(line.destroy).toHaveBeenCalledTimes(1);
     });
 
     it("ドラッグの途中のEscapeで中止し、離しても並びを変えない", async () => {

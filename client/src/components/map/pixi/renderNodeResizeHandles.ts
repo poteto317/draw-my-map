@@ -79,9 +79,10 @@ function createNodeResizeHandle(
     .stroke({ width: 1, color: RESIZE_HANDLE_STROKE });
   graphics.eventMode = "static";
   graphics.cursor = resizeHandleCursor(handle);
+  const nodeId = node.id;
   graphics.on("pointerdown", (event: FederatedPointerEvent) => {
     event.stopPropagation();
-    onResizeHandlePointerDown(node.id, handle, event);
+    onResizeHandlePointerDown(nodeId, handle, event);
   });
   return graphics;
 }
