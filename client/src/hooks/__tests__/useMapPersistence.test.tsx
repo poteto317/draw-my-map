@@ -1,11 +1,85 @@
-import { StrictMode, useState, type ReactNode } from "react";
+import { StrictMode, useCallback, useRef, useState, type ReactNode } from "react";
 import { act, renderHook } from "@testing-library/react";
+import { RELOAD_NOT_APPLIED_MESSAGE } from "@/domain/mapLibrary/mapConflictMessages";
 import { AUTO_SAVE_FAILURE_MESSAGE } from "@/domain/mapLibrary/mapLibraryMessages";
-import { useMapPersistence } from "@/hooks/useMapPersistence";
+import { MAP_AUTOSAVE_DEBOUNCE_MS } from "@/hooks/useMapStorageAutoSave";
+import {
+  useMapPersistence as useMapPersistenceImpl,
+  type UseMapPersistenceOptions,
+} from "@/hooks/useMapPersistence";
 import type { Node } from "@/types/node";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
+import type { NodeMapState } from "@/types/nodeMapState";
 import { createTestNode } from "@/testing/createTestNode";
 import { createTestStorageSession } from "@/testing/createTestStorageSession";
+import { serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
+
+jest.mock("@/domain/persistence/mapDocumentCodec", () => {
+  const actual = jest.requireActual("@/domain/persistence/mapDocumentCodec");
+  return {
+    ...actual,
+    serializeMapDocument: jest.fn((...args: unknown[]) => actual.serializeMapDocument(...args)),
+  };
+});
+
+type PersistenceHarnessProps = Omit<UseMapPersistenceOptions, "getPresent" | "getContentRevision"> & {
+  nodes: readonly Node[];
+  layoutMode: NodeLayoutMode;
+  /** 内容を変えずに世代だけ進める（undo 相当） */
+  contentNonce?: number;
+  /** false のとき replace は世代を進めない（リサイズ中の no-op） */
+  acceptReplaceRef?: { current: boolean };
+};
+
+function presentFrom(props: PersistenceHarnessProps): NodeMapState {
+  return {
+    nodes: [...props.nodes],
+    layoutMode: props.layoutMode,
+  };
+}
+
+function useMapPersistence(props: PersistenceHarnessProps) {
+  const presentRef = useRef<NodeMapState>(presentFrom(props));
+  const revisionRef = useRef(1);
+  const seenPropsRef = useRef<string | null>(null);
+  const fingerprint = JSON.stringify({
+    nodes: props.nodes,
+    layoutMode: props.layoutMode,
+    contentNonce: props.contentNonce ?? 0,
+  });
+  // 被テストの hook は同じ描画で getPresent / getContentRevision を読む。親の effect は子より遅く、値が古くなる。
+  /* eslint-disable react-hooks/refs -- テストハーネスが同じ描画の最新値を ref に写す */
+  if (seenPropsRef.current === null) {
+    seenPropsRef.current = fingerprint;
+  } else if (seenPropsRef.current !== fingerprint) {
+    seenPropsRef.current = fingerprint;
+    revisionRef.current += 1;
+  }
+  presentRef.current = presentFrom(props);
+  /* eslint-enable react-hooks/refs */
+  const replaceMap = useCallback((state: NodeMapState) => {
+    if (props.acceptReplaceRef && !props.acceptReplaceRef.current) {
+      props.replaceMap(state);
+      return;
+    }
+    revisionRef.current += 1;
+    presentRef.current = state;
+    seenPropsRef.current = JSON.stringify({
+      nodes: state.nodes,
+      layoutMode: state.layoutMode,
+      contentNonce: props.contentNonce ?? 0,
+    });
+    props.replaceMap(state);
+  }, [props.replaceMap, props.contentNonce, props.acceptReplaceRef]);
+  const getPresent = useCallback(() => presentRef.current, []);
+  const getContentRevision = useCallback(() => revisionRef.current, []);
+  return useMapPersistenceImpl({
+    ...props,
+    getPresent,
+    getContentRevision,
+    replaceMap,
+  });
+}
 
 const storedMapJson = `{
   "version": 1,
@@ -146,7 +220,7 @@ describe("useMapPersistence", () => {
         storageMode: "persistent",
         mapName: "旅行",
       }));
-      act(() => jest.advanceTimersByTime(300));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
 
       expect(replaceMap).not.toHaveBeenCalled();
       expect(storage.writes).toEqual([]);
@@ -207,7 +281,7 @@ describe("useMapPersistence", () => {
         storageMode: "persistent",
         mapName: "旅行",
       }));
-      act(() => jest.advanceTimersByTime(300));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
 
       expect(storage.writes).toEqual([]);
       expect(result.current.notice).toEqual({
@@ -279,7 +353,7 @@ describe("useMapPersistence", () => {
         label: "保存済み",
         importance: "medium" as const,
       }] });
-      act(() => jest.advanceTimersByTime(300));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
 
       expect(storage.writes).toEqual([`{
   "version": 3,
@@ -316,9 +390,9 @@ describe("useMapPersistence", () => {
       );
 
       rerender({ label: "B" });
-      act(() => jest.advanceTimersByTime(200));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS - 100));
       rerender({ label: "C" });
-      act(() => jest.advanceTimersByTime(299));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS - 1));
       expect(storage.writes).toEqual([]);
 
       act(() => jest.advanceTimersByTime(1));
@@ -341,7 +415,7 @@ describe("useMapPersistence", () => {
 
       rerender({ label: "B" });
       unmount();
-      act(() => jest.advanceTimersByTime(300));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
 
       expect(storage.writes).toEqual([]);
     });
@@ -361,9 +435,9 @@ describe("useMapPersistence", () => {
       );
 
       rerender({ label: "B" });
-      act(() => jest.advanceTimersByTime(300));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
       rerender({ label: "A" });
-      act(() => jest.advanceTimersByTime(300));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
 
       expect(storage.writes).toEqual([mapBJson, mapAJson]);
     });
@@ -384,7 +458,7 @@ describe("useMapPersistence", () => {
       );
 
       rerender({ label: "B" });
-      act(() => jest.advanceTimersByTime(300));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
       expect(result.current.notice).toEqual({
         kind: "error",
         message: AUTO_SAVE_FAILURE_MESSAGE,
@@ -394,7 +468,7 @@ describe("useMapPersistence", () => {
       storage.setWriteOutcome("saved");
       rerender({ label: "A" });
       rerender({ label: "B" });
-      act(() => jest.advanceTimersByTime(300));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
 
       expect(storage.writes).toEqual([mapBJson]);
     });
@@ -417,7 +491,7 @@ describe("useMapPersistence", () => {
       );
 
       rerender({ label: "B" });
-      act(() => jest.advanceTimersByTime(300));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
       expect(result.current.notice).toEqual({
         kind: "error",
         message: AUTO_SAVE_FAILURE_MESSAGE,
@@ -570,7 +644,7 @@ describe("useMapPersistence", () => {
       }));
 
       await act(async () => result.current.importJsonFile(new File([], "map.json")));
-      act(() => jest.advanceTimersByTime(300));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
 
       expect(storage.writes).toEqual([mapAJson]);
     });
@@ -669,7 +743,23 @@ describe("useMapPersistence", () => {
     });
 
     it("保存済みマップでマウント後に nodes を空配列に変更した際にも hasPendingEdits が true を維持すること", () => {
-      const storage = createTestStorageSession({ initialJson: storedMapJson });
+      const savedV3 = `{
+  "version": 3,
+  "layoutMode": "auto",
+  "nodes": [
+    {
+      "id": 10,
+      "parentId": null,
+      "x": 20,
+      "y": 30,
+      "width": 160,
+      "height": 64,
+      "label": "保存済み",
+      "importance": "medium"
+    }
+  ]
+}\n`;
+      const storage = createTestStorageSession({ initialJson: savedV3 });
       let currentSetNodes: ((nodes: readonly Node[]) => void) | null = null;
       const { result } = renderHook(() => {
         const [nodes, setNodes] = useState<readonly Node[]>([]);
@@ -810,6 +900,54 @@ describe("useMapPersistence", () => {
       expect(result.current.isConfirmOpen).toBe(false);
     });
 
+    it("置換が反映されない再読込は、一度採用したあとでも基準と未保存を動かさない", () => {
+      const acceptReplaceRef = { current: true };
+      const storage = createTestStorageSession({ initialJson: mapAJson });
+      const replaceMap = jest.fn();
+      const { result, rerender } = renderHook(
+        ({ label }) =>
+          useMapPersistence({
+            nodes: [node(label)],
+            layoutMode: "manual",
+            replaceMap,
+            acceptReplaceRef,
+            storageSession: storage.session,
+            storageMode: "persistent",
+            mapName: "旅行",
+          }),
+        { initialProps: { label: "A" } },
+      );
+
+      rerender({ label: "B" });
+      expect(result.current.hasPendingEdits).toBe(true);
+
+      act(() => {
+        result.current.handleReloadExternal();
+      });
+      act(() => {
+        result.current.handleConfirmReload();
+      });
+      expect(storage.session.rebaseSnapshot).toHaveBeenCalledTimes(1);
+
+      rerender({ label: "C" });
+      expect(result.current.hasPendingEdits).toBe(true);
+      acceptReplaceRef.current = false;
+      act(() => {
+        result.current.handleReloadExternal();
+      });
+      act(() => {
+        result.current.handleConfirmReload();
+      });
+
+      expect(storage.session.rebaseSnapshot).toHaveBeenCalledTimes(1);
+      expect(result.current.hasPendingEdits).toBe(true);
+      expect(result.current.isConfirmOpen).toBe(false);
+      expect(result.current.conflictActionNotice).toEqual({
+        kind: "error",
+        message: RELOAD_NOT_APPLIED_MESSAGE,
+      });
+    });
+
     it("hydrated を公開し、初回復元前は false・復元完了後は true を返す", () => {
       const storage = createTestStorageSession({ initialJson: mapAJson });
       const hydratedHistory: boolean[] = [];
@@ -830,5 +968,76 @@ describe("useMapPersistence", () => {
       expect(hydratedHistory[0]).toBe(false);
       expect(result.current.hydrated).toBe(true);
     });
+  });
+
+  describe("遅延シリアライズ", () => {
+    it("プレビュー相当では serialize せず、デバウンス後に 1 回以上走る", () => {
+      const storage = createTestStorageSession({ initialJson: null });
+      const { rerender } = renderHook(
+        ({ label }: { label: string }) => useMapPersistence({
+          nodes: [node(label)],
+          layoutMode: "manual",
+          replaceMap: jest.fn(),
+          storageSession: storage.session,
+          storageMode: "persistent",
+          mapName: "旅行",
+        }),
+        { initialProps: { label: "A" } },
+      );
+      (serializeMapDocument as jest.Mock).mockClear();
+
+      rerender({ label: "B" });
+      rerender({ label: "C" });
+      rerender({ label: "D" });
+      expect(serializeMapDocument).not.toHaveBeenCalled();
+
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
+      expect(serializeMapDocument).toHaveBeenCalled();
+      expect(storage.writes).toHaveLength(1);
+      expect(storage.writes[0]).toContain('"label": "D"');
+    });
+
+    it("バックアップは登録時ではなく読んだ時点の present をシリアライズする", () => {
+      const storage = createTestStorageSession({ initialJson: null });
+      const { rerender } = renderHook(
+        ({ label }: { label: string }) => useMapPersistence({
+          nodes: [node(label)],
+          layoutMode: "manual",
+          replaceMap: jest.fn(),
+          storageSession: storage.session,
+          storageMode: "persistent",
+          mapName: "旅行",
+        }),
+        { initialProps: { label: "A" } },
+      );
+      rerender({ label: "B" });
+      (serializeMapDocument as jest.Mock).mockClear();
+      expect(JSON.parse(storage.session.readBackupSnapshot()!.json).nodes[0].label).toBe("B");
+      expect(serializeMapDocument).toHaveBeenCalledTimes(1);
+    });
+
+    it("保存後に内容が同じでも世代が進むと pending のまま", () => {
+      const storage = createTestStorageSession({ initialJson: null });
+      const { result, rerender } = renderHook(
+        ({ label, contentNonce }: { label: string; contentNonce: number }) => useMapPersistence({
+          nodes: [node(label)],
+          layoutMode: "manual",
+          contentNonce,
+          replaceMap: jest.fn(),
+          storageSession: storage.session,
+          storageMode: "persistent",
+          mapName: "旅行",
+        }),
+        { initialProps: { label: "A", contentNonce: 0 } },
+      );
+      rerender({ label: "B", contentNonce: 0 });
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
+      expect(result.current.hasPendingEdits).toBe(false);
+
+      rerender({ label: "B", contentNonce: 1 });
+      expect(result.current.hasPendingEdits).toBe(true);
+      expect(result.current.saveStatus).toBe("pending");
+    });
+
   });
 });

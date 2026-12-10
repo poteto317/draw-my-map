@@ -1,13 +1,11 @@
 import { renderHook } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
-import { useMapStorageRestoration } from "@/hooks/useMapStorageRestoration";
+import {
+  shouldAlignConfirmedBaseline,
+  useMapStorageRestoration,
+} from "@/hooks/useMapStorageRestoration";
 import { createTestStorageSession } from "@/testing/createTestStorageSession";
-
-const emptyMapJson = `{
-  "version": 2,
-  "layoutMode": "manual",
-  "nodes": []
-}\n`;
+import type { NodeMapState } from "@/types/nodeMapState";
 
 const legacyMapJson = `{
   "version": 1,
@@ -25,31 +23,58 @@ const legacyMapJson = `{
   ]
 }\n`;
 
+describe("shouldAlignConfirmedBaseline", () => {
+  const decoded: NodeMapState = { layoutMode: "manual", nodes: [] };
+
+  it("V1 は内容が同じでも揃えない", () => {
+    expect(shouldAlignConfirmedBaseline(1, decoded, decoded)).toBe(false);
+  });
+
+  it("present 未指定の V2/V3 は揃える", () => {
+    expect(shouldAlignConfirmedBaseline(2, decoded, undefined)).toBe(true);
+    expect(shouldAlignConfirmedBaseline(3, decoded, undefined)).toBe(true);
+  });
+
+  it("復元後の present がディスクと違うときは揃えない", () => {
+    const grown: NodeMapState = { layoutMode: "manual", nodes: [], treeDirection: "tb" };
+    expect(shouldAlignConfirmedBaseline(3, decoded, grown)).toBe(false);
+  });
+
+  it("復元後の present がディスクと同じときは揃える", () => {
+    expect(shouldAlignConfirmedBaseline(3, decoded, { layoutMode: "manual", nodes: [] })).toBe(true);
+  });
+});
+
 describe("useMapStorageRestoration", () => {
   it("effect前の初期状態は未復元で由来がない", () => {
     function Probe() {
       const restoration = useMapStorageRestoration({
-        currentSnapshot: emptyMapJson,
+        getContentRevision: () => 1,
         replaceMap: jest.fn(),
         publishNotice: jest.fn(),
         readBody: createTestStorageSession({ initialJson: null }).session.readBody,
       });
       return <div
         data-hydrated={String(restoration.hydrated)}
-        data-snapshot={String(restoration.initialPersistedSnapshot)}
+        data-revision={String(restoration.initialPersistedContentRevision)}
         data-origin={String(restoration.restoreOrigin)}
+        data-align={String(restoration.alignConfirmedBaseline)}
       />;
     }
     const markup = renderToString(<Probe />);
     expect(markup).toContain('data-hydrated="false"');
-    expect(markup).toContain('data-snapshot="null"');
+    expect(markup).toContain('data-revision="null"');
     expect(markup).toContain('data-origin="null"');
+    expect(markup).toContain('data-align="false"');
   });
 
-  it("V1保存値を復元しV2移行保存のため元のsnapshotを基準にする", () => {
-    const replaceMap = jest.fn();
+  it("V1保存値は置換後の世代を基準にし、confirmed には揃えない", () => {
+    let revision = 4;
+    const replaceMap = jest.fn(() => {
+      revision += 1;
+    });
     const { result } = renderHook(() => useMapStorageRestoration({
-      currentSnapshot: emptyMapJson,
+      getContentRevision: () => revision,
       replaceMap,
       publishNotice: jest.fn(),
       readBody: createTestStorageSession({ initialJson: legacyMapJson }).session.readBody,
@@ -57,8 +82,9 @@ describe("useMapStorageRestoration", () => {
 
     expect(result.current).toEqual({
       hydrated: true,
-      initialPersistedSnapshot: legacyMapJson,
+      initialPersistedContentRevision: 5,
       restoreOrigin: "restored",
+      alignConfirmedBaseline: false,
     });
     expect(replaceMap).toHaveBeenCalledWith({
       layoutMode: "auto",
@@ -79,7 +105,7 @@ describe("useMapStorageRestoration", () => {
     });
     const replaceMap = jest.fn();
     renderHook(() => useMapStorageRestoration({
-      currentSnapshot: emptyMapJson,
+      getContentRevision: () => 1,
       replaceMap,
       publishNotice: jest.fn(),
       readBody: createTestStorageSession({ initialJson: storedJson }).session.readBody,
@@ -96,12 +122,15 @@ describe("useMapStorageRestoration", () => {
     });
   });
 
-  it.each([2, 3])("V%i保存値はV3正規化snapshotを基準にする", (version) => {
+  it.each([2, 3])("V%i保存値は置換後の世代を confirmed に揃える", (version) => {
+    let revision = 2;
+    const replaceMap = jest.fn(() => {
+      revision += 1;
+    });
     const storedJson = JSON.stringify({ version, layoutMode: "manual", nodes: [] });
-    const replaceMap = jest.fn();
     const publishNotice = jest.fn();
     const { result } = renderHook(() => useMapStorageRestoration({
-      currentSnapshot: emptyMapJson,
+      getContentRevision: () => revision,
       replaceMap,
       publishNotice,
       readBody: createTestStorageSession({ initialJson: storedJson }).session.readBody,
@@ -109,18 +138,62 @@ describe("useMapStorageRestoration", () => {
 
     expect(result.current).toEqual({
       hydrated: true,
-      initialPersistedSnapshot: '{\n  "version": 3,\n  "layoutMode": "manual",\n  "nodes": []\n}\n',
+      initialPersistedContentRevision: 3,
       restoreOrigin: "restored",
+      alignConfirmedBaseline: true,
     });
     expect(replaceMap).toHaveBeenCalledWith({ layoutMode: "manual", nodes: [] });
     expect(publishNotice).not.toHaveBeenCalled();
   });
 
-  it("不正な保存値では現在snapshotを基準にして警告する", () => {
+  it("V3 で復元後の present がディスクと違うときは確認済みに揃えない", () => {
+    let revision = 2;
+    const replaceMap = jest.fn(() => {
+      revision += 1;
+    });
+    const storedJson = JSON.stringify({ version: 3, layoutMode: "manual", nodes: [] });
+    const grown: NodeMapState = {
+      layoutMode: "manual",
+      nodes: [],
+      treeDirection: "tb",
+    };
+    const { result } = renderHook(() => useMapStorageRestoration({
+      getContentRevision: () => revision,
+      getPresent: () => grown,
+      replaceMap,
+      publishNotice: jest.fn(),
+      readBody: createTestStorageSession({ initialJson: storedJson }).session.readBody,
+    }));
+
+    expect(result.current.alignConfirmedBaseline).toBe(false);
+    expect(result.current.restoreOrigin).toBe("restored");
+    expect(result.current.initialPersistedContentRevision).toBe(3);
+  });
+
+  it("V3 で復元後の present がディスクと同じときは確認済みに揃える", () => {
+    let revision = 2;
+    let applied: NodeMapState = { layoutMode: "manual", nodes: [] };
+    const replaceMap = jest.fn((state: NodeMapState) => {
+      revision += 1;
+      applied = state;
+    });
+    const storedJson = JSON.stringify({ version: 3, layoutMode: "manual", nodes: [] });
+    const { result } = renderHook(() => useMapStorageRestoration({
+      getContentRevision: () => revision,
+      getPresent: () => applied,
+      replaceMap,
+      publishNotice: jest.fn(),
+      readBody: createTestStorageSession({ initialJson: storedJson }).session.readBody,
+    }));
+
+    expect(result.current.alignConfirmedBaseline).toBe(true);
+  });
+
+  it("不正な保存値では現在の世代を仮基準にして警告する", () => {
     const publishNotice = jest.fn();
     const replaceMap = jest.fn();
     const { result } = renderHook(() => useMapStorageRestoration({
-      currentSnapshot: emptyMapJson,
+      getContentRevision: () => 7,
       replaceMap,
       publishNotice,
       readBody: createTestStorageSession({ initialJson: "{broken" }).session.readBody,
@@ -128,8 +201,9 @@ describe("useMapStorageRestoration", () => {
 
     expect(result.current).toEqual({
       hydrated: true,
-      initialPersistedSnapshot: emptyMapJson,
+      initialPersistedContentRevision: 7,
       restoreOrigin: "failed",
+      alignConfirmedBaseline: false,
     });
     expect(replaceMap).not.toHaveBeenCalled();
     expect(publishNotice).toHaveBeenCalledWith({
@@ -138,11 +212,11 @@ describe("useMapStorageRestoration", () => {
     });
   });
 
-  it("保存データを読み取れないときは現在snapshotを基準にして警告する", () => {
+  it("保存データを読み取れないときは現在の世代を仮基準にして警告する", () => {
     const publishNotice = jest.fn();
     const replaceMap = jest.fn();
     const { result } = renderHook(() => useMapStorageRestoration({
-      currentSnapshot: emptyMapJson,
+      getContentRevision: () => 8,
       replaceMap,
       publishNotice,
       readBody: createTestStorageSession({
@@ -152,8 +226,9 @@ describe("useMapStorageRestoration", () => {
 
     expect(result.current).toEqual({
       hydrated: true,
-      initialPersistedSnapshot: emptyMapJson,
+      initialPersistedContentRevision: 8,
       restoreOrigin: "failed",
+      alignConfirmedBaseline: false,
     });
     expect(replaceMap).not.toHaveBeenCalled();
     expect(publishNotice).toHaveBeenCalledTimes(1);
@@ -163,11 +238,11 @@ describe("useMapStorageRestoration", () => {
     });
   });
 
-  it("保存データが無いときは通知せず現在snapshotを基準にする", () => {
+  it("保存データが無いときは通知せず現在の世代を仮基準にする", () => {
     const publishNotice = jest.fn();
     const replaceMap = jest.fn();
     const { result } = renderHook(() => useMapStorageRestoration({
-      currentSnapshot: emptyMapJson,
+      getContentRevision: () => 3,
       replaceMap,
       publishNotice,
       readBody: createTestStorageSession({ initialJson: null }).session.readBody,
@@ -175,8 +250,9 @@ describe("useMapStorageRestoration", () => {
 
     expect(result.current).toEqual({
       hydrated: true,
-      initialPersistedSnapshot: emptyMapJson,
+      initialPersistedContentRevision: 3,
       restoreOrigin: "empty",
+      alignConfirmedBaseline: false,
     });
     expect(replaceMap).not.toHaveBeenCalled();
     expect(publishNotice).not.toHaveBeenCalled();

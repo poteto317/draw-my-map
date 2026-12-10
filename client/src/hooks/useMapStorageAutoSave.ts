@@ -3,22 +3,51 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { autoSaveFailedNotice } from "@/domain/mapLibrary/mapLibraryMessages";
 import type { ConflictState } from "@/domain/mapLibrary/mapConflict";
-import { deriveMapSaveStatus, type MapRestoreOrigin, type MapSaveStatus } from "@/domain/persistence/mapSaveStatus";
+import {
+  deriveMapSaveStatus,
+  hasPendingContentEdits,
+  resolveConfirmedContentRevision,
+  type MapRestoreOrigin,
+  type MapSaveStatus,
+} from "@/domain/persistence/mapSaveStatus";
 import type { MapBodyWriteResult, MapFlushResult } from "@/types/mapStorageSession";
 import type { OperationNotice } from "@/types/operationNotice";
 
+/** ローカル自動保存のデバウンス。テストはこの定数から進める（L-295） */
+export const MAP_AUTOSAVE_DEBOUNCE_MS = 300;
+
+export type MapSaveTarget = {
+  mapId: string;
+  sessionNumber: number;
+};
+
+type ReservedSave = {
+  target: MapSaveTarget;
+  writeBody: (json: string) => MapBodyWriteResult;
+};
+
 type UseMapStorageAutoSaveOptions = {
-  currentSnapshot: string;
+  /** 描画用。effect の依存はこれ。成功判定は getContentRevision */
+  contentRevision: number;
+  getContentRevision: () => number;
+  /** 発火時・flush 時だけ呼ぶ。forced な文字列があるときは呼ばない */
+  getDocumentSnapshot: () => string;
   hydrated: boolean;
-  initialPersistedSnapshot: string | null;
+  initialPersistedContentRevision: number | null;
+  /**
+   * V2/V3 復元は true（baseline の世代を confirmed に揃える）。
+   * V1 は false（1 回書き戻すまで揃えない）。既定値は付けない。
+   */
+  alignConfirmedBaseline: boolean;
   restoreOrigin: MapRestoreOrigin | null;
   storageMode: "persistent" | "protected";
+  saveTarget: MapSaveTarget;
   publishNotice: (notice: OperationNotice) => void;
   writeBody: (json: string) => MapBodyWriteResult;
   clearSaveFailureNotice: () => void;
   conflictState?: ConflictState;
   onWriteConflict?: () => void;
-  onSaveSuccess?: (snapshot: string) => void;
+  onConfirmedContentRevision?: (contentRevision: number) => void;
   /** false のとき autosave／flush を拒否（共同編集中・L-061 E1） */
   localSaveEnabled?: boolean;
   /** 後段導出の上書き。指定時は effect／flush 時にこれを読む */
@@ -31,21 +60,54 @@ type UseMapStorageAutoSaveResult = {
   saveStatus: MapSaveStatus;
   hasSavedBodyThisMount: () => boolean;
   hasPendingEdits: boolean;
-  rebaseConfirmedSnapshot: (snapshotJson: string) => void;
+  /** 置換後の世代へ confirmed を合わせる */
+  confirmContentRevision: (contentRevision: number) => void;
 };
 
+function isSameSaveTarget(left: MapSaveTarget, right: MapSaveTarget): boolean {
+  return left.mapId === right.mapId && left.sessionNumber === right.sessionNumber;
+}
+
+type ForcedSave = {
+  snapshot: string;
+  baseRevision: number;
+  /** 要求時点の世代を一度見たら true。その後の世代はライブのスナップショットへ譲る */
+  anchored: boolean;
+};
+
+function forcedStamp(force: ForcedSave | null): string | null {
+  return force?.snapshot ?? null;
+}
+
+/**
+ * 明示要求の文字列を、取り込み直後の 1 世代までは維持し、その次の編集では捨てる。
+ * 引数は変えず、次の印を返す。
+ */
+export function noteForcedRevision(force: ForcedSave | null, revision: number): ForcedSave | null {
+  if (!force) return null;
+  if (revision === force.baseRevision) {
+    return force.anchored ? force : { ...force, anchored: true };
+  }
+  if (force.anchored) return null;
+  return { snapshot: force.snapshot, baseRevision: revision, anchored: true };
+}
+
 export function useMapStorageAutoSave({
-  currentSnapshot,
+  contentRevision,
+  getContentRevision,
+  getDocumentSnapshot,
   hydrated,
-  initialPersistedSnapshot,
+  initialPersistedContentRevision,
+  alignConfirmedBaseline,
   restoreOrigin,
   storageMode,
+  saveTarget,
   publishNotice,
   writeBody,
   clearSaveFailureNotice,
   conflictState,
   onWriteConflict,
-  onSaveSuccess,
+  onConfirmedContentRevision,
   localSaveEnabled = true,
   getLocalSaveEnabled,
 }: UseMapStorageAutoSaveOptions): UseMapStorageAutoSaveResult {
@@ -55,69 +117,93 @@ export function useMapStorageAutoSave({
     [getLocalSaveEnabled, localSaveEnabled],
   );
   const [statusEvidence, setStatusEvidence] = useState<{
-    confirmedSnapshot: string | null;
+    confirmedContentRevision: number | null;
     forcedSnapshot: string | null;
     hasSaveFailure: boolean;
-  }>({ confirmedSnapshot: null, forcedSnapshot: null, hasSaveFailure: false });
-  const [previousSnapshot, setPreviousSnapshot] = useState(currentSnapshot);
+  }>({ confirmedContentRevision: null, forcedSnapshot: null, hasSaveFailure: false });
+  const [trackedRevision, setTrackedRevision] = useState(contentRevision);
   const baselineInitializedRef = useRef(false);
-  const lastPersistedSnapshotRef = useRef<string | null>(null);
-  const confirmedSnapshotRef = useRef<string | null>(null);
+  const lastPersistedRevisionRef = useRef<number | null>(null);
+  const confirmedRevisionRef = useRef<number | null>(null);
   const hasSaveFailureRef = useRef(false);
   const hasSavedBodyThisMountRef = useRef(false);
-  const forcedSnapshotRef = useRef<string | null>(null);
+  const forcedSnapshotRef = useRef<ForcedSave | null>(null);
   const forceGenerationRef = useRef(0);
   const pendingTimerRef = useRef<number | null>(null);
-  // flush は ref だけを読むので、コミット後の値を layout effect で同期する
-  const currentSnapshotRef = useRef(currentSnapshot);
+  const reservedSaveRef = useRef<ReservedSave | null>(null);
+  const seenRevisionRef = useRef<number | null>(null);
+  const saveTargetRef = useRef(saveTarget);
   const writeBodyRef = useRef(writeBody);
   const publishNoticeRef = useRef(publishNotice);
   const clearSaveFailureNoticeRef = useRef(clearSaveFailureNotice);
   const conflictStateRef = useRef(conflictState);
   const onWriteConflictRef = useRef(onWriteConflict);
-  const onSaveSuccessRef = useRef(onSaveSuccess);
+  const onConfirmedRef = useRef(onConfirmedContentRevision);
+  const getContentRevisionRef = useRef(getContentRevision);
+  const getDocumentSnapshotRef = useRef(getDocumentSnapshot);
   const localSaveEnabledRef = useRef(localSaveEnabled);
-  const handleWriteResultRef = useRef<(snapshot: string, written: MapBodyWriteResult, forceGeneration: number) => MapFlushResult>(() => ({ status: "unchanged" }));
+  const handleWriteResultRef = useRef<
+    (written: MapBodyWriteResult, forceGeneration: number, writtenRevision: number) => MapFlushResult
+  >(() => ({ status: "unchanged" }));
 
-  const confirmedSnapshot = statusEvidence.confirmedSnapshot
-    ?? (restoreOrigin === "restored" ? initialPersistedSnapshot : null);
+  const confirmedContentRevision = resolveConfirmedContentRevision(
+    statusEvidence.confirmedContentRevision,
+    alignConfirmedBaseline,
+    initialPersistedContentRevision,
+  );
 
-  const hasPendingEdits =
-    confirmedSnapshot !== null
-      ? currentSnapshot !== confirmedSnapshot
-      : currentSnapshot !== initialPersistedSnapshot;
+  const hasPendingEdits = hasPendingContentEdits({
+    hydrated,
+    contentRevision,
+    confirmedContentRevision,
+    initialPersistedContentRevision,
+    restoreOrigin,
+  });
 
-  if (previousSnapshot !== currentSnapshot) {
-    setPreviousSnapshot(currentSnapshot);
-    if ((statusEvidence.hasSaveFailure || statusEvidence.forcedSnapshot !== null)
-      && statusEvidence.forcedSnapshot !== currentSnapshot
-      && confirmedSnapshot !== null
-      && currentSnapshot === confirmedSnapshot) {
-      setStatusEvidence((previous) => ({ ...previous, forcedSnapshot: null, hasSaveFailure: false }));
+  if (trackedRevision !== contentRevision) {
+    setTrackedRevision(contentRevision);
+    if (
+      confirmedContentRevision !== null
+      && contentRevision === confirmedContentRevision
+      && (statusEvidence.hasSaveFailure || statusEvidence.forcedSnapshot !== null)
+    ) {
+      setStatusEvidence((previous) => ({
+        ...previous,
+        forcedSnapshot: null,
+        hasSaveFailure: false,
+      }));
     }
   }
+
   const saveStatus = deriveMapSaveStatus({
     hydrated,
     restoreOrigin,
-    currentSnapshot,
-    initialPersistedSnapshot,
-    confirmedSnapshot,
+    contentRevision,
+    confirmedContentRevision,
+    initialPersistedContentRevision,
     forcedSnapshot: statusEvidence.forcedSnapshot,
     hasSaveFailure: statusEvidence.hasSaveFailure,
     storageMode,
     conflictState,
   });
 
+  const publishConfirmed = useCallback((revision: number) => {
+    onConfirmedRef.current?.(revision);
+  }, []);
+
   useLayoutEffect(() => {
-    currentSnapshotRef.current = currentSnapshot;
+    saveTargetRef.current = saveTarget;
     writeBodyRef.current = writeBody;
     publishNoticeRef.current = publishNotice;
     clearSaveFailureNoticeRef.current = clearSaveFailureNotice;
     conflictStateRef.current = conflictState;
     onWriteConflictRef.current = onWriteConflict;
-    onSaveSuccessRef.current = onSaveSuccess;
+    onConfirmedRef.current = onConfirmedContentRevision;
+    getContentRevisionRef.current = getContentRevision;
+    getDocumentSnapshotRef.current = getDocumentSnapshot;
     localSaveEnabledRef.current = resolveLocalSaveEnabled();
-    handleWriteResultRef.current = (snapshot, written, forceGeneration) => {
+    confirmedRevisionRef.current = confirmedContentRevision;
+    handleWriteResultRef.current = (written, forceGeneration, writtenRevision) => {
       if (written.status === "conflict") {
         onWriteConflictRef.current?.();
         if (pendingTimerRef.current !== null) {
@@ -134,45 +220,80 @@ export function useMapStorageAutoSave({
       }
       if (written.status === "inactive") return { status: "unchanged" };
 
-      lastPersistedSnapshotRef.current = snapshot;
+      lastPersistedRevisionRef.current = writtenRevision;
       hasSavedBodyThisMountRef.current = true;
-      confirmedSnapshotRef.current = snapshot;
+      confirmedRevisionRef.current = writtenRevision;
       // 成功した書込より後の明示要求だけを残す。古い要求は新しい編集の保存で置換される。
       if (forceGenerationRef.current === forceGeneration) forcedSnapshotRef.current = null;
       hasSaveFailureRef.current = false;
       clearSaveFailureNoticeRef.current();
-      setStatusEvidence({ confirmedSnapshot: snapshot, forcedSnapshot: forcedSnapshotRef.current, hasSaveFailure: false });
-      onSaveSuccessRef.current?.(snapshot);
+      setStatusEvidence({
+        confirmedContentRevision: writtenRevision,
+        forcedSnapshot: forcedStamp(forcedSnapshotRef.current),
+        hasSaveFailure: false,
+      });
+      publishConfirmed(writtenRevision);
       return { status: "saved" };
     };
     if (hydrated && !baselineInitializedRef.current) {
       baselineInitializedRef.current = true;
-      lastPersistedSnapshotRef.current = initialPersistedSnapshot;
-      if (restoreOrigin === "restored") confirmedSnapshotRef.current = initialPersistedSnapshot;
+      if (alignConfirmedBaseline && initialPersistedContentRevision !== null) {
+        lastPersistedRevisionRef.current = initialPersistedContentRevision;
+      } else if (restoreOrigin === "empty" || restoreOrigin === "failed") {
+        lastPersistedRevisionRef.current = initialPersistedContentRevision;
+      } else {
+        // V1: 正規化後の世代はまだディスクと違う。lastPersisted を置かず 1 回書く
+        lastPersistedRevisionRef.current = null;
+      }
     }
-    if (confirmedSnapshotRef.current !== null
-      && currentSnapshot === confirmedSnapshotRef.current
-      && forcedSnapshotRef.current !== currentSnapshot) {
-      // 内容変更で確認済み基準へ戻った場合、別snapshotを対象にした古い要求は失効する。
+    const revisionChanged = seenRevisionRef.current !== null && seenRevisionRef.current !== contentRevision;
+    if (
+      revisionChanged
+      && lastPersistedRevisionRef.current !== null
+      && contentRevision === lastPersistedRevisionRef.current
+    ) {
+      // 保存済み世代へ戻ったら、別文字列向けの明示要求は書かない
       forcedSnapshotRef.current = null;
-      if (hasSaveFailureRef.current) {
+      if (
+        confirmedRevisionRef.current !== null
+        && contentRevision === confirmedRevisionRef.current
+        && hasSaveFailureRef.current
+      ) {
         hasSaveFailureRef.current = false;
         clearSaveFailureNoticeRef.current();
       }
     }
+    seenRevisionRef.current = contentRevision;
   }, [
+    alignConfirmedBaseline,
     clearSaveFailureNotice,
     conflictState,
-    currentSnapshot,
+    confirmedContentRevision,
+    contentRevision,
+    getContentRevision,
+    getDocumentSnapshot,
     hydrated,
-    initialPersistedSnapshot,
+    initialPersistedContentRevision,
+    onConfirmedContentRevision,
     onWriteConflict,
-    onSaveSuccess,
+    publishConfirmed,
     publishNotice,
     resolveLocalSaveEnabled,
     restoreOrigin,
+    saveTarget,
     writeBody,
   ]);
+
+  const commitWrite = useCallback((write: (json: string) => MapBodyWriteResult): MapFlushResult => {
+    const forceGeneration = forceGenerationRef.current;
+    // 書込開始後に進んだ世代は confirmed にしない（L-861）
+    const writtenRevision = getContentRevisionRef.current();
+    forcedSnapshotRef.current = noteForcedRevision(forcedSnapshotRef.current, writtenRevision);
+    const forced = forcedSnapshotRef.current;
+    const snapshot = forced ? forced.snapshot : getDocumentSnapshotRef.current();
+    const written = write(snapshot);
+    return handleWriteResultRef.current(written, forceGeneration, writtenRevision);
+  }, []);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -184,23 +305,27 @@ export function useMapStorageAutoSave({
       return;
     }
 
-    const mustSaveCurrentSnapshot = forcedSnapshotRef.current === currentSnapshot;
-    if (
-      !mustSaveCurrentSnapshot
-      && currentSnapshot === lastPersistedSnapshotRef.current
-    ) return;
+    forcedSnapshotRef.current = noteForcedRevision(forcedSnapshotRef.current, contentRevision);
+    const mustForce = forcedSnapshotRef.current !== null;
+    if (!mustForce && contentRevision === lastPersistedRevisionRef.current) return;
+
+    const reserved: ReservedSave = {
+      target: {
+        mapId: saveTargetRef.current.mapId,
+        sessionNumber: saveTargetRef.current.sessionNumber,
+      },
+      writeBody: writeBodyRef.current,
+    };
+    reservedSaveRef.current = reserved;
 
     const timer = window.setTimeout(() => {
       pendingTimerRef.current = null;
-      // getter は MapEditor 後段で更新されるため、発火時に再評価（L-061）
+      // 予約した保存先と今の保存先が違えば書かない（L-1332）
+      if (!isSameSaveTarget(reserved.target, saveTargetRef.current)) return;
       if (!resolveLocalSaveEnabled()) return;
-      if (conflictStateRef.current && conflictStateRef.current !== "none") {
-        return;
-      }
-      const forceGeneration = forceGenerationRef.current;
-      const written = writeBody(currentSnapshot);
-      handleWriteResultRef.current(currentSnapshot, written, forceGeneration);
-    }, 300);
+      if (conflictStateRef.current && conflictStateRef.current !== "none") return;
+      commitWrite(reserved.writeBody);
+    }, MAP_AUTOSAVE_DEBOUNCE_MS);
     pendingTimerRef.current = timer;
 
     return () => {
@@ -208,19 +333,25 @@ export function useMapStorageAutoSave({
       if (pendingTimerRef.current === timer) pendingTimerRef.current = null;
     };
   }, [
+    alignConfirmedBaseline,
+    commitWrite,
     conflictState,
-    currentSnapshot,
+    contentRevision,
     hydrated,
-    initialPersistedSnapshot,
+    initialPersistedContentRevision,
     resolveLocalSaveEnabled,
+    restoreOrigin,
     saveRequestRevision,
-    writeBody,
   ]);
 
   const requestSnapshotSave = useCallback((snapshot: string) => {
     if (!resolveLocalSaveEnabled()) return;
     forceGenerationRef.current += 1;
-    forcedSnapshotRef.current = snapshot;
+    forcedSnapshotRef.current = {
+      snapshot,
+      baseRevision: getContentRevisionRef.current(),
+      anchored: false,
+    };
     setStatusEvidence((previous) => ({ ...previous, forcedSnapshot: snapshot }));
     setSaveRequestRevision((revision) => revision + 1);
   }, [resolveLocalSaveEnabled]);
@@ -248,7 +379,6 @@ export function useMapStorageAutoSave({
       return { status: "unchanged" };
     }
 
-    // 復元前は保存の基準が無いので、空のマップで本体を上書きしない
     if (!baselineInitializedRef.current) return { status: "unchanged" };
 
     if (pendingTimerRef.current !== null) {
@@ -256,35 +386,36 @@ export function useMapStorageAutoSave({
       pendingTimerRef.current = null;
     }
 
-    const snapshot = currentSnapshotRef.current;
-    const mustSaveSnapshot = forcedSnapshotRef.current === snapshot;
-    if (!mustSaveSnapshot && snapshot === lastPersistedSnapshotRef.current) {
+    const reserved = reservedSaveRef.current;
+    const write = reserved?.writeBody ?? writeBodyRef.current;
+    const revisionNow = getContentRevisionRef.current();
+    forcedSnapshotRef.current = noteForcedRevision(forcedSnapshotRef.current, revisionNow);
+    const mustForce = forcedSnapshotRef.current !== null;
+    if (!mustForce && getContentRevisionRef.current() === lastPersistedRevisionRef.current) {
       return { status: "unchanged" };
     }
-
-    const forceGeneration = forceGenerationRef.current;
-    const written = writeBodyRef.current(snapshot);
-    return handleWriteResultRef.current(snapshot, written, forceGeneration);
-  }, [resolveLocalSaveEnabled]);
+    return commitWrite(write);
+  }, [commitWrite, resolveLocalSaveEnabled]);
 
   const hasSavedBodyThisMount = useCallback(() => hasSavedBodyThisMountRef.current, []);
 
-  const rebaseConfirmedSnapshot = useCallback((snapshotJson: string) => {
+  const confirmContentRevision = useCallback((revision: number) => {
     if (pendingTimerRef.current !== null) {
       window.clearTimeout(pendingTimerRef.current);
       pendingTimerRef.current = null;
     }
     baselineInitializedRef.current = true;
-    lastPersistedSnapshotRef.current = snapshotJson;
-    confirmedSnapshotRef.current = snapshotJson;
-    setStatusEvidence((previous) => ({
-      ...previous,
-      confirmedSnapshot: snapshotJson,
+    lastPersistedRevisionRef.current = revision;
+    confirmedRevisionRef.current = revision;
+    forcedSnapshotRef.current = null;
+    hasSaveFailureRef.current = false;
+    setStatusEvidence({
+      confirmedContentRevision: revision,
       forcedSnapshot: null,
       hasSaveFailure: false,
-    }));
-    onSaveSuccessRef.current?.(snapshotJson);
-  }, []);
+    });
+    publishConfirmed(revision);
+  }, [publishConfirmed]);
 
   return {
     requestSnapshotSave,
@@ -292,6 +423,6 @@ export function useMapStorageAutoSave({
     saveStatus,
     hasSavedBodyThisMount,
     hasPendingEdits,
-    rebaseConfirmedSnapshot,
+    confirmContentRevision,
   };
 }

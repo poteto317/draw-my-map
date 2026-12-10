@@ -2,14 +2,17 @@
 
 import { useCallback, useLayoutEffect } from "react";
 import type { ConflictState } from "@/domain/mapLibrary/mapConflict";
-import { useMapStorageAutoSave } from "@/hooks/useMapStorageAutoSave";
+import { useMapStorageAutoSave, type MapSaveTarget } from "@/hooks/useMapStorageAutoSave";
 import { useMapStorageRestoration } from "@/hooks/useMapStorageRestoration";
 import type { MapStorageSession } from "@/types/mapStorageSession";
 import type { NodeMapState } from "@/types/nodeMapState";
 import type { OperationNotice } from "@/types/operationNotice";
 
 type UseMapStoragePersistenceOptions = {
-  currentSnapshot: string;
+  contentRevision: number;
+  getContentRevision: () => number;
+  getDocumentSnapshot: () => string;
+  saveTarget: MapSaveTarget;
   replaceMap: (state: NodeMapState) => void;
   publishNotice: (notice: OperationNotice) => void;
   storageSession: MapStorageSession;
@@ -17,13 +20,16 @@ type UseMapStoragePersistenceOptions = {
   clearSaveFailureNotice: () => void;
   conflictState?: ConflictState;
   onWriteConflict?: () => void;
-  onSaveSuccess?: (snapshot: string) => void;
+  onConfirmedContentRevision?: (contentRevision: number) => void;
   localSaveEnabled?: boolean;
   getLocalSaveEnabled?: () => boolean;
 };
 
 export function useMapStoragePersistence({
-  currentSnapshot,
+  contentRevision,
+  getContentRevision,
+  getDocumentSnapshot,
+  saveTarget,
   replaceMap,
   publishNotice,
   storageSession,
@@ -31,33 +37,37 @@ export function useMapStoragePersistence({
   clearSaveFailureNotice,
   conflictState,
   onWriteConflict,
-  onSaveSuccess,
+  onConfirmedContentRevision,
   localSaveEnabled = true,
   getLocalSaveEnabled,
 }: UseMapStoragePersistenceOptions) {
   const restoration = useMapStorageRestoration({
-    currentSnapshot,
+    getContentRevision,
     replaceMap,
     publishNotice,
     readBody: storageSession.readBody,
   });
 
   const autoSave = useMapStorageAutoSave({
-    currentSnapshot,
+    contentRevision,
+    getContentRevision,
+    getDocumentSnapshot,
     hydrated: restoration.hydrated,
-    initialPersistedSnapshot: restoration.initialPersistedSnapshot,
+    initialPersistedContentRevision: restoration.initialPersistedContentRevision,
+    alignConfirmedBaseline: restoration.alignConfirmedBaseline,
     restoreOrigin: restoration.restoreOrigin,
     storageMode,
+    saveTarget,
     publishNotice,
     writeBody: storageSession.writeBody,
     clearSaveFailureNotice,
     conflictState,
     onWriteConflict,
-    onSaveSuccess,
+    onConfirmedContentRevision,
     localSaveEnabled,
     getLocalSaveEnabled,
   });
-  const { flushPendingSave, rebaseConfirmedSnapshot } = autoSave;
+  const { flushPendingSave, confirmContentRevision } = autoSave;
 
   // 切り替えなどの前に保存待ちを同期で書けるよう、セッションへ flush を登録する
   useLayoutEffect(
@@ -68,9 +78,9 @@ export function useMapStoragePersistence({
   const rebaseSnapshot = useCallback(
     (snapshotJson: string) => {
       storageSession.rebaseSnapshot?.(snapshotJson);
-      rebaseConfirmedSnapshot(snapshotJson);
+      confirmContentRevision(getContentRevision());
     },
-    [storageSession, rebaseConfirmedSnapshot],
+    [storageSession, confirmContentRevision, getContentRevision],
   );
 
   return {
@@ -78,5 +88,7 @@ export function useMapStoragePersistence({
     rebaseSnapshot,
     hydrated: restoration.hydrated,
     restoreOrigin: restoration.restoreOrigin,
+    alignConfirmedBaseline: restoration.alignConfirmedBaseline,
+    initialPersistedContentRevision: restoration.initialPersistedContentRevision,
   };
 }

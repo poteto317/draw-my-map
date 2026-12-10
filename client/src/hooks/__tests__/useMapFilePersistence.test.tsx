@@ -12,7 +12,7 @@ describe("useMapFilePersistence", () => {
     const downloadJson = jest.fn();
     const publishNotice = jest.fn();
     const { result } = renderHook(() => useMapFilePersistence({
-      currentSnapshot: emptyMapJson,
+      getDocumentSnapshot: () => emptyMapJson,
       mapName: "旅行",
       replaceMap: jest.fn(),
       requestSnapshotSave: jest.fn(),
@@ -35,7 +35,7 @@ describe("useMapFilePersistence", () => {
     const requestSnapshotSave = jest.fn();
     const publishNotice = jest.fn();
     const { result } = renderHook(() => useMapFilePersistence({
-      currentSnapshot: emptyMapJson,
+      getDocumentSnapshot: () => emptyMapJson,
       mapName: "旅行",
       replaceMap,
       requestSnapshotSave,

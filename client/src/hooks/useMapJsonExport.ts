@@ -5,21 +5,22 @@ import { downloadMapJson } from "@/services/persistence/mapJsonDownload";
 import type { OperationNotice } from "@/types/operationNotice";
 
 type UseMapJsonExportOptions = {
-  currentSnapshot: string;
+  /** クリック時だけ呼ぶ。描画のたびに文字列を渡さない */
+  getSnapshot: () => string;
   mapName: string;
   publishNotice: (notice: OperationNotice) => void;
   downloadJson?: (json: string, mapName: string) => void;
 };
 
 export function useMapJsonExport({
-  currentSnapshot,
+  getSnapshot,
   mapName,
   publishNotice,
   downloadJson = downloadMapJson,
 }: UseMapJsonExportOptions): () => void {
   return useCallback(() => {
     try {
-      downloadJson(currentSnapshot, mapName);
+      downloadJson(getSnapshot(), mapName);
       publishNotice({
         kind: "status",
         message: "JSONファイルを書き出しました。",
@@ -30,5 +31,5 @@ export function useMapJsonExport({
         message: "JSONファイルを書き出せませんでした。",
       });
     }
-  }, [currentSnapshot, mapName, downloadJson, publishNotice]);
+  }, [getSnapshot, mapName, downloadJson, publishNotice]);
 }

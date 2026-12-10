@@ -5,7 +5,7 @@ describe("useMapJsonExport", () => {
   it("download例外を利用者向け通知へ変換する", () => {
     const publishNotice = jest.fn();
     const { result } = renderHook(() => useMapJsonExport({
-      currentSnapshot: "{}\n",
+      getSnapshot: () => "{}\n",
       mapName: "旅行",
       publishNotice,
       downloadJson: () => {
@@ -24,7 +24,7 @@ describe("useMapJsonExport", () => {
   it("現在のsnapshotとマップ名でdownloadJsonを呼ぶ", () => {
     const downloadJson = jest.fn();
     const { result } = renderHook(() => useMapJsonExport({
-      currentSnapshot: "{}\n",
+      getSnapshot: () => "{}\n",
       mapName: "旅行",
       publishNotice: jest.fn(),
       downloadJson,
@@ -39,7 +39,7 @@ describe("useMapJsonExport", () => {
     const downloadJson = jest.fn();
     const { result, rerender } = renderHook(
       ({ mapName }) => useMapJsonExport({
-        currentSnapshot: "{}\n",
+        getSnapshot: () => "{}\n",
         mapName,
         publishNotice: jest.fn(),
         downloadJson,

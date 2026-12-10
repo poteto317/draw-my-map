@@ -7,7 +7,7 @@ import type { NodeMapState } from "@/types/nodeMapState";
 import type { OperationNotice } from "@/types/operationNotice";
 
 type UseMapFilePersistenceOptions = {
-  currentSnapshot: string;
+  getDocumentSnapshot: () => string;
   mapName: string;
   replaceMap: (state: NodeMapState) => void;
   requestSnapshotSave: (snapshot: string) => void;
@@ -17,7 +17,7 @@ type UseMapFilePersistenceOptions = {
 };
 
 export function useMapFilePersistence({
-  currentSnapshot,
+  getDocumentSnapshot,
   mapName,
   replaceMap,
   requestSnapshotSave,
@@ -26,7 +26,7 @@ export function useMapFilePersistence({
   readFile,
 }: UseMapFilePersistenceOptions) {
   const exportJson = useMapJsonExport({
-    currentSnapshot,
+    getSnapshot: getDocumentSnapshot,
     mapName,
     publishNotice,
     downloadJson,

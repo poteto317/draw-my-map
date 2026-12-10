@@ -1,6 +1,11 @@
+import { useCallback, useRef } from "react";
 import { act, renderHook } from "@testing-library/react";
+import { MAP_AUTOSAVE_DEBOUNCE_MS } from "@/hooks/useMapStorageAutoSave";
 import { useMapStoragePersistence } from "@/hooks/useMapStoragePersistence";
 import { createTestStorageSession } from "@/testing/createTestStorageSession";
+import type { MapStorageSession } from "@/types/mapStorageSession";
+import type { NodeMapState } from "@/types/nodeMapState";
+import type { OperationNotice } from "@/types/operationNotice";
 
 const emptyMapJson = `{
   "version": 3,
@@ -50,11 +55,56 @@ function flushInAct<T>(flush: () => T): T {
   return result;
 }
 
+function useHarness(props: {
+  snapshot: string;
+  revision: number;
+  storageSession: MapStorageSession;
+  storageMode: "persistent" | "protected";
+  publishNotice: (notice: OperationNotice) => void;
+  clearSaveFailureNotice: () => void;
+  replaceMap?: (state: NodeMapState) => void;
+}) {
+  const snapshotRef = useRef(props.snapshot);
+  const replaceBumpRef = useRef(0);
+  // 永続化 hook は同じ描画の contentRevision と snapshot を使う。effect へ移すと世代がずれる。
+  /* eslint-disable react-hooks/refs -- テストハーネスが同じ描画の最新値を ref に写す */
+  snapshotRef.current = props.snapshot;
+  const revision = props.revision + replaceBumpRef.current;
+  /* eslint-enable react-hooks/refs */
+  const replaceMap = useCallback((state: NodeMapState) => {
+    replaceBumpRef.current += 1;
+    props.replaceMap?.(state);
+  }, [props.replaceMap]);
+  return useMapStoragePersistence({
+    contentRevision: revision,
+    getContentRevision: () => props.revision + replaceBumpRef.current,
+    getDocumentSnapshot: () => snapshotRef.current,
+    saveTarget: {
+      mapId: props.storageSession.mapId,
+      sessionNumber: props.storageSession.sessionNumber,
+    },
+    replaceMap,
+    publishNotice: props.publishNotice,
+    storageSession: props.storageSession,
+    storageMode: props.storageMode,
+    clearSaveFailureNotice: props.clearSaveFailureNotice,
+  });
+}
+
 describe("useMapStoragePersistence", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it("復元完了と初回失敗 origin を autoSave の結果とともに返す", () => {
     const storage = createTestStorageSession({ initialJson: "{" });
-    const { result } = renderHook(() => useMapStoragePersistence({
-      currentSnapshot: emptyMapJson,
+    const { result } = renderHook(() => useHarness({
+      snapshot: emptyMapJson,
+      revision: 1,
       replaceMap: jest.fn(),
       storageSession: storage.session,
       storageMode: "persistent",
@@ -66,48 +116,37 @@ describe("useMapStoragePersistence", () => {
     expect(result.current.hasSavedBodyThisMount()).toBe(false);
   });
 
-  beforeEach(() => {
-    jest.useFakeTimers();
-  });
-
-  afterEach(() => {
-    jest.useRealTimers();
-  });
-
   it("V2保存値の表記差だけでは書き戻さない", () => {
     const storage = createTestStorageSession({ initialJson: nonCanonicalEmptyMapJson });
-    const { result, rerender } = renderHook(
-      ({ snapshot }) => useMapStoragePersistence({
-        currentSnapshot: snapshot,
-        replaceMap: jest.fn(),
-        storageSession: storage.session,
-        storageMode: "persistent",
-        publishNotice: jest.fn(),
-        clearSaveFailureNotice: jest.fn(),
-      }),
-      { initialProps: { snapshot: emptyMapJson } },
-    );
+    const { result } = renderHook(() => useHarness({
+      snapshot: emptyMapJson,
+      revision: 1,
+      replaceMap: jest.fn(),
+      storageSession: storage.session,
+      storageMode: "persistent",
+      publishNotice: jest.fn(),
+      clearSaveFailureNotice: jest.fn(),
+    }));
 
-    rerender({ snapshot: emptyMapJson });
-    act(() => jest.advanceTimersByTime(300));
-
+    act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
     expect(storage.writes).toEqual([]);
     expect(result.current.saveStatus).toBe("saved");
   });
 
-  it("V1保存済みマップを復元して300ms後にV3で書き戻す", () => {
+  it("V1保存済みマップを復元してデバウンス後に V3 で書き戻す", () => {
     const storage = createTestStorageSession({ initialJson: importedMapJson });
     const replaceMap = jest.fn();
     const { rerender } = renderHook(
-      ({ snapshot }) => useMapStoragePersistence({
-        currentSnapshot: snapshot,
+      ({ snapshot, revision }: { snapshot: string; revision: number }) => useHarness({
+        snapshot,
+        revision,
         replaceMap,
         storageSession: storage.session,
         storageMode: "persistent",
         publishNotice: jest.fn(),
         clearSaveFailureNotice: jest.fn(),
       }),
-      { initialProps: { snapshot: emptyMapJson } },
+      { initialProps: { snapshot: emptyMapJson, revision: 1 } },
     );
 
     expect(replaceMap).toHaveBeenCalledWith({
@@ -124,50 +163,49 @@ describe("useMapStoragePersistence", () => {
       }],
     });
 
-    rerender({ snapshot: migratedMapJson });
-    act(() => jest.advanceTimersByTime(299));
+    rerender({ snapshot: migratedMapJson, revision: 2 });
+    act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS - 1));
     expect(storage.writes).toEqual([]);
-
     act(() => jest.advanceTimersByTime(1));
     expect(storage.writes).toEqual([migratedMapJson]);
   });
 
-  it("連続変更の最後のsnapshotだけを保存する", () => {
+  it("連続変更の最後の snapshot だけを保存する", () => {
     const storage = createTestStorageSession({ initialJson: null });
     const { rerender } = renderHook(
-      ({ snapshot }) => useMapStoragePersistence({
-        currentSnapshot: snapshot,
+      ({ snapshot, revision }: { snapshot: string; revision: number }) => useHarness({
+        snapshot,
+        revision,
         replaceMap: jest.fn(),
         storageSession: storage.session,
         storageMode: "persistent",
         publishNotice: jest.fn(),
         clearSaveFailureNotice: jest.fn(),
       }),
-      { initialProps: { snapshot: emptyMapJson } },
+      { initialProps: { snapshot: emptyMapJson, revision: 1 } },
     );
 
-    rerender({ snapshot: importedMapJson });
-    act(() => jest.advanceTimersByTime(299));
+    rerender({ snapshot: importedMapJson, revision: 2 });
+    act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS - 1));
     expect(storage.writes).toEqual([]);
-
     act(() => jest.advanceTimersByTime(1));
     expect(storage.writes).toEqual([importedMapJson]);
   });
 
-  it("現在値と同じsnapshotも明示要求なら保存する", () => {
+  it("現在値と同じ snapshot も明示要求なら保存する", () => {
     const storage = createTestStorageSession({ initialJson: null });
-    const { result } = renderHook(() => useMapStoragePersistence({
-      currentSnapshot: emptyMapJson,
+    const { result } = renderHook(() => useHarness({
+      snapshot: emptyMapJson,
+      revision: 1,
       replaceMap: jest.fn(),
       storageSession: storage.session,
-        storageMode: "persistent",
+      storageMode: "persistent",
       publishNotice: jest.fn(),
       clearSaveFailureNotice: jest.fn(),
     }));
 
     act(() => result.current.requestSnapshotSave(emptyMapJson));
-    act(() => jest.advanceTimersByTime(300));
-
+    act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
     expect(storage.writes).toEqual([emptyMapJson]);
   });
 
@@ -178,8 +216,9 @@ describe("useMapStoragePersistence", () => {
       [null, "protected", "protected"],
     ] as const) {
       const storage = createTestStorageSession({ initialJson });
-      const { result, unmount } = renderHook(() => useMapStoragePersistence({
-        currentSnapshot: emptyMapJson,
+      const { result, unmount } = renderHook(() => useHarness({
+        snapshot: emptyMapJson,
+        revision: 1,
         replaceMap: jest.fn(),
         storageSession: storage.session,
         storageMode,
@@ -192,10 +231,11 @@ describe("useMapStoragePersistence", () => {
   });
 
   describe("flush の登録", () => {
-    it("マウントで flush を1つ登録し、アンマウントで解除する", () => {
+    it("マウントで flush を 1 つ登録し、アンマウントで解除する", () => {
       const storage = createTestStorageSession({ initialJson: null });
-      const { unmount } = renderHook(() => useMapStoragePersistence({
-        currentSnapshot: emptyMapJson,
+      const { unmount } = renderHook(() => useHarness({
+        snapshot: emptyMapJson,
+        revision: 1,
         replaceMap: jest.fn(),
         storageSession: storage.session,
         storageMode: "persistent",
@@ -213,24 +253,24 @@ describe("useMapStoragePersistence", () => {
       const storage = createTestStorageSession({ initialJson: null });
       const clearSaveFailureNotice = jest.fn();
       const { result, rerender } = renderHook(
-        ({ snapshot }) => useMapStoragePersistence({
-          currentSnapshot: snapshot,
+        ({ snapshot, revision }: { snapshot: string; revision: number }) => useHarness({
+          snapshot,
+          revision,
           replaceMap: jest.fn(),
           storageSession: storage.session,
-        storageMode: "persistent",
+          storageMode: "persistent",
           publishNotice: jest.fn(),
           clearSaveFailureNotice,
         }),
-        { initialProps: { snapshot: emptyMapJson } },
+        { initialProps: { snapshot: emptyMapJson, revision: 1 } },
       );
 
-      rerender({ snapshot: importedMapJson });
+      rerender({ snapshot: importedMapJson, revision: 2 });
       expect(flushInAct(storage.callRegisteredFlush)).toEqual({ status: "saved" });
       expect(storage.writes).toEqual([importedMapJson]);
       expect(clearSaveFailureNotice).toHaveBeenCalledTimes(1);
-
       expect(flushInAct(result.current.flushPendingSave)).toEqual({ status: "unchanged" });
-      act(() => jest.advanceTimersByTime(300));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
       expect(storage.writes).toEqual([importedMapJson]);
     });
 
@@ -238,8 +278,9 @@ describe("useMapStoragePersistence", () => {
       const storage = createTestStorageSession({ initialJson: "{" });
       const publishNotice = jest.fn();
       const replaceMap = jest.fn();
-      const { result } = renderHook(() => useMapStoragePersistence({
-        currentSnapshot: emptyMapJson,
+      const { result } = renderHook(() => useHarness({
+        snapshot: emptyMapJson,
+        revision: 1,
         replaceMap,
         storageSession: storage.session,
         storageMode: "persistent",
@@ -252,12 +293,10 @@ describe("useMapStoragePersistence", () => {
         message: "保存データを復元できませんでした。空のマップで開始します。",
       });
       expect(replaceMap).not.toHaveBeenCalled();
-
       expect(flushInAct(result.current.flushPendingSave)).toEqual({ status: "unchanged" });
       expect(flushInAct(storage.callRegisteredFlush)).toEqual({ status: "unchanged" });
       expect(storage.writes).toEqual([]);
-
-      act(() => jest.advanceTimersByTime(300));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
       expect(storage.writes).toEqual([]);
     });
   });
