@@ -189,14 +189,14 @@ import { isRestorableFocusTarget } from "@/components/map/isRestorableFocusTarge
 import { resolveOutlineInitialFocusTarget } from "@/components/map/resolveOutlineInitialFocusTarget";
 import { MapStage, type MapStageViewportHandle } from "@/components/map/MapStage";
 import { PresenceLayer } from "@/components/map/PresenceLayer";
-import { Minimap } from "@/components/map/Minimap";
+import { ViewportFrameMinimap } from "@/components/map/ViewportFrameMinimap";
 import { MapViewportZoomControls, ZOOM_FACTOR } from "@/components/map/MapViewportZoomControls";
 import {
   clampViewportScale,
   INITIAL_VIEWPORT,
   zoomViewportAt,
 } from "@/components/map/mapViewport";
-import type { ViewportFrame } from "@/components/map/useViewportFrameNotification";
+import { createViewportFrameStore, useHasViewportFrame } from "@/components/map/viewportFrameStore";
 import { focusViewportOnWorldPoint } from "@/components/map/nodeViewportFocus";
 import { useCommandPaletteShortcut } from "@/components/map/useCommandPaletteShortcut";
 import { useCrossMapSearchShortcut } from "@/components/map/useCrossMapSearchShortcut";
@@ -432,7 +432,7 @@ export function MapEditor({
   const { maxDepth, setMaxDepth, depthVisibleNodeIds } = useMapDepthLimit(nodes);
   const canvasFocus = useRevisionScopedNodeRequest(documentRevision);
   const [viewportScale, setViewportScale] = useState(1);
-  const [viewportFrame, setViewportFrame] = useState<ViewportFrame | null>(null);
+  const [viewportFrameStore] = useState(() => createViewportFrameStore());
   const { replaceMapAndReset, resetRevision } = useResettingMapReplacement(replaceMap);
   const resolutionFilter = useMapResolutionFilter({
     nodes,
@@ -554,9 +554,6 @@ export function MapEditor({
   }, []);
   const handleZoomIn = useCallback(() => zoomMapViewportFromCenter(ZOOM_FACTOR), [zoomMapViewportFromCenter]);
   const handleZoomOut = useCallback(() => zoomMapViewportFromCenter(1 / ZOOM_FACTOR), [zoomMapViewportFromCenter]);
-  const handleViewportFrameChange = useCallback((frame: ViewportFrame) => {
-    setViewportFrame(frame);
-  }, []);
   const handleMinimapPan = useCallback((worldPoint: { x: number; y: number }) => {
     const handle = viewportHandleRef.current;
     if (!handle) return;
@@ -1093,21 +1090,16 @@ export function MapEditor({
     [shareSession],
   );
   const getCollabAwarenessSelection = useCallback(() => {
-    // viewport 未準備なら null（{0,0} 捏造禁止・L-002）
+    // 送信時にストアの最新フレームを読む。viewport 未準備なら null（{0,0} 捏造禁止・L-002）
+    const viewportFrame = viewportFrameStore.getSnapshot();
     return resolveCollabAwarenessSelection({
       selectedNodeIds,
       screen: viewportFrame?.screen ?? null,
       viewport: viewportFrame?.viewport ?? null,
     });
-  }, [selectedNodeIds, viewportFrame]);
-  const awarenessRevision = [
-    selectedNodeIds.join(","),
-    viewportFrame?.viewport.offsetX ?? 0,
-    viewportFrame?.viewport.offsetY ?? 0,
-    viewportFrame?.viewport.scale ?? 0,
-    viewportFrame?.screen.width ?? 0,
-    viewportFrame?.screen.height ?? 0,
-  ].join(":");
+  }, [selectedNodeIds, viewportFrameStore]);
+  // viewport の変化は viewportFrameStore 側で扱うため、パンのたびには変えない。
+  const awarenessRevision = selectedNodeIds.join(",");
   const collab = useMapEditorCollab({
     mapId,
     shareSession,
@@ -1122,6 +1114,7 @@ export function MapEditor({
     getAwarenessProfile: getCollabAwarenessProfile,
     getAwarenessSelection: getCollabAwarenessSelection,
     awarenessRevision,
+    viewportFrameStore,
     joinToken: collabJoinToken,
   });
   const collabSaveBlocked = resolveCollabEntryBlocked("save", collab.collabSession);
@@ -1992,13 +1985,19 @@ export function MapEditor({
     publishPresentationBlockedDuringLearn,
     viewMode,
   ]);
+  // 発表開始待ちは、最初のフレームが届いたことだけを再試行の契機にする。
+  const hasViewportFrame = useHasViewportFrame(viewportFrameStore);
+  // マップ表示を外すと MapStage が破棄されるため、古いフレームを捨てて再表示時の最初の publish で再試行させる。
+  useEffect(() => {
+    if (viewMode !== "map") viewportFrameStore.clear();
+  }, [viewMode, viewportFrameStore]);
   useEffect(() => {
     if (viewMode !== "map" || !pendingPresentationStartRef.current) return;
     if (viewportHandleRef.current?.getScreenSize() === null) return;
     presentationPlayback.start();
     pendingPresentationStartRef.current = false;
     setAwaitingPresentationMap(false);
-  }, [viewMode, viewportFrame, presentationPlayback]);
+  }, [viewMode, hasViewportFrame, presentationPlayback]);
   useEffect(() => {
     if (playingPresentation || pendingPresentationStartRef.current) return;
     setAwaitingPresentationMap(false);
@@ -2522,7 +2521,7 @@ export function MapEditor({
                 remoteViewports={collab.remoteViewports}
                 participants={collab.participants}
                 nodes={displayState.displayNodes}
-                viewport={viewportFrame?.viewport ?? INITIAL_VIEWPORT}
+                viewportFrameStore={viewportFrameStore}
               />
               <MapStage
                 learnDisplay={learnDisplay}
@@ -2548,7 +2547,7 @@ export function MapEditor({
                   depthVisibleNodeIds,
                 }}
                 onViewportScaleChange={setViewportScale}
-                onViewportFrameChange={handleViewportFrameChange}
+                onViewportFrameChange={viewportFrameStore.publish}
                 selectedNodeId={selectedNodeId}
                 selectedNodeIds={selectedNodeIds}
                 relations={relations}
@@ -2621,12 +2620,11 @@ export function MapEditor({
                 dialogMouseClickedAtRef={dialogMouseClickedAtRef}
                 onContextMenuOpenChange={setContextMenuOpen}
               />
-              {viewMode === "map" && uiPrefs.showMinimap && viewportFrame !== null && (
-                <Minimap
+              {viewMode === "map" && uiPrefs.showMinimap && (
+                <ViewportFrameMinimap
+                  viewportFrameStore={viewportFrameStore}
                   nodes={displayState.displayNodes}
                   visibleNodeIds={displayState.visibleNodeIds}
-                  viewport={viewportFrame.viewport}
-                  screenSize={viewportFrame.screen}
                   onPanToWorldPoint={handleMinimapPan}
                 />
               )}

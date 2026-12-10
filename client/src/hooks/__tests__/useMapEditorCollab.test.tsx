@@ -7,8 +7,16 @@ import { COLLAB_RECONNECT_GRACE_MS } from "@/domain/collab/collabConnectionTypes
 
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
 import type { MapDocumentV3 } from "@/types/mapDocument";
+import { createViewportFrameStore } from "@/components/map/viewportFrameStore";
+import {
+  COLLAB_AWARENESS_UPDATE_LIMIT,
+  COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS,
+} from "@/domain/collab/collabRoomPolicy";
+import { StrictMode } from "react";
 
 Object.assign(globalThis, { TextEncoder, TextDecoder });
+
+const emptyViewportFrameStore = createViewportFrameStore();
 
 const mockDocumentSessionDestroy = jest.fn();
 const mockSetLocalAwareness = jest.fn();
@@ -151,6 +159,7 @@ describe("useMapEditorCollab（L-166）", () => {
     const transport = createTransport();
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com" , displayName: null },
         getDocumentJson: () => "{}",
@@ -183,6 +192,7 @@ describe("useMapEditorCollab（L-166）", () => {
     const { result, rerender } = renderHook(
       ({ mapId }) =>
         useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
           mapId,
           shareSession: { userId: "u1", email: "a@example.com" , displayName: null },
           getDocumentJson: () => "{}",
@@ -210,6 +220,7 @@ describe("useMapEditorCollab（L-166）", () => {
     });
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com" , displayName: null },
         getDocumentJson: () => "{}",
@@ -239,6 +250,7 @@ describe("useMapEditorCollab（L-166）", () => {
     });
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com", displayName: null },
         getDocumentJson: () => "{}",
@@ -265,6 +277,7 @@ describe("useMapEditorCollab（L-166）", () => {
     const transport = createTransport();
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com", displayName: null },
         getDocumentJson: () => "{}",
@@ -312,6 +325,7 @@ describe("useMapEditorCollab（L-166）", () => {
     const transport = createTransport();
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com" , displayName: null },
         getDocumentJson: () => "{}",
@@ -355,6 +369,7 @@ describe("useMapEditorCollab（L-166）", () => {
     const transport = createTransport();
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com", displayName: null },
         getDocumentJson: () => "{}",
@@ -387,6 +402,7 @@ describe("useMapEditorCollab（L-166）", () => {
     const transport = createTransport();
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com", displayName: null },
         getDocumentJson: () => "{}",
@@ -418,6 +434,7 @@ describe("useMapEditorCollab（L-166）", () => {
     const transport = createTransport();
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com" , displayName: null },
         getDocumentJson: () => "{}",
@@ -469,6 +486,7 @@ describe("useMapEditorCollab（L-166）", () => {
       const transport = createTransport();
       const { result } = renderHook(() =>
         useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
           mapId: "m1",
           shareSession: { userId: "u1", email: "a@example.com", displayName: null },
           getDocumentJson: () => "{}",
@@ -558,6 +576,7 @@ describe("useMapEditorCollab（L-166）", () => {
     const transport = createTransport();
     const { result, unmount } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com" , displayName: null },
         getDocumentJson: () => "{}",
@@ -586,6 +605,7 @@ describe("useMapEditorCollab（L-166）", () => {
     const transport = createTransport();
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com" , displayName: null },
         getDocumentJson: () => "{}",
@@ -638,6 +658,7 @@ describe("useMapEditorCollab（L-166）", () => {
     };
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com" , displayName: null },
         getDocumentJson: () => "{}",
@@ -696,6 +717,7 @@ describe("useMapEditorCollab（L-166）", () => {
     };
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com" , displayName: null },
         getDocumentJson: () => "{}",
@@ -747,6 +769,7 @@ describe("useMapEditorCollab（L-166）", () => {
     const transport = createTransport();
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com" , displayName: null },
         getDocumentJson: () => "{}",
@@ -790,6 +813,7 @@ describe("useMapEditorCollab（L-166）", () => {
     const transport = createTransport();
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com" , displayName: null },
         getDocumentJson: () => "{}",
@@ -825,6 +849,7 @@ describe("useMapEditorCollab（L-166）", () => {
     const transport = createTransport();
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com", displayName: null },
         getDocumentJson: () => "{}",
@@ -867,9 +892,9 @@ describe("useMapEditorCollab（L-166）", () => {
     await waitFor(() => {
       expect(result.current.collabSession.status).toBe("active");
     });
-    // 回数は固定しない（rAF の effect でも publishLocalAwareness が呼ばれ、回数がぶれるため）
+    // 部品の初回 request() 経由で、active 直後に 1 回だけ送る
     await waitFor(() => {
-      expect(mockSetLocalAwareness).toHaveBeenCalled();
+      expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -878,6 +903,7 @@ describe("useMapEditorCollab（L-166）", () => {
     const transport = createTransport();
     const { result } = renderHook(() =>
       useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: { userId: "u1", email: "a@example.com" , displayName: null },
         getDocumentJson: () => "{}",
@@ -916,6 +942,7 @@ describe("useMapEditorCollab のセッション操作", () => {
     const api = overrides.api ?? createApi();
     const { result, rerender, unmount } = renderHook(
       (options: Partial<UseMapEditorCollabOptions>) => useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
         mapId: "m1",
         shareSession: session,
         getDocumentJson: () => documentJson,
@@ -1208,5 +1235,280 @@ describe("useMapEditorCollab のセッション操作", () => {
     await act(async () => jest.advanceTimersByTimeAsync(4000));
     expect(reissueTicket.mock.calls).toHaveLength(2);
     expect(result.current.collabSession.status).toBe("idle");
+  });
+});
+
+describe("useMapEditorCollab の awareness 送信の間引き", () => {
+  const INTERVAL = COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS;
+  const session = { userId: "u1", email: "a@example.com", displayName: null };
+
+  /** リスナー数を数えられる偽のストア */
+  function createFakeStore() {
+    const listeners = new Set<() => void>();
+    return {
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+      notify: () => Array.from(listeners).forEach((l) => l()),
+      listenerCount: () => listeners.size,
+    };
+  }
+
+  function setup(overrides: Partial<UseMapEditorCollabOptions> = {}, strict = false) {
+    const store = createFakeStore();
+    const transport = createTransport();
+    const selection = { center: { x: 1, y: 2 } };
+    const api = createApi();
+    const { result, rerender, unmount } = renderHook(
+      (options: Partial<UseMapEditorCollabOptions>) => useMapEditorCollab({
+        mapId: "m1",
+        shareSession: session,
+        getDocumentJson: () => "{}",
+        getSharedMapId: () => null,
+        getStartGuard: () => baseGuard,
+        createTransport: () => transport,
+        api,
+        viewportFrameStore: store,
+        getAwarenessProfile: () => ({ userId: "u1", displayName: "自分" }),
+        getAwarenessSelection: () => ({
+          selectedNodeIds: [],
+          viewportCenter: { ...selection.center },
+        }),
+        ...options,
+      }),
+      { initialProps: overrides, ...(strict ? { wrapper: StrictMode } : {}) },
+    );
+    const acceptTicket = () => act(() => {
+      transport.handlers.onOpen?.();
+      transport.handlers.onMessage?.(new Uint8Array([1]));
+    });
+    const start = async () => {
+      await act(async () => result.current.onStartCollab());
+      acceptTicket();
+    };
+    return { result, rerender, unmount, store, transport, selection, start, acceptTicket };
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockSetLocalAwareness.mockClear();
+    mockFlushPendingUpdates.mockReset();
+    mockReadDocument.mockReset().mockReturnValue(null);
+    mockReadParticipants.mockReset().mockReturnValue([]);
+    mockReadPresenceMaps.mockReset().mockReturnValue({
+      remoteSelections: new Map(),
+      remoteViewports: new Map(),
+    });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("viewportFrameStore を渡さない呼び出しは型で拒否される", () => {
+    // @ts-expect-error viewportFrameStore は必須
+    const options: UseMapEditorCollabOptions = {
+      mapId: "m1",
+      shareSession: session,
+      getDocumentJson: () => "{}",
+      getSharedMapId: () => null,
+      getStartGuard: () => baseGuard,
+    };
+    expect(options.mapId).toBe("m1");
+  });
+
+  it("active 直後に 1 回だけ送り、間隔以上進めても 2 回目が出ない", async () => {
+    const { result, start } = setup();
+    await start();
+    expect(result.current.collabSession.status).toBe("active");
+    expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
+    act(() => {
+      jest.advanceTimersByTime(INTERVAL * 3);
+    });
+    expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
+  });
+
+  it("60Hz のストア通知を 1 秒続けても上限以下で、最後の viewportCenter は最後に読まれた値になる", async () => {
+    const { store, selection, start } = setup();
+    await start();
+    mockSetLocalAwareness.mockClear();
+    for (let i = 0; i < 60; i++) {
+      selection.center = { x: 100 + i, y: 0 };
+      act(() => {
+        store.notify();
+        jest.advanceTimersByTime(1000 / 60);
+      });
+    }
+    act(() => {
+      jest.advanceTimersByTime(INTERVAL);
+    });
+    const max = Math.ceil(
+      COLLAB_AWARENESS_UPDATE_LIMIT.windowMs / COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS,
+    );
+    expect(mockSetLocalAwareness.mock.calls.length).toBeGreaterThan(1);
+    expect(mockSetLocalAwareness.mock.calls.length).toBeLessThanOrEqual(max);
+    expect(mockSetLocalAwareness.mock.lastCall?.[0].viewportCenter).toEqual({ x: 159, y: 0 });
+  });
+
+  it("inactive の間に awarenessRevision が変わってから active になっても 1 回で、時計を進めても 1 回のまま", async () => {
+    const { rerender, start } = setup({ awarenessRevision: "a" });
+    rerender({ awarenessRevision: "b" });
+    await start();
+    expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
+    act(() => {
+      jest.advanceTimersByTime(INTERVAL * 3);
+    });
+    expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
+  });
+
+  it("選択の変化と active 化が同じコミットで起きても 1 回で、時計を進めても 1 回のまま", async () => {
+    const { result, rerender, transport } = setup({ awarenessRevision: "a" });
+    await act(async () => result.current.onStartCollab());
+    act(() => {
+      transport.handlers.onOpen?.();
+      transport.handlers.onMessage?.(new Uint8Array([1]));
+      rerender({ awarenessRevision: "b" });
+    });
+    expect(result.current.collabSession.status).toBe("active");
+    expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
+    act(() => {
+      jest.advanceTimersByTime(INTERVAL * 3);
+    });
+    expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
+  });
+
+  it("選択の変化（awarenessRevision）も同じ間引きを通る", async () => {
+    const { rerender, start } = setup({ awarenessRevision: "a" });
+    await start();
+    expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
+    rerender({ awarenessRevision: "b" });
+    // 間隔内なので即時には送らない
+    expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
+    act(() => {
+      jest.advanceTimersByTime(INTERVAL);
+    });
+    expect(mockSetLocalAwareness).toHaveBeenCalledTimes(2);
+  });
+
+  it("active を離れて再び active になると、部品が作り直され初回の request() で最新値が 1 回送られる", async () => {
+    // 非同期の再接続（setState を伴う）を act で待つため、このテストだけ実タイマーで進める
+    jest.useRealTimers();
+    const { result, selection, start, acceptTicket, transport } = setup();
+    const connect = jest.spyOn(transport, "connect");
+    await start();
+    const connectsBefore = connect.mock.calls.length;
+    mockSetLocalAwareness.mockClear();
+    act(() => {
+      transport.handlers.onClose?.();
+    });
+    expect(result.current.collabSession.status).toBe("reconnecting");
+    // 再接続の connect() がハンドラを差し替えるまで待つ
+    await waitFor(() => {
+      expect(connect.mock.calls.length).toBeGreaterThan(connectsBefore);
+    });
+    selection.center = { x: 77, y: 88 };
+    acceptTicket();
+    await waitFor(() => {
+      expect(result.current.collabSession.status).toBe("active");
+    });
+    expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
+    expect(mockSetLocalAwareness.mock.lastCall?.[0].viewportCenter).toEqual({ x: 77, y: 88 });
+  });
+
+  it("active でないとき（idle）は購読せず、pagehide でも何も送らない", () => {
+    const { store } = setup();
+    expect(store.listenerCount()).toBe(0);
+    act(() => {
+      store.notify();
+      window.dispatchEvent(new Event("pagehide"));
+      jest.advanceTimersByTime(INTERVAL * 3);
+    });
+    expect(mockSetLocalAwareness).not.toHaveBeenCalled();
+  });
+
+  it("error のときも購読せず、pagehide でも何も送らない", async () => {
+    const api = createApi({
+      startSession: jest.fn(async () => ({ ok: false as const, reason: "seed-failed" })),
+    });
+    const { result, store } = setup({ api });
+    await act(async () => result.current.onStartCollab());
+    expect(result.current.collabSession.status).toBe("error");
+    expect(store.listenerCount()).toBe(0);
+    act(() => {
+      store.notify();
+      window.dispatchEvent(new Event("pagehide"));
+      jest.advanceTimersByTime(INTERVAL * 3);
+    });
+    expect(mockSetLocalAwareness).not.toHaveBeenCalled();
+  });
+
+  it("アンマウント後は掛かっていたタイマーが満了しても送らず、リスナーも解除される", async () => {
+    const { store, unmount, start } = setup();
+    await start();
+    expect(store.listenerCount()).toBe(1);
+    mockSetLocalAwareness.mockClear();
+    act(() => {
+      store.notify();
+    });
+    unmount();
+    expect(store.listenerCount()).toBe(0);
+    act(() => {
+      jest.advanceTimersByTime(INTERVAL * 3);
+    });
+    expect(mockSetLocalAwareness).not.toHaveBeenCalled();
+  });
+
+  it("StrictMode の再マウントでも購読が 1 つだけ残る", async () => {
+    const { store, start } = setup({}, true);
+    await start();
+    expect(store.listenerCount()).toBe(1);
+  });
+
+  describe("pagehide の flush", () => {
+    /** 間隔内に 2 回目の通知を入れ、タイマーが掛かっている状態にする */
+    async function setupPending() {
+      const ctx = setup();
+      await ctx.start();
+      act(() => {
+        ctx.store.notify();
+      });
+      expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
+      return ctx;
+    }
+
+    it("pagehide ではその場で 1 回増える", async () => {
+      await setupPending();
+      act(() => {
+        window.dispatchEvent(new Event("pagehide"));
+      });
+      expect(mockSetLocalAwareness).toHaveBeenCalledTimes(2);
+    });
+
+    it("onLeaveCollab では flush せず、時計を進めても増えない", async () => {
+      const { result } = await setupPending();
+      await act(async () => {
+        await result.current.onLeaveCollab();
+      });
+      expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
+      act(() => {
+        jest.advanceTimersByTime(INTERVAL * 3);
+      });
+      expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
+    });
+
+    it("onEndCollab では flush せず、時計を進めても増えない", async () => {
+      const { result } = await setupPending();
+      await act(async () => {
+        await result.current.onEndCollab();
+      });
+      expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
+      act(() => {
+        jest.advanceTimersByTime(INTERVAL * 3);
+      });
+      expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
+    });
   });
 });
