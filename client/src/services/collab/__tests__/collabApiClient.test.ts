@@ -69,10 +69,25 @@ describe("createCollabApiClient", () => {
     await api.endSession(SESSION.sessionId, bytes);
 
     const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe("/api/collab/sessions/map%2F1%20%23/end-with-update");
     const request = new Request(new URL(String(url), "https://example.test"), init);
     expect(request.method).toBe("POST");
     expect(request.headers.get("content-type")).toBe("application/octet-stream");
     expect(new Uint8Array(await request.arrayBuffer())).toEqual(bytes);
+  });
+
+  it("終了 update 用ルートが 404 でも旧ルートで終了しない", async () => {
+    const fetchImpl = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockResolvedValue(new Response("Not Found", { status: 404 }));
+    const api = collab.createCollabApiClient(fetchImpl);
+
+    await expect(api.endSession(SESSION.sessionId, Uint8Array.of(0, 1)))
+      .resolves.toEqual({ ok: false, reason: "invalid-response" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "/api/collab/sessions/map%2F1%20%23/end-with-update",
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 
   it("API の拒否理由と JSON 以外の応答を呼び出し側に返す", async () => {

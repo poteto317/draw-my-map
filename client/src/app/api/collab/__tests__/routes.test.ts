@@ -13,6 +13,7 @@ import {
   handleCollabJoin,
   handleCreateCollabSession,
   handleEndCollabSession,
+  handleEndCollabSessionWithUpdate,
   handleGetCollabSession,
   handleLeaveCollabSession,
   handleReissueCollabTicket,
@@ -25,6 +26,7 @@ jest.mock("@/server/collab/handleCollabApi", () => ({
   handleCollabJoin: jest.fn(),
   handleCreateCollabSession: jest.fn(),
   handleEndCollabSession: jest.fn(),
+  handleEndCollabSessionWithUpdate: jest.fn(),
   handleGetCollabSession: jest.fn(),
   handleLeaveCollabSession: jest.fn(),
   handleReissueCollabTicket: jest.fn(),
@@ -101,4 +103,22 @@ it.each([
 
   expect((await route(request)).status).toBe(503);
   expect(handler).not.toHaveBeenCalled();
+});
+
+it("終了 update のルートはリクエストを専用ハンドラへ渡す", async () => {
+  jest.replaceProperty(process, "env", configuredEnv);
+  const { POST } = await import("../sessions/[id]/end-with-update/route");
+  const request = new Request("https://maps.example.test/api/collab/sessions/map-1/end-with-update", {
+    method: "POST",
+    headers: { "content-type": "application/octet-stream" },
+    body: Uint8Array.of(0, 1),
+  });
+  const expectedResponse = new Response(null, { status: 200 });
+  jest.mocked(handleEndCollabSessionWithUpdate).mockResolvedValue(expectedResponse);
+
+  await expect(POST(request, context)).resolves.toBe(expectedResponse);
+  expect(handleEndCollabSessionWithUpdate).toHaveBeenCalledWith(request, "map-1", expect.objectContaining({
+    wsOrigin: configuredEnv.CF_COLLAB_WS_ORIGIN,
+  }));
+  expect(handleEndCollabSession).not.toHaveBeenCalled();
 });
