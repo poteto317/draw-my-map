@@ -15,6 +15,7 @@ import {
   COLLAB_MAX_TICKET_MESSAGE_BYTES,
 } from "./constants.js";
 import { createDocumentBudget } from "./documentBudget.js";
+import { readEndUpdate } from "./endUpdateBody.js";
 import { readInboundMessage } from "./inboundMessage.js";
 import {
   postParticipantDrop,
@@ -168,8 +169,9 @@ export class CollabRoom implements DurableObject {
       if (action === "seed" && request.method === "POST") {
         return this.handleSeed(request);
       }
-      if (action === "export" && request.method === "GET") {
-        return this.handleExport();
+      if (action === "export") {
+        if (request.method === "GET") return this.handleExport();
+        if (request.method === "POST") return this.handleUpdatedExport(request);
       }
       if (action === "connections" && request.method === "GET") {
         // API 上限判定用: 接続中 + reconnect grace 枠
@@ -223,6 +225,24 @@ export class CollabRoom implements DurableObject {
     this.evacuated = false;
     logSafe("seed-ok");
     return new Response(null, { status: 204 });
+  }
+
+  /** 終了用 update を適用してから同じターンで書き出す。 */
+  private async handleUpdatedExport(request: Request): Promise<Response> {
+    if (this.connections.isDestroyed()) return new Response(null, { status: 404 });
+    const body = await readEndUpdate(request, COLLAB_MAX_MESSAGE_BYTES);
+    if (body.status !== 200) return new Response(null, { status: body.status });
+    // 本文の読み取り中に破棄されたルームには適用しない。
+    if (this.connections.isDestroyed()) return new Response(null, { status: 404 });
+    try {
+      if (judgeUpdateAdmission(this.doc, this.documentBudget, body.update) !== "admit") {
+        return new Response(null, { status: 413 });
+      }
+      Y.applyUpdate(this.doc, body.update);
+    } catch {
+      return new Response(null, { status: 400 });
+    }
+    return this.handleExport();
   }
 
   private handleExport(): Response {

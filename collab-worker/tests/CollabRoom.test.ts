@@ -202,7 +202,7 @@ describe("CollabRoom の管理リクエスト", () => {
     for (const action of ["seed", "destroy", "unknown"]) {
       await expect(admin(action)).resolves.toMatchObject({ status: 404 });
     }
-    for (const action of ["export", "connections"]) {
+    for (const action of ["connections"]) {
       await expect(admin(action, "POST")).resolves.toMatchObject({ status: 404 });
     }
     await expect(admin("seed", "POST")).resolves.toMatchObject({ status: 400 });
@@ -218,6 +218,60 @@ describe("CollabRoom の管理リクエスト", () => {
     const result = await admin("export");
     expect(result.headers.get("content-type")).toBe("application/octet-stream");
     expect(readName(new Uint8Array(await result.arrayBuffer()))).toBe("Seed");
+  });
+
+  it("終了時は未着の削除・編集を適用し、既着の別参加者の編集と一緒に export する", async () => {
+    const { admin, open } = createRoom();
+    const owner = new Y.Doc();
+    const participant = new Y.Doc();
+    const result = new Y.Doc();
+    try {
+      const ownerMap = owner.getMap("map");
+      ownerMap.set("remove", "old");
+      const seed = Y.encodeStateAsUpdate(owner);
+      await admin("seed", "POST", seed);
+      Y.applyUpdate(participant, seed);
+      const socket = await open();
+      await socket.authenticate("participant");
+      participant.getMap("map").set("participant-edit", "already sent");
+      const participantUpdate = Y.encodeStateAsUpdate(participant);
+      socket.message(encodeSyncUpdate(participantUpdate));
+      socket.send.mockClear();
+
+      ownerMap.delete("remove");
+      ownerMap.set("owner-edit", "not yet sent");
+      const update = Y.encodeStateAsUpdate(owner);
+      const response = await admin("export", "POST", update);
+      expect(response.status).toBe(200);
+      const exported = new Uint8Array(await response.arrayBuffer());
+      Y.applyUpdate(result, exported);
+      expect(result.getMap("map").toJSON()).toEqual({
+        "participant-edit": "already sent",
+        "owner-edit": "not yet sent",
+      });
+      expect(socket.send).toHaveBeenCalledTimes(1);
+      const retry = await admin("export", "POST", update);
+      expect(new Uint8Array(await retry.arrayBuffer())).toEqual(exported);
+      expect(socket.send).toHaveBeenCalledTimes(1);
+    } finally {
+      owner.destroy();
+      participant.destroy();
+      result.destroy();
+    }
+  });
+
+  it("終了 update が未認証・空・不正・上限超過なら適用しない", async () => {
+    const { admin, request } = createRoom();
+    await admin("seed", "POST", makeUpdate("original"));
+    await expect(request("/rooms/map/export", {
+      method: "POST",
+      body: makeUpdate("not authorized"),
+    })).resolves.toMatchObject({ status: 401 });
+    await expect(admin("export", "POST")).resolves.toMatchObject({ status: 400 });
+    await expect(admin("export", "POST", Uint8Array.of(255))).resolves.toMatchObject({ status: 400 });
+    await expect(admin("export", "POST", new Uint8Array(COLLAB_MAX_MESSAGE_BYTES + 1)))
+      .resolves.toMatchObject({ status: 413 });
+    expect(readName(new Uint8Array(await (await admin("export")).arrayBuffer()))).toBe("original");
   });
 
   it("手動破棄で接続を閉じて seed/export/再接続を拒否する", async () => {
