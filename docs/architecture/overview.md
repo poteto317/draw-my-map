@@ -221,7 +221,7 @@ client/src/
     - `hiddenNodeInteractionReset.ts`: 非表示になった選択・編集中のノードに対する解除の手順（選択の整理・ジェスチャーの取り消し・編集の取り消し）を決める純関数（`planHiddenNodeInteractionReset`・`sameHiddenInteractionSnapshot`。`useHiddenNodeInteractionReset` が使う）。
     - `nodeRequestProcessing.ts`: ノードへの要求（`NodeFocusRequest`・`NodeLabelEditRequest`）を、処理済みの `sequence`・現在の `documentRevision`・`nodes` から `skip`（要求が無い・処理済み）、`discard`（`documentRevision` が違う・ノードが無い）、`ready`（対象のノードを添える）に振り分ける純関数（`classifyNodeRequest`）。
   - **Pixi.js 描画・ジェスチャーエンジン (`src/components/map/pixi/` 全 30 ファイル — うち `usePixiApplication.ts` は Hooks としても機能)**:
-    - シーン描画: `renderMapScene.ts`, `renderMapNodes.ts`（URL を持つノードの右上の角に「リンクあり」の印（`createNodeLinkMarker`。半径 6 の青い円、白い縁、表示専用）を描く）, `renderMapEdges.ts`（親子線）, `renderMapRelations.ts`（Phase 28・関連線。両端可視時のみ・kind 色・有向矢印）, `renderMapGroups.ts`（Phase 28・グループ枠。メンバー AABB＋余白 12px・背面）, `renderSiblingReorderIndicator.ts`（並べ替えのドラッグの挿入位置の線）, `clearMapScene.ts`, `applyViewportTransform.ts`, `illustrationTextureLoader.ts`, `pixiTypes.ts`。ヒット優先: ノード > 関連線 > グループ枠。
+    - シーン描画: `renderMapScene.ts`, `renderMapNodes.ts`（URL を持つノードの右上の角に「リンクあり」の印（`createNodeLinkMarker`。半径 6 の青い円、白い縁、表示専用）を描く）, `renderMapEdges.ts`（親子線）, `renderMapRelations.ts`（Phase 28・関連線。両端可視時のみ・kind 色・有向矢印）, `renderMapGroups.ts`（Phase 28・グループ枠。メンバー AABB＋余白 12px・背面）, `renderSiblingReorderIndicator.ts`（並べ替えのドラッグの挿入位置の線）, `retainedLayer.ts`（専用レイヤー内の表示物をキー単位で保持・更新する共通部品。`createRetainedMapNodes` / `createRetainedMapEdges` が使う）, `applyViewportTransform.ts`, `illustrationTextureLoader.ts`, `pixiTypes.ts`。ヒット優先: ノード > 関連線 > グループ枠。
     - 可視性トランジション: `mapVisibilityAnimator.ts`, `mapVisibilityTween.ts`, `mapVisibilityKeys.ts`, `pixiVisibilityTarget.ts`。
     - ポインタ・タッチジェスチャー: `stageInteractions.ts`, `pointerGesture.ts`, `pointerGestureSession.ts`, `pointerSample.ts`, `dragActivation.ts`, `canvasPanGesture.ts`, `nodeMoveGesture.ts`, `nodeConnectionGesture.ts`, `siblingReorderGesture.ts`（自動配置の並べ替えのドラッグ `createSiblingReorderGesture`）, `touchGestureCoordinator.ts`, `pinchZoomGesture.ts`, `pinchViewport.ts`。
     - 複数選択のジェスチャー: `marqueeSelectGesture.ts`（`Alt` + 空き背景のドラッグの矩形選択。`createMarqueeSelectGesture`）, `renderMarquee.ts`（矩形の描画）, `shiftNodePendingGesture.ts`（`Shift` + ノードの範囲選択）, `toggleNodePendingGesture.ts`（`Cmd`/`Ctrl` + ノードの選択トグル）, `wrapBackgroundGesture.ts`（背景のジェスチャーが未 activated のまま終端したら選択を解除する）。
@@ -653,7 +653,9 @@ graph TD
 ```
 
 - **差分レンダリングの最適化**:
-  - ノードの追加・削除・接続変更・ラベル変更などの**構造的変更**が発生した時のみ、`renderMapScene` が呼び出され、`clearMapScene` で既存の子要素を破棄した上で新しいノードとエッジを再構築します。
+  - ノードの追加・削除・接続変更・ラベル変更などの変更があっても、シーン全体は作り直しません。`createMapSceneRenderer` が専用レイヤー（グループ・関連線・エッジ・ノード・在席マーカー・並べ替えの印・マーキー）を一度だけ作って保持し、変更のたびに差分だけを反映します。
+  - ノードとエッジは `retainedLayer` 経由の保持レイヤー（`createRetainedMapNodes` / `createRetainedMapEdges`）が扱います。キーごとに描画の入力値を比べ、変わらない表示物はそのまま残し（ノードの座標だけの変更は `position` の更新のみ）、変わったものだけを作り直し、消えたものは destroy します。可視性ターゲットは構成が変わらない間は同じ Map を返します。
+  - 関連線・グループ・在席マーカーなどの補助レイヤーは、それぞれの入力が変わったときだけ描き直します。マーキーは専用の `Graphics` を 1 つ再利用し、矩形が変わったときだけ `clear` して描き直します。
   - 単なる**パンやズーム（ビューポート変化）**の際は、ノードの再構築は行わず、既存の `worldContainer` の `position` と `scale` のみを `applyViewportTransform` で更新します。これにより、ズームやパンの操作中に不要なオブジェクト再生成が一切発生しません。
 
 ---
@@ -1110,7 +1112,7 @@ Draw My Map では、レイヤードアーキテクチャの利点を最大限�
 Pixi.js は WebGL / Canvas コンテキストを必要とするため、通常の Node.js / jsdom 環境ではそのまま初期化できません。Draw My Map ではテストの粒度に応じて **3 種類の専用テストハーネス**、**ツリー編集ショートカットの target の補助**と **共通テストヘルパー**を明確に使い分けています。
 
 #### 1. Pixi シーン描画単体テスト用ハーネス (`src/components/map/pixi/testing/pixiTestHarness.ts`)
-- **役割**: `renderMapScene`、`renderMapNodes`、`renderMapEdges`、`clearMapScene` など、`src/components/map/pixi/` 内の描画関数を React コンポーネントから切り離して単体検証するための軽量スタブハーネス（`createPixiTestHarness`）です。
+- **役割**: `renderMapScene`、`renderMapNodes`、`renderMapEdges`（いずれも保持レイヤーを 1 回だけ更新する一括描画の入口）など、`src/components/map/pixi/` 内の描画関数を React コンポーネントから切り離して単体検証するための軽量スタブハーネス（`createPixiTestHarness`）です。
 - **提供するモック**: `stage`（`removeChildren`, `addChild`）および Pixi コンストラクタ群（`Graphics`, `Text`, `Container`, `Sprite`, `Texture`）の Jest モックを提供し、`containers` や `containerHandlers` 配列を通じて矩形・ベジェ曲線描画、テキスト・スプライト配置、ノード別ポインタハンドラ登録（`on("pointerdown", ...)`）を直接検証します。
 
 #### 2. `MapStage` 統合テスト用ランタイム (`src/components/map/testing/mapStageTestRuntime.tsx`)
