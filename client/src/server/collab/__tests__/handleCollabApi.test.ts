@@ -404,6 +404,42 @@ describe("Collab API 契約", () => {
     expect(session?.status).not.toBe("active");
   });
 
+  it("owner の終了 update だけを room へ渡し、拒否時は active のまま再試行できる", async () => {
+    const room = createMemoryRoom();
+    const store = createMemoryCollabStore();
+    const d = deps({ store, room });
+    const created = await handleCreateCollabSession(
+      jsonRequest("http://localhost/api/collab/sessions", "POST", {
+        localMapId: "local-1",
+        documentJson: validDocumentJson(),
+      }),
+      d,
+    );
+    expect(created.status).toBe(200);
+    const update = room.seeded.get("id-1")!;
+    const roomExport = jest.spyOn(room, "exportYjsUpdate")
+      .mockResolvedValueOnce({ ok: false, reason: "export-failed" });
+    const request = (body?: Uint8Array, headers = { "content-type": "application/octet-stream" }) =>
+      new Request("http://localhost/api/collab/sessions/id-1/end", {
+        method: "POST",
+        headers,
+        body: body && Buffer.from(body),
+      });
+
+    const unauthorized = { ...d, getSession: async () => OTHER };
+    expect((await handleEndCollabSession(request(update), "id-1", unauthorized)).status).toBe(404);
+    expect((await handleEndCollabSession(request(), "id-1", d)).status).toBe(400);
+    expect((await handleEndCollabSession(request(update), "id-1", { ...d, maxBodyBytes: 1 })).status).toBe(413);
+    expect(roomExport).not.toHaveBeenCalled();
+
+    expect((await handleEndCollabSession(request(update), "id-1", d)).status).toBe(502);
+    expect(roomExport).toHaveBeenLastCalledWith("id-1", update);
+    expect((await store.getSession("id-1"))?.status).toBe("active");
+    expect(room.destroyed.has("id-1")).toBe(false);
+    expect((await handleEndCollabSession(request(update), "id-1", d)).status).toBe(200);
+    expect(roomExport).toHaveBeenLastCalledWith("id-1", update);
+  });
+
   it("end の export 失敗では session は active のまま", async () => {
     const room = createMemoryRoom({ exportFail: true });
     const store = createMemoryCollabStore();

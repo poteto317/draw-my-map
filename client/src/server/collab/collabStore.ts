@@ -25,11 +25,19 @@ export type CollabStore = {
     status: CollabSessionStatus,
     patch?: { endedAt?: string | null; artifactR2Key?: string | null },
   ): Promise<void>;
+  completeSession(
+    id: string,
+    endedAt: string,
+    artifactR2Key: string,
+    allowMissingArtifact?: boolean,
+  ): Promise<boolean>;
+  reopenEndedSession(id: string, artifactR2Key: string): Promise<boolean>;
   addParticipant(row: CollabParticipantRow): Promise<void>;
   removeParticipant(sessionId: string, userId: string): Promise<void>;
   listParticipants(sessionId: string): Promise<CollabParticipantRow[]>;
   hasParticipant(sessionId: string, userId: string): Promise<boolean>;
   putArtifact(r2Key: string, body: Uint8Array): Promise<void>;
+  deleteArtifact(r2Key: string): Promise<void>;
   getArtifact(r2Key: string): Promise<Uint8Array | null>;
 };
 
@@ -182,6 +190,27 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
       await d1.exec(`UPDATE collab_sessions SET status = ? WHERE id = ?`, [status, id]);
     },
 
+    async completeSession(id, endedAt, artifactR2Key, allowMissingArtifact = false) {
+      const condition = allowMissingArtifact
+        ? "(status = 'active' OR (status = 'ended' AND artifact_r2_key IS NULL))"
+        : "status = 'active'";
+      const result = await d1.exec(
+        `UPDATE collab_sessions SET status = 'ended', ended_at = ?, artifact_r2_key = ?
+         WHERE id = ? AND ${condition} RETURNING id`,
+        [endedAt, artifactR2Key, id],
+      );
+      return result.results.length > 0;
+    },
+
+    async reopenEndedSession(id, artifactR2Key) {
+      const result = await d1.exec(
+        `UPDATE collab_sessions SET status = 'active', ended_at = NULL, artifact_r2_key = NULL
+         WHERE id = ? AND status = 'ended' AND artifact_r2_key = ? RETURNING id`,
+        [id, artifactR2Key],
+      );
+      return result.results.length > 0;
+    },
+
     async addParticipant(row) {
       await d1.exec(
         `INSERT OR IGNORE INTO collab_participants (session_id, user_id, joined_at) VALUES (?, ?, ?)`,
@@ -215,6 +244,10 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
 
     async putArtifact(r2Key, body) {
       await r2.putObject(r2Key, body, "application/octet-stream");
+    },
+
+    async deleteArtifact(r2Key) {
+      await r2.deleteObject(r2Key);
     },
 
     async getArtifact(r2Key) {

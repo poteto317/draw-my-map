@@ -51,16 +51,22 @@ export function createHttpCollabRoomClient(
       }
     },
 
-    async exportYjsUpdate(sessionId): Promise<CollabRoomExportResult> {
+    async exportYjsUpdate(sessionId, update): Promise<CollabRoomExportResult> {
       try {
         const response = await fetchImpl(
           `${base}/rooms/${encodeURIComponent(sessionId)}/export`,
-          {
-            method: "GET",
-            headers: authHeaders(options.serviceSecret),
-          },
+          update === undefined
+            ? { method: "GET", headers: authHeaders(options.serviceSecret) }
+            : {
+                method: "POST",
+                headers: {
+                  ...authHeaders(options.serviceSecret),
+                  "content-type": "application/octet-stream",
+                },
+                body: Buffer.from(update),
+              },
         );
-        if (response.status === 404) {
+        if (response.status === 404 && update === undefined) {
           return { ok: false, reason: "export-empty" };
         }
         if (!response.ok) {

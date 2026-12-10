@@ -72,6 +72,31 @@ describe("Cloudflare CollabStore", () => {
     expect(exec).toHaveBeenCalledWith(`UPDATE collab_sessions SET ${assignments} WHERE id = ?`, params);
   });
 
+  it("終了は active だけを更新し、退避は成果物のない ended も許す", async () => {
+    const { store, exec } = setup();
+    exec.mockResolvedValueOnce({ results: [{ id: "session" }], meta: {} });
+    await expect(store.completeSession("session", endedAt, "artifact")).resolves.toBe(true);
+    expect(exec).toHaveBeenLastCalledWith(
+      expect.stringContaining("WHERE id = ? AND status = 'active' RETURNING id"),
+      [endedAt, "artifact", "session"],
+    );
+    await expect(store.completeSession("session", endedAt, "artifact", true))
+      .resolves.toBe(false);
+    expect(exec).toHaveBeenLastCalledWith(
+      expect.stringContaining("WHERE id = ? AND (status = 'active' OR (status = 'ended' AND artifact_r2_key IS NULL)) RETURNING id"),
+      [endedAt, "artifact", "session"],
+    );
+  });
+
+  it("破棄失敗時は終了済みかつ同じ成果物を参照している場合だけ active に戻す", async () => {
+    const { store, exec } = setup();
+    await expect(store.reopenEndedSession("session", "artifact")).resolves.toBe(false);
+    expect(exec).toHaveBeenLastCalledWith(
+      expect.stringContaining("WHERE id = ? AND status = 'ended' AND artifact_r2_key = ? RETURNING id"),
+      ["session", "artifact"],
+    );
+  });
+
   it("参加者は重複許容で追加し、参加順で読み、セッションとユーザーの組で削除する", async () => {
     const { store, exec } = setup();
     const participant = { sessionId: "session", userId: "editor", joinedAt: createdAt };
