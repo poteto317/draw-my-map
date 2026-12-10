@@ -1,7 +1,23 @@
 import { TextDecoder, TextEncoder } from "util";
-import { applyMapDocumentToYDoc } from "@/domain/collab/mapDocumentYjs";
+import {
+  COLLAB_DOC_UPDATE_LIMIT,
+  COLLAB_LOCAL_UPDATE_BATCH_MAX_BYTES,
+  COLLAB_LOCAL_UPDATE_SEND_INTERVAL_MS,
+} from "@/domain/collab/collabRoomPolicy";
+import {
+  applyMapDocumentToYDoc,
+  yDocToMapDocument,
+} from "@/domain/collab/mapDocumentYjs";
 import { createCollabDocumentSession } from "@/services/collab/collabDocumentSession";
-import { COLLAB_REMOTE_WS_ORIGIN } from "@/services/collab/collabYjsProtocol";
+import {
+  classifyCollabMessage,
+  COLLAB_REMOTE_WS_ORIGIN,
+  encodeSyncUpdate,
+  handleCollabSyncMessage,
+  Y,
+} from "@/services/collab/collabYjsProtocol";
+import { createFakeCollabSendScheduler } from "@/services/collab/testing/fakeCollabSendScheduler";
+import { maxSendsInWindow } from "@/services/collab/testing/sendWindowCount";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 
 Object.assign(globalThis, { TextEncoder, TextDecoder });
@@ -124,6 +140,234 @@ describe("createCollabDocumentSession", () => {
     const asOther = session.readPresenceMaps("other");
     expect(asOther.remoteSelections.get("me")).toEqual([1]);
     expect(asOther.remoteViewports.get("me")).toEqual({ x: 10, y: 20 });
+    session.destroy();
+  });
+});
+
+const INTERVAL = COLLAB_LOCAL_UPDATE_SEND_INTERVAL_MS;
+
+/** ルートに子を (nodeCount - 1) 個つないだ文書 */
+function makeLargeDoc(nodeCount: number): MapDocumentV3 {
+  const root = baseDoc.nodes[0]!;
+  const children = Array.from({ length: nodeCount - 1 }, (_, i) => ({
+    id: i + 2,
+    parentId: root.id,
+    label: `ノード${i + 2}`,
+    importance: "low" as const,
+    x: i * 10,
+    y: i * 10,
+    width: 80,
+    height: 30,
+  }));
+  return { ...baseDoc, nodes: [root, ...children] };
+}
+
+function withNode(
+  document: MapDocumentV3,
+  nodeId: number,
+  patch: Partial<MapDocumentV3["nodes"][number]>,
+): MapDocumentV3 {
+  return {
+    ...document,
+    nodes: document.nodes.map((n) =>
+      n.id === nodeId ? { ...n, ...patch } : n,
+    ),
+  };
+}
+
+function setupBatched() {
+  const fake = createFakeCollabSendScheduler();
+  const send = jest.fn<void, [Uint8Array]>();
+  const session = createCollabDocumentSession({
+    send,
+    scheduler: fake.scheduler,
+  });
+  return { fake, send, session };
+}
+
+describe("createCollabDocumentSession の送信の束ね", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("1 ノードだけ変えたときは、文書全体の 1/10 未満のバイト数しか送らない", () => {
+    const { fake, send, session } = setupBatched();
+    const large = makeLargeDoc(500);
+    expect(session.pushLocalDocument(large)).toBe(true);
+    send.mockClear();
+
+    expect(
+      session.pushLocalDocument(withNode(large, 250, { label: "変更" })),
+    ).toBe(true);
+    fake.advance(INTERVAL);
+
+    const sentBytes = send.mock.calls.reduce(
+      (sum, [data]) => sum + data.byteLength,
+      0,
+    );
+    expect(sentBytes).toBeGreaterThan(0);
+    expect(sentBytes * 10).toBeLessThan(
+      Y.encodeStateAsUpdate(session.doc).byteLength,
+    );
+    session.destroy();
+  });
+
+  /**
+   * 間隔より短い周期で操作し続けたときの送信の時刻を集める。
+   * - 窓の中の上限: windowMs / 間隔を切り上げる（窓の先頭でも送れる）
+   * - 操作の周期: 間隔の 1/3（間隔の中に複数の操作が入り、束ねが効く）
+   * - 送信の数の下限: 上限の 1.5 倍（窓を 1 つ以上またいで数え、空振りを防ぐ）
+   * - 操作の回数: 下限の 2 倍の送信が起きるだけの時間ぶん
+   */
+  function runRapidEdits() {
+    const { fake, send, session } = setupBatched();
+    const maxPerWindow = Math.ceil(COLLAB_DOC_UPDATE_LIMIT.windowMs / INTERVAL);
+    const period = Math.floor(INTERVAL / 3);
+    const minSends = Math.ceil(maxPerWindow * 1.5);
+    const operations = Math.ceil((minSends * 2 * INTERVAL) / period);
+    const times: number[] = [];
+    const messages: Uint8Array[] = [];
+    send.mockImplementation((data) => {
+      times.push(fake.scheduler.now());
+      messages.push(data);
+    });
+
+    let current = makeLargeDoc(3);
+    expect(session.pushLocalDocument(current)).toBe(true);
+    for (let i = 1; i <= operations; i++) {
+      fake.advance(period);
+      current = withNode(current, 2, { x: i });
+      expect(session.pushLocalDocument(current)).toBe(true);
+    }
+    fake.advance(INTERVAL);
+    return { fake, session, times, messages, maxPerWindow, minSends };
+  }
+
+  it("間隔より短い周期で操作しても、窓の中の送信は上限以下になる", () => {
+    const { session, times, messages, maxPerWindow, minSends } =
+      runRapidEdits();
+    // 上限の検査は、まとめずに送る大きさを超えない update に限る
+    for (const message of messages) {
+      expect(message.byteLength).toBeLessThan(
+        COLLAB_LOCAL_UPDATE_BATCH_MAX_BYTES,
+      );
+    }
+    expect(times.length).toBeGreaterThanOrEqual(minSends);
+    expect(
+      maxSendsInWindow(times, COLLAB_DOC_UPDATE_LIMIT.windowMs),
+    ).toBeLessThanOrEqual(maxPerWindow);
+    session.destroy();
+  });
+
+  it("束ねて送ったメッセージを順に適用すると、手元の文書と同じになる", () => {
+    const { session, messages } = runRapidEdits();
+    const receiver = new Y.Doc();
+    for (const message of messages) {
+      handleCollabSyncMessage(receiver, message);
+    }
+    const received = yDocToMapDocument(receiver);
+    expect(received.ok).toBe(true);
+    expect(received.ok ? received.value : null).toEqual(session.readDocument());
+    receiver.destroy();
+    session.destroy();
+  });
+
+  it("flushPendingUpdates は送信待ちをすぐ送り、そのあと時計を進めても送らない", () => {
+    const { fake, send, session } = setupBatched();
+    expect(session.pushLocalDocument(baseDoc)).toBe(true);
+    expect(
+      session.pushLocalDocument(withNode(baseDoc, 1, { label: "a" })),
+    ).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    session.flushPendingUpdates();
+    expect(send).toHaveBeenCalledTimes(2);
+    fake.advance(INTERVAL);
+    expect(send).toHaveBeenCalledTimes(2);
+    session.destroy();
+  });
+
+  it("destroy は送信待ちをその場で送り、タイマーを残さない", () => {
+    const { fake, send, session } = setupBatched();
+    expect(session.pushLocalDocument(baseDoc)).toBe(true);
+    expect(
+      session.pushLocalDocument(withNode(baseDoc, 1, { label: "a" })),
+    ).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    session.destroy();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(fake.pendingTimers()).toBe(0);
+    fake.advance(INTERVAL);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("リモートからの update は送らない", () => {
+    const { fake, send, session } = setupBatched();
+    const remote = new Y.Doc();
+    applyMapDocumentToYDoc(remote, baseDoc, "remote-test");
+    const reply = jest.fn();
+    session.handleMessage(
+      encodeSyncUpdate(Y.encodeStateAsUpdate(remote)),
+      reply,
+    );
+    fake.advance(INTERVAL);
+    expect(send).not.toHaveBeenCalled();
+    expect(session.readDocument()).toEqual(baseDoc);
+    remote.destroy();
+    session.destroy();
+  });
+
+  it("doc の update が送信待ちでも、awareness はすぐ送る", () => {
+    const { send, session } = setupBatched();
+    expect(session.pushLocalDocument(baseDoc)).toBe(true);
+    expect(
+      session.pushLocalDocument(withNode(baseDoc, 1, { label: "a" })),
+    ).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    session.setLocalAwareness({
+      userId: "u1",
+      displayName: "太郎",
+      selectedNodeIds: [1],
+      viewportCenter: { x: 0, y: 0 },
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(classifyCollabMessage(send.mock.calls[1]![0])).toBe("awareness");
+    session.destroy();
+  });
+
+  it("破棄中の送信が失敗しても、destroy は例外を伝播せず後始末する", () => {
+    const { fake, send, session } = setupBatched();
+    expect(session.pushLocalDocument(baseDoc)).toBe(true);
+    expect(
+      session.pushLocalDocument(withNode(baseDoc, 1, { label: "a" })),
+    ).toBe(true);
+    expect(fake.pendingTimers()).toBeGreaterThan(0);
+    send.mockImplementation(() => {
+      throw new Error("send failed");
+    });
+
+    expect(() => session.destroy()).not.toThrow();
+
+    expect(fake.pendingTimers()).toBe(0);
+    expect(
+      session.pushLocalDocument(withNode(baseDoc, 1, { label: "b" })),
+    ).toBe(false);
+  });
+
+  it("scheduler を省略しても、既定の scheduler で束ねて送る", () => {
+    const send = jest.fn();
+    const session = createCollabDocumentSession({ send });
+    // 作成の後に入れる（既定の scheduler は呼び出し時にグローバルを参照する）
+    jest.useFakeTimers();
+    expect(session.pushLocalDocument(baseDoc)).toBe(true);
+    expect(
+      session.pushLocalDocument(withNode(baseDoc, 1, { label: "a" })),
+    ).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(INTERVAL);
+    expect(send).toHaveBeenCalledTimes(2);
     session.destroy();
   });
 });

@@ -21,6 +21,10 @@ import {
 } from "@/domain/collab/collabUndoManager";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 import {
+  createCollabUpdateSendBatcher,
+  type CollabSendScheduler,
+} from "@/services/collab/collabUpdateSendBatcher";
+import {
   classifyCollabMessage,
   COLLAB_REMOTE_WS_ORIGIN,
   createCollabAwareness,
@@ -53,12 +57,16 @@ export type CollabDocumentSession = {
   readPresenceMaps: (excludeUserId?: string) => PresenceMaps;
   /** リモート／Undo 反映後の投影用。local push では呼ばない */
   onRemoteOrUndoDocument: (listener: (doc: MapDocumentV3) => void) => () => void;
+  /** 送信待ちの doc update をすぐ送る。終了・退出の前に呼ぶ */
+  flushPendingUpdates: () => void;
   destroy: () => void;
 };
 
 export type CreateCollabDocumentSessionOptions = {
   /** ローカル Y.Doc 更新を WS へ送る */
   send: (data: Uint8Array) => void;
+  /** テスト用。省略時は defaultCollabSendScheduler */
+  scheduler?: CollabSendScheduler;
 };
 
 /**
@@ -77,6 +85,12 @@ export function createCollabDocumentSession(
   let pushingLocal = false;
   /** 最初の書き込み（全ノードの作成）は Undo しない。成功したときだけ立てる */
   let initialPushDone = false;
+  // まとめる対象は生の Yjs update。sync メッセージへの包みはまとめた後に 1 回だけ
+  const batcher = createCollabUpdateSendBatcher({
+    send: (update) => options.send(encodeSyncUpdate(update)),
+    mergeUpdates: Y.mergeUpdates,
+    scheduler: options.scheduler,
+  });
 
   const notifyProjection = () => {
     if (pushingLocal || destroyed) return;
@@ -93,8 +107,8 @@ export function createCollabDocumentSession(
       notifyProjection();
       return;
     }
-    // ローカル編集・Undo/Redo → 他者へ配信
-    options.send(encodeSyncUpdate(update));
+    // ローカル編集・Undo/Redo → 他者へ配信（間隔内はまとめて送る）
+    batcher.enqueue(update);
     // pushLocalDocument 中は UI が既に正なので投影しない。Undo は投影する
     if (!pushingLocal) {
       notifyProjection();
@@ -197,7 +211,18 @@ export function createCollabDocumentSession(
       };
     },
 
+    flushPendingUpdates() {
+      if (destroyed) return;
+      batcher.flush();
+    },
+
     destroy() {
+      try {
+        batcher.flush();
+      } catch {
+        // 破棄時の送信に失敗しても、呼び出し元は接続を閉じて UI をリセットする。
+      }
+      batcher.dispose();
       destroyed = true;
       remoteListeners.clear();
       doc.off("update", onDocUpdate);
