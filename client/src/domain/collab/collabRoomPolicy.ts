@@ -10,7 +10,7 @@
 /** 全員切断後、成果物退避してルーム破棄するまでの TTL */
 export const COLLAB_EMPTY_ROOM_TTL_MS = 5 * 60 * 1000;
 
-/** 文書更新のレート制限（接続あたり） */
+/** 文書更新のレート制限（room・ユーザーあたり。step2 の応答を含む） */
 export const COLLAB_DOC_UPDATE_LIMIT = { limit: 40, windowMs: 1_000 } as const;
 
 /** awareness 更新のレート制限（接続あたり） */
