@@ -120,6 +120,84 @@ describe("retained Pixi layers", () => {
     expect(pixi.Sprite.mock.calls).toEqual([[originalTexture], [childTexture], [replacementTexture]]);
   });
 
+  const redrawCases: Array<[string, (options: nodeRenderers.RenderMapNodesOptions) => nodeRenderers.RenderMapNodesOptions]> = [
+    ["幅", (o) => ({ ...o, nodes: [{ ...parent, width: 120 }] })],
+    ["高さ", (o) => ({ ...o, nodes: [{ ...parent, height: 70 }] })],
+    ["ラベル", (o) => ({ ...o, nodes: [{ ...parent, label: "変更後" }] })],
+    ["文字サイズ", (o) => ({ ...o, nodes: [{ ...parent, labelFontSize: 24 }] })],
+    ["太字", (o) => ({ ...o, nodes: [{ ...parent, labelBold: true }] })],
+    ["下線", (o) => ({ ...o, nodes: [{ ...parent, labelUnderline: true }] })],
+    ["イラストの有無", (o) => ({ ...o, nodes: [{ ...parent, illustration: "parent" }] })],
+    ["種別", (o) => ({ ...o, nodes: [{ ...parent, kind: "idea" }] })],
+    ["アイコン", (o) => ({ ...o, nodes: [{ ...parent, icon: "★" }] })],
+    ["リンクの有無", (o) => ({ ...o, nodes: [{ ...parent, links: ["https://example.com/"] }] })],
+    ["ピン留め", (o) => ({ ...o, pinnedNodeIds: new Set([1]) })],
+    ["タスク進捗", (o) => ({ ...o, taskProgress: new Map([[1, { percent: 50, remaining: 2 }]]) })],
+    ["コメント件数", (o) => ({ ...o, commentNodeCounts: new Map([[1, 3]]) })],
+    ["編集中", (o) => ({ ...o, editingNodeId: 1 })],
+    ["選択", (o) => ({ ...o, selectedNodeIds: [1] })],
+    ["接続先", (o) => ({ ...o, connectionTargetNodeId: 1 })],
+    ["ロック", (o) => ({ ...o, nodes: [{ ...parent, locked: true }] })],
+    ["兄弟並べ替えの移動元", (o) => ({ ...o, siblingReorderSourceNodeId: 1 })],
+    ["強調による減光", (o) => ({ ...o, highlightNodeIds: new Set([99]) })],
+    ["学習モードの伏せ字", (o) => ({ ...o, learnDisplay: { learningActive: true, revealedNodeIds: new Set<number>() } })],
+    ["リサイズハンドル", (o) => ({
+      ...o,
+      selectedNodeIds: [1],
+      resizeHandlesEnabled: true,
+      onResizeHandlePointerDown: jest.fn(),
+    })],
+  ];
+
+  it.each(redrawCases)("描画に使う入力（%s）が変わったノードは表示を作り直して古い表示を破棄する", (_name, change) => {
+    const pixi = createPixiTestHarness();
+    const layer = new pixi.Container();
+    const renderer = nodeRenderers.createRetainedMapNodes(layer, pixi.constructors as never);
+    const base = { ...nodeOptions(), nodes: [parent] };
+    const previous = renderer.update(base);
+    const [original] = layer.children;
+
+    const next = renderer.update(change(base));
+
+    expect(layer.children).toHaveLength(1);
+    expect(layer.children[0]).not.toBe(original);
+    expect(original.destroy).toHaveBeenCalledTimes(1);
+    expect(next.get("node:1")).not.toBe(previous.get("node:1"));
+  });
+
+  it("学習モードで答えを表示したノードは表示を作り直す", () => {
+    const pixi = createPixiTestHarness();
+    const layer = new pixi.Container();
+    const renderer = nodeRenderers.createRetainedMapNodes(layer, pixi.constructors as never);
+    const hidden = {
+      ...nodeOptions(),
+      nodes: [parent],
+      learnDisplay: { learningActive: true, revealedNodeIds: new Set<number>() },
+    };
+    renderer.update(hidden);
+    const [original] = layer.children;
+
+    renderer.update({ ...hidden, learnDisplay: { learningActive: true, revealedNodeIds: new Set([1]) } });
+
+    expect(layer.children[0]).not.toBe(original);
+    expect(original.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("描画に関係しない変更（位置のみ）では表示を作り直さない", () => {
+    const pixi = createPixiTestHarness();
+    const layer = new pixi.Container();
+    const renderer = nodeRenderers.createRetainedMapNodes(layer, pixi.constructors as never);
+    const base = { ...nodeOptions(), nodes: [parent] };
+    renderer.update(base);
+    const [original] = layer.children;
+
+    renderer.update({ ...base, nodes: [{ ...parent, x: 500, y: 600 }] });
+
+    expect(layer.children[0]).toBe(original);
+    expect(original.destroy).not.toHaveBeenCalled();
+    expect(original.position.set).toHaveBeenLastCalledWith(500, 600);
+  });
+
   it("親子線の Graphics は端点移動で再利用し、強調の透過とフェードを合成する", () => {
     const pixi = createPixiTestHarness();
     const layer = new pixi.Container();
