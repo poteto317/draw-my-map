@@ -1,8 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import {
   PresenceLayer,
   type PresenceLayerProps,
 } from "@/components/map/PresenceLayer";
+import type { ViewportFrame } from "@/components/map/useViewportFrameNotification";
+import {
+  createViewportFrameStore,
+  type ViewportFrameStore,
+} from "@/components/map/viewportFrameStore";
 import type { Node } from "@/types/node";
 
 const REQUIRED_PRESENCE_LAYER_PROP_KEYS = [
@@ -10,7 +15,7 @@ const REQUIRED_PRESENCE_LAYER_PROP_KEYS = [
   "remoteViewports",
   "participants",
   "nodes",
-  "viewport",
+  "viewportFrameStore",
 ] as const satisfies ReadonlyArray<keyof PresenceLayerProps>;
 
 const sampleNode: Node = {
@@ -30,12 +35,41 @@ function createProps(overrides: Partial<PresenceLayerProps> = {}): PresenceLayer
     remoteViewports: new Map(),
     participants: [],
     nodes: [sampleNode],
-    viewport: { offsetX: 0, offsetY: 0, scale: 1 },
+    viewportFrameStore: createViewportFrameStore(),
     ...overrides,
   };
 }
 
+function frameAt(offsetX: number): ViewportFrame {
+  return {
+    viewport: { offsetX, offsetY: 0, scale: 1 },
+    screen: { width: 800, height: 600 },
+  };
+}
+
+function renderWithStore(store: ViewportFrameStore) {
+  render(
+    <PresenceLayer
+      {...createProps({
+        viewportFrameStore: store,
+        remoteViewports: new Map([["u1", { x: 160, y: 70 }]]),
+        participants: [{ userId: "u1", displayName: "太郎", color: "#c2410c" }],
+      })}
+    />,
+  );
+}
+
 describe("PresenceLayer（L-060 / presence）", () => {
+  it("ストアが null のときは初期 viewport で枠の位置が決まり、publish で位置が変わる", () => {
+    const store = createViewportFrameStore();
+    renderWithStore(store);
+    const initialLeft = screen.getByTestId("presence-viewport").style.left;
+    expect(initialLeft).not.toBe("");
+
+    act(() => store.publish(frameAt(100)));
+    expect(screen.getByTestId("presence-viewport").style.left).not.toBe(initialLeft);
+  });
+
   it("L-060: 必須 props キーが揃っている（未配線 RED 用の正本）", () => {
     const props = createProps();
     for (const key of REQUIRED_PRESENCE_LAYER_PROP_KEYS) {
@@ -52,14 +86,14 @@ describe("PresenceLayer（L-060 / presence）", () => {
       remoteViewports: full.remoteViewports,
       participants: full.participants,
       nodes: full.nodes,
-      viewport: full.viewport,
+      viewportFrameStore: full.viewportFrameStore,
     };
     // @ts-expect-error L-060: remoteViewports は必須
     const missingViewports: PresenceLayerProps = {
       remoteSelections: full.remoteSelections,
       participants: full.participants,
       nodes: full.nodes,
-      viewport: full.viewport,
+      viewportFrameStore: full.viewportFrameStore,
     };
     void missingSelections;
     void missingViewports;

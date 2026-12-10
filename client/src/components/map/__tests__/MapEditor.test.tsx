@@ -1,7 +1,7 @@
 import "@/components/map/testing/mockExchangeTextDownload";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode, RefObject } from "react";
+import type { ComponentProps, ReactNode, RefObject } from "react";
 import { Application, Text } from "pixi.js";
 import { MapEditor } from "@/components/map/MapEditor";
 import {
@@ -41,6 +41,21 @@ jest.mock("pixi.js", () => {
     "@/components/map/testing/mapStageTestRuntime",
   );
   return runtime.createMockPixiModule();
+});
+
+// MapEditor が直接描画する memo 無しの子。描画回数で MapEditor の再レンダーを数える。
+const mockZoomControlsRender = jest.fn();
+jest.mock("@/components/map/MapViewportZoomControls", () => {
+  const actual = jest.requireActual<typeof import("@/components/map/MapViewportZoomControls")>(
+    "@/components/map/MapViewportZoomControls",
+  );
+  return {
+    ...actual,
+    MapViewportZoomControls: (props: ComponentProps<typeof actual.MapViewportZoomControls>) => {
+      mockZoomControlsRender();
+      return <actual.MapViewportZoomControls {...props} />;
+    },
+  };
 });
 
 jest.mock("@/services/illustration/illustrationGeneration", () => {
@@ -2044,6 +2059,28 @@ describe("ミニマップの配線", () => {
       width: rectAfter.style.width,
       height: rectAfter.style.height,
     }).not.toEqual(styleBefore);
+  });
+
+  it("パン中は MapEditor を再レンダーせず、ミニマップの矩形だけがパンに追従する", async () => {
+    await renderEditor();
+    addNodeAt(300, 200);
+    const rectStyle = () => {
+      const rect = screen.getByTestId("minimap-viewport-rect");
+      return { left: rect.style.left, top: rect.style.top };
+    };
+    const styleBefore = rectStyle();
+    mockZoomControlsRender.mockClear();
+
+    act(() => {
+      mockStageHandlers.pointerdown?.(pointer(0, 0, { target: mockStage }));
+      mockStageHandlers.pointermove?.(pointer(40, 30));
+      mockStageHandlers.pointermove?.(pointer(80, 60));
+      mockStageHandlers.pointermove?.(pointer(120, 90));
+      mockStageHandlers.pointerup?.(pointer(120, 90));
+    });
+
+    expect(mockZoomControlsRender).not.toHaveBeenCalled();
+    expect(rectStyle()).not.toEqual(styleBefore);
   });
 
   it("ミニマップのクリックでキャンバスがパンする", async () => {

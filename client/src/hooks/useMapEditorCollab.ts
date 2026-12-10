@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { collabOperationFailureMessage } from "@/domain/collab/collabOperationMessages";
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
 import { knownTerminalCloseReason } from "@/domain/collab/collabRoomPolicy";
+import type { ViewportFrameStore } from "@/components/map/viewportFrameStore";
 import {
   collabStartBlockedMessage,
   resolveCollabStartBlocked,
@@ -42,6 +43,7 @@ import type { ShareResult } from "@/domain/share/shareResult";
 import type { ShareSession } from "@/domain/share/shareSession";
 import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
 import type { MapDocumentV3 } from "@/types/mapDocument";
+import { useCollabAwarenessThrottle } from "@/hooks/useCollabAwarenessThrottle";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import {
   createCollabApiClient,
@@ -83,8 +85,10 @@ export type UseMapEditorCollabOptions = {
     selectedNodeIds: readonly number[];
     viewportCenter: { x: number; y: number };
   } | null;
-  /** 選択・ビューポート変化で変えると awareness を再送する（rAF で束ねる） */
+  /** 選択 ID の変化で変えると awareness を再送する（間引きを通る）。ビューポートは含めない */
   awarenessRevision?: string | number;
+  /** ビューポートのフレームの変化通知。通知のたびに awareness の送信を要求する（間引きを通る） */
+  viewportFrameStore: Pick<ViewportFrameStore, "subscribe">;
   api?: CollabApiClient;
   createTransport?: () => CollabWsTransport;
   nowMs?: () => number;
@@ -149,6 +153,7 @@ export function useMapEditorCollab(
     getAwarenessProfile,
     getAwarenessSelection,
     awarenessRevision = 0,
+    viewportFrameStore,
     joinToken = null,
   } = options;
   const nowMs = options.nowMs ?? Date.now;
@@ -329,7 +334,7 @@ export function useMapEditorCollab(
           setNoticeState((prev) => publishShareError(prev, message));
         }
         if (plan.enterActive) {
-          publishLocalAwareness(document);
+          // 初回の awareness は、active 中の部品の初回 request() に一本化している
           // 同期直後の投影（サーバー seed 反映）
           const initial = document.readDocument();
           if (initial) {
@@ -357,6 +362,7 @@ export function useMapEditorCollab(
           refreshAwarenessUi(document);
         },
       });
+      // status を active にする前に代入する（理由は useCollabAwarenessThrottle のコメントと、useMapEditorCollab.test.tsx の「active 直後に 1 回だけ送り」で固定）。
       runtimeRef.current = { sessionId, role, ws, document, reconnectingSince: null };
       setCollabSession({ status: "connecting" });
       setParticipants([]);
@@ -441,29 +447,30 @@ export function useMapEditorCollab(
   }, [collabSession.status]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  // active 中は選択・ビューポート変化を awareness に載せる（pan 毎 frame は rAF で束ねる）
-  useEffect(() => {
-    if (collabSession.status !== "active") return;
+  // awareness の送信の間引き（寿命・ストア購読・選択の変化）は専用の hook が持つ
+  const resolveAwarenessPublish = useCallback(() => {
     const document = runtimeRef.current?.document;
-    if (!document) return;
-    let cancelled = false;
-    const rafId = requestAnimationFrame(() => {
-      if (cancelled) return;
-      publishLocalAwareness(document);
-    });
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(rafId);
-    };
-  }, [awarenessRevision, collabSession.status, publishLocalAwareness]);
+    if (!document) return null;
+    return () => publishLocalAwareness(document);
+  }, [publishLocalAwareness]);
+  const { flush: flushAwareness } = useCollabAwarenessThrottle({
+    active: collabSession.status === "active",
+    resolvePublish: resolveAwarenessPublish,
+    awarenessRevision,
+    viewportFrameStore,
+  });
 
   // タブを閉じる直前に、束ねて待たせている update を送り切る
   useEffect(() => {
     if (collabSession.status === "idle") return;
-    const onPageHide = () => runtimeRef.current?.document.flushPendingUpdates();
+    const onPageHide = () => {
+      runtimeRef.current?.document.flushPendingUpdates();
+      // 退出・終了では送らない（dispose のみ）。タブを閉じる直前だけ間引き待ちの awareness を送り切る
+      flushAwareness();
+    };
     window.addEventListener("pagehide", onPageHide);
     return () => window.removeEventListener("pagehide", onPageHide);
-  }, [collabSession.status]);
+  }, [collabSession.status, flushAwareness]);
 
   const onStartCollab = useCallback(async (): Promise<ShareResult<{ sessionId: string }>> => {
     const blocked = resolveCollabStartBlocked({

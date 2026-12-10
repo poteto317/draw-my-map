@@ -7,7 +7,8 @@ import {
 } from "@/domain/collab/presenceLayout";
 import type { CollabParticipant } from "@/domain/collab/collabSessionUi";
 import type { Node } from "@/types/node";
-import type { Viewport } from "@/types/viewport";
+import { useViewportFrame, type ViewportFrameStore } from "@/components/map/viewportFrameStore";
+import { INITIAL_VIEWPORT } from "@/types/viewport";
 
 /**
  * presence 描画の必須 props（L-060）。
@@ -19,7 +20,7 @@ export type PresenceLayerProps = {
   remoteViewports: ReadonlyMap<string, { x: number; y: number }>;
   participants: readonly CollabParticipant[];
   nodes: readonly Node[];
-  viewport: Viewport;
+  viewportFrameStore: ViewportFrameStore;
 };
 
 /**
@@ -31,8 +32,11 @@ export function PresenceLayer({
   remoteViewports,
   participants,
   nodes,
-  viewport,
+  viewportFrameStore,
 }: PresenceLayerProps) {
+  const frame = useViewportFrame(viewportFrameStore);
+  // フレーム未通知のあいだは初期 viewport で枠の位置を決める。
+  const viewport = frame?.viewport ?? INITIAL_VIEWPORT;
   const { selectionOutlines, viewportFrames } = buildPresenceLayout({
     remoteSelections,
     remoteViewports,
