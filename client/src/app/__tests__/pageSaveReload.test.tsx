@@ -15,7 +15,7 @@ import {
   v3JsonFromLabels,
 } from "@/app/testing/pageTestHelpers";
 import {
-  mockContainers,
+  renderedNodeContainers,
   resetMapStageTestRuntime,
 } from "@/components/map/testing/mapStageTestRuntime";
 import { mapBodyKey } from "@/services/persistence/mapLibraryStorage";
@@ -93,7 +93,7 @@ function exported(): ExportedMap {
 
 // 直近の描画のノードのうち、操作を受け付ける（見えている）ものの数
 function visibleNodeCount(count: number): number {
-  return mockContainers.slice(-count).filter((node) => node.eventMode === "static").length;
+  return renderedNodeContainers().slice(-count).filter((node) => node.eventMode === "static").length;
 }
 
 // アンマウントしてから同じ localStorage で描画し直す。ページの再読み込みにあたる

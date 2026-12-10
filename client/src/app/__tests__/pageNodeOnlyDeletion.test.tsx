@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { exportedMap, headerButton, redoButton, renderPage, selectNode, stageContainer, storedMap, undoButton, v3Json, type V3SeedNode, type V3LayoutMode } from "@/app/testing/pageTestHelpers";
-import { mockContainers, resetMapStageTestRuntime } from "@/components/map/testing/mapStageTestRuntime";
+import { renderedNodeContainers, resetMapStageTestRuntime } from "@/components/map/testing/mapStageTestRuntime";
 import { seedMapLibrary } from "@/testing/mapLibraryTestStorage";
 import { createJpegDataUrl } from "@/testing/jpegFixture";
 
@@ -112,11 +112,11 @@ it("折りたたんだTの削除は隠れた子孫を失わず、昇格したC�
   fireEvent.click(button());
   expect(notice().getByText(SUCCESS)).toBeInTheDocument();
   expect(read()).toEqual(AFTER);
-  expect(mockContainers.slice(-8).map(n => n.eventMode === "static")).toEqual([true, true, true, true, true, true, false, true]);
+  expect(renderedNodeContainers().map(n => n.eventMode === "static")).toEqual([true, true, true, true, true, true, false, true]);
   selectNode(3, 8, 505, 320);
   expect(headerButton("枝を展開")).toBeEnabled();
   fireEvent.click(headerButton("枝を展開"));
-  expect(mockContainers.slice(-8).map(n => n.eventMode === "static")).toEqual([true, true, true, true, true, true, true, true]);
+  expect(renderedNodeContainers().map(n => n.eventMode === "static")).toEqual([true, true, true, true, true, true, true, true]);
   selectNode(6, 8, 710, 240);
   expect(button()).toBeEnabled();
   await expectSaved(AFTER);
@@ -128,13 +128,13 @@ it("解像度で隠れた子・兄弟も保存に残し、重要度と表示レ�
   fireEvent.click(screen.getByRole("button", { name: "表示 高のみ" }));
   // highのC,Tとその祖先Rが見え、低重要度の子Dと兄弟A,Bは隠れる。
   const initial = read();
-  expect(mockContainers.slice(-9).map(n => n.eventMode === "static")).toEqual([true, true, false, false, true, false, false, false, false]);
+  expect(renderedNodeContainers().map(n => n.eventMode === "static")).toEqual([true, true, false, false, true, false, false, false, false]);
   selectT();
   expect(button()).toBeEnabled();
   fireEvent.click(button());
   expect(notice().getByText(SUCCESS)).toBeInTheDocument();
   expect(read()).toEqual(AFTER);
-  expect(mockContainers.slice(-8).map(n => n.eventMode === "static")).toEqual([true, false, false, true, false, false, false, false]);
+  expect(renderedNodeContainers().map(n => n.eventMode === "static")).toEqual([true, false, false, true, false, false, false, false]);
   await expectSaved(AFTER);
   expect(screen.getByRole("button", { name: "表示 高のみ" })).toHaveAttribute("aria-pressed", "true");
   expect(initial.nodes).toHaveLength(9);

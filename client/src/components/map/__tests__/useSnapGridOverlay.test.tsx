@@ -88,3 +88,14 @@ it("clears stale grid geometry when the grid step cannot produce a valid line ra
   expect(graphic.clear).toHaveBeenCalledTimes(2);
   expect(graphic.stroke).not.toHaveBeenCalled();
 });
+
+it("unmount 時にグリッドを world から外して破棄する", () => {
+  const { world, props } = setup();
+  const { unmount } = renderHook(useSnapGridOverlay, { initialProps: props });
+  const [[graphic]] = world.addChildAt.mock.calls;
+
+  unmount();
+
+  expect(world.removeChild).toHaveBeenCalledWith(graphic);
+  expect(graphic.destroy).toHaveBeenCalledTimes(1);
+});

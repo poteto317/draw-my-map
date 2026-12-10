@@ -11,7 +11,7 @@ import {
   v3Json,
 } from "@/app/testing/pageTestHelpers";
 import {
-  mockContainers,
+  renderedNodeContainers,
   mockStage,
   mockStageHandlers,
   pointer,
@@ -514,7 +514,7 @@ it("移動先の折りたたみ全祖先を展開し、見えている枝を隠�
 
   expect(screen.getByRole("button", { name: "表示 高のみ" })).toHaveAttribute("aria-pressed", "true");
   // 祖先・親は移した枝の祖先として見え、折りたたみも開く。既存の子は重要度で隠れたまま
-  expect(mockContainers.slice(-4).map(node => node.eventMode === "static")).toEqual([true, true, false, true]);
+  expect(renderedNodeContainers().map(node => node.eventMode === "static")).toEqual([true, true, false, true]);
   expect(exportedMap(mockDownloadMapJson).nodes.find(n => n.id === 4)?.parentId).toBe(2);
 });
 

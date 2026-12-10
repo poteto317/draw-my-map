@@ -1,6 +1,7 @@
 import type { PixiConstructors } from "@/components/map/pixi/pixiTypes";
 import {
   GROUP_FRAME_CORNER_RADIUS_PX,
+  type GroupAabb,
   groupDisplayLabel,
   listDrawableMapGroups,
 } from "@/domain/map/mapGroupGeometry";
@@ -16,17 +17,16 @@ const GROUP_LABEL_FILL = 0x475569;
 const GROUP_LABEL_FONT_SIZE = 12;
 const GROUP_LABEL_TOP_INSET = 4;
 
-export type RenderMapGroupsOptions = {
+export type ProjectMapGroupsOptions = {
   groups: readonly MapGroup[] | undefined;
   nodes: readonly Node[];
   visibleNodeIds: ReadonlySet<number>;
   selectedGroupId: number | null;
-  onGroupPointerDown: (groupId: number, event: FederatedPointerEvent) => void;
 };
 
 function drawGroupFrame(
   graphics: Graphics,
-  aabb: { x: number; y: number; width: number; height: number },
+  aabb: GroupAabb,
   selected: boolean,
 ): void {
   const strokeWidth = selected ? 2.5 : 1.5;
@@ -37,24 +37,24 @@ function drawGroupFrame(
     .stroke({ width: strokeWidth, color: strokeColor });
 }
 
+export function projectMapGroups({ groups, nodes, visibleNodeIds, selectedGroupId }: ProjectMapGroupsOptions) {
+  // 面積降順。大きい枠を背面に置き、小さい枠のヒットを優先する。
+  return listDrawableMapGroups(groups, nodes, visibleNodeIds).map(({ group, aabb }) => ({
+    id: group.id,
+    label: groupDisplayLabel(group.label),
+    selected: group.id === selectedGroupId,
+    aabb,
+  }));
+}
+
 /** 背面レイヤ。メンバー AABB＋余白の角丸。ヒット有効。空ラベルは「グループ」表示のみ */
 export function renderMapGroups(
   stage: Container,
   constructors: Pick<PixiConstructors, "Graphics" | "Text" | "Container">,
-  options: RenderMapGroupsOptions,
+  drawable: ReturnType<typeof projectMapGroups>,
+  onGroupPointerDown: (groupId: number, event: FederatedPointerEvent) => void,
 ): void {
-  const {
-    groups,
-    nodes,
-    visibleNodeIds,
-    selectedGroupId,
-    onGroupPointerDown,
-  } = options;
-  // 面積降順は listDrawableMapGroups（大きい枠を先＝背面、小さい枠がヒット優先）
-  const drawable = listDrawableMapGroups(groups, nodes, visibleNodeIds);
-
-  for (const { group, aabb } of drawable) {
-    const selected = selectedGroupId === group.id;
+  for (const { id, label: displayLabel, selected, aabb } of drawable) {
     const container = new constructors.Container();
     const graphics = new constructors.Graphics();
     graphics.eventMode = "static";
@@ -62,11 +62,11 @@ export function renderMapGroups(
     drawGroupFrame(graphics, aabb, selected);
     graphics.on("pointerdown", (event: FederatedPointerEvent) => {
       event.stopPropagation();
-      onGroupPointerDown(group.id, event);
+      onGroupPointerDown(id, event);
     });
 
     const label = new constructors.Text({
-      text: groupDisplayLabel(group.label),
+      text: displayLabel,
       style: {
         fontSize: GROUP_LABEL_FONT_SIZE,
         fill: GROUP_LABEL_FILL,

@@ -139,13 +139,6 @@ export function useMapPresenceRenderOptions({
     [culledPresenceEdgeChildIdsKey],
   );
 
-  // 空のときは scale を identity に載せない（ズーム毎の scene 全再生成を避ける）。
-  // 非空のときだけ CONST/scale 半径更新のため scale 連動する。
-  const hasPresenceContent = culledPresenceNodeIds !== null
-    && culledPresenceEdgeChildIds !== null
-    && (culledPresenceNodeIds.size > 0 || culledPresenceEdgeChildIds.length > 0);
-  const presenceScaleDep = hasPresenceContent ? viewport.scale : null;
-
   return useMemo(() => {
     if (culledPresenceNodeIds === null || culledPresenceEdgeChildIds === null) {
       return null;
@@ -156,5 +149,5 @@ export function useMapPresenceRenderOptions({
       // 座標は表示座標全体。フル描画用 nodes には混ぜない
       presenceNodes: nodes,
     };
-  }, [culledPresenceNodeIds, culledPresenceEdgeChildIds, nodes, presenceScaleDep]);
+  }, [culledPresenceNodeIds, culledPresenceEdgeChildIds, nodes]);
 }

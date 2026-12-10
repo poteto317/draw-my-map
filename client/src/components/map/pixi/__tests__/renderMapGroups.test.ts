@@ -1,4 +1,4 @@
-import { renderMapGroups } from "@/components/map/pixi/renderMapGroups";
+import { projectMapGroups, renderMapGroups } from "@/components/map/pixi/renderMapGroups";
 import { createPixiTestHarness } from "../testing/pixiTestHarness";
 import { createTestNode } from "@/testing/createTestNode";
 import type { MapGroup } from "@/types/mapGroup";
@@ -44,13 +44,13 @@ describe("renderMapGroups", () => {
     renderMapGroups(
       harness.app.stage as never,
       { Graphics, Text, Container } as never,
-      {
+      projectMapGroups({
         groups: [group({ id: 20, nodeIds: [1, 2], label: "" })],
         nodes,
         visibleNodeIds: new Set([1, 2, 3]),
         selectedGroupId: 20,
-        onGroupPointerDown,
-      },
+      }),
+      onGroupPointerDown,
     );
 
     expect(Graphics).toHaveBeenCalledTimes(1);
@@ -76,13 +76,13 @@ describe("renderMapGroups", () => {
     renderMapGroups(
       harness.app.stage as never,
       { Graphics, Text: jest.fn(), Container: jest.fn() } as never,
-      {
+      projectMapGroups({
         groups: [group({ id: 20, nodeIds: [1, 2] })],
         nodes,
         visibleNodeIds: new Set([1]),
         selectedGroupId: null,
-        onGroupPointerDown: jest.fn(),
-      },
+      }),
+      jest.fn(),
     );
 
     expect(Graphics).not.toHaveBeenCalled();
@@ -121,7 +121,7 @@ describe("renderMapGroups", () => {
     renderMapGroups(
       harness.app.stage as never,
       { Graphics, Text, Container } as never,
-      {
+      projectMapGroups({
         groups: [
           group({ id: 21, nodeIds: [2, 3], label: "小" }),
           group({ id: 20, nodeIds: [1, 2, 3], label: "大" }),
@@ -129,8 +129,8 @@ describe("renderMapGroups", () => {
         nodes,
         visibleNodeIds: new Set([1, 2, 3]),
         selectedGroupId: null,
-        onGroupPointerDown: jest.fn(),
-      },
+      }),
+      jest.fn(),
     );
 
     expect(Container).toHaveBeenCalledTimes(2);

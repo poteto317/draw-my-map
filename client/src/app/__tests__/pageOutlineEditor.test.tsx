@@ -52,7 +52,7 @@ beforeEach(() => { resetMapStageTestRuntime(); window.localStorage.clear(); mock
 afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
 
 import { createJpegDataUrl } from "@/testing/jpegFixture";
-import { mockContainers } from "@/components/map/testing/mapStageTestRuntime";
+import { renderedNodeContainers } from "@/components/map/testing/mapStageTestRuntime";
 
 it("mapで作った親子をoutlineでラベル・兄弟順・階層変更し、map・保存・再読込へ返す", async () => {
   const user = userEvent.setup();
@@ -93,7 +93,7 @@ it("collapse/highで隠れた全件を編集してもラベル以外の属性と
   const user = userEvent.setup(); await renderPage();
   const before = exported();
   selectNode(1, 4); await user.click(headerButton("枝を折りたたむ")); await user.click(button("表示 高のみ"));
-  expect(mockContainers.slice(-4).map(node => node.eventMode === "static")).toEqual([true, true, false, false]);
+  expect(renderedNodeContainers().map(node => node.eventMode === "static")).toEqual([true, true, false, false]);
   await user.click(button("アウトライン"));
   expect(screen.getAllByRole("button", { name: /^階層\d/ })).toHaveLength(4);
   for (const [label, depth] of [["G", 3], ["L", 2]] as const) {

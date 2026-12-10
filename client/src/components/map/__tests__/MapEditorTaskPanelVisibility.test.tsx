@@ -86,12 +86,10 @@ async function renderTaskPanelEditor(initialJson: string) {
 
 function findInteractiveCanvasNode(label: string) {
   const textMock = jest.mocked(Text);
-  const { lastWorldContainer, mockContainers } = jest.requireActual<
+  const { renderedNodeContainers } = jest.requireActual<
     typeof import("@/components/map/testing/mapStageTestRuntime")
   >("@/components/map/testing/mapStageTestRuntime");
-  const worldChildren = lastWorldContainer()?.addChild.mock.calls.map(([child]) => child);
-  return mockContainers.findLast((container) => worldChildren?.includes(container)
-    && container.eventMode === "static"
+  return renderedNodeContainers().find((container) => container.eventMode === "static"
     && container.addChild.mock.calls.some(([child]) => textMock.mock.calls.some(
       ([options], index) => typeof options === "object" && "text" in options
         && options.text === label && child === textMock.mock.results[index].value,

@@ -23,7 +23,7 @@ describe("renderMapEdges", () => {
     expect(edges.moveTo).toHaveBeenCalledWith(150, 60);
     expect(edges.bezierCurveTo).toHaveBeenCalledWith(210, 60, 210, 120, 270, 120);
     expect(edges.stroke).toHaveBeenCalledWith({ width: 2, color: 0x64748b });
-    expect(harness.stage.addChild).toHaveBeenCalledWith(edges);
+    expect(harness.stage.addChildAt).toHaveBeenCalledWith(edges, 0);
     const target = targets.get("edge:2")!;
     target.setInteractive(true);
     target.setOpacity(0.5);
@@ -43,7 +43,7 @@ describe("renderMapEdges", () => {
     );
 
     expect(harness.Graphics).not.toHaveBeenCalled();
-    expect(harness.stage.addChild).not.toHaveBeenCalled();
+    expect(harness.stage.addChildAt).not.toHaveBeenCalled();
   });
 
   it("強調集合があるとき非強調の可視エッジを DIM にする", () => {

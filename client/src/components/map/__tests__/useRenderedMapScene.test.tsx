@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderHook } from "@testing-library/react";
 import { INITIAL_VIEWPORT, type Viewport } from "@/components/map/mapViewport";
-import { applyViewportTransform } from "@/components/map/pixi/applyViewportTransform";
+import { createMapSceneRenderer } from "@/components/map/pixi/renderMapScene";
 import { collectVisibleMapKeys } from "@/components/map/pixi/mapVisibilityKeys";
-import { renderMapScene, type RenderMapSceneOptions } from "@/components/map/pixi/renderMapScene";
+import type { RenderMapSceneOptions } from "@/components/map/pixi/renderMapScene";
 import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
 import type { SiblingReorderIndicator } from "@/components/map/siblingReorderDropSlot";
 import { setViewportCullingEnabled } from "@/components/map/viewportCullingPolicy";
@@ -14,15 +14,12 @@ import { createTestNode } from "@/testing/createTestNode";
 import type { ResolutionFilterMode } from "@/types/nodeResolution";
 import type { Texture } from "pixi.js";
 
-jest.mock("@/components/map/pixi/applyViewportTransform", () => ({
-  applyViewportTransform: jest.fn(),
-}));
 jest.mock("@/components/map/pixi/renderMapScene", () => ({
-  renderMapScene: jest.fn(),
+  createMapSceneRenderer: jest.fn(),
 }));
 
-const mockedApplyViewportTransform = jest.mocked(applyViewportTransform);
-const mockedRenderMapScene = jest.mocked(renderMapScene);
+const mockedUpdateViewport = jest.fn();
+const mockedUpdate = jest.fn<ReturnType<ReturnType<typeof createMapSceneRenderer>["update"]>, [RenderMapSceneOptions]>();
 const runtime = {
   app: { stage: {} },
   constructors: {},
@@ -96,8 +93,14 @@ const compactScreen = { width: 200, height: 200 };
 describe("useRenderedMapScene", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(createMapSceneRenderer).mockReturnValue({
+      update: mockedUpdate,
+      updateViewport: mockedUpdateViewport,
+      updateMarquee: jest.fn(),
+      destroy: jest.fn(),
+    });
     let sceneId = 0;
-    mockedRenderMapScene.mockImplementation(() => ({
+    mockedUpdate.mockImplementation(() => ({
       worldContainer: { sceneId: ++sceneId },
       visibilityTargets: new Map(),
     }) as never);
@@ -120,16 +123,13 @@ describe("useRenderedMapScene", () => {
 
     rerender({ currentRuntime: runtime });
 
-    expect(mockedRenderMapScene).toHaveBeenCalledTimes(1);
-    expect(mockedRenderMapScene).toHaveBeenCalledWith(
-      runtime.app,
-      runtime.constructors,
+    expect(mockedUpdate).toHaveBeenCalledTimes(1);
+    expect(mockedUpdate).toHaveBeenCalledWith(
       {
         nodes: options.nodes,
         selectedNodeIds: options.selectedNodeIds,
         editingNodeId: options.editingNodeId,
         connectionTargetNodeId: options.connectionTargetNodeId,
-        marqueeRect: null,
         siblingReorderSourceNodeId: options.siblingReorderSourceNodeId,
         siblingReorderIndicator: options.siblingReorderIndicator,
         visibleNodeIds: options.visibleNodeIds,
@@ -151,7 +151,7 @@ describe("useRenderedMapScene", () => {
         learnDisplay: inactiveLearnDisplay,
       },
     );
-    expect(result.current).toBe(mockedRenderMapScene.mock.results[0].value);
+    expect(result.current).toBe(mockedUpdate.mock.results[0].value);
   });
 
   it("render input変更でsceneを差し替える", () => {
@@ -172,9 +172,9 @@ describe("useRenderedMapScene", () => {
 
     rerender({ options: nextOptions });
 
-    expect(mockedRenderMapScene).toHaveBeenCalledTimes(2);
+    expect(mockedUpdate).toHaveBeenCalledTimes(2);
     expect(result.current).not.toBe(firstScene);
-    expect(result.current).toBe(mockedRenderMapScene.mock.results[1].value);
+    expect(result.current).toBe(mockedUpdate.mock.results[1].value);
   });
 
   it("viewportだけの変更ではsceneを再生成せずtransformだけを適用する", () => {
@@ -196,10 +196,10 @@ describe("useRenderedMapScene", () => {
 
     rerender({ viewport: nextViewport });
 
-    expect(mockedRenderMapScene).toHaveBeenCalledTimes(1);
+    expect(mockedUpdate).toHaveBeenCalledTimes(1);
     expect(result.current).toBe(scene);
-    expect(mockedApplyViewportTransform).toHaveBeenCalledTimes(1);
-    expect(mockedApplyViewportTransform).toHaveBeenCalledWith(scene?.worldContainer, nextViewport);
+    expect(mockedUpdateViewport).toHaveBeenCalledTimes(2);
+    expect(mockedUpdateViewport).toHaveBeenLastCalledWith(nextViewport);
   });
 
   it("画面外ノードを描画リストから外し、パンで集合が変わるとsceneを再生成する", () => {
@@ -219,16 +219,16 @@ describe("useRenderedMapScene", () => {
       { initialProps: { viewport: INITIAL_VIEWPORT } },
     );
 
-    expect(mockedRenderMapScene).toHaveBeenCalledTimes(1);
-    expect(mockedRenderMapScene.mock.calls[0][2].nodes.map((n: { id: number }) => n.id)).toEqual([1]);
+    expect(mockedUpdate).toHaveBeenCalledTimes(1);
+    expect(mockedUpdate.mock.calls[0][0].nodes.map((n: { id: number }) => n.id)).toEqual([1]);
 
     // offsetX = -4900 → 画面 [4900, 5100] がワールドに見える（far が入る）
     const nextViewport = { offsetX: -4900, offsetY: 0, scale: 1 };
     viewportRef.current = nextViewport;
     rerender({ viewport: nextViewport });
 
-    expect(mockedRenderMapScene).toHaveBeenCalledTimes(2);
-    expect(mockedRenderMapScene.mock.calls[1][2].nodes.map((n: { id: number }) => n.id)).toEqual([2]);
+    expect(mockedUpdate).toHaveBeenCalledTimes(2);
+    expect(mockedUpdate.mock.calls[1][0].nodes.map((n: { id: number }) => n.id)).toEqual([2]);
   });
 
   it("screenSize が null のときはカリングせず全ノードを渡す", () => {
@@ -245,7 +245,7 @@ describe("useRenderedMapScene", () => {
       screenSize: null,
     }));
 
-    expect(mockedRenderMapScene.mock.calls[0][2].nodes.map((n: { id: number }) => n.id)).toEqual([1, 2]);
+    expect(mockedUpdate.mock.calls[0][0].nodes.map((n: { id: number }) => n.id)).toEqual([1, 2]);
   });
 
   it("commentNodeCounts の変更でsceneを差し替え、新しい件数を渡す", () => {
@@ -266,9 +266,9 @@ describe("useRenderedMapScene", () => {
 
     rerender({ options: nextOptions });
 
-    expect(mockedRenderMapScene).toHaveBeenCalledTimes(2);
-    expect(mockedRenderMapScene.mock.calls[1][2].commentNodeCounts).toBe(nextCounts);
-    expect(result.current).toBe(mockedRenderMapScene.mock.results[1].value);
+    expect(mockedUpdate).toHaveBeenCalledTimes(2);
+    expect(mockedUpdate.mock.calls[1][0].commentNodeCounts).toBe(nextCounts);
+    expect(result.current).toBe(mockedUpdate.mock.results[1].value);
   });
 
   it("古いeffect cleanupが新しいsceneを解除しない", () => {
@@ -288,7 +288,7 @@ describe("useRenderedMapScene", () => {
 
     rerender({ options: nextOptions });
 
-    expect(result.current).toBe(mockedRenderMapScene.mock.results[1].value);
+    expect(result.current).toBe(mockedUpdate.mock.results[1].value);
   });
 
   it("runtimeが失われると現在のsceneだけを解除する", () => {
@@ -330,10 +330,8 @@ describe("useRenderedMapScene", () => {
 
     rerender({ illustrationTextures: textures });
 
-    expect(mockedRenderMapScene).toHaveBeenCalledTimes(2);
-    expect(mockedRenderMapScene).toHaveBeenLastCalledWith(
-      runtime.app,
-      runtime.constructors,
+    expect(mockedUpdate).toHaveBeenCalledTimes(2);
+    expect(mockedUpdate).toHaveBeenLastCalledWith(
       expect.objectContaining({ illustrationTextures: textures }),
     );
   });
@@ -357,16 +355,14 @@ describe("useRenderedMapScene", () => {
 
     rerender({ siblingReorderIndicator: indicator });
 
-    expect(mockedRenderMapScene).toHaveBeenCalledTimes(2);
-    expect(mockedRenderMapScene).toHaveBeenLastCalledWith(
-      runtime.app,
-      runtime.constructors,
+    expect(mockedUpdate).toHaveBeenCalledTimes(2);
+    expect(mockedUpdate).toHaveBeenLastCalledWith(
       expect.objectContaining({ siblingReorderSourceNodeId: 1, siblingReorderIndicator: indicator }),
     );
 
     rerender({ siblingReorderIndicator: indicator });
 
-    expect(mockedRenderMapScene).toHaveBeenCalledTimes(2);
+    expect(mockedUpdate).toHaveBeenCalledTimes(2);
   });
 
   it("taskProgress が変わると scene を再生成する", () => {
@@ -389,10 +385,8 @@ describe("useRenderedMapScene", () => {
 
     rerender({ taskProgress: withProgress });
 
-    expect(mockedRenderMapScene).toHaveBeenCalledTimes(2);
-    expect(mockedRenderMapScene).toHaveBeenLastCalledWith(
-      runtime.app,
-      runtime.constructors,
+    expect(mockedUpdate).toHaveBeenCalledTimes(2);
+    expect(mockedUpdate).toHaveBeenLastCalledWith(
       expect.objectContaining({ taskProgress: withProgress }),
     );
   });
@@ -415,10 +409,8 @@ describe("useRenderedMapScene", () => {
 
     rerender({ siblingReorderSourceNodeId: 1 });
 
-    expect(mockedRenderMapScene).toHaveBeenCalledTimes(2);
-    expect(mockedRenderMapScene).toHaveBeenLastCalledWith(
-      runtime.app,
-      runtime.constructors,
+    expect(mockedUpdate).toHaveBeenCalledTimes(2);
+    expect(mockedUpdate).toHaveBeenLastCalledWith(
       expect.objectContaining({ siblingReorderSourceNodeId: 1 }),
     );
   });
@@ -441,7 +433,7 @@ describe("useRenderedMapScene", () => {
           screenSize,
         }));
 
-        const passed = mockedRenderMapScene.mock.calls[0][2];
+        const passed = mockedUpdate.mock.calls[0][0];
         expect(passed).not.toHaveProperty("presenceNodeIds");
         expect(passed).not.toHaveProperty("presenceEdgeChildIds");
         expect(passed).not.toHaveProperty("presenceNodes");
@@ -465,7 +457,7 @@ describe("useRenderedMapScene", () => {
         screenSize: compactScreen,
       }));
 
-      const passed = mockedRenderMapScene.mock.calls[0][2];
+      const passed = mockedUpdate.mock.calls[0][0];
       // ノード 3 は画面外で cull。枝 3 は親が画面内のため線分×AABB で残る
       expect(passed.presenceNodeIds).toEqual(new Set([2]));
       expect(passed.presenceEdgeChildIds).toEqual([2, 3]);
@@ -495,7 +487,7 @@ describe("useRenderedMapScene", () => {
         screenSize,
       }));
 
-      const passed = mockedRenderMapScene.mock.calls[0][2];
+      const passed = mockedUpdate.mock.calls[0][0];
       expect(passed.presenceNodeIds).toEqual(new Set());
       expect(passed.presenceEdgeChildIds).toEqual([]);
       expect(passed.presenceNodes).toBe(options.nodes);
@@ -513,7 +505,7 @@ describe("useRenderedMapScene", () => {
         screenSize: compactScreen,
       }));
 
-      const passed = mockedRenderMapScene.mock.calls[0][2];
+      const passed = mockedUpdate.mock.calls[0][0];
       expect(passed.presenceNodeIds).toEqual(new Set([2]));
       expect(passed.presenceNodeIds!.has(3)).toBe(false);
     });
@@ -551,7 +543,7 @@ describe("useRenderedMapScene", () => {
         screenSize: compactScreen,
       }));
 
-      const passed = mockedRenderMapScene.mock.calls[0][2];
+      const passed = mockedUpdate.mock.calls[0][0];
       // 2: 両端内、3: 親内・子外 → 残る、11: 完全外 → 落ちる
       expect(passed.presenceEdgeChildIds).toEqual([2, 3]);
       expect(passed.presenceEdgeChildIds).not.toContain(11);
@@ -574,11 +566,11 @@ describe("useRenderedMapScene", () => {
         viewportRef,
         screenSize: compactScreen,
       }));
-      expect(mockedRenderMapScene.mock.calls[0][2].presenceNodeIds).toEqual(new Set([2, 3]));
-      expect(mockedRenderMapScene.mock.calls[0][2].presenceEdgeChildIds).toEqual([2, 3]);
+      expect(mockedUpdate.mock.calls[0][0].presenceNodeIds).toEqual(new Set([2, 3]));
+      expect(mockedUpdate.mock.calls[0][0].presenceEdgeChildIds).toEqual([2, 3]);
 
       setViewportCullingEnabled(true);
-      mockedRenderMapScene.mockClear();
+      mockedUpdate.mockClear();
       renderHook(() => useRenderedMapScene({
         runtime,
         options,
@@ -587,8 +579,8 @@ describe("useRenderedMapScene", () => {
         viewportRef,
         screenSize: null,
       }));
-      expect(mockedRenderMapScene.mock.calls[0][2].presenceNodeIds).toEqual(new Set([2, 3]));
-      expect(mockedRenderMapScene.mock.calls[0][2].presenceEdgeChildIds).toEqual([2, 3]);
+      expect(mockedUpdate.mock.calls[0][0].presenceNodeIds).toEqual(new Set([2, 3]));
+      expect(mockedUpdate.mock.calls[0][0].presenceEdgeChildIds).toEqual([2, 3]);
     });
 
     it("選択中 ID が presence のみでも required マージで presence 描画集合が膨らまない", () => {
@@ -605,7 +597,7 @@ describe("useRenderedMapScene", () => {
         screenSize: compactScreen,
       }));
 
-      const passed = mockedRenderMapScene.mock.calls[0][2];
+      const passed = mockedUpdate.mock.calls[0][0];
       expect(passed.presenceNodeIds!.has(3)).toBe(false);
       expect(passed.presenceNodeIds).toEqual(new Set([2]));
     });
@@ -626,8 +618,8 @@ describe("useRenderedMapScene", () => {
         { initialProps: { viewport: INITIAL_VIEWPORT } },
       );
 
-      expect(mockedRenderMapScene).toHaveBeenCalledTimes(1);
-      const first = mockedRenderMapScene.mock.calls[0][2];
+      expect(mockedUpdate).toHaveBeenCalledTimes(1);
+      const first = mockedUpdate.mock.calls[0][0];
       expect(first.presenceNodeIds).toEqual(new Set([2, 3]));
       expect(first.viewport.scale).toBe(1);
 
@@ -635,11 +627,8 @@ describe("useRenderedMapScene", () => {
       viewportRef.current = nextViewport;
       rerender({ viewport: nextViewport });
 
-      expect(mockedRenderMapScene).toHaveBeenCalledTimes(2);
-      const second = mockedRenderMapScene.mock.calls[1][2];
-      expect(second.presenceNodeIds).toEqual(new Set([2, 3]));
-      expect(second.viewport.scale).toBe(0.5);
-      // renderMapScene は viewport.scale から CONST/scale 半径を取る
+      expect(mockedUpdate).toHaveBeenCalledTimes(1);
+      expect(mockedUpdateViewport).toHaveBeenLastCalledWith(nextViewport);
     });
 
     it("presence が空のとき scale 変更では scene を再生成しない", () => {
@@ -660,8 +649,8 @@ describe("useRenderedMapScene", () => {
         { initialProps: { viewport: INITIAL_VIEWPORT } },
       );
 
-      expect(mockedRenderMapScene).toHaveBeenCalledTimes(1);
-      const first = mockedRenderMapScene.mock.calls[0][2];
+      expect(mockedUpdate).toHaveBeenCalledTimes(1);
+      const first = mockedUpdate.mock.calls[0][0];
       expect(first.presenceNodeIds).toEqual(new Set());
       expect(first.presenceEdgeChildIds).toEqual([]);
 
@@ -669,8 +658,8 @@ describe("useRenderedMapScene", () => {
       viewportRef.current = nextViewport;
       rerender({ viewport: nextViewport });
 
-      // transform のみ更新。空 presence では scale を identity に載せない
-      expect(mockedRenderMapScene).toHaveBeenCalledTimes(1);
+      // transform だけを更新する。
+      expect(mockedUpdate).toHaveBeenCalledTimes(1);
     });
 
     it("L-467: presence 導出は隣接 hook の useMemo であり render 本体で setState しない", () => {

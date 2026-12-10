@@ -1,6 +1,7 @@
 import {
   PRESENCE_MARKER_RADIUS_CONST,
   PRESENCE_MARKER_RADIUS_MIN,
+  projectMapPresenceMarkers,
   renderMapPresenceMarkers,
 } from "@/components/map/pixi/renderMapPresenceMarkers";
 import { createPixiTestHarness } from "../testing/pixiTestHarness";
@@ -20,12 +21,12 @@ describe("renderMapPresenceMarkers", () => {
       createTestNode({ id: 3, parentId: 1, x: 400, y: 0, width: 100, height: 60 }),
     ];
 
-    const { edges, markers } = renderMapPresenceMarkers(harness.constructors as never, {
+    const { edges, markers } = renderMapPresenceMarkers(harness.constructors as never, projectMapPresenceMarkers({
       nodes,
       presenceNodeIds: new Set([2, 3]),
       presenceEdgeChildIds: [],
       scale: 1,
-    });
+    }));
 
     expect(edges.eventMode).toBe("none");
     expect(markers.eventMode).toBe("none");
@@ -56,12 +57,12 @@ describe("renderMapPresenceMarkers", () => {
     const parent = createTestNode({ id: 1, parentId: null, x: 0, y: 0, width: 100, height: 60 });
     const child = createTestNode({ id: 2, parentId: 1, x: 200, y: 40, width: 100, height: 60 });
 
-    const { edges, markers } = renderMapPresenceMarkers(harness.constructors as never, {
+    const { edges, markers } = renderMapPresenceMarkers(harness.constructors as never, projectMapPresenceMarkers({
       nodes: [parent, child],
       presenceNodeIds: new Set([2]),
       presenceEdgeChildIds: [2],
       scale: 1,
-    });
+    }));
 
     // edge 先・marker 後（線が点を覆わない）
     expect(harness.Graphics).toHaveBeenCalledTimes(2);
@@ -81,12 +82,12 @@ describe("renderMapPresenceMarkers", () => {
     const node = createTestNode({ id: 10, parentId: null, x: 10, y: 20, width: 80, height: 40 });
     const smallScale = 0.05;
 
-    renderMapPresenceMarkers(harness.constructors as never, {
+    renderMapPresenceMarkers(harness.constructors as never, projectMapPresenceMarkers({
       nodes: [node],
       presenceNodeIds: new Set([10]),
       presenceEdgeChildIds: [],
       scale: smallScale,
-    });
+    }));
 
     const radius = harness.Graphics.mock.results[0].value.circle.mock.calls[0][2] as number;
     expect(radius).toBe(presenceRadius(smallScale));
@@ -102,12 +103,12 @@ describe("renderMapPresenceMarkers", () => {
     // display 座標（投影後）
     const display = createTestNode({ id: 5, parentId: null, x: 300, y: 150, width: 100, height: 60 });
 
-    renderMapPresenceMarkers(harness.constructors as never, {
+    renderMapPresenceMarkers(harness.constructors as never, projectMapPresenceMarkers({
       nodes: [display],
       presenceNodeIds: new Set([5]),
       presenceEdgeChildIds: [],
       scale: 1,
-    });
+    }));
 
     const [cx, cy] = harness.Graphics.mock.results[0].value.circle.mock.calls[0] as [
       number,
@@ -124,12 +125,12 @@ describe("renderMapPresenceMarkers", () => {
     const harness = createPixiTestHarness();
     const orphan = createTestNode({ id: 2, parentId: 99, x: 50, y: 50, width: 100, height: 60 });
 
-    renderMapPresenceMarkers(harness.constructors as never, {
+    renderMapPresenceMarkers(harness.constructors as never, projectMapPresenceMarkers({
       nodes: [orphan],
       presenceNodeIds: new Set([2, 999]),
       presenceEdgeChildIds: [2, 888],
       scale: 1,
-    });
+    }));
 
     // id 2 の円のみ。999 欠落、edge は親 99 欠落・888 欠落
     expect(harness.Graphics).toHaveBeenCalledTimes(1);
