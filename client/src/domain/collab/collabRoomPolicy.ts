@@ -33,6 +33,13 @@ export const COLLAB_MAX_END_UPDATE_BYTES = (2 * 1024 + 512) * 1024;
 /** awareness 更新のレート制限（接続あたり） */
 export const COLLAB_AWARENESS_UPDATE_LIMIT = { limit: 20, windowMs: 1_000 } as const;
 
+/**
+ * ローカルの awareness を送る最小の間隔。Worker は COLLAB_AWARENESS_UPDATE_LIMIT を
+ * 接続あたりで数え、同じユーザーの 2 タブがそれぞれ送るので、通常送信を 8 通ずつ
+ * （窓の先頭でも送れるので 1 秒 / 125ms の切り上げ）に収め、終了時の送信に各タブ 2 通分を残す。
+ */
+export const COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS = 125;
+
 /** 文書または 1 通が Worker の上限を超えたときの WS close コード。再接続しない */
 export const COLLAB_CLOSE_TOO_LARGE = 4413;
 

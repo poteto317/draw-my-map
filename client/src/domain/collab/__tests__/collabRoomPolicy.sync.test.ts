@@ -10,6 +10,7 @@ import {
   COLLAB_CLOSE_TOO_LARGE,
   COLLAB_DOC_UPDATE_LIMIT,
   COLLAB_EMPTY_ROOM_TTL_MS,
+  COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS,
   COLLAB_MAX_END_UPDATE_BYTES,
 } from "@/domain/collab/collabRoomPolicy";
 import { COLLAB_MAX_CONNECTIONS } from "@/server/collab/collabRoomClient";
@@ -24,6 +25,14 @@ describe("collabRoomPolicy sync with collab-worker", () => {
     );
     expect(COLLAB_RECONNECT_GRACE_MS).toBe(readCollabWorkerConstant("COLLAB_RECONNECT_GRACE_MS"));
     expect(COLLAB_MAX_CONNECTIONS).toBe(readCollabWorkerConstant("COLLAB_MAX_CONNECTIONS"));
+  });
+
+  it("awareness の送信間隔は、2 タブ分の通常送信と終了時の送信を接続あたりの上限内に収める", () => {
+    // 各タブの通常送信（窓の先頭でも送れるので切り上げ）と、各タブ 2 通分の余裕を足して上限以下
+    const perTab = Math.ceil(
+      COLLAB_AWARENESS_UPDATE_LIMIT.windowMs / COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS,
+    );
+    expect(perTab * 2 + 2 * 2).toBeLessThanOrEqual(COLLAB_AWARENESS_UPDATE_LIMIT.limit);
   });
 
   it("終了 update のバイト上限が Worker と一致する", () => {
