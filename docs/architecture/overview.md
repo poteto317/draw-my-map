@@ -1047,7 +1047,7 @@ sequenceDiagram
     LayoutState-->>UseNodes: setNodes(nextNodes)
     UseNodes-->>Stage: 新しい nodes プロパティを渡す
     Stage->>PixiScene: 依存配列 (nodes) の変化を検知
-    PixiScene->>PixiScene: renderMapScene(app, constructors, options)
+    PixiScene->>PixiScene: renderer.update(options)（createMapSceneRenderer で実行時ごとに 1 回作った保持レンダラー）
     PixiScene->>User: WebGL Canvas に新ノードを描画反映
 ```
 
@@ -1112,7 +1112,7 @@ Draw My Map では、レイヤードアーキテクチャの利点を最大限�
 Pixi.js は WebGL / Canvas コンテキストを必要とするため、通常の Node.js / jsdom 環境ではそのまま初期化できません。Draw My Map ではテストの粒度に応じて **3 種類の専用テストハーネス**、**ツリー編集ショートカットの target の補助**と **共通テストヘルパー**を明確に使い分けています。
 
 #### 1. Pixi シーン描画単体テスト用ハーネス (`src/components/map/pixi/testing/pixiTestHarness.ts`)
-- **役割**: `renderMapScene`、`renderMapNodes`、`renderMapEdges`（いずれも保持レイヤーを 1 回だけ更新する一括描画の入口）など、`src/components/map/pixi/` 内の描画関数を React コンポーネントから切り離して単体検証するための軽量スタブハーネス（`createPixiTestHarness`）です。
+- **役割**: `createMapSceneRenderer`（保持レンダラーを作る入口）、`renderMapNodes`、`renderMapEdges`（いずれも保持レイヤーを 1 回だけ更新する一括描画のラッパー）など、`src/components/map/pixi/` 内の描画関数を React コンポーネントから切り離して単体検証するための軽量スタブハーネス（`createPixiTestHarness`）です。
 - **提供するモック**: `stage`（`removeChildren`, `addChild`）および Pixi コンストラクタ群（`Graphics`, `Text`, `Container`, `Sprite`, `Texture`）の Jest モックを提供し、`containers` や `containerHandlers` 配列を通じて矩形・ベジェ曲線描画、テキスト・スプライト配置、ノード別ポインタハンドラ登録（`on("pointerdown", ...)`）を直接検証します。
 
 #### 2. `MapStage` 統合テスト用ランタイム (`src/components/map/testing/mapStageTestRuntime.tsx`)
