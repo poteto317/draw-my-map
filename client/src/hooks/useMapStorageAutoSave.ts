@@ -71,25 +71,52 @@ function isSameSaveTarget(left: MapSaveTarget, right: MapSaveTarget): boolean {
 type ForcedSave = {
   snapshot: string;
   baseRevision: number;
-  /** 要求時点の世代を一度見たら true。その後の世代はライブのスナップショットへ譲る */
+  /** 要求世代を一度見たら true。見たあとの別世代では文字列を捨てる */
   anchored: boolean;
+};
+
+type ForcedSaveWatch = {
+  force: ForcedSave | null;
+  /** 印に通した最後の世代 */
+  seenRevision: number;
 };
 
 function forcedStamp(force: ForcedSave | null): string | null {
   return force?.snapshot ?? null;
 }
 
-/**
- * 明示要求の文字列を、次の 1 世代までは維持し、それを超えた世代では捨てる。
- * 1 世代を超える飛びは付け替えない。引数は変えず、次の印を返す。
- */
-export function noteForcedRevision(force: ForcedSave | null, revision: number): ForcedSave | null {
+/** 印だけの遷移。見た世代の記録は observeForcedSave が持つ */
+function noteForcedRevision(force: ForcedSave | null, revision: number): ForcedSave | null {
   if (!force) return null;
   if (revision === force.baseRevision) {
     return force.anchored ? force : { ...force, anchored: true };
   }
   if (force.anchored || revision !== force.baseRevision + 1) return null;
   return { snapshot: force.snapshot, baseRevision: revision, anchored: true };
+}
+
+/**
+ * 見た世代を記録し、強制保存の次の印を返す。引数の印は書き換えない。
+ *
+ * - 要求世代を見たら印を付けるだけ（文字列は残す）
+ * - 印が付いたあと別の世代を見たら捨てる
+ * - 印が付く前に、要求世代を見ないまま +1 だけ進んだときだけ付け替えて残す
+ * - それより大きい飛びは捨てる
+ *
+ * `"skip"`（書かないあいだ）は、記録済みの世代をもう一度渡しても印を進めない。
+ * 同じ世代に置かれた要求はここでは見ない。続く +1 だけは文字列が残る。
+ * `"see"`（書くとき）は、同じ世代でも要求世代を見る。続く別の世代では印を捨てる。
+ */
+export function observeForcedSave(
+  watch: ForcedSaveWatch,
+  revision: number,
+  sight: "skip" | "see",
+): ForcedSaveWatch {
+  if (sight === "skip" && watch.seenRevision === revision) return watch;
+  return {
+    seenRevision: revision,
+    force: noteForcedRevision(watch.force, revision),
+  };
 }
 
 export function useMapStorageAutoSave({
@@ -127,13 +154,14 @@ export function useMapStorageAutoSave({
   const confirmedRevisionRef = useRef<number | null>(null);
   const hasSaveFailureRef = useRef(false);
   const hasSavedBodyThisMountRef = useRef(false);
-  const forcedSnapshotRef = useRef<ForcedSave | null>(null);
+  const forcedWatchRef = useRef<ForcedSaveWatch>({
+    force: null,
+    seenRevision: contentRevision,
+  });
   const forceGenerationRef = useRef(0);
   const pendingTimerRef = useRef<number | null>(null);
   const reservedSaveRef = useRef<ReservedSave | null>(null);
   const seenRevisionRef = useRef<number | null>(null);
-  /** 書かないあいだに通した世代。同じ世代の再実行では印を消費しない */
-  const notedContentRevisionRef = useRef(contentRevision);
   const saveTargetRef = useRef(saveTarget);
   const writeBodyRef = useRef(writeBody);
   const publishNoticeRef = useRef(publishNotice);
@@ -226,12 +254,14 @@ export function useMapStorageAutoSave({
       hasSavedBodyThisMountRef.current = true;
       confirmedRevisionRef.current = writtenRevision;
       // 成功した書込より後の明示要求だけを残す。古い要求は新しい編集の保存で置換される。
-      if (forceGenerationRef.current === forceGeneration) forcedSnapshotRef.current = null;
+      if (forceGenerationRef.current === forceGeneration) {
+        forcedWatchRef.current = { ...forcedWatchRef.current, force: null };
+      }
       hasSaveFailureRef.current = false;
       clearSaveFailureNoticeRef.current();
       setStatusEvidence({
         confirmedContentRevision: writtenRevision,
-        forcedSnapshot: forcedStamp(forcedSnapshotRef.current),
+        forcedSnapshot: forcedStamp(forcedWatchRef.current.force),
         hasSaveFailure: false,
       });
       publishConfirmed(writtenRevision);
@@ -255,7 +285,7 @@ export function useMapStorageAutoSave({
       && contentRevision === lastPersistedRevisionRef.current
     ) {
       // 保存済み世代へ戻ったら、別文字列向けの明示要求は書かない
-      forcedSnapshotRef.current = null;
+      forcedWatchRef.current = { ...forcedWatchRef.current, force: null };
       if (
         confirmedRevisionRef.current !== null
         && contentRevision === confirmedRevisionRef.current
@@ -290,9 +320,9 @@ export function useMapStorageAutoSave({
     const forceGeneration = forceGenerationRef.current;
     // 書込開始後に進んだ世代は confirmed にしない（L-861）
     const writtenRevision = getContentRevisionRef.current();
-    forcedSnapshotRef.current = noteForcedRevision(forcedSnapshotRef.current, writtenRevision);
-    const forced = forcedSnapshotRef.current;
-    const snapshot = forced ? forced.snapshot : getDocumentSnapshotRef.current();
+    const force = noteForcedRevision(forcedWatchRef.current.force, writtenRevision);
+    forcedWatchRef.current = { ...forcedWatchRef.current, force };
+    const snapshot = force ? force.snapshot : getDocumentSnapshotRef.current();
     const written = write(snapshot);
     return handleWriteResultRef.current(written, forceGeneration, writtenRevision);
   }, []);
@@ -307,17 +337,13 @@ export function useMapStorageAutoSave({
         window.clearTimeout(pendingTimerRef.current);
         pendingTimerRef.current = null;
       }
-      // 競合中なども世代の変化だけは印に通す。書かない。1 世代を超えたらここで捨てる。
-      if (notedContentRevisionRef.current !== contentRevision) {
-        forcedSnapshotRef.current = noteForcedRevision(forcedSnapshotRef.current, contentRevision);
-        notedContentRevisionRef.current = contentRevision;
-      }
+      // 書かない。同じ世代は印を進めず、世代が変わったときだけ寿命を進める。
+      forcedWatchRef.current = observeForcedSave(forcedWatchRef.current, contentRevision, "skip");
       return;
     }
 
-    notedContentRevisionRef.current = contentRevision;
-    forcedSnapshotRef.current = noteForcedRevision(forcedSnapshotRef.current, contentRevision);
-    const mustForce = forcedSnapshotRef.current !== null;
+    forcedWatchRef.current = observeForcedSave(forcedWatchRef.current, contentRevision, "see");
+    const mustForce = forcedWatchRef.current.force !== null;
     if (!mustForce && contentRevision === lastPersistedRevisionRef.current) return;
 
     const reserved: ReservedSave = {
@@ -358,10 +384,13 @@ export function useMapStorageAutoSave({
   const requestSnapshotSave = useCallback((snapshot: string) => {
     if (!resolveLocalSaveEnabled()) return;
     forceGenerationRef.current += 1;
-    forcedSnapshotRef.current = {
-      snapshot,
-      baseRevision: getContentRevisionRef.current(),
-      anchored: false,
+    forcedWatchRef.current = {
+      seenRevision: forcedWatchRef.current.seenRevision,
+      force: {
+        snapshot,
+        baseRevision: getContentRevisionRef.current(),
+        anchored: false,
+      },
     };
     setStatusEvidence((previous) => ({ ...previous, forcedSnapshot: snapshot }));
     setSaveRequestRevision((revision) => revision + 1);
@@ -400,8 +429,9 @@ export function useMapStorageAutoSave({
     const reserved = reservedSaveRef.current;
     const write = reserved?.writeBody ?? writeBodyRef.current;
     const revisionNow = getContentRevisionRef.current();
-    forcedSnapshotRef.current = noteForcedRevision(forcedSnapshotRef.current, revisionNow);
-    const mustForce = forcedSnapshotRef.current !== null;
+    const force = noteForcedRevision(forcedWatchRef.current.force, revisionNow);
+    forcedWatchRef.current = { ...forcedWatchRef.current, force };
+    const mustForce = force !== null;
     if (!mustForce && getContentRevisionRef.current() === lastPersistedRevisionRef.current) {
       return { status: "unchanged" };
     }
@@ -418,7 +448,7 @@ export function useMapStorageAutoSave({
     baselineInitializedRef.current = true;
     lastPersistedRevisionRef.current = revision;
     confirmedRevisionRef.current = revision;
-    forcedSnapshotRef.current = null;
+    forcedWatchRef.current = { ...forcedWatchRef.current, force: null };
     hasSaveFailureRef.current = false;
     setStatusEvidence({
       confirmedContentRevision: revision,
