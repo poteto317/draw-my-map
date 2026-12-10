@@ -362,7 +362,7 @@ export function useMapEditorCollab(
           refreshAwarenessUi(document);
         },
       });
-      // status を active にする前に代入する（理由は useCollabAwarenessThrottle のコメントと、useMapEditorCollab.test.tsx の「active 直後に 1 回だけ送り」で固定）。
+      // runtimeRef.current は status を active にするより先に代入する。詳細は useCollabAwarenessThrottle のコメント。
       runtimeRef.current = { sessionId, role, ws, document, reconnectingSince: null };
       setCollabSession({ status: "connecting" });
       setParticipants([]);
