@@ -21,6 +21,8 @@ export const RELOAD_CONFIRM_TITLE = "最新の内容を読み込む";
 export const RELOAD_CONFIRM_ACTION_LABEL = "最新の内容を読み込む";
 export const RELOAD_CONFIRM_CANCEL_LABEL = "キャンセル";
 export const RELOAD_SUCCESS_MESSAGE = "別タブの最新内容を読み込みました。";
+export const RELOAD_NOT_APPLIED_MESSAGE =
+  "読み込みを反映できませんでした。操作を終えてから、もう一度読み込んでください。";
 
 // 3.3 節: 競合中の操作拒否・中断通知メッセージ
 export const CONFLICT_SWITCH_MAP_REJECTED_MESSAGE =
@@ -56,6 +58,10 @@ export function externalUpdateNotice(): OperationNotice {
 
 export function conflictReloadSuccessNotice(): OperationNotice {
   return status(RELOAD_SUCCESS_MESSAGE);
+}
+
+export function conflictReloadNotAppliedNotice(): OperationNotice {
+  return error(RELOAD_NOT_APPLIED_MESSAGE);
 }
 
 export function conflictSwitchMapRejectedNotice(): OperationNotice {
