@@ -51,7 +51,7 @@ describe("useMapHistory", () => {
     });
     rerender();
 
-    for (const key of ["getPresent", "commit", "preview", "beginGroup", "reset", "undo", "redo"] as const) {
+    for (const key of ["getPresent", "getContentRevision", "commit", "preview", "beginGroup", "reset", "undo", "redo"] as const) {
       expect(result.current[key]).toBe(first[key]);
     }
   });
@@ -248,5 +248,202 @@ describe("useMapHistory", () => {
       result.current.undo();
     });
     expect(result.current.present).toEqual(b);
+  });
+
+  describe("contentRevision と onContentCommitted", () => {
+    it("getContentRevision は apply 内の ref を同期で読み、描画中の値は追いつかない", () => {
+      let duringCommit = { getter: -1, rendered: -1, present: state("unset") };
+      const { result } = renderHook(() => useMapHistory(a, {
+        onContentCommitted: () => {
+          duringCommit = {
+            getter: result.current.getContentRevision(),
+            rendered: result.current.contentRevision,
+            present: result.current.getPresent(),
+          };
+        },
+      }));
+      const initial = result.current.contentRevision;
+
+      act(() => {
+        result.current.commit(b);
+        expect(result.current.getContentRevision()).toBe(initial + 1);
+        expect(result.current.getPresent()).toEqual(b);
+      });
+
+      expect(duringCommit.getter).toBe(initial + 1);
+      expect(duringCommit.rendered).toBe(initial);
+      expect(duringCommit.present).toEqual(b);
+      expect(result.current.contentRevision).toBe(initial + 1);
+      expect(result.current.getContentRevision()).toBe(initial + 1);
+    });
+
+    it("グループ中の preview では呼ばず、finish は present 不変でも 1 回だけ呼ぶ", () => {
+      const onContentCommitted = jest.fn();
+      const { result } = renderHook(() => useMapHistory(a, { onContentCommitted }));
+      const initial = result.current.getContentRevision();
+
+      act(() => {
+        const lease = result.current.beginGroup();
+        expect(result.current.preview(b)).toBe(true);
+        expect(result.current.getContentRevision()).toBe(initial + 1);
+        expect(onContentCommitted).not.toHaveBeenCalled();
+        result.current.preview(c);
+        expect(result.current.getContentRevision()).toBe(initial + 2);
+        lease.finish();
+        expect(result.current.getContentRevision()).toBe(initial + 2);
+        expect(result.current.getPresent()).toEqual(c);
+      });
+
+      expect(onContentCommitted).toHaveBeenCalledTimes(1);
+    });
+
+    it("変更のない finish では onContentCommitted を呼ばない", () => {
+      const onContentCommitted = jest.fn();
+      const { result } = renderHook(() => useMapHistory(a, { onContentCommitted }));
+      const initial = result.current.getContentRevision();
+
+      act(() => {
+        const lease = result.current.beginGroup();
+        result.current.preview(b);
+        result.current.preview(a);
+        lease.finish();
+      });
+
+      expect(onContentCommitted).not.toHaveBeenCalled();
+      expect(result.current.canUndo).toBe(false);
+      expect(result.current.getContentRevision()).toBe(initial + 2);
+      expect(result.current.getPresent()).toEqual(a);
+    });
+
+    it("グループ外の preview / undo / redo は各 1 回呼び、revision も進む", () => {
+      const onContentCommitted = jest.fn();
+      const { result } = renderHook(() => useMapHistory(a, { onContentCommitted }));
+      const initial = result.current.getContentRevision();
+
+      act(() => {
+        expect(result.current.preview(b)).toBe(true);
+      });
+      expect(onContentCommitted).toHaveBeenCalledTimes(1);
+      expect(result.current.getContentRevision()).toBe(initial + 1);
+
+      act(() => {
+        result.current.undo();
+      });
+      expect(onContentCommitted).toHaveBeenCalledTimes(2);
+      expect(result.current.getPresent()).toEqual(a);
+      expect(result.current.getContentRevision()).toBe(initial + 2);
+
+      act(() => {
+        result.current.redo();
+      });
+      expect(onContentCommitted).toHaveBeenCalledTimes(3);
+      expect(result.current.getPresent()).toEqual(b);
+      expect(result.current.getContentRevision()).toBe(initial + 3);
+    });
+
+    it("等価な commit では revision も onContentCommitted も増えない", () => {
+      const onContentCommitted = jest.fn();
+      const { result } = renderHook(() => useMapHistory(a, { onContentCommitted }));
+      const initial = result.current.getContentRevision();
+
+      act(() => {
+        expect(result.current.commit(state("a"))).toBe(false);
+      });
+
+      expect(onContentCommitted).not.toHaveBeenCalled();
+      expect(result.current.getContentRevision()).toBe(initial);
+    });
+
+    it("beginGroup が前グループを finish するとき 1 回呼ぶ", () => {
+      const onContentCommitted = jest.fn();
+      const { result } = renderHook(() => useMapHistory(a, { onContentCommitted }));
+      const initial = result.current.getContentRevision();
+
+      act(() => {
+        const first = result.current.beginGroup();
+        result.current.preview(b);
+        expect(onContentCommitted).not.toHaveBeenCalled();
+        const second = result.current.beginGroup();
+        expect(first.isActive()).toBe(false);
+        expect(second.isActive()).toBe(true);
+        expect(result.current.getContentRevision()).toBe(initial + 1);
+        expect(result.current.getPresent()).toEqual(b);
+      });
+
+      expect(onContentCommitted).toHaveBeenCalledTimes(1);
+    });
+
+    it("グループを閉じる commit と、進行中グループの undo は確定を 1 回だけ知らせる", () => {
+      const onContentCommitted = jest.fn();
+      const { result } = renderHook(() => useMapHistory(a, { onContentCommitted }));
+      const initial = result.current.getContentRevision();
+
+      act(() => {
+        result.current.beginGroup();
+        result.current.preview(b);
+        result.current.commit(c);
+      });
+      expect(onContentCommitted).toHaveBeenCalledTimes(1);
+      expect(result.current.getPresent()).toEqual(c);
+      expect(result.current.getContentRevision()).toBe(initial + 2);
+
+      onContentCommitted.mockClear();
+      const revision = result.current.getContentRevision();
+      act(() => {
+        result.current.beginGroup();
+        result.current.preview(d);
+        result.current.undo();
+      });
+      expect(onContentCommitted).toHaveBeenCalledTimes(1);
+      expect(result.current.getPresent()).toEqual(c);
+      expect(result.current.getContentRevision()).toBe(revision + 2);
+    });
+
+    it("cancel と reset では呼ばず、reset は直前番号+1", () => {
+      const onContentCommitted = jest.fn();
+      const { result } = renderHook(() => useMapHistory(a, { onContentCommitted }));
+      const initial = result.current.getContentRevision();
+
+      act(() => {
+        const lease = result.current.beginGroup();
+        result.current.preview(b);
+        lease.cancel();
+      });
+      expect(onContentCommitted).not.toHaveBeenCalled();
+      expect(result.current.getPresent()).toEqual(a);
+      expect(result.current.getContentRevision()).toBe(initial + 2);
+
+      act(() => {
+        result.current.commit(b);
+      });
+      expect(onContentCommitted).toHaveBeenCalledTimes(1);
+      const afterCommit = result.current.getContentRevision();
+
+      act(() => {
+        result.current.reset(c);
+      });
+      expect(onContentCommitted).toHaveBeenCalledTimes(1);
+      expect(result.current.getContentRevision()).toBe(afterCommit + 1);
+      expect(result.current.contentRevision).toBe(afterCommit + 1);
+      expect(result.current.getPresent()).toEqual(c);
+      expect(result.current.canUndo).toBe(false);
+    });
+
+    it("onContentCommitted の差し替えは次の確定から使う", () => {
+      const first = jest.fn();
+      const second = jest.fn();
+      const { result, rerender } = renderHook(
+        ({ cb }: { cb: () => void }) => useMapHistory(a, { onContentCommitted: cb }),
+        { initialProps: { cb: first } },
+      );
+
+      rerender({ cb: second });
+      act(() => {
+        result.current.commit(b);
+      });
+
+      expect(first).not.toHaveBeenCalled();
+      expect(second).toHaveBeenCalledTimes(1);
+    });
   });
 });

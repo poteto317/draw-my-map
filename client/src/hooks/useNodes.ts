@@ -439,9 +439,13 @@ type UseNodesReturn = {
   isNodeResizeInProgress: () => boolean;
   /** 確定済みの最新状態（UI 下書きを除く）。音声メモ追記など非構造更新の判定に使う */
   getCurrentState: () => NodeMapState;
+  /** 編集内容の世代。描画用。同期読みは getContentRevision */
+  contentRevision: number;
+  /** apply 内で更新した世代を同期で読む */
+  getContentRevision: () => number;
 };
 
-export function useNodes(): UseNodesReturn {
+export function useNodes(options?: { onContentCommitted?: () => void }): UseNodesReturn {
   const [selection, setSelection] = useState<NodeSelectionState>(() => clearSelectionState());
   const [documentRevision, setDocumentRevision] = useState(0);
   // 採番器はマウントの間ずっと同じものを使う（Undo で消えたノードの ID も以後は再利用しないため）
@@ -457,7 +461,9 @@ export function useNodes(): UseNodesReturn {
     groups,
     tour,
     learn,
+    contentRevision,
     getCurrentState,
+    getContentRevision,
     applyNonStructuralChange: applyNonStructuralChangeRaw,
     applyNonStructuralPreview: applyNonStructuralPreviewRaw,
     applyManualMove: applyManualMoveRaw,
@@ -476,7 +482,7 @@ export function useNodes(): UseNodesReturn {
     undo: undoLayout,
     redo: redoLayout,
     beginMoveHistory,
-  } = useNodeLayoutState();
+  } = useNodeLayoutState(options);
 
   const selectedNodeId = selection.primaryId;
   const selectedNodeIds = useMemo(
@@ -1516,5 +1522,7 @@ export function useNodes(): UseNodesReturn {
     cancelNodeResize,
     isNodeResizeInProgress,
     getCurrentState,
+    contentRevision,
+    getContentRevision,
   };
 }

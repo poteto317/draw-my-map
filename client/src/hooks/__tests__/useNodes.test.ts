@@ -40,6 +40,29 @@ describe("useNodes", () => {
     expect(result.current.selectedNodeId).toBeNull();
   });
 
+  it("getContentRevision と onContentCommitted を公開する", () => {
+    const onContentCommitted = jest.fn();
+    const { result } = renderHook(() => useNodes({ onContentCommitted }));
+    const initial = result.current.getContentRevision();
+
+    act(() => {
+      result.current.addNode(10, 20);
+    });
+
+    expect(onContentCommitted).toHaveBeenCalledTimes(1);
+    expect(result.current.getContentRevision()).toBe(initial + 1);
+    expect(result.current.contentRevision).toBe(initial + 1);
+
+    onContentCommitted.mockClear();
+    const committed = result.current.getContentRevision();
+    act(() => {
+      result.current.replaceMap({ layoutMode: "manual", nodes: [] });
+    });
+
+    expect(onContentCommitted).not.toHaveBeenCalled();
+    expect(result.current.getContentRevision()).toBe(committed + 1);
+  });
+
   it("インポートで全ノード・モードを座標維持で置き換え選択を解除する", () => {
     const { result } = renderHook(() => useNodes());
     const document = importedMap();

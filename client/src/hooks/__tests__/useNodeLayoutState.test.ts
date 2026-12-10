@@ -30,6 +30,24 @@ describe("useNodeLayoutState", () => {
     expect(result.current.layoutMode).toBe("manual");
   });
 
+  it("getContentRevision と onContentCommitted を履歴へ渡す", () => {
+    const onContentCommitted = jest.fn();
+    const { result } = renderHook(() => useNodeLayoutState({ onContentCommitted }));
+    const initial = result.current.getContentRevision();
+
+    act(() => {
+      const lease = result.current.beginMoveHistory();
+      expect(result.current.applyManualMove(() => [node(1, null, 12, 34)])).toBe(true);
+      expect(result.current.getContentRevision()).toBe(initial + 1);
+      expect(onContentCommitted).not.toHaveBeenCalled();
+      lease.finish();
+    });
+
+    expect(onContentCommitted).toHaveBeenCalledTimes(1);
+    expect(result.current.contentRevision).toBe(initial + 1);
+    expect(result.current.getContentRevision()).toBe(initial + 1);
+  });
+
   it("検証済みノードとモードを座標維持したまま置き換える", () => {
     const { result } = renderHook(() => useNodeLayoutState());
     const imported = [node(10, null, 900, 800), node(11, 10, 15, 25)];
