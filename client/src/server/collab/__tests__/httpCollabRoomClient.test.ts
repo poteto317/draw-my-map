@@ -74,6 +74,29 @@ describe("httpCollabRoomClient", () => {
     });
   });
 
+  it("終了 update は認証付き POST で送り、旧 Worker の 404 でも GET に切り替えない", async () => {
+    const fetchImpl = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockResolvedValue(new Response(null, { status: 404 }));
+    const client = createHttpCollabRoomClient({
+      origin: "https://collab.example.test",
+      serviceSecret: "svc",
+      fetchImpl,
+    });
+    const bytes = Uint8Array.of(0, 255, 128);
+
+    await expect(client.exportYjsUpdate("s1", bytes)).resolves.toEqual({
+      ok: false, reason: "export-failed",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0];
+    const request = new Request(url, init);
+    expect(request.url).toBe("https://collab.example.test/rooms/s1/export");
+    expect(request.method).toBe("POST");
+    expect(request.headers.get("authorization")).toBe("Bearer svc");
+    expect(request.headers.get("content-type")).toBe("application/octet-stream");
+    expect(new Uint8Array(await request.arrayBuffer())).toEqual(bytes);
+  });
+
   it("getConnectionCount を返す", async () => {
     const client = createHttpCollabRoomClient({
       origin: "https://collab.example.test",

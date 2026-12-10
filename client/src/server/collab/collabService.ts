@@ -274,6 +274,7 @@ export function createCollabService(deps: CollabServiceDeps) {
     async endSession(
       session: ShareSession,
       sessionId: string,
+      update?: Uint8Array,
     ): Promise<ShareResult<CollabSessionEndValue>> {
       const owner = requireOwner(session);
       if (!owner.ok) return owner;
@@ -288,7 +289,7 @@ export function createCollabService(deps: CollabServiceDeps) {
         }
 
         // L-003: 先に DO export 確定。失敗なら active のまま
-        const exported = await room.exportYjsUpdate(sessionId);
+        const exported = await room.exportYjsUpdate(sessionId, update);
         if (!exported.ok) {
           return { ok: false, reason: exported.reason };
         }
@@ -298,21 +299,22 @@ export function createCollabService(deps: CollabServiceDeps) {
           return documentJson;
         }
 
-        const r2Key = artifactR2Key(sessionId);
+        // 同じ room を別タブで終了しても、先に参照が確定した成果物を書き換えない。
+        const r2Key = `collab/${sessionId}/end-${defaultId()}.ydoc`;
         await store.putArtifact(r2Key, exported.value);
-        const endedAt = nowIso();
-        await store.updateStatus(sessionId, "ended", {
-          endedAt,
-          artifactR2Key: r2Key,
-        });
+        // 条件更新が例外を返した場合は適用済みの可能性があるので、成果物を消さない。
+        const completed = await store.completeSession(sessionId, nowIso(), r2Key);
+        if (!completed) {
+          await store.deleteArtifact(r2Key).catch(() => undefined);
+          return { ok: false, reason: "not-found" };
+        }
 
-        // 仕様: 成功後に DO destroy。失敗なら end 全体を失敗とし status を戻す（再試行可）
+        // 仕様: 成功後に DO destroy。失敗なら自分の成果物を参照している状態だけ戻す。
         const destroyed = await room.destroy(sessionId);
         if (!destroyed.ok) {
-          await store.updateStatus(sessionId, "active", {
-            endedAt: null,
-            artifactR2Key: null,
-          });
+          if (await store.reopenEndedSession(sessionId, r2Key)) {
+            await store.deleteArtifact(r2Key).catch(() => undefined);
+          }
           return { ok: false, reason: "destroy-failed" };
         }
 
@@ -407,10 +409,14 @@ export function createCollabService(deps: CollabServiceDeps) {
 
         const r2Key = row.artifactR2Key ?? artifactR2Key(sessionId);
         await store.putArtifact(r2Key, yjsUpdate);
-        await store.updateStatus(sessionId, "ended", {
-          endedAt: row.endedAt ?? nowIso(),
-          artifactR2Key: r2Key,
-        });
+        // 並行する所有者の終了が先に成立した場合、その成果物への参照を保つ。
+        const completed = await store.completeSession(sessionId, row.endedAt ?? nowIso(), r2Key, true);
+        if (!completed) {
+          const current = await store.getSession(sessionId);
+          if (current?.status !== "ended" || current.artifactR2Key === null) {
+            return { ok: false, reason: "not-found" };
+          }
+        }
         return { ok: true, value: undefined };
       } catch {
         return { ok: false, reason: "storage-error" };

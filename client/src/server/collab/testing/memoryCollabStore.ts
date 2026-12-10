@@ -66,6 +66,22 @@ export function createMemoryCollabStore(): CollabStore {
           patch.artifactR2Key !== undefined ? patch.artifactR2Key : current.artifactR2Key,
       });
     },
+    async completeSession(id, endedAt, artifactR2Key, allowMissingArtifact = false) {
+      const current = sessions.get(id);
+      if (!current) return false;
+      const missingArtifact = current.status === "ended" && current.artifactR2Key === null;
+      if (current.status !== "active" && !(allowMissingArtifact && missingArtifact)) return false;
+      sessions.set(id, { ...current, status: "ended", endedAt, artifactR2Key });
+      return true;
+    },
+    async reopenEndedSession(id, artifactR2Key) {
+      const current = sessions.get(id);
+      if (!current || current.status !== "ended" || current.artifactR2Key !== artifactR2Key) {
+        return false;
+      }
+      sessions.set(id, { ...current, status: "active", endedAt: null, artifactR2Key: null });
+      return true;
+    },
     async addParticipant(row) {
       const key = participantKey(row.sessionId, row.userId);
       if (participants.has(key)) return;
@@ -85,6 +101,9 @@ export function createMemoryCollabStore(): CollabStore {
     },
     async putArtifact(r2Key, body) {
       artifacts.set(r2Key, body);
+    },
+    async deleteArtifact(r2Key) {
+      artifacts.delete(r2Key);
     },
     async getArtifact(r2Key) {
       return artifacts.get(r2Key) ?? null;

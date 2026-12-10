@@ -8,15 +8,20 @@ export type ReadShareBodyResult =
   | { kind: "too-large" }
   | { kind: "error" };
 
+export type ReadShareBytesResult =
+  | { kind: "ok"; bytes: Uint8Array }
+  | { kind: "too-large" }
+  | { kind: "error" };
+
 /** Content-Length 申告と実読取の両方で上限判定。超過時点で読取を打ち切る */
-export async function readShareBodyWithinLimit(
+export async function readShareBytesWithinLimit(
   request: Request,
   maxBytes: number = SHARE_MAX_BODY_BYTES,
-): Promise<ReadShareBodyResult> {
+): Promise<ReadShareBytesResult> {
   if (Number(request.headers.get("content-length") ?? 0) > maxBytes) {
     return { kind: "too-large" };
   }
-  if (request.body === null) return { kind: "ok", text: "" };
+  if (request.body === null) return { kind: "ok", bytes: new Uint8Array() };
 
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -42,7 +47,17 @@ export async function readShareBodyWithinLimit(
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return { kind: "ok", text: new TextDecoder().decode(bytes) };
+  return { kind: "ok", bytes };
+}
+
+export async function readShareBodyWithinLimit(
+  request: Request,
+  maxBytes: number = SHARE_MAX_BODY_BYTES,
+): Promise<ReadShareBodyResult> {
+  const result = await readShareBytesWithinLimit(request, maxBytes);
+  return result.kind === "ok"
+    ? { kind: "ok", text: new TextDecoder().decode(result.bytes) }
+    : result;
 }
 
 export function parseShareJson(text: string): unknown {

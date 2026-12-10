@@ -18,7 +18,7 @@ export type CollabRoomClient = {
   seed(sessionId: string, yjsUpdate: Uint8Array): Promise<
     { ok: true } | { ok: false; reason: "seed-failed" }
   >;
-  exportYjsUpdate(sessionId: string): Promise<CollabRoomExportResult>;
+  exportYjsUpdate(sessionId: string, update?: Uint8Array): Promise<CollabRoomExportResult>;
   /**
    * 同時接続数（接続中 + reconnect grace。上限 8）。
    * Worker／ネットワーク失敗は ok:false（fail-closed。0 に倒さない）。

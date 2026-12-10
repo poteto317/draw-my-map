@@ -1,5 +1,6 @@
+import { COLLAB_MAX_END_UPDATE_BYTES } from "@/domain/collab/collabRoomPolicy";
 import { isRecord } from "@/domain/shared/unknownRecord";
-import type { ShareSession } from "@/domain/share/shareSession";
+import { requireOwner, type ShareSession } from "@/domain/share/shareSession";
 import {
   collabRateKey,
   processCollabRateLimiter,
@@ -16,7 +17,7 @@ import {
   createCloudflareCollabStore,
   type CollabStore,
 } from "@/server/collab/collabStore";
-import { readJsonBody, SHARE_MAX_BODY_BYTES } from "@/server/share/shareBody";
+import { readJsonBody, readShareBytesWithinLimit, SHARE_MAX_BODY_BYTES } from "@/server/share/shareBody";
 import {
   createCloudflareShareStore,
   type ShareStore,
@@ -141,14 +142,29 @@ export async function handleCollabJoin(
 }
 
 export async function handleEndCollabSession(
-  _request: Request,
+  request: Request,
   sessionId: string,
   deps: CollabApiDeps,
 ): Promise<Response> {
   const session = await deps.getSession();
   return withRateLimit(deps, session, async () => {
-    const result = await resolveService(deps).endSession(session, sessionId);
-    return collabResultResponse(result);
+    const owner = requireOwner(session);
+    if (!owner.ok) return collabResultResponse(owner);
+
+    const contentType = request.headers.get("content-type");
+    if (request.body === null && contentType === null) {
+      // 旧クライアントは終了 POST に本文・Content-Type を付けない。
+      return collabResultResponse(await resolveService(deps).endSession(session, sessionId));
+    }
+    if (contentType !== "application/octet-stream") {
+      return collabResultResponse({ ok: false, reason: "invalid-request" });
+    }
+    const body = await readShareBytesWithinLimit(request, deps.maxBodyBytes ?? COLLAB_MAX_END_UPDATE_BYTES);
+    if (body.kind === "too-large") return collabResultResponse({ ok: false, reason: "too-large" });
+    if (body.kind === "error" || body.bytes.byteLength === 0) {
+      return collabResultResponse({ ok: false, reason: "invalid-request" });
+    }
+    return collabResultResponse(await resolveService(deps).endSession(session, sessionId, body.bytes));
   });
 }
 
