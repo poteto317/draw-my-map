@@ -158,11 +158,17 @@ import {
 } from "@/domain/collab/collabGuards";
 import { resolveCollabAwarenessSelection } from "@/domain/collab/resolveCollabAwarenessSelection";
 import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
+import type { MapDocumentV3 } from "@/types/mapDocument";
 import { nodeMapStateFromDocument } from "@/domain/persistence/mapDocumentState";
 import { useMapEditorLearn } from "@/hooks/useMapEditorLearn";
 import { useMapEditorComments } from "@/hooks/useMapEditorComments";
 import { useMapEditorCommentsDialog } from "@/hooks/useMapEditorCommentsDialog";
 import { useMapEditorNotifications } from "@/hooks/useMapEditorNotifications";
+import {
+  noteProjectedRevisionIfApplied,
+  useCollabLocalDocumentPush,
+  useCollabLocalDocumentPushSession,
+} from "@/hooks/useCollabLocalDocumentPush";
 import { useMapEditorCollab } from "@/hooks/useMapEditorCollab";
 import { useMapEditorShare } from "@/hooks/useMapEditorShare";
 import { useMapEditorVoice } from "@/hooks/useMapEditorVoice";
@@ -319,6 +325,13 @@ export function MapEditor({
   onShareLogin,
   collabJoinToken = null,
 }: MapEditorProps) {
+  // 文書 push の方針は hook 側。collab は useNodes より後なので session で gate を渡す
+  const {
+    onContentCommitted,
+    runApplyingProjection,
+    noteProjectedContentRevision,
+    controller: collabDocumentPush,
+  } = useCollabLocalDocumentPush();
   const {
     nodes,
     selectedNodeId,
@@ -383,6 +396,7 @@ export function MapEditor({
     removeIllustration,
     previewNodeNote,
     getCurrentState,
+    getContentRevision,
     addNodeLink,
     removeNodeLink,
     addNodeTag,
@@ -425,7 +439,7 @@ export function MapEditor({
     revealLearnNode,
     resetLearnProgress,
     generateLearnReviewCards,
-  } = useNodes();
+  } = useNodes({ onContentCommitted });
   const [viewMode, setViewMode] = useState<EditorViewMode>("map");
   const [exportScope, setExportScope] = useState<ExportScope>("all");
   const [scopedJsonNotice, setScopedJsonNotice] = useState<OperationNotice | null>(null);
@@ -617,15 +631,8 @@ export function MapEditor({
   const sharedMapIdRef = useRef<string | null>(null);
 
   const persistence = useMapPersistence({
-    nodes,
-    layoutMode,
-    treeDirection,
-    layoutSpacing,
-    layoutStyle,
-    branchLayouts,
-    relations,
-    groups,
-    tour,
+    getPresent: getCurrentState,
+    getContentRevision,
     replaceMap: replaceMapAndReset,
     storageSession,
     storageMode,
@@ -701,7 +708,8 @@ export function MapEditor({
     ...exportFormatControls.print,
   });
   const [printSettingsOpen, setPrintSettingsOpen] = useState(false);
-  const scopedJsonSnapshot = useMemo(() => {
+  // 書き出しクリックまで全文 JSON を作らない
+  const getScopedSnapshot = useCallback(() => {
     const exportIdMap = new Map(exportDocumentNodes.map((node) => [node.id, node.id]));
     const closed = remapClosedForNodeIdMap(relations, groups, exportIdMap);
     const closedBranchLayouts = remapClosedBranchLayouts(branchLayouts, exportIdMap);
@@ -722,7 +730,7 @@ export function MapEditor({
     groups,
   ]);
   const exportScopedJson = useMapJsonExport({
-    currentSnapshot: scopedJsonSnapshot,
+    getSnapshot: getScopedSnapshot,
     mapName,
     publishNotice: setScopedJsonNotice,
   });
@@ -1039,8 +1047,8 @@ export function MapEditor({
   });
   // 共同編集を AI／voice／share より先に配線し、導出フラグをそのまま下位へ渡す（render 中 setState ミラー禁止）。
   const getCollabDocumentJson = useCallback(
-    () => persistence.currentSnapshot,
-    [persistence.currentSnapshot],
+    () => persistence.getDocumentSnapshot(),
+    [persistence.getDocumentSnapshot],
   );
   const getCollabSharedMapId = useCallback(() => sharedMapIdRef.current, []);
   const getCollabStartGuard = useCallback(
@@ -1061,29 +1069,37 @@ export function MapEditor({
       voiceListening,
     ],
   );
+  // 終了文書と Yjs 投影は同じ手順。世代が進んだときだけ投影世代を覚え、終了時だけ基準を合わせる。
+  // persistence 全体ではなく rebaseSnapshot だけを依存にする（戻り値オブジェクトは描画ごとに新しい）。
+  const rebaseSnapshot = persistence.rebaseSnapshot;
+  const projectRemoteDocument = useCallback((document: MapDocumentV3, rebaseJson?: string) => {
+    runApplyingProjection(() => {
+      const revisionBefore = getContentRevision();
+      replaceMapAndReset(nodeMapStateFromDocument(document));
+      if (!noteProjectedRevisionIfApplied(
+        revisionBefore,
+        getContentRevision(),
+        noteProjectedContentRevision,
+      )) return;
+      if (rebaseJson !== undefined) rebaseSnapshot(rebaseJson);
+    });
+  }, [
+    getContentRevision,
+    noteProjectedContentRevision,
+    rebaseSnapshot,
+    replaceMapAndReset,
+    runApplyingProjection,
+  ]);
   const handleCollabApplyEnded = useCallback((documentJson: string) => {
     if (documentJson.length === 0) return;
     const parsed = parseMapDocumentJson(documentJson);
     if (!parsed.ok) return;
-    replaceMapAndReset(nodeMapStateFromDocument(parsed.value));
-    persistence.rebaseSnapshot(documentJson);
-  }, [persistence, replaceMapAndReset]);
-  /**
-   * Yjs → useNodes 投影由来の revision では push しない（Undo 自操作のみ契約）。
-   * 投影後の currentSnapshot を lastProjected に残し一致 skip（boolean 1回消費ではない）。
-   * Strict 二重 effect／deps 再走でも、スナップショットが投影のままなら push しない。
-   */
-  const captureProjectedSnapshotRef = useRef(false);
-  const lastProjectedSnapshotRef = useRef<string | null>(null);
-  const handleYjsDocument = useCallback((document: import("@/types/mapDocument").MapDocumentV3) => {
-    captureProjectedSnapshotRef.current = true;
-    replaceMapAndReset(nodeMapStateFromDocument(document));
-  }, [replaceMapAndReset]);
-  useLayoutEffect(() => {
-    if (!captureProjectedSnapshotRef.current) return;
-    captureProjectedSnapshotRef.current = false;
-    lastProjectedSnapshotRef.current = persistence.currentSnapshot;
-  }, [persistence.currentSnapshot, documentRevision]);
+    // reset なので onContentCommitted は呼ばない。適用中と世代は push 方針側が持つ
+    projectRemoteDocument(parsed.value, documentJson);
+  }, [projectRemoteDocument]);
+  const handleYjsDocument = useCallback((document: MapDocumentV3) => {
+    projectRemoteDocument(document);
+  }, [projectRemoteDocument]);
   /** awareness 表示名は Google name（email フォールバックなし・設計 必達 100） */
   const getCollabAwarenessProfile = useCallback(
     () => collabAwarenessProfileFromShareSession(shareSession),
@@ -1136,14 +1152,12 @@ export function MapEditor({
   useLayoutEffect(() => {
     collabMapSwitchBlockedRef.current = collabMapSwitchBlocked;
   }, [collabMapSwitchBlocked]);
-  // active 中: ローカル編集 → Yjs 正本（投影スナップショットと一致する間は push しない）
-  useEffect(() => {
-    if (collab.collabSession.status !== "active") return;
-    if (persistence.currentSnapshot === lastProjectedSnapshotRef.current) return;
-    collab.pushLocalDocumentJson(persistence.currentSnapshot);
-    // pushLocalDocumentJson / collab 本体は安定したコールバック。revision と snapshot のみ追跡
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- active 中の文書 revision 同期
-  }, [collab.collabSession.status, documentRevision, persistence.currentSnapshot]);
+  useCollabLocalDocumentPushSession(collabDocumentPush, {
+    status: collab.collabSession.status,
+    push: collab.pushLocalDocumentJson,
+    getSnapshot: persistence.getDocumentSnapshot,
+    getContentRevision,
+  });
   const collabInputBlocked = resolveCollabInputBlocked(collab.collabSession);
   const collabLearnBlocked = resolveCollabEntryBlocked("learn", collab.collabSession);
   const collabPresentationBlocked = resolveCollabEntryBlocked("presentation", collab.collabSession);
@@ -1321,8 +1335,8 @@ export function MapEditor({
     },
   });
   const getShareDocumentJson = useCallback(
-    () => persistence.currentSnapshot,
-    [persistence.currentSnapshot],
+    () => persistence.getDocumentSnapshot(),
+    [persistence.getDocumentSnapshot],
   );
   const share = useMapEditorShare({
     mapId,
