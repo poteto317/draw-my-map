@@ -70,9 +70,9 @@ export function useHasViewportFrame(store: ViewportFrameStore): boolean;
 
 **手順**
 
-- [ ] テストを書き、`cd client && npx jest src/components/map/__tests__/viewportFrameStore.test.tsx` で RED を確かめる。
-- [ ] `viewportFrameStore.ts` を実装する。ファイル先頭に `"use client";` を置く。
-- [ ] テストが通ることを確かめ、`cd client && npx tsc --noEmit` を流す。
+- [x] テストを書き、`cd client && npx jest src/components/map/__tests__/viewportFrameStore.test.tsx` で RED を確かめる。
+- [x] `viewportFrameStore.ts` を実装する。ファイル先頭に `"use client";` を置く。
+- [x] テストが通ることを確かめ、`cd client && npx tsc --noEmit` を流す。
 
 **完了条件:** 上記のテストが通り、`tsc` にエラーが無い。
 
@@ -114,10 +114,10 @@ export type PresenceLayerProps = {
 
 **手順**
 
-- [ ] 新しいテストと、直した `PresenceLayer.test.tsx` で RED を確かめる（`cd client && npx jest src/components/map/__tests__/ViewportFrameMinimap.test.tsx src/components/map/__tests__/PresenceLayer.test.tsx`）。
-- [ ] `ViewportFrameMinimap.tsx` を作り、`PresenceLayer.tsx` を直す。
-- [ ] `PresenceLayer` を使う箇所（`MapEditor.tsx`）は Task 5 で直す。この段の終わりで `tsc` を通すため、`MapEditor.tsx` の `PresenceLayer` の呼び出しだけ、`viewportFrameStore` を渡す形にここで暫定で直す。そのために、`MapEditor.tsx` に `const [viewportFrameStore] = useState(() => createViewportFrameStore());` を足し、`handleViewportFrameChange` の中で、先に `setViewportFrame(frame)` を呼び、そのあとに `viewportFrameStore.publish(frame)` を呼ぶ（Task 5 で `setViewportFrame` ごと消す）。Task 5 で state を消すまでは、`MapEditor` に組み込んだ状態での「最後の値の保証」（awareness 側は従来の state 経由のまま）は Task 5 で成り立つ。この段で確かめるのは、ストアと各部品の単体の振る舞いだけ。`Minimap` は、この段では `MapEditor` が従来の state の `viewportFrame` を渡したまま変えない。
-- [ ] テストが通ることを確かめ、`cd client && npx tsc --noEmit` と `MapEditor.test.tsx` を流す。
+- [x] 新しいテストと、直した `PresenceLayer.test.tsx` で RED を確かめる（`cd client && npx jest src/components/map/__tests__/ViewportFrameMinimap.test.tsx src/components/map/__tests__/PresenceLayer.test.tsx`）。
+- [x] `ViewportFrameMinimap.tsx` を作り、`PresenceLayer.tsx` を直す。
+- [x] `PresenceLayer` を使う箇所（`MapEditor.tsx`）は Task 5 で直す。この段の終わりで `tsc` を通すため、`MapEditor.tsx` の `PresenceLayer` の呼び出しだけ、`viewportFrameStore` を渡す形にここで暫定で直す。そのために、`MapEditor.tsx` に `const [viewportFrameStore] = useState(() => createViewportFrameStore());` を足し、`handleViewportFrameChange` の中で、先に `setViewportFrame(frame)` を呼び、そのあとに `viewportFrameStore.publish(frame)` を呼ぶ（Task 5 で `setViewportFrame` ごと消す）。Task 5 で state を消すまでは、`MapEditor` に組み込んだ状態での「最後の値の保証」（awareness 側は従来の state 経由のまま）は Task 5 で成り立つ。この段で確かめるのは、ストアと各部品の単体の振る舞いだけ。`Minimap` は、この段では `MapEditor` が従来の state の `viewportFrame` を渡したまま変えない。
+- [x] テストが通ることを確かめ、`cd client && npx tsc --noEmit` と `MapEditor.test.tsx` を流す。
 
 **完了条件:** 上記のテストと既存の `MapEditor.test.tsx` が通り、`tsc` にエラーが無い。
 
@@ -175,9 +175,9 @@ export function createCollabAwarenessPublishThrottle(
 
 **手順**
 
-- [ ] テスト（部品と定数の関係）を書き、`cd client && npx jest src/services/collab/__tests__/collabAwarenessPublishThrottle.test.ts src/domain/collab/__tests__/collabRoomPolicy.sync.test.ts` で RED を確かめる。
-- [ ] 定数を足し、部品を `collabUpdateSendBatcher.ts` と同じ作りで実装する。
-- [ ] テストが通ることを確かめ、`cd client && npx tsc --noEmit` を流す。
+- [x] テスト（部品と定数の関係）を書き、`cd client && npx jest src/services/collab/__tests__/collabAwarenessPublishThrottle.test.ts src/domain/collab/__tests__/collabRoomPolicy.sync.test.ts` で RED を確かめる。
+- [x] 定数を足し、部品を `collabUpdateSendBatcher.ts` と同じ作りで実装する。
+- [x] テストが通ることを確かめ、`cd client && npx tsc --noEmit` を流す。
 
 **完了条件:** 上記のテストが通り、`tsc` にエラーが無い。
 
@@ -224,9 +224,9 @@ viewportFrameStore: Pick<ViewportFrameStore, "subscribe">;
 
 **手順**
 
-- [ ] テストを書き、既存テストを直し、`cd client && npx jest src/hooks/__tests__/useMapEditorCollab.test.tsx` で RED を確かめる。
-- [ ] hook を直す。`MapEditor.tsx` の呼び出しに `viewportFrameStore` を渡す（Task 5 より前に `tsc` を通すため、ここで `viewportFrameStore` を足す。`awarenessRevision` と `getCollabAwarenessSelection` の整理は Task 5）。
-- [ ] テストが通ることを確かめ、`cd client && npx tsc --noEmit` を流す。
+- [x] テストを書き、既存テストを直し、`cd client && npx jest src/hooks/__tests__/useMapEditorCollab.test.tsx` で RED を確かめる。
+- [x] hook を直す。`MapEditor.tsx` の呼び出しに `viewportFrameStore` を渡す（Task 5 より前に `tsc` を通すため、ここで `viewportFrameStore` を足す。`awarenessRevision` と `getCollabAwarenessSelection` の整理は Task 5）。
+- [x] テストが通ることを確かめ、`cd client && npx tsc --noEmit` を流す。
 
 **完了条件:** 上記のテストが通り、`planCollabConnectionTransition.test.ts` が変更なしで通り、`tsc` にエラーが無い。
 
@@ -273,10 +273,10 @@ viewportFrameStore: Pick<ViewportFrameStore, "subscribe">;
 
 **手順**
 
-- [ ] 完了条件のテストを書き、`cd client && npx jest src/components/map/__tests__/MapEditor.test.tsx` で RED を確かめる（`MapEditor` が再レンダーされる状態で落ちること）。
-- [ ] `MapEditor.tsx` を直す。Task 2 の暫定の `handleViewportFrameChange` と `viewportFrame` の state を完全に削除する。
-- [ ] `cd client && npx jest src/components/map src/hooks src/services/collab src/domain/collab` を流し、`MapEditorCollab*.test.tsx`・`MapEditorPresentation.test.tsx` が期待値を変えずに通ることを確かめる。通らないものがあれば、原因を確かめ、期待値の変更が要るものだけを直し、理由を報告する。
-- [ ] `cd client && npx tsc --noEmit` を流す。
+- [x] 完了条件のテストを書き、`cd client && npx jest src/components/map/__tests__/MapEditor.test.tsx` で RED を確かめる（`MapEditor` が再レンダーされる状態で落ちること）。
+- [x] `MapEditor.tsx` を直す。Task 2 の暫定の `handleViewportFrameChange` と `viewportFrame` の state を完全に削除する。
+- [x] `cd client && npx jest src/components/map src/hooks src/services/collab src/domain/collab` を流し、`MapEditorCollab*.test.tsx`・`MapEditorPresentation.test.tsx` が期待値を変えずに通ることを確かめる。通らないものがあれば、原因を確かめ、期待値の変更が要るものだけを直し、理由を報告する。
+- [x] `cd client && npx tsc --noEmit` を流す。
 
 **完了条件:** 完了条件のテストが通り、上記の既存テストが通り、`tsc` にエラーが無い。`MapEditor.tsx` に `viewportFrame` の state が残っていない（`grep -n "setViewportFrame\|useState<ViewportFrame" client/src/components/map/MapEditor.tsx` が空）。
 
@@ -294,8 +294,8 @@ viewportFrameStore: Pick<ViewportFrameStore, "subscribe">;
 
 **手順**
 
-- [ ] 「クライアント」の項に、viewport frame を外部ストア（`components/map/viewportFrameStore`）に置き、`MapEditor` の state に上げないこと、awareness の送信を `COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS` で間引くこと（リーディング + トレーリング。`services/collab/collabAwarenessPublishThrottle`）を、1〜2 文で追記する。値は写さず、定数名で書く。
-- [ ] 文書内に `viewportFrame` の state や、rAF での awareness の束ねを前提にした記述が残っていないか、`grep -n "viewportFrame\|rAF\|awareness" docs/architecture/overview.md` で確かめ、あれば直す。
+- [x] 「クライアント」の項に、viewport frame を外部ストア（`components/map/viewportFrameStore`）に置き、`MapEditor` の state に上げないこと、awareness の送信を `COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS` で間引くこと（リーディング + トレーリング。`services/collab/collabAwarenessPublishThrottle`）を、1〜2 文で追記する。値は写さず、定数名で書く。
+- [x] 文書内に `viewportFrame` の state や、rAF での awareness の束ねを前提にした記述が残っていないか、`grep -n "viewportFrame\|rAF\|awareness" docs/architecture/overview.md` で確かめ、あれば直す。
 
 **完了条件:** 追記があり、古い記述が残っていない。
 
@@ -311,9 +311,9 @@ viewportFrameStore: Pick<ViewportFrameStore, "subscribe">;
 
 **手順**
 
-- [ ] 「現在地」に、#110 の項目（58 行付近）と同じ書式で、#111 の 1 項目を足す。冒頭は「#111（viewport frame の外部ストア化と awareness の間引き）が完了（ロードマップ外・かんばん #111）。」とし、viewport frame を `MapEditor` の state に上げず必要な子が外部ストアを直接購読すること、awareness の送信を `COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS` で間引き最後の値を送ること、再レンダーコスト（ms）の実測と実ブラウザ・実 Worker での確認は未実施であることを書く。値は定数名で書き、数値を写さない。
-- [ ] `最終更新` を `2026-12-10` にする（すでに同じ日付なら、そのまま）。実装していない項目は完了にしない。
-- [ ] `cd client && npm run verify` を実行し、成功を確かめる。
-- [ ] 実際に完了したタスクのチェック欄を更新する。
+- [x] 「現在地」に、#110 の項目（58 行付近）と同じ書式で、#111 の 1 項目を足す。冒頭は「#111（viewport frame の外部ストア化と awareness の間引き）が完了（ロードマップ外・かんばん #111）。」とし、viewport frame を `MapEditor` の state に上げず必要な子が外部ストアを直接購読すること、awareness の送信を `COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS` で間引き最後の値を送ること、再レンダーコスト（ms）の実測と実ブラウザ・実 Worker での確認は未実施であることを書く。値は定数名で書き、数値を写さない。
+- [x] `最終更新` を `2026-12-10` にする（すでに同じ日付なら、そのまま）。実装していない項目は完了にしない。
+- [x] `cd client && npm run verify` を実行し、成功を確かめる。
+- [x] 実際に完了したタスクのチェック欄を更新する。
 
 **完了条件:** `ROADMAP.md` に #111 の項目があり、`npm run verify` が成功している。
