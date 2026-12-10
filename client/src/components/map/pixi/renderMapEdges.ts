@@ -20,7 +20,7 @@ function resolveEdgeAlpha(
   return bothHighlighted ? 1 : HIGHLIGHT_DIM_ALPHA;
 }
 
-/** 保持レイヤーを 1 回だけ更新する一括描画のラッパー。描画ロジックは createRetainedMapEdges に集約している。 */
+/** 保持レイヤーを 1 回だけ更新する一括描画のラッパー。描画ロジックは createRetainedMapEdges に集約している。本番は createMapSceneRenderer 経由で createRetainedMapEdges を使い、このラッパーはエッジ描画の単体テスト用に残している。 */
 export function renderMapEdges(
   stage: Container,
   constructors: Pick<PixiConstructors, "Graphics">,

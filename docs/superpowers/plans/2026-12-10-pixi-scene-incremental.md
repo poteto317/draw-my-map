@@ -31,7 +31,7 @@
 - [x] `useRenderedMapScene` の runtime ライフサイクル、シーン入力、矩形、viewport の更新を分ける。ターゲットマップの差がないときは同じシーンを返し、データ更新で null を挟まない。runtime 解放・交換時の順序を検証し、旧シーンの公開を避ける。アプリ破棄済みの world を二重破棄しない。
 - [x] 更新器を使うテストで登録順と破棄を検証する。通常 hook を renderer 無モック（Pixi constructors は計数可能な fake）で通すテストを別ファイルに追加し、drag と marquee の constructor 数・参照の再利用を検証する。選択確定時は従来の選択・ヒット状態も確認する。viewport だけの zoom では presence の点径・線幅が更新され、本体ノードと親子線および可視性ターゲットを保つテストを追加する。
 
-**Interfaces:** `createMapSceneRenderer` は `update(options: RenderMapSceneOptions)`、`updateMarquee(rect)`、`updateViewport(viewport)`、`destroy()` を持つ。viewport 更新は transform と補助レイヤーの倍率依存分を更新する。従来の `renderMapScene` 直呼びとテストは、新しい通常経路への移行後に残存利用者を確認して扱う。シーン公開型 `RenderedMapScene` は維持する。
+**Interfaces:** `createMapSceneRenderer` は `update(options: RenderMapSceneOptions)`、`updateMarquee(rect)`、`updateViewport(viewport)`、`destroy()` を持つ。viewport 更新は transform と補助レイヤーの倍率依存分を更新する。従来の `renderMapScene` 直呼びとテストは、新しい通常経路への移行後に残存利用者を確認して扱う（確認結果: 本番の呼び出し元は無い。既存の描画テストが本番と同じ経路を通るよう、保持実装の薄いラッパーとして残す）。シーン公開型 `RenderedMapScene` は維持する。
 
 ### Task 3: ROADMAP と全体検証
 

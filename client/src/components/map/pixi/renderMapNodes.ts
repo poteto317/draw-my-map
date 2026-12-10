@@ -472,7 +472,7 @@ function createRenderedNode(
   return container;
 }
 
-/** 保持レイヤーを 1 回だけ更新する一括描画のラッパー。描画ロジックは createRetainedMapNodes に集約している。 */
+/** 保持レイヤーを 1 回だけ更新する一括描画のラッパー。描画ロジックは createRetainedMapNodes に集約している。本番は createMapSceneRenderer 経由で createRetainedMapNodes を使い、このラッパーはノード描画の単体テスト用に残している。 */
 export function renderMapNodes(
   stage: Container,
   constructors: PixiConstructors,
