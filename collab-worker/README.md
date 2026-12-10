@@ -6,7 +6,8 @@ Phase 39 共同編集用 Cloudflare Worker + Durable Object。
 
 - `GET/WS /collab/:sessionId` — ticket 検証後に Yjs sync / awareness
 - `POST /rooms/:sessionId/seed` — 管理 API（`Authorization: Bearer <SERVICE_SECRET>`）
-- `GET /rooms/:sessionId/export`
+- `GET /rooms/:sessionId/export` — 従来の本文なし終了向けに文書を書き出す
+- `POST /rooms/:sessionId/export` — 終了時のバイナリ Yjs update を検証・適用してから文書を書き出す
 - `GET /rooms/:sessionId/connections`
 
 ## 秘密（リポジトリに書かない）
