@@ -198,6 +198,49 @@ describe("retained Pixi layers", () => {
     expect(original.position.set).toHaveBeenLastCalledWith(500, 600);
   });
 
+  it("表示の可否だけが変わる通常のノードは同じ Container を使い回し、可視性はターゲットで切り替える", () => {
+    const pixi = createPixiTestHarness();
+    const layer = new pixi.Container();
+    const renderer = nodeRenderers.createRetainedMapNodes(layer, pixi.constructors as never);
+    const base = { ...nodeOptions(), nodes: [parent] };
+    const shown = renderer.update({ ...base, visibleKeys: new Set(["node:1"]) });
+    const [original] = layer.children;
+
+    const hidden = renderer.update({ ...base, visibleKeys: new Set<string>() });
+
+    expect(layer.children[0]).toBe(original);
+    expect(original.destroy).not.toHaveBeenCalled();
+    expect(hidden.get("node:1")).toBe(shown.get("node:1"));
+    hidden.get("node:1")?.setRendered(false);
+    hidden.get("node:1")?.setOpacity(0);
+    expect(original).toMatchObject({ alpha: 0, visible: false });
+  });
+
+  it("表示の可否が変わると、進捗やコメント件数を持つノードは表示を作り直す", () => {
+    const pixi = createPixiTestHarness();
+    const layer = new pixi.Container();
+    const renderer = nodeRenderers.createRetainedMapNodes(layer, pixi.constructors as never);
+    const base = {
+      ...nodeOptions(),
+      nodes: [parent],
+      taskProgress: new Map([[1, { percent: 50, remaining: 2 }]]),
+      commentNodeCounts: new Map([[1, 3]]),
+    };
+    renderer.update({ ...base, visibleKeys: new Set(["node:1"]) });
+    const [shown] = layer.children;
+    expect(shown).toMatchObject({ alpha: 1, visible: true });
+
+    renderer.update({ ...base, visibleKeys: new Set<string>() });
+    const [hidden] = layer.children;
+    expect(hidden).not.toBe(shown);
+    expect(shown.destroy).toHaveBeenCalledTimes(1);
+    expect(hidden).toMatchObject({ alpha: 0, visible: false, eventMode: "none" });
+
+    renderer.update({ ...base, visibleKeys: new Set(["node:1"]) });
+    expect(layer.children[0]).not.toBe(hidden);
+    expect(hidden.destroy).toHaveBeenCalledTimes(1);
+  });
+
   it("親子線の Graphics は端点移動で再利用し、強調の透過とフェードを合成する", () => {
     const pixi = createPixiTestHarness();
     const layer = new pixi.Container();
