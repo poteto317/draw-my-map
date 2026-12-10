@@ -13,6 +13,20 @@ export const COLLAB_EMPTY_ROOM_TTL_MS = 5 * 60 * 1000;
 /** 文書更新のレート制限（room・ユーザーあたり。step2 の応答を含む） */
 export const COLLAB_DOC_UPDATE_LIMIT = { limit: 40, windowMs: 1_000 } as const;
 
+/**
+ * ローカルの doc update を WebSocket へ送る最小の間隔。
+ * Worker は COLLAB_DOC_UPDATE_LIMIT をユーザー単位で（step2 の応答も含めて）数えるので、
+ * 同じユーザーの 2 タブに通常送信を 18 通ずつ割り当て、step2 と終了時の flush に
+ * 各タブ 2 通分を残す。56ms は 1 秒の窓に通常送信を 18 通までに収める最小の整数間隔。
+ */
+export const COLLAB_LOCAL_UPDATE_SEND_INTERVAL_MS = 56;
+
+/**
+ * 送信待ちをまとめる大きさの上限（byte）。Worker のメッセージサイズ制限に
+ * 余裕を持たせる。Worker は入れ子の値の数も別途検査する。
+ */
+export const COLLAB_LOCAL_UPDATE_BATCH_MAX_BYTES = 256 * 1024;
+
 /** awareness 更新のレート制限（接続あたり） */
 export const COLLAB_AWARENESS_UPDATE_LIMIT = { limit: 20, windowMs: 1_000 } as const;
 
