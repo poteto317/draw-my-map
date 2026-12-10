@@ -1,6 +1,6 @@
 # Draw My Map — ロードマップ
 
-最終更新: 2026-12-10
+最終更新: 2026-12-11
 
 ## 現在地
 
@@ -56,6 +56,7 @@
 - #108（Node.js のバージョンの固定）が完了（ロードマップ外・かんばん #108）。`client/package.json`・`collab-worker/package.json` に `engines.node`（`>=24 <25`。ルートの `.nvmrc` の 24 と同じメジャー）を足し、`client` の `@types/node` を `^26` から `^24`（24.19.4）に下げた。`engines` は警告だけで、`engine-strict` にはしていない（CI は `.nvmrc` の Node で動く）。`.github/dependabot.yml` で `@types/node` のメジャー更新を無視し、Node のメジャーを上げるときに揃える場所を `docs/development/developer-guide.md` の「1.1 必要なもの」に書いた。`.nvmrc` と手順書の Node 24 は #102 で対応済み。client の `npm run verify`・`npm ci`、collab-worker の typecheck・Jest・`npm ci`、版の合わない `engines` で `EBADENGINE` の警告が出ることで確認済み。Dependabot の `ignore` が実際に `@types/node` のメジャーの PR を止めるかの確認は未実施。 PR #120 の CI は、リポジトリの GitHub Actions が無効のため実行されていない（ローカルの `npm run verify` で確認済み）。
 - #109（共同編集のローカル編集の送信を束ねる）が完了（ロードマップ外・かんばん #109）。カードの前半（文書全体を書き直さず変わったフィールドだけを Y.Doc に書く）は #120 で済んでいた。今回は、ローカルの doc の update を WebSocket へ送る直前で束ね、通常送信の間隔を `COLLAB_LOCAL_UPDATE_SEND_INTERVAL_MS` 以上にした（間隔内の update は `Y.mergeUpdates` で 1 通にまとめる。新しい update を加えると `COLLAB_LOCAL_UPDATE_BATCH_MAX_BYTES` を超える場合は、送信待ちをまとめて送り、新しい update を単独で送る。明示的な flush も間隔を待たずに送る）。手元の Y.Doc への書き込み・Undo/Redo・投影・awareness・sync の応答は即時のまま。退出の API の前、タブを閉じる直前（pagehide）、破棄のときに送信待ちの送信を試みる。所有者の終了時は、操作時点の Y.Doc を削除情報込みで HTTP に載せ、Worker が受け入れ判定に通った update を適用してから成果物を書き出す。WebSocket が遅れても最後の編集と既に届いた他の参加者の編集を保存する。終了用の更新を受け付けられない場合は終了を確定せず、セッションを継続する。client の Jest と `npm run verify` で確認済み。実ブラウザでの確認、Worker の実デプロイでの確認、update の実サイズの計測、pagehide での送信の到達（実ブラウザ）の実環境での確認は未実施。 PR #122 と #123 の CI は、リポジトリの GitHub Actions が無効のため実行されていない（ローカルの `npm run verify` で確認済み）。
 - #110（Pixi シーンの差分更新）が完了（ロードマップ外・かんばん #110）。位置変更では既存のノード Container を移動し、親子線は同じ Graphics に描き直す。範囲選択の矩形には専用の Graphics を再利用し、選択や描画内容が変わったノードだけ更新する。補助レイヤーは描画結果が変わる場合に更新する。Jest の回帰テストでオブジェクトの同一性、生成数、描画の更新を確認する。実ブラウザでのフレーム時間と Pixi のテクスチャキャッシュの挙動は未計測。 PR #124 の CI は、リポジトリの GitHub Actions が無効のため実行されていない（ローカルの `npm run verify` で確認済み）。
+- #111（viewport frame の外部ストア化と awareness の間引き）が完了（ロードマップ外・かんばん #111）。viewport frame は `MapEditor` の state に上げず、ミニマップ・presence の層・発表開始待ち・共同編集の送信がストア（`viewportFrameStore`）から直接読むので、ソロ編集のパン中は `MapEditor` が再レンダーされない。共同編集中は、awareness を送るたびに参加者と presence の表示を更新するため、送信間隔（`COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS`）ごとに再レンダーされる（従来は毎フレーム。設計で対象外とした）。awareness の送信は `COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS` で間引き（最初はすぐ送り、間隔内の変化は最後の値を 1 回送る）、接続直後の送信を 1 回にまとめ、タブを閉じる直前（pagehide）に送信待ちを送る。アウトライン表示中は表示範囲の awareness を送らない（相手側には最後に送った表示範囲が残る。従来と同じ）。client の Jest と `npm run verify` で確認済み。再レンダーコストの実測、実ブラウザと実 Worker での確認は未実施。
 - Phase 26（視覚表現と資料添付）は**進行中**。候補051（アイコン・絵文字）・052（任意画像の添付）・055（ノード種別）を実装済み。次の未完了項目は候補074「ファイル添付」。
 - Phase 27（マップの分割・統合と全体俯瞰）は**進行中**（前半）。候補058「枝を別マップとして独立」・候補060「マップのアーカイブ」を実装済み。次の未完了項目は候補059「既存マップの取り込み・統合」。
 - Phase 28（親子関係以外の表現）は**完了**。候補061「親子以外の関連線」・062「関連線の意味付け」・063「枝を囲むグループ枠」を実装済み（MapDocument V3 の文書級 `relations` / `groups`）。
