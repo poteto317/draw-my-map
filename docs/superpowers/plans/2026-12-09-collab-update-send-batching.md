@@ -12,6 +12,8 @@
 
 ## Global Constraints
 
+Task 6 では、以下のうち終了前の flush と Worker を変更しない条件を、Task 6 の保存手順で置き換える。
+
 - 手元の `Y.Doc` への書き込み（`pushLocalDocument`）、Undo/Redo、投影（`notifyProjection`）、awareness の送信、`handleMessage` の sync の応答は即時のまま。束ねるのは `onDocUpdate` のローカル由来（`origin !== COLLAB_REMOTE_WS_ORIGIN`）の `options.send` だけ。
 - 定数は `client/src/domain/collab/collabRoomPolicy.ts` の `COLLAB_DOC_UPDATE_LIMIT` の隣に置く: `COLLAB_LOCAL_UPDATE_SEND_INTERVAL_MS = 56`、`COLLAB_LOCAL_UPDATE_BATCH_MAX_BYTES = 256 * 1024`。ほかのファイルに値を写さない（L-355）。
 - 部品の契約（設計書 要件 2・6）:
@@ -343,3 +345,14 @@ export function createCollabUpdateSendBatcher(
   `- #109（共同編集のローカル編集の送信を束ねる）が完了（ロードマップ外・かんばん #109）。カードの前半（文書全体を書き直さず変わったフィールドだけを Y.Doc に書く）は #120 で済んでいた。今回は、ローカルの doc の update を WebSocket へ送る直前で束ね、送信どうしの間隔を `COLLAB_LOCAL_UPDATE_SEND_INTERVAL_MS` 以上にした（間隔内の update は `Y.mergeUpdates` で 1 通にまとめる。送信待ちが `COLLAB_LOCAL_UPDATE_BATCH_MAX_BYTES` を超えるときはまとめずに送る）。手元の Y.Doc への書き込み・Undo/Redo・投影・awareness・sync の応答は即時のまま。終了・退出の API の前と破棄のときに送信待ちを送り切る。client の Jest と `npm run verify` で確認済み。実ブラウザでの確認、Worker の実デプロイでの確認、update の実サイズの計測、終了の直前の編集が最終文書に入ること（WebSocket と HTTP の到着順）の実環境での確認は未実施。`
 
 - [ ] **Step 2:** `cd client && npm run verify` が成功することを確かめる。
+
+
+### Task 6: 終了 HTTP に所有者の Yjs update を含める
+
+- [x] Worker の管理 `POST /rooms/:sessionId/export` を追加する。管理認証とサイズ制限を適用し、既存の受け入れ判定を通して room に適用してから同じターンで export する。本文不正や拒否では export しない。GET は維持する。WebSocket に未着の編集・削除と既着の他者編集が同じ export に入る回帰を先に RED にする。
+- [x] Next.js の終了ハンドラ、service、room client とブラウザ API をバイナリ本文で接続する。長さ申告の有無にかかわらず実読取も制限する。所有者の認可前に room を変更せず、拒否された場合は成果物・終了状態を確定しない。従来の本文なしリクエスト、エラー時の再試行を維持する。各境界のテストを先に RED にする。
+- [x] hook は終了操作時の Y.Doc の update を HTTP に渡す。終了で WebSocket の送信や到着を待つ必要をなくす。退出の flush は維持する。テストを先に RED にする。
+- [x] R2 キーを終了要求ごとに分け、D1 の条件付き更新で終了の成立を 1 件に限定する。別タブが先に終了した場合は失敗を返し、成功した要求の成果物を保持する。退避も確定済みの成果物への参照を保持する。逆順保存と Worker 拒否後の再試行を検証する。
+- [x] ROADMAP の #109 記述と管理 API のデプロイ順を更新。Worker の test/typecheck と client の `npm run verify` を実行する。
+
+**Interfaces:** `endSession(sessionId, update?)`、`exportYjsUpdate(sessionId, update?)` の update は `Uint8Array`。旧形式では省略可能。管理 POST はサービス認証付きでのみ使用し、提供された update を GET にフォールバックしない。

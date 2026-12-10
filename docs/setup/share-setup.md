@@ -244,7 +244,7 @@ CREATE INDEX idx_collab_participants_session
 
 Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare Worker + Durable Object）が担います。Next.js の CollabAPI と **同じ秘密** を Worker 側にも置く必要があります。
 
-1. `collab-worker` で依存関係を入れ、必要ならデプロイする（手順の詳細は `collab-worker/README.md` と Cloudflare の公式ドキュメント）。
+1. `collab-worker` で依存関係を入れ、必要ならデプロイする（手順の詳細は `collab-worker/README.md` と Cloudflare の公式ドキュメント）。終了時の Yjs update を送る版に更新する場合は、`POST /rooms/:sessionId/export` を備えた Worker を Next.js より先にデプロイする。
 
    ```bash
    cd collab-worker
