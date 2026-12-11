@@ -89,7 +89,7 @@ describe("resolveShareLinkByToken（D1）", () => {
     expect(sql).toContain("share_links");
     expect(sql).toContain("shared_maps");
     expect(sql).toContain("INNER JOIN");
-    expect(sql).toContain("AS map_permission");
+    expect(sql).toContain("l.permission AS map_permission");
     expect(sql).toContain("AS map_current_revision_id");
     expect(sql).toContain("revoked_at IS NULL");
     expect(sql).not.toContain("share_revisions");
@@ -110,7 +110,7 @@ describe("resolveShareLinkByToken（D1）", () => {
     expect(exec).toHaveBeenCalledTimes(1);
     const sql = sqlOf(exec);
     expect(sql).toContain("AS map_current_revision_id");
-    expect(sql).toContain("AS map_permission");
+    expect(sql).toContain("l.permission AS map_permission");
     expect(sql).not.toContain("share_revisions");
   });
 
@@ -125,7 +125,7 @@ describe("resolveShareLinkByToken（D1）", () => {
     expect(exec).toHaveBeenCalledTimes(1);
     const sql = sqlOf(exec);
     expect(sql).toContain("revoked_at IS NULL");
-    expect(sql).toContain("AS map_permission");
+    expect(sql).toContain("l.permission AS map_permission");
     expect(sql).not.toContain("share_revisions");
   });
 

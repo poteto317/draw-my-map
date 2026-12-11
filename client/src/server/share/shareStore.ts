@@ -222,6 +222,7 @@ function linkAndMapFromRow(row: LinkAndMapRow): {
       id: row.link_id,
       sharedMapId: row.link_shared_map_id,
       tokenHash: row.link_token_hash,
+      // permission は share_links の列を map_permission 別名で読む
       permission: row.map_permission,
       createdAt: row.link_created_at,
       revokedAt: row.link_revoked_at,

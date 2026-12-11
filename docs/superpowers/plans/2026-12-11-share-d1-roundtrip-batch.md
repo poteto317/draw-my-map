@@ -40,7 +40,7 @@ findLinkAndMapByTokenHash(tokenHash: string): Promise<{
 // SQL（D1）: share_links AS l INNER JOIN shared_maps AS m ON m.id = l.shared_map_id
 // WHERE l.token_hash = ? AND l.revoked_at IS NULL
 // SELECT は id/created_at 衝突を避ける別名必須。例:
-//   l.id AS link_id, m.id AS map_id, m.permission AS map_permission,
+//   l.id AS link_id, m.id AS map_id, l.permission AS map_permission,
 //   m.current_revision_id AS map_current_revision_id, ...
 // revision 表は結合しない（SQL 文字列に share_revisions が無いことをテストで断言）
 ```
