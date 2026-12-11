@@ -1,6 +1,6 @@
 # Draw My Map — ロードマップ
 
-最終更新: 2026-12-11
+最終更新: 2026-12-12
 
 ## 現在地
 
@@ -60,6 +60,7 @@
 - #112（編集のたびに文書全体を JSON へシリアライズするのをやめる）が完了（ロードマップ外・かんばん #112）。文書 JSON は自動保存の発火・履歴確定・明示の保存や書き出し・共同編集の開始など要求時だけ作り、ドラッグ中の preview では作らない。未保存と保存状態は全文の文字列比較をやめ、`contentRevision` で見る。V1 の復元は確認済みにすぐ揃えず、自動保存の 1 回のシリアライズで V3 を書き戻す。V2/V3 は復元後に content revision を確認済みに揃え、内容が同じなら再書き込みしない。client の Jest と `npm run verify` で確認済み。シリアライズ 1 回の実測時間は未実施。
 - #113（エディターの初期 JS を分割し、共同編集・Markdown・取り込み・ダイアログを遅延読み込みする）が完了（ロードマップ外・かんばん #113）。共同編集セッション（`createCollabDocumentSession`）、詳細メモの Markdown プレビュー（`NodeNoteMarkdown`）、交換形式の取り込みパーサ（`parseExchangeContent`）、AI・共有・コメント・取り込みの Dialog、印刷の `printMapSvg` を初期チャンクから外し、`pixi.js` は `preloadPixi` をキャンバス初期化の `useEffect` より前の `useLayoutEffect` で読み始める。入口の hook・ボタン、競合確認・公開確認・競合通知、交換形式の書き出しは静的のまま。route `/` の `firstLoadUncompressedJsBytes` は 1907725 から 1548017 へ減った（359708 バイト減。2026-12-11、`client/.next/diagnostics/route-bundle-stats.json`）。client の Jest と `npm run verify` で確認済み。実機のモバイル回線での計測は未実施。
 - #114（共有閲覧とコメント API の D1 往復をまとめる）が完了（ロードマップ外・かんばん #114）。共有閲覧（`GET /api/share/view/:token`）の成功パスは、リンク・マップ・現在リビジョンを 1 本の JOIN にし、D1（`d1.exec`）を 3 回から 1 回にした（R2 の取得は数えない。投稿経路の `loadCurrentShareDocument` は対象外）。コメント一覧（token）はアクセス解決をリンクとマップの JOIN 1 回にし、スレッドとコメントの一覧を `Promise.all` で並列にしたので、D1 は 4 回から 3 回（解決 1 + 一覧 2）になる。client の Jest と `npm run verify` で確認済み。本番のレイテンシ実測は未実施。
+- #115（D1・R2・共同編集 Worker・Resend への fetch にタイムアウトを入れる）が完了（ロードマップ外・かんばん #115）。4 つのクライアントの 9 箇所の fetch に、呼び出しごとの `AbortSignal.timeout` を渡した（定数は `client/src/services/share/externalFetchTimeouts.ts`: D1 8 秒、R2 10 秒、共同編集 Worker 10 秒、Resend 8 秒。環境変数にはしない）。時間切れは新しいエラー種別を足さず既存の失敗になる（D1 は `D1QueryError`（`failed`）、R2 は `r2-request-failed`（`getObject` の本文 `arrayBuffer` も `try` で同じ失敗に写像）、共同編集は `seed-failed`・`export-failed`・`connection-count-failed`・`destroy-failed`（`export-empty` にはしない）、Resend は `resend-network-error`）。共有・コメント API では 502 `storage-error`、メール送信は握りつぶし。最悪の待ち時間は、直列の呼び出しが最も多い経路（コメント返信 token・reply+mention・受信者上限 R+M=1048）で約 14 時間（50352 秒。D1 5246 回×8 秒 + Resend 1048 回×8 秒）。1 回の fetch あたりはこれまでの約 300 秒（undici の既定）より短く、直列合算も旧既定×同回数より短い。ホスティング側の関数の実行時間の上限は確かめていない。リトライと collab-worker 側の外向き fetch は対象外。client の Jest と `npm run verify` で確認済み。本番の実測（時間切れ率・レイテンシ）は未実施。
 - Phase 26（視覚表現と資料添付）は**進行中**。候補051（アイコン・絵文字）・052（任意画像の添付）・055（ノード種別）を実装済み。次の未完了項目は候補074「ファイル添付」。
 - Phase 27（マップの分割・統合と全体俯瞰）は**進行中**（前半）。候補058「枝を別マップとして独立」・候補060「マップのアーカイブ」を実装済み。次の未完了項目は候補059「既存マップの取り込み・統合」。
 - Phase 28（親子関係以外の表現）は**完了**。候補061「親子以外の関連線」・062「関連線の意味付け」・063「枝を囲むグループ枠」を実装済み（MapDocument V3 の文書級 `relations` / `groups`）。
