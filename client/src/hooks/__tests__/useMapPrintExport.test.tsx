@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import { act, renderHook } from "@testing-library/react";
 import { useMapPrintExport } from "@/hooks/useMapPrintExport";
+import { hasRuntimeImport } from "@/testing/hasRuntimeImport";
 import { createTestNode } from "@/testing/createTestNode";
 import {
   DEFAULT_MAP_PRINT_SETTINGS,
@@ -8,6 +11,38 @@ import {
   type MapPrintSession,
   type MapPrintSettings,
 } from "@/types/mapPrintExport";
+
+const mockModuleStartMapPrint = jest.fn();
+
+jest.mock("@/services/printExport/printMapSvg", () => {
+  // ファクトリはテスト本体より先に走る。外側の const はここでは触らない。
+  const key = "__drawMyMapMockPrintMapSvgEvaluations";
+  const g = globalThis as typeof globalThis & Record<string, number | undefined>;
+  g[key] = (g[key] ?? 0) + 1;
+  return {
+    startMapPrint: (options: MapPrintOptions) => mockModuleStartMapPrint(options),
+  };
+});
+
+function printMapSvgEvaluations(): number {
+  const value = (globalThis as Record<string, unknown>).__drawMyMapMockPrintMapSvgEvaluations;
+  return typeof value === "number" ? value : 0;
+}
+
+type PrintMapSvgImporter = {
+  load: () => Promise<{ startMapPrint: (options: MapPrintOptions) => MapPrintSession }>;
+};
+
+/** 実装前は export が無い。そのときは dynamic import の境界をテストできない。 */
+function readPrintMapSvgImporter(
+  mod: typeof import("@/hooks/useMapPrintExport"),
+): PrintMapSvgImporter {
+  const importer = (mod as { printMapSvgImporter?: PrintMapSvgImporter }).printMapSvgImporter;
+  if (!importer) {
+    throw new Error("printMapSvgImporter が export されていない");
+  }
+  return importer;
+}
 
 function createPrintService() {
   let resolve!: (value: MapPrintResult) => void;
@@ -197,5 +232,113 @@ describe("useMapPrintExport", () => {
 
     expect(result.current.state).toBe("idle");
     expect(result.current.notice).toEqual({ kind: "error", message: expect.stringMatching(expectedMessage) });
+  });
+});
+
+describe("startMapPrint の動的 import", () => {
+  const hookSource = fs.readFileSync(path.join(__dirname, "../useMapPrintExport.ts"), "utf8");
+
+  beforeEach(() => {
+    mockModuleStartMapPrint.mockReset();
+    mockModuleStartMapPrint.mockReturnValue({
+      done: new Promise<MapPrintResult>(() => {}),
+      cancel: jest.fn(),
+      finish: jest.fn(),
+    });
+  });
+
+  it("値の静的 import は無く、既定引数に startMapPrint を束縛せず、import() だけ", () => {
+    expect(hasRuntimeImport(hookSource, "@/services/printExport/printMapSvg")).toBe(false);
+    expect(hookSource).not.toMatch(/startPrint\s*=\s*startMapPrint/);
+    const withoutTypeQuery = hookSource.replace(/typeof\s+import\s*\([\s\S]*?\)(?:\.\w+)*/g, "");
+    expect(withoutTypeQuery).toMatch(
+      /import\s*\(\s*["']@\/services\/printExport\/printMapSvg["']\s*\)/,
+    );
+  });
+
+  it("未注入のマウント直後は printMapSvg を読まず、start() 後に読む", async () => {
+    expect(printMapSvgEvaluations()).toBe(0);
+    const importer = readPrintMapSvgImporter(await import("@/hooks/useMapPrintExport"));
+    const spy = jest.spyOn(importer, "load");
+    try {
+      const { result } = renderHook(() => useMapPrintExport({
+        nodes, mapName: "旅行", enabled: true,
+      }));
+      expect(spy).not.toHaveBeenCalled();
+      expect(printMapSvgEvaluations()).toBe(0);
+
+      await act(async () => {
+        result.current.start(settings);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(spy.mock.calls.length).toBeGreaterThanOrEqual(1);
+      expect(printMapSvgEvaluations()).toBeGreaterThanOrEqual(1);
+      expect(mockModuleStartMapPrint).toHaveBeenCalledTimes(1);
+      expect(result.current.state).toBe("preparing");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("startPrint を注入したときは dynamic import せず、同期で呼ぶ", async () => {
+    const importer = readPrintMapSvgImporter(await import("@/hooks/useMapPrintExport"));
+    const spy = jest.spyOn(importer, "load");
+    const before = printMapSvgEvaluations();
+    const { startPrint } = createPrintService();
+    try {
+      const { result } = renderHook(() => useMapPrintExport({
+        nodes, mapName: "旅行", enabled: true, startPrint,
+      }));
+
+      act(() => {
+        result.current.start(settings);
+      });
+
+      expect(spy).not.toHaveBeenCalled();
+      expect(printMapSvgEvaluations()).toBe(before);
+      expect(startPrint).toHaveBeenCalledTimes(1);
+      expect(mockModuleStartMapPrint).not.toHaveBeenCalled();
+      expect(result.current.state).toBe("preparing");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("import 完了前の unmount では startMapPrint を呼ばない", async () => {
+    const importer = readPrintMapSvgImporter(await import("@/hooks/useMapPrintExport"));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const original = importer.load.bind(importer);
+    const spy = jest.spyOn(importer, "load").mockImplementation(() => gate.then(() => original()));
+    try {
+      const { result, unmount } = renderHook(() => useMapPrintExport({
+        nodes, mapName: "旅行", enabled: true,
+      }));
+      await act(async () => {
+        result.current.start(settings);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(spy).toHaveBeenCalled();
+      expect(mockModuleStartMapPrint).not.toHaveBeenCalled();
+      expect(result.current.state).toBe("preparing");
+
+      unmount();
+      await act(async () => {
+        release();
+        await gate;
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(mockModuleStartMapPrint).not.toHaveBeenCalled();
+    } finally {
+      release();
+      spy.mockRestore();
+    }
   });
 });
