@@ -1,5 +1,6 @@
 import { act, render } from "@testing-library/react";
 import { useEffect, useRef } from "react";
+import { preloadPixi } from "@/components/map/pixi/preloadPixi";
 import { usePixiApplication } from "@/components/map/pixi/usePixiApplication";
 
 type MockApplication = {
@@ -34,13 +35,27 @@ jest.mock("pixi.js", () => ({
   Texture: mockTexture,
 }));
 
+jest.mock("@/components/map/pixi/preloadPixi", () => ({
+  preloadPixi: jest.fn(() => import("pixi.js")),
+}));
+
 function PixiApplicationHarness({
   onRuntime,
+  onRenderPhase,
+  onBeforeInitEffect,
 }: {
   onRuntime: (runtime: ReturnType<typeof usePixiApplication>) => void;
+  onRenderPhase?: (phase: "before-hook" | "after-hook") => void;
+  onBeforeInitEffect?: () => void;
 }) {
+  // init 用 effect より先に登録し、preload が passive effect より前かを見る。
+  useEffect(() => {
+    onBeforeInitEffect?.();
+  }, [onBeforeInitEffect]);
   const containerRef = useRef<HTMLDivElement>(null);
+  onRenderPhase?.("before-hook");
   const runtime = usePixiApplication(containerRef);
+  onRenderPhase?.("after-hook");
 
   useEffect(() => {
     onRuntime(runtime);
@@ -69,6 +84,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockApplications.length = 0;
   mockInit.mockResolvedValue(undefined);
+  jest.mocked(preloadPixi).mockImplementation(() => import("pixi.js"));
 });
 
 describe("usePixiApplication", () => {
@@ -156,5 +172,61 @@ describe("usePixiApplication", () => {
 
     expect(mockApplications).toHaveLength(0);
     expect(mockDestroy).not.toHaveBeenCalled();
+  });
+
+  it("layout の preloadPixi が init effect より前に始まり、init は同じ Promise を待つ", async () => {
+    const order: string[] = [];
+    let resolvePreload!: (value: Awaited<ReturnType<typeof preloadPixi>>) => void;
+    const shared = new Promise<Awaited<ReturnType<typeof preloadPixi>>>((resolve) => {
+      resolvePreload = resolve;
+    });
+    jest.mocked(preloadPixi).mockImplementation(() => {
+      order.push("preload");
+      return shared;
+    });
+
+    render(
+      <PixiApplicationHarness
+        onRuntime={jest.fn()}
+        onRenderPhase={(phase) => order.push(phase)}
+        onBeforeInitEffect={() => order.push("before-init-effect")}
+      />,
+    );
+
+    const firstPreload = order.indexOf("preload");
+    const initPreload = order.lastIndexOf("preload");
+    expect(firstPreload).toBeGreaterThan(order.indexOf("after-hook"));
+    expect(firstPreload).toBeLessThan(order.indexOf("before-init-effect"));
+    expect(initPreload).toBeGreaterThan(order.indexOf("before-init-effect"));
+    expect(preloadPixi).toHaveBeenCalledTimes(2);
+    expect(jest.mocked(preloadPixi).mock.results[0]?.value).toBe(shared);
+    expect(jest.mocked(preloadPixi).mock.results[1]?.value).toBe(shared);
+
+    await flushAsyncWork();
+    expect(mockApplications).toHaveLength(0);
+
+    await act(async () => {
+      resolvePreload(await import("pixi.js"));
+    });
+    await flushAsyncWork();
+
+    expect(mockApplications).toHaveLength(1);
+    expect(mockInit).toHaveBeenCalledTimes(1);
+  });
+
+  it("preload の reject を握り、マウントし直すと Application を作る", async () => {
+    const rejection = new Error("chunk failed");
+    jest.mocked(preloadPixi)
+      .mockRejectedValueOnce(rejection)
+      .mockRejectedValueOnce(rejection);
+    const { unmount } = render(<PixiApplicationHarness onRuntime={jest.fn()} />);
+    await flushAsyncWork();
+    expect(mockApplications).toHaveLength(0);
+    unmount();
+
+    render(<PixiApplicationHarness onRuntime={jest.fn()} />);
+    await flushAsyncWork();
+    expect(mockApplications).toHaveLength(1);
+    expect(mockInit).toHaveBeenCalledTimes(1);
   });
 });
