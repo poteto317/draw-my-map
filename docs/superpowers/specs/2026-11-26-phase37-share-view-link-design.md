@@ -98,6 +98,11 @@ graph LR
 | `share_revisions` | `id`, `shared_map_id`, `r2_key`, `byte_size`, `content_sha256`, `published_at` | 公開スナップショット版 |
 | `share_links` | `id`, `shared_map_id`, `token_hash`, `permission`（`view` のみ Phase 37）, `created_at`, `revoked_at`, `expires_at`（nullable・Phase 37 は常に null） | **平文トークンは保存しない**（ハッシュのみ） |
 
+- **索引（#116）**:
+  - `idx_share_links_token_hash` — `share_links(token_hash)` の **UNIQUE**（探索加速かつ同一ハッシュ二重行を拒否する一意制約）
+  - `idx_share_links_shared_map_id` — `share_links(shared_map_id)`（非 UNIQUE・探索加速のみ）
+  - `idx_share_revisions_shared_map_id` — `share_revisions(shared_map_id)`（非 UNIQUE・探索加速のみ）
+  - 適用 SQL と既存／新規 D1 への手順は `docs/setup/share-setup.md` と `docs/superpowers/specs/2026-12-12-share-links-indexes-design.md`。
 - 現行の公開 revision は **`shared_maps.current_revision_id`** で指す（null＝閲覧不可）。
 - `permission=edit` のリンクは Phase 37 では **作らない**（スキーマに列があっても API が拒否）。
 - **`owner_user_id` と `users`**: Auth.js セッションの Google `sub` を不透明 ID として直接格納する。Phase 37 では `shared_maps.owner_user_id → users.id` の **FOREIGN KEY を設けない**（OAuth 後の D1 `users` upsert も実装しない）。FK を付けると upsert 無しでは初回共有が常に失敗するため、意図的に FK 無しとする。
