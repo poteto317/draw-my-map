@@ -54,16 +54,23 @@ import {
   EMPTY_REMOTE_SELECTIONS,
   EMPTY_REMOTE_VIEWPORTS,
 } from "@/domain/collab/collabRemotePresence";
-import {
-  createCollabDocumentSession,
-  type CollabDocumentSession,
-  type CollabLocalAwarenessInput,
+import type {
+  CollabDocumentSession,
+  CollabLocalAwarenessInput,
 } from "@/services/collab/collabDocumentSession";
 import {
   createCollabWsSession,
   type CollabWsSession,
   type CollabWsTransport,
 } from "@/services/collab/collabWsSession";
+
+/**
+ * 共同編集の重いセッション生成だけを遅延読み込みする。
+ * モジュール自体は静的のまま。呼び出しはプロパティ経由（import 待ちをテストが止められる）。
+ */
+export const collabDocumentSessionImporter = {
+  load: () => import("@/services/collab/collabDocumentSession"),
+};
 
 export type UseMapEditorCollabOptions = {
   mapId: string;
@@ -128,6 +135,13 @@ type SessionRuntime = {
   reconnectingSince: number | null;
 };
 
+/** start/join が成功したが、runtime がまだその id を載せていないセッション。 */
+type UnattachedSession = {
+  sessionId: string;
+  role: "owner" | "editor";
+  localMapId: string;
+};
+
 function tearDownRuntime(runtime: SessionRuntime | null): void {
   if (!runtime) return;
   runtime.document.destroy();
@@ -179,6 +193,14 @@ export function useMapEditorCollab(
   const [canYjsUndo, setCanYjsUndo] = useState(false);
   const [canYjsRedo, setCanYjsRedo] = useState(false);
   const runtimeRef = useRef<SessionRuntime | null>(null);
+  /** runtime が採用していないサーバセッション。再開始の前に閉じる。 */
+  const orphanRef = useRef<UnattachedSession | null>(null);
+  /** 同じ id の attach が残っている数。後続の接続を先に end / leave しない。 */
+  const inflightBySessionRef = useRef(new Map<string, number>());
+  /** attach の世代。unmount・再入・tearDown で進めて、待ち中の session を載せない。 */
+  const attachGenerationRef = useRef(0);
+  /** Strict Mode の再マウントで effect が true に戻す。 */
+  const aliveRef = useRef(true);
   const mapIdRef = useRef(mapId);
   const onYjsDocumentRef = useLatestRef(onYjsDocument);
   const getAwarenessProfileRef = useLatestRef(getAwarenessProfile);
@@ -207,6 +229,8 @@ export function useMapEditorCollab(
   const applyUiReset = useCallback(
     (plan: PlanCollabUiResetResult) => {
       if (plan.tearDownRuntime) {
+        // import 待ちの attach を無効化してから実行時を捨てる
+        attachGenerationRef.current += 1;
         tearDownRuntime(runtimeRef.current);
         runtimeRef.current = null;
       }
@@ -256,10 +280,15 @@ export function useMapEditorCollab(
     setNoticeState(createEmptyShareNotice());
   }, [mapId, applyUiReset]);
 
-  // アンマウントで WS / Y.Doc を解放（リーク防止）
-  useEffect(() => () => {
-    tearDownRuntime(runtimeRef.current);
-    runtimeRef.current = null;
+  // アンマウントで WS / Y.Doc を解放（リーク防止）。import 待ちもここで打ち切る。
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      attachGenerationRef.current += 1;
+      tearDownRuntime(runtimeRef.current);
+      runtimeRef.current = null;
+    };
   }, []);
 
   const startDisabledReason = (() => {
@@ -271,12 +300,104 @@ export function useMapEditorCollab(
     return blocked === null ? null : collabStartBlockedMessage(blocked);
   })();
 
+  /**
+   * runtime がこの id を載せていないときだけサーバ行を閉じる。
+   * 所有者は end（leave では status が active のまま）。参加者は leave。
+   * 成功終了の通知と onApplyEndedDocument は出さない。
+   */
+  const closeUnattachedSession = useCallback(
+    async (target: UnattachedSession, notify: boolean): Promise<boolean> => {
+      if (runtimeRef.current?.sessionId === target.sessionId) {
+        if (orphanRef.current?.sessionId === target.sessionId) orphanRef.current = null;
+        return true;
+      }
+      if ((inflightBySessionRef.current.get(target.sessionId) ?? 0) > 0) return true;
+      orphanRef.current = target;
+      let released = false;
+      try {
+        const result = target.role === "owner"
+          ? await resolveApi().endSession(target.sessionId)
+          : await resolveApi().leaveSession(target.sessionId);
+        released = result.ok || (!result.ok && result.reason === "not-found");
+      } catch {
+        released = false;
+      }
+      if (released) {
+        if (orphanRef.current?.sessionId === target.sessionId) orphanRef.current = null;
+        return true;
+      }
+      if (notify && aliveRef.current && mapIdRef.current === target.localMapId) {
+        setCollabSession({ status: "error", error: "connection-error" });
+        setNoticeState((prev) =>
+          publishShareError(prev, collabOperationFailureMessage("session-left-open")),
+        );
+      }
+      return false;
+    },
+    [resolveApi],
+  );
+
+  /** 同じマップの行が残っているあいだは、already-exists になる start / join をしない。 */
+  const releaseRememberedOrphan = useCallback(
+    async (currentMapId: string): Promise<boolean> => {
+      const pending = orphanRef.current;
+      if (!pending) return true;
+      const released = await closeUnattachedSession(pending, pending.localMapId === currentMapId);
+      if (released) return true;
+      return pending.localMapId !== currentMapId;
+    },
+    [closeUnattachedSession],
+  );
+
   const attachWs = useCallback(
-    (sessionId: string, ticket: string, wsUrl: string, role: "owner" | "editor") => {
+    async (
+      sessionId: string,
+      ticket: string,
+      wsUrl: string,
+      role: "owner" | "editor",
+      localMapId: string,
+    ): Promise<boolean> => {
+      const inflight = inflightBySessionRef.current;
+      inflight.set(sessionId, (inflight.get(sessionId) ?? 0) + 1);
+      const target: UnattachedSession = { sessionId, role, localMapId };
+      const finish = async (attached: boolean, notify: boolean): Promise<boolean> => {
+        const left = (inflight.get(sessionId) ?? 1) - 1;
+        if (left <= 0) inflight.delete(sessionId);
+        else inflight.set(sessionId, left);
+        if (attached) {
+          if (orphanRef.current?.sessionId === sessionId) orphanRef.current = null;
+          return true;
+        }
+        await closeUnattachedSession(target, notify);
+        return false;
+      };
+
+      if (!aliveRef.current) return finish(false, false);
+      const generation = ++attachGenerationRef.current;
       tearDownRuntime(runtimeRef.current);
+      runtimeRef.current = null;
       let reconnectingSince: number | null = null;
       // サーバーが再接続しても解消しない理由で閉じたときの理由（attachWs のたびに作り直すので接続ごとに消える）
       let terminalCloseReason: string | null = null;
+
+      let createCollabDocumentSession: Awaited<
+        ReturnType<typeof collabDocumentSessionImporter.load>
+      >["createCollabDocumentSession"];
+      try {
+        ({ createCollabDocumentSession } = await collabDocumentSessionImporter.load());
+      } catch {
+        // 待ち中に世代が無効なら、idle へ戻した tearDown を error で上書きしない
+        const notify = aliveRef.current && generation === attachGenerationRef.current;
+        if (notify) {
+          setCollabSession({ status: "error", error: "connection-error" });
+          setNoticeState((prev) =>
+            publishShareError(prev, collabOperationFailureMessage("connection-error")),
+          );
+        }
+        return finish(false, notify);
+      }
+      // 待ち中の unmount・再入・tearDown では session を作らない
+      if (!aliveRef.current || generation !== attachGenerationRef.current) return finish(false, false);
 
       const document = createCollabDocumentSession({
         send: (data) => {
@@ -362,6 +483,11 @@ export function useMapEditorCollab(
           refreshAwarenessUi(document);
         },
       });
+      // 組み立て中に無効化されたら、runtime に載せず破棄する
+      if (!aliveRef.current || generation !== attachGenerationRef.current) {
+        document.destroy();
+        return finish(false, false);
+      }
       // runtimeRef.current は status を active にするより先に代入する。詳細は useCollabAwarenessThrottle のコメント。
       runtimeRef.current = { sessionId, role, ws, document, reconnectingSince: null };
       setCollabSession({ status: "connecting" });
@@ -369,9 +495,11 @@ export function useMapEditorCollab(
       setParticipantsState("loading");
       clearPresenceMaps();
       ws.connect();
+      return finish(true, false);
     },
     [
       clearPresenceMaps,
+      closeUnattachedSession,
       createTransport,
       nowMs,
       publishLocalAwareness,
@@ -481,6 +609,10 @@ export function useMapEditorCollab(
     if (blocked !== null) {
       return { ok: false, reason: blocked };
     }
+    const canStart = await releaseRememberedOrphan(mapId);
+    if (!canStart) {
+      return { ok: false, reason: "connection-error" };
+    }
     setNoticeState((prev) => clearShareNotice(prev));
     setCollabSession({ status: "connecting" });
     const result = await resolveApi().startSession({
@@ -495,10 +627,29 @@ export function useMapEditorCollab(
       );
       return result;
     }
-    attachWs(result.value.sessionId, result.value.ticket, result.value.wsUrl, "owner");
+    const attached = await attachWs(
+      result.value.sessionId,
+      result.value.ticket,
+      result.value.wsUrl,
+      "owner",
+      mapId,
+    );
+    if (!attached) {
+      return { ok: false, reason: "connection-error" };
+    }
     setNoticeState((prev) => publishShareSuccess(prev, COLLAB_MESSAGES.startSuccess));
     return { ok: true, value: { sessionId: result.value.sessionId } };
-  }, [attachWs, collabSession, getDocumentJson, getSharedMapId, getStartGuard, mapId, resolveApi, shareSession]);
+  }, [
+    attachWs,
+    collabSession,
+    getDocumentJson,
+    getSharedMapId,
+    getStartGuard,
+    mapId,
+    releaseRememberedOrphan,
+    resolveApi,
+    shareSession,
+  ]);
 
   const onLeaveCollab = useCallback(async (): Promise<ShareResult<void>> => {
     if (
@@ -568,6 +719,10 @@ export function useMapEditorCollab(
 
   const onRetryCollab = useCallback(async (): Promise<ShareResult<{ sessionId: string }>> => {
     if (joinToken) {
+      const canJoin = await releaseRememberedOrphan(mapId);
+      if (!canJoin) {
+        return { ok: false, reason: "connection-error" };
+      }
       setNoticeState((prev) => clearShareNotice(prev));
       setCollabSession({ status: "connecting" });
       const result = await resolveApi().joinSession({ token: joinToken });
@@ -578,12 +733,21 @@ export function useMapEditorCollab(
         );
         return result;
       }
-      attachWs(result.value.sessionId, result.value.ticket, result.value.wsUrl, "editor");
+      const attached = await attachWs(
+        result.value.sessionId,
+        result.value.ticket,
+        result.value.wsUrl,
+        "editor",
+        mapId,
+      );
+      if (!attached) {
+        return { ok: false, reason: "connection-error" };
+      }
       setNoticeState((prev) => publishShareSuccess(prev, COLLAB_MESSAGES.joinSuccess));
       return { ok: true, value: { sessionId: result.value.sessionId } };
     }
     return onStartCollab();
-  }, [attachWs, joinToken, onStartCollab, resolveApi]);
+  }, [attachWs, joinToken, mapId, onStartCollab, releaseRememberedOrphan, resolveApi]);
 
   const joinedTokenRef = useRef<string | null>(null);
   useEffect(() => {
@@ -601,10 +765,17 @@ export function useMapEditorCollab(
         );
         return;
       }
-      attachWs(result.value.sessionId, result.value.ticket, result.value.wsUrl, "editor");
+      const attached = await attachWs(
+        result.value.sessionId,
+        result.value.ticket,
+        result.value.wsUrl,
+        "editor",
+        mapId,
+      );
+      if (!attached) return;
       setNoticeState((prev) => publishShareSuccess(prev, COLLAB_MESSAGES.joinSuccess));
     })();
-  }, [attachWs, collabSession.status, joinToken, resolveApi, shareSession]);
+  }, [attachWs, collabSession.status, joinToken, mapId, resolveApi, shareSession]);
 
   const pushLocalDocumentJson = useCallback((documentJson: string): boolean => {
     const document = runtimeRef.current?.document;
