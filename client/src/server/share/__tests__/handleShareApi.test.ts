@@ -33,6 +33,7 @@ import {
   createMemoryShareStore,
   unusedClients,
 } from "@/server/share/testing/memoryShareStore";
+import { D1QueryError } from "@/services/share/d1Client";
 import { createTestNode } from "@/testing/createTestNode";
 
 const OWNER: ShareSession = { userId: "user-1", email: "a@example.com", displayName: null };
@@ -710,6 +711,37 @@ describe("Share API 部分失敗", () => {
     expect(nullAt).toBeLessThan(order.indexOf("delete-links"));
     expect(nullAt).toBeLessThan(order.indexOf("delete-revisions"));
     expect(nullAt).toBeLessThan(order.indexOf("delete-map"));
+  });
+
+  it("初回共有で R2 put 成功後に D1 が時間切れになると 502 storage-error。補償の削除も時間切れでも結果は変わらずマップ行を残さない", async () => {
+    const store = createMemoryShareStore();
+    const deletedKeys: string[] = [];
+    const flaky: typeof store = {
+      ...store,
+      // D1 の時間切れ（d1Client は D1QueryError("failed") にする）
+      async insertRevision() {
+        throw new D1QueryError("failed");
+      },
+      // 補償の R2 削除も時間切れ（r2Client は Error("r2-request-failed") にする）
+      async deleteDocument(key) {
+        deletedKeys.push(key);
+        throw new Error("r2-request-failed");
+      },
+    };
+
+    const response = await handleCreateShareMap(
+      jsonRequest("http://localhost/api/share/maps", "POST", {
+        localMapId: "l",
+        title: "t",
+        documentJson: validDocumentJson(),
+      }),
+      deps({ store: flaky }),
+    );
+
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ ok: false, reason: "storage-error" });
+    expect(deletedKeys).toHaveLength(1);
+    expect(await store.getMap("id-1")).toBeNull();
   });
 
   it("publish 途中失敗でも旧 current_revision_id を維持する", async () => {
