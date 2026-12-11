@@ -3,6 +3,7 @@ import type {
   CollabRoomClient,
   CollabRoomExportResult,
 } from "@/server/collab/collabRoomClient";
+import { COLLAB_ROOM_FETCH_TIMEOUT_MS } from "@/services/share/externalFetchTimeouts";
 
 export type HttpCollabRoomClientOptions = {
   /** CF_COLLAB_WS_ORIGIN と同じ origin（wss/https どちらでも可） */
@@ -26,6 +27,8 @@ function authHeaders(serviceSecret: string): Record<string, string> {
 /**
  * Durable Object Worker の管理 HTTP へ seed / export / connections を委譲する。
  * ticket 平文は送らない（service secret のみ）。
+ * 各 fetch には呼び出しごとの `AbortSignal.timeout` を渡し、時間切れは各メソッドの既存の失敗理由になる
+ * （fetch と本文の読み込みは同じ try の中。export-empty には倒さない）。
  */
 export function createHttpCollabRoomClient(
   options: HttpCollabRoomClientOptions,
@@ -43,6 +46,7 @@ export function createHttpCollabRoomClient(
             "content-type": "application/octet-stream",
           },
           body: Buffer.from(yjsUpdate),
+          signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
         });
         if (!response.ok) return { ok: false, reason: "seed-failed" };
         return { ok: true };
@@ -56,7 +60,11 @@ export function createHttpCollabRoomClient(
         const response = await fetchImpl(
           `${base}/rooms/${encodeURIComponent(sessionId)}/export`,
           update === undefined
-            ? { method: "GET", headers: authHeaders(options.serviceSecret) }
+            ? {
+                method: "GET",
+                headers: authHeaders(options.serviceSecret),
+                signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
+              }
             : {
                 method: "POST",
                 headers: {
@@ -64,6 +72,7 @@ export function createHttpCollabRoomClient(
                   "content-type": "application/octet-stream",
                 },
                 body: Buffer.from(update),
+                signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
               },
         );
         if (response.status === 404 && update === undefined) {
@@ -89,6 +98,7 @@ export function createHttpCollabRoomClient(
           {
             method: "GET",
             headers: authHeaders(options.serviceSecret),
+            signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
           },
         );
         if (!response.ok) {
@@ -116,6 +126,7 @@ export function createHttpCollabRoomClient(
           {
             method: "POST",
             headers: authHeaders(options.serviceSecret),
+            signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
           },
         );
         if (!response.ok) return { ok: false, reason: "destroy-failed" };

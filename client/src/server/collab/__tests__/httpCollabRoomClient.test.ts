@@ -1,6 +1,7 @@
 /** @jest-environment node */
 
 import { createHttpCollabRoomClient } from "@/server/collab/httpCollabRoomClient";
+import { COLLAB_ROOM_FETCH_TIMEOUT_MS } from "@/services/share/externalFetchTimeouts";
 
 describe("httpCollabRoomClient", () => {
   it("seed は POST /rooms/:id/seed にバイナリを送り成功を返す", async () => {
@@ -212,5 +213,199 @@ describe("httpCollabRoomClient", () => {
     await client.seed("s1", new Uint8Array([1]));
     expect(headersSeen.join("")).toContain("Bearer svc-only");
     expect(headersSeen.join("")).not.toMatch(/ticket/i);
+  });
+});
+
+describe("httpCollabRoomClient の fetch タイムアウト（#115）", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const SECRET = "svc-secret";
+
+  function mockTimeoutSignals() {
+    const controllers: AbortController[] = [];
+    const spy = jest.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const controller = new AbortController();
+      controllers.push(controller);
+      return controller.signal;
+    });
+    return {
+      spy,
+      controllers,
+      expire(index = controllers.length - 1) {
+        controllers[index]!.abort(new DOMException(`timeout ${SECRET}`, "TimeoutError"));
+      },
+    };
+  }
+
+  function rejectOnAbort(signal: AbortSignal | null | undefined): Promise<never> {
+    return new Promise<never>((_resolve, reject) => {
+      if (!signal) return;
+      if (signal.aborted) {
+        reject(signal.reason);
+        return;
+      }
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+  }
+
+  function noResponseFetch() {
+    return jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>((_input, init) =>
+      rejectOnAbort(init?.signal),
+    );
+  }
+
+  /** ヘッダーは返るが本文（arrayBuffer / json）が止まる fetch */
+  function stalledBodyFetch() {
+    let started!: () => void;
+    const bodyReadStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const fetchImpl = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(
+      async (_input, init) => {
+        const stall = () => {
+          started();
+          return rejectOnAbort(init?.signal);
+        };
+        return { ok: true, status: 200, arrayBuffer: stall, json: stall } as unknown as Response;
+      },
+    );
+    return { fetchImpl, bodyReadStarted };
+  }
+
+  /**
+   * 呼び出しの直後（何も await せず）に使う。各メソッドは fetch の前に await しないので、
+   * fetchImpl はこの時点で呼ばれている。実装前はここで即座に失敗する（待ち続けない）
+   */
+  function expectTimeoutSignalPassedSync(
+    fetchImpl: { mock: { calls: unknown[][] } },
+    timeouts: ReturnType<typeof mockTimeoutSignals>,
+  ) {
+    expect(timeouts.spy).toHaveBeenCalledTimes(1);
+    expect(timeouts.spy).toHaveBeenCalledWith(COLLAB_ROOM_FETCH_TIMEOUT_MS);
+    expect(fetchImpl.mock.calls).toHaveLength(1);
+    const init = fetchImpl.mock.calls[0]![1] as RequestInit | undefined;
+    expect(init?.signal).toBe(timeouts.controllers[0]!.signal);
+  }
+
+  type Room = ReturnType<typeof createHttpCollabRoomClient>;
+
+  function createRoom(fetchImpl: typeof fetch): Room {
+    return createHttpCollabRoomClient({
+      origin: "https://collab.example.test",
+      serviceSecret: SECRET,
+      fetchImpl,
+    });
+  }
+
+  const operations: Array<{
+    name: string;
+    invoke: (room: Room) => Promise<unknown>;
+    failed: unknown;
+  }> = [
+    {
+      name: "seed",
+      invoke: (room) => room.seed("s1", new Uint8Array([1])),
+      failed: { ok: false, reason: "seed-failed" },
+    },
+    {
+      name: "exportYjsUpdate（GET）",
+      invoke: (room) => room.exportYjsUpdate("s1"),
+      failed: { ok: false, reason: "export-failed" },
+    },
+    {
+      name: "exportYjsUpdate（POST）",
+      invoke: (room) => room.exportYjsUpdate("s1", new Uint8Array([1])),
+      failed: { ok: false, reason: "export-failed" },
+    },
+    {
+      name: "getConnectionCount",
+      invoke: (room) => room.getConnectionCount("s1"),
+      failed: { ok: false, reason: "connection-count-failed" },
+    },
+    {
+      name: "destroy",
+      invoke: (room) => room.destroy("s1"),
+      failed: { ok: false, reason: "destroy-failed" },
+    },
+  ];
+
+  it.each(operations)(
+    "$name は定数の値で作った signal を、呼び出しごとに新しく fetch へ渡す",
+    async ({ invoke }) => {
+      const timeouts = mockTimeoutSignals();
+      const fetchImpl = jest
+        .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+        .mockImplementation(async () => new Response(JSON.stringify({ count: 1 }), { status: 200 }));
+      const room = createRoom(fetchImpl);
+
+      await invoke(room);
+      await invoke(room);
+
+      expect(timeouts.spy).toHaveBeenCalledTimes(2);
+      expect(timeouts.spy).toHaveBeenNthCalledWith(1, COLLAB_ROOM_FETCH_TIMEOUT_MS);
+      expect(timeouts.spy).toHaveBeenNthCalledWith(2, COLLAB_ROOM_FETCH_TIMEOUT_MS);
+      const first = fetchImpl.mock.calls[0]![1]?.signal;
+      const second = fetchImpl.mock.calls[1]![1]?.signal;
+      expect(first).toBe(timeouts.controllers[0]!.signal);
+      expect(second).toBe(timeouts.controllers[1]!.signal);
+      expect(first).not.toBe(second);
+    },
+  );
+
+  it.each(operations)(
+    "$name は応答が来ないまま時間切れになると、既存の失敗理由を返す（throw せず、export-empty にもしない）",
+    async ({ invoke, failed }) => {
+      const timeouts = mockTimeoutSignals();
+      const fetchImpl = noResponseFetch();
+      const room = createRoom(fetchImpl);
+
+      const pending = invoke(room);
+      // 時間切れを起こす前に、定数で作った signal が fetch に渡っていること（実装前はここで失敗する）
+      expectTimeoutSignalPassedSync(fetchImpl, timeouts);
+      timeouts.expire();
+
+      const result = await pending;
+      expect(result).toEqual(failed);
+      expect(JSON.stringify(result)).not.toContain(SECRET);
+    },
+  );
+
+  it.each(operations.filter((operation) => /export|getConnectionCount/.test(operation.name)))(
+    "$name は本文の読み込みが止まったまま時間切れになっても、既存の失敗理由を返す",
+    async ({ invoke, failed }) => {
+      const timeouts = mockTimeoutSignals();
+      const { fetchImpl, bodyReadStarted } = stalledBodyFetch();
+      const room = createRoom(fetchImpl);
+
+      const pending = invoke(room);
+      // 本文の読み込みを待つ前に同期で確認する（fetch は先に解決するので、ここで signal が見える）
+      expectTimeoutSignalPassedSync(fetchImpl, timeouts);
+      await bodyReadStarted;
+      timeouts.expire();
+
+      await expect(pending).resolves.toEqual(failed);
+    },
+  );
+
+  it("export の GET と POST で、URL・メソッドは変わらず signal だけが付く", async () => {
+    const timeouts = mockTimeoutSignals();
+    const fetchImpl = jest
+      .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockImplementation(async () => new Response(new Uint8Array([1]), { status: 200 }));
+    const room = createRoom(fetchImpl);
+
+    await room.exportYjsUpdate("s1");
+    await room.exportYjsUpdate("s1", new Uint8Array([2]));
+
+    const [getUrl, getInit] = fetchImpl.mock.calls[0]!;
+    const [postUrl, postInit] = fetchImpl.mock.calls[1]!;
+    expect(String(getUrl)).toBe("https://collab.example.test/rooms/s1/export");
+    expect(getInit?.method).toBe("GET");
+    expect(getInit?.signal).toBe(timeouts.controllers[0]!.signal);
+    expect(String(postUrl)).toBe("https://collab.example.test/rooms/s1/export");
+    expect(postInit?.method).toBe("POST");
+    expect(postInit?.signal).toBe(timeouts.controllers[1]!.signal);
   });
 });
