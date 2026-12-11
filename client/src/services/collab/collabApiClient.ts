@@ -1,6 +1,7 @@
 import type {
   CollabSessionEndValue,
   CollabSessionGetValue,
+  CollabSessionJoinValue,
   CollabSessionStartValue,
 } from "@/domain/collab/collabApiDto";
 import type { ShareResult } from "@/domain/share/shareResult";
@@ -17,7 +18,7 @@ export type CollabApiClient = {
   }) => Promise<ShareResult<CollabSessionStartValue>>;
   joinSession: (input: {
     token: string;
-  }) => Promise<ShareResult<CollabSessionStartValue>>;
+  }) => Promise<ShareResult<CollabSessionJoinValue>>;
   endSession: (sessionId: string, update?: Uint8Array) => Promise<ShareResult<CollabSessionEndValue>>;
   /** 退出。D1 参加者削除（枠解放）。ルームは存続 */
   leaveSession: (sessionId: string) => Promise<ShareResult<void>>;
@@ -45,7 +46,7 @@ export function createCollabApiClient(fetchImpl?: FetchLike): CollabApiClient {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
       });
-      return parseShareResult<CollabSessionStartValue>(response);
+      return parseShareResult<CollabSessionJoinValue>(response);
     },
 
     async endSession(sessionId, update) {

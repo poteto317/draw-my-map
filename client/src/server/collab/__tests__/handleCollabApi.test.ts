@@ -327,6 +327,44 @@ describe("Collab API 契約", () => {
     expect(joinedBody.value.sessionId).toBe("id-1");
     expect(joinedBody.value.wsUrl).toBe(`${WS_ORIGIN}/collab/id-1`);
     expect(typeof joinedBody.value.ticket).toBe("string");
+    expect(joinedBody.value.participantAdded).toBe(true);
+  });
+
+  it("既に参加している再 join は participantAdded を false にし、参加者行を消さない", async () => {
+    const shareStore = createMemoryShareStore();
+    const { sharedMapId } = await seedShareWithEditLink(shareStore);
+    const room = createMemoryRoom();
+    const store = createMemoryCollabStore();
+    const ownerDeps = deps({ shareStore, store, room, session: OWNER });
+    expect(
+      (
+        await handleCreateCollabSession(
+          jsonRequest("http://localhost/api/collab/sessions", "POST", {
+            localMapId: "local-1",
+            sharedMapId,
+            documentJson: validDocumentJson(),
+          }),
+          ownerDeps,
+        )
+      ).status,
+    ).toBe(200);
+
+    const editorDeps = deps({ shareStore, store, room, session: EDITOR });
+    const first = await handleCollabJoin(
+      jsonRequest("http://localhost/api/collab/join", "POST", { token: "edit-token-1" }),
+      editorDeps,
+    );
+    expect(first.status).toBe(200);
+    expect((await first.json()).value.participantAdded).toBe(true);
+    expect(await store.hasParticipant("id-1", EDITOR!.userId)).toBe(true);
+
+    const again = await handleCollabJoin(
+      jsonRequest("http://localhost/api/collab/join", "POST", { token: "edit-token-1" }),
+      editorDeps,
+    );
+    expect(again.status).toBe(200);
+    expect((await again.json()).value.participantAdded).toBe(false);
+    expect(await store.hasParticipant("id-1", EDITOR!.userId)).toBe(true);
   });
 
   it("edit だが active session が無い join は 404 no-active-session", async () => {

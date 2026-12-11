@@ -1,6 +1,7 @@
 export type {
   CollabSessionEndValue,
   CollabSessionGetValue,
+  CollabSessionJoinValue,
   CollabSessionStartValue,
   CollabTicketClaims,
 } from "@/domain/collab/collabApiDto";
