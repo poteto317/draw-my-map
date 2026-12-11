@@ -12,8 +12,8 @@ import {
 import type { ShareListItem } from "@/domain/share/shareLocalMetaProjection";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { requireOwner, type ShareSession } from "@/domain/share/shareSession";
-import { loadCurrentShareDocument } from "@/server/share/loadCurrentShareDocument";
-import { resolveShareLinkByToken } from "@/server/share/resolveShareLinkByToken";
+import { loadShareDocumentFromRevision } from "@/server/share/loadShareDocumentFromRevision";
+import { resolveShareViewByToken } from "@/server/share/resolveShareViewByToken";
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
 import type { ShareNotificationStore } from "@/server/share/shareNotificationStore";
 import type {
@@ -456,13 +456,13 @@ export function createShareService(deps: ShareServiceDeps) {
     async viewByToken(
       token: string,
     ): Promise<ShareResult<{ documentJson: string; permission: ShareLinkPermission }>> {
-      const resolved = await resolveShareLinkByToken(store, token, tokenSecret);
+      const resolved = await resolveShareViewByToken(store, token, tokenSecret);
       if (!resolved.ok) return resolved;
       // edit は /collab 専用。閲覧 API では存在を漏らさず not-found
       if (!linkPermissionAllowsShareView(resolved.value.permission)) {
         return { ok: false, reason: "not-found" };
       }
-      const loaded = await loadCurrentShareDocument(store, resolved.value.map);
+      const loaded = await loadShareDocumentFromRevision(store, resolved.value);
       if (!loaded.ok) return loaded;
       return {
         ok: true,
