@@ -12,6 +12,12 @@ describe("collabOperationFailureMessage", () => {
     );
   });
 
+  it("session-left-open は接続失敗とセッションが残っていることを返す", () => {
+    expect(collabOperationFailureMessage("session-left-open")).toBe(
+      "共同編集の接続に失敗しました。セッションは残っています。",
+    );
+  });
+
   it("message-too-large は送信するデータが大きすぎる旨の文言を返す", () => {
     expect(collabOperationFailureMessage("message-too-large")).toBe(
       "送信するデータが大きすぎるため、共同編集の接続を終了しました。",

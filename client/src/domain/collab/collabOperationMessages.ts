@@ -28,6 +28,8 @@ export function collabOperationFailureMessage(reason: string): string {
       return "共同編集の結果を取得できませんでした。セッションは継続中です。";
     case "connection-error":
       return "共同編集の接続に失敗しました。";
+    case "session-left-open":
+      return "共同編集の接続に失敗しました。セッションは残っています。";
     case COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE:
       return "共同編集の文書が大きくなりすぎたため、接続を終了しました。";
     case COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE:
