@@ -1,5 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 
+import { R2_FETCH_TIMEOUT_MS } from "@/services/share/externalFetchTimeouts";
+
 export type R2ClientConfig = {
   accessKeyId: string;
   secretAccessKey: string;
@@ -66,6 +68,8 @@ export function createR2Client(
         headers,
         // Node の fetch BodyInit は Uint8Array<ArrayBufferLike> を拒むため Buffer に揃える
         body: options.body ? Buffer.from(options.body) : undefined,
+        // 署名対象の headers には含めない。呼び出しごとに新しい signal（本文の読み込みにも効く）
+        signal: AbortSignal.timeout(R2_FETCH_TIMEOUT_MS),
       });
     } catch {
       throw new Error("r2-request-failed");
@@ -82,7 +86,12 @@ export function createR2Client(
       const response = await signedRequest("GET", key);
       if (response.status === 404) return null;
       if (!response.ok) throw new Error("r2-request-failed");
-      return new Uint8Array(await response.arrayBuffer());
+      try {
+        return new Uint8Array(await response.arrayBuffer());
+      } catch {
+        // 本文の読み込みが時間切れ・中断された場合も固定文言にする（null にはしない）
+        throw new Error("r2-request-failed");
+      }
     },
 
     async deleteObject(key) {
