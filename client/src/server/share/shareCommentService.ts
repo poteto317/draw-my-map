@@ -362,8 +362,10 @@ export function createShareCommentService(
 
     async list(access) {
       return guardStorage(async () => {
-        const threads = await commentStore.listThreadsByMap(access.map.id);
-        const comments = await commentStore.listCommentsByMap(access.map.id);
+        const [threads, comments] = await Promise.all([
+          commentStore.listThreadsByMap(access.map.id),
+          commentStore.listCommentsByMap(access.map.id),
+        ]);
         const commentsByThread = new Map<string, ShareCommentRecord[]>();
         for (const comment of comments) {
           const bucket = commentsByThread.get(comment.threadId);
