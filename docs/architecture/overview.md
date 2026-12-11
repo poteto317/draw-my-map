@@ -1211,6 +1211,8 @@ AI（Claude API・OpenAI API）に枝の要約と重要度を提案させ、利�
 
 編集の正本は従来どおり `localStorage`（MapLibrary）。公開の正本は Cloudflare D1（メタ）＋ R2（MapDocument V3 スナップショット）です。所有者は Auth.js Google（`src/auth.ts`・`/api/auth/[...nextauth]`）で識別し、未ログインでもローカル編集は可能です。共有操作だけログイン必須です。
 
+閲覧の成功パス（`GET /api/share/view/:token`）は、リンク・共有マップ・現在リビジョンを 1 本の JOIN（`resolveShareViewByToken`。結合は `share_revisions.id = shared_maps.current_revision_id`）で取り、D1 の `d1.exec` を 3 回から 1 回にした（#114。文書本体は JOIN が返す `r2Key` から R2 を読み、投稿経路の `loadCurrentShareDocument` は従来どおり `getRevision` を呼ぶ）。コメント一覧（token）のアクセス解決はリンクとマップだけの JOIN（`resolveShareLinkByToken`。revision 表は結合しない）にし、スレッドとコメントの取得は `Promise.all` なので、D1 は 4 回から 3 回（解決 1 + 一覧 2）になる。
+
 - **ドメイン**（`domain/share/`）: `tokenHash`・`shareLinkPermission`・publish／リンク計画・`shareLocalMeta`（未共有／present／read-error を分離）・固定文言 `shareMessages`・`ShareResult`。
 - **サーバー**（`server/share/`）: `readShareEnvConfig`（`CF_SHARE_*`、トークン秘密は専用の `CF_SHARE_TOKEN_SECRET`。`server/secrets/dedicatedSecret.ts` の `readDedicatedSecret` で読み、`AUTH_SECRET` へのフォールバックは `NODE_ENV` が `development`・`test` のときだけ）、D1／R2 クライアント配線、`handleShareApi`／`shareService`、レート制限、404 統一。
 - **API**: `GET/POST /api/share/maps`、`POST .../publish`・`.../links`、`POST /api/share/links/:id/revoke|reissue`、`DELETE /api/share/maps/:id`、`GET /api/share/view/:token`（失効・不明は 404）。
