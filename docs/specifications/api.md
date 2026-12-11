@@ -1380,7 +1380,7 @@ view リンクや未ログインの書込みは 2 で止まるので、書込み
 | `comment-limit` | 409 | 上限（マップ: スレッド 200・コメント 1,000、スレッド: コメント 50） | 「コメント数の上限に達しました。」 |
 | `too-large` | 413 | 本文が 16 KiB 超 | 「コメントの操作に失敗しました。」 |
 | `rate-limited` | 429 | レート制限 | 「操作が多すぎます。しばらく待ってからやり直してください。」 |
-| `storage-error` | 502 | D1 / R2 の失敗（コメント用テーブル未作成を含む） | 「コメントの操作に失敗しました。」（一覧は「コメントを読み込めませんでした。」） |
+| `storage-error` | 502 | D1 / R2 の失敗（コメント用テーブル未作成と、D1（8 秒）・R2（10 秒）の fetch の時間切れを含む） | 「コメントの操作に失敗しました。」（一覧は「コメントを読み込めませんでした。」） |
 | `not-configured` | 503 | 環境変数の未設定 | 「コメントの操作に失敗しました。」 |
 
 `invalid-comment`・`invalid-node`・`thread-resolved`・`comment-limit` は `shareResponses.ts` の `STATUS_BY_REASON` に追加しました。D1 の生エラーは応答にも画面にも出しません（`d1Client.ts` は `D1QueryError` の `kind: "no-such-table" | "failed"` だけを持ち、`message` は `d1-query-failed`）。
