@@ -128,6 +128,7 @@ function assertCurrentRevisionJoin(sql: string) {
   expect(sql).toMatch(
     new RegExp(`${revisionRef}\\.id\\s*=\\s*${mapRef}\\.current_revision_id`),
   );
+  expect(sql).toContain("l.permission AS map_permission");
   for (const alias of [
     "link_id",
     "map_id",
