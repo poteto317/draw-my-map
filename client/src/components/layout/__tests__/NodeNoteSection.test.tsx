@@ -2,7 +2,24 @@ import { useState } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { FALLBACK_NODE_LABEL } from "@/config/nodeLabel";
 import { NodeNoteSection, type NodeNoteViewMode } from "@/components/layout/NodeNoteSection";
+import {
+  nextDynamicLoaderCalls,
+  nextDynamicLoaderEntry,
+  resetNextDynamicLoaderCalls,
+} from "@/testing/mockNextDynamicSync";
 import type { NodeNoteEditing } from "@/hooks/useNodeNoteEditing";
+
+// loader の回数と options は mockNextDynamicSync が持つ。ここはセクションの振る舞いだけを見る。
+// 実物の next/dynamic は import() が非同期なので、既存の見出し断言が待てなくなる。
+jest.mock("next/dynamic", () => {
+  const sync = jest.requireActual<typeof import("@/testing/mockNextDynamicSync")>(
+    "@/testing/mockNextDynamicSync",
+  );
+  return sync.createNextDynamicSyncMock();
+});
+
+// NodeNoteSection のモジュール評価が loader を呼んだかを、テスト開始前に固定する
+const loaderCallsAtSectionImport = nextDynamicLoaderCalls("NodeNoteMarkdown");
 
 function editing(overrides: Partial<NodeNoteEditing> = {}): NodeNoteEditing {
   return {
@@ -153,6 +170,36 @@ describe("NodeNoteSection", () => {
     expect(previewPanel).not.toHaveAttribute("hidden");
     expect(within(previewPanel).getByRole("heading", { level: 1, name: "見出し" })).toBeVisible();
     expect(screen.getByText("8 / 10,000 文字")).toBeVisible();
+  });
+
+  it("セクション評価時と編集中は NodeNoteMarkdown の loader が走らず、プレビューで初めて走って見出しを出す", () => {
+    expect(loaderCallsAtSectionImport).toBe(0);
+    resetNextDynamicLoaderCalls();
+
+    const note = editing({ value: "# 見出し\n\n本文", length: 8 });
+    const { rerender } = render(
+      <NodeNoteSection targetLabel="a" selectionCount={1} editing={note} mode="edit" />,
+    );
+    expect(nextDynamicLoaderCalls("NodeNoteMarkdown")).toBe(0);
+
+    rerender(
+      <NodeNoteSection targetLabel="a" selectionCount={1} editing={note} mode="preview" />,
+    );
+    expect(nextDynamicLoaderCalls("NodeNoteMarkdown")).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("heading", { level: 1, name: "見出し" })).toBeVisible();
+    const entry = nextDynamicLoaderEntry("NodeNoteMarkdown");
+    expect(entry?.exportName).toBe("NodeNoteMarkdown");
+    expect(entry?.options?.ssr).toBe(false);
+    expect(entry?.options?.loading?.()).toBeNull();
+  });
+
+  it("プレビューのチャンク失敗は失敗文言になり、エラーが無ければ何も出さない", () => {
+    const loading = nextDynamicLoaderEntry("NodeNoteMarkdown")?.options?.loading;
+    expect(loading).toEqual(expect.any(Function));
+    expect(loading?.()).toBeNull();
+    render(<>{loading?.({ error: new Error("chunk failed") })}</>);
+    expect(screen.getByRole("alert")).toHaveTextContent("読み込みに失敗しました。");
+    expect(screen.getByRole("alert")).toHaveAttribute("class", "text-sm text-red-700 dark:text-red-300");
   });
 
   it("tablist の ArrowRight / ArrowLeft / Home / End で切り替えとフォーカス移動ができ、修飾キー付きでは切り替わらない", () => {

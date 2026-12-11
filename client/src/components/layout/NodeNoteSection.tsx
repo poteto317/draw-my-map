@@ -1,11 +1,20 @@
+"use client";
+
+import dynamic from "next/dynamic";
 import { useId, useRef, type KeyboardEvent } from "react";
+import { dynamicChunkLoading } from "@/components/layout/dynamicChunkLoading";
 import { useNoteFocusRequestToken } from "@/hooks/useNoteFocusRequestToken";
-import { NodeNoteMarkdown } from "@/components/layout/NodeNoteMarkdown";
 import { getNodeDisplayLabel } from "@/domain/nodes/nodeDisplayLabel";
 import { NODE_NOTE_MAX_LENGTH, formatNodeNoteLength } from "@/domain/nodes/nodeNote";
 import type { NodeNoteEditing } from "@/hooks/useNodeNoteEditing";
 
 import type { NodeNoteFocusViewMode } from "@/domain/nodes/noteFocusRequestToken";
+
+// プレビューを開いたときだけ react-markdown を読む。ssr: false は Client Component でのみ有効
+const NodeNoteMarkdown = dynamic(
+  () => import("@/components/layout/NodeNoteMarkdown").then((m) => m.NodeNoteMarkdown),
+  { ssr: false, loading: dynamicChunkLoading },
+);
 
 export type NodeNoteViewMode = NodeNoteFocusViewMode;
 
