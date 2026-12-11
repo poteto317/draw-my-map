@@ -30,6 +30,15 @@ export type ShareLinkRecord = {
   expiresAt: null;
 };
 
+/** 閲覧の 1 クエリ結果。revision はマップの current_revision_id に一致する行 */
+export type ShareViewRecord = {
+  link: ShareLinkRecord;
+  map: SharedMapRecord;
+  revisionId: string;
+  r2Key: string;
+  contentSha256: string;
+};
+
 export type ShareStore = {
   listMapsByOwner(ownerUserId: string): Promise<SharedMapRecord[]>;
   getMap(id: string): Promise<SharedMapRecord | null>;
@@ -51,6 +60,16 @@ export type ShareStore = {
   getLink(id: string): Promise<ShareLinkRecord | null>;
   listLinksByMap(sharedMapId: string): Promise<ShareLinkRecord[]>;
   findLinkByTokenHash(tokenHash: string): Promise<ShareLinkRecord | null>;
+  /** 未失効リンクとマップを 1 クエリで返す。失効・リンク無し・マップ無しは null。未公開マップは返す。 */
+  findLinkAndMapByTokenHash(tokenHash: string): Promise<{
+    link: ShareLinkRecord;
+    map: SharedMapRecord;
+  } | null>;
+  /**
+   * 未失効リンク・マップ・現在リビジョンを 1 クエリで返す。
+   * 失効・リンク無し・マップ無し・未公開・current revision 行無しは null。
+   */
+  findShareViewByTokenHash(tokenHash: string): Promise<ShareViewRecord | null>;
   revokeLink(id: string, revokedAt: string): Promise<void>;
   revokeAllLinksByMap(sharedMapId: string, revokedAt: string): Promise<void>;
   deleteLink(id: string): Promise<void>;
@@ -90,6 +109,75 @@ type LinkRow = {
   expires_at: string | null;
 };
 
+type LinkAndMapRow = {
+  link_id: string;
+  link_shared_map_id: string;
+  link_token_hash: string;
+  map_permission: string;
+  link_created_at: string;
+  link_revoked_at: string | null;
+  link_expires_at: string | null;
+  map_id: string;
+  map_owner_user_id: string;
+  map_local_map_id: string;
+  map_title: string;
+  map_current_revision_id: string | null;
+  map_created_at: string;
+  map_updated_at: string;
+};
+
+type ShareViewRow = LinkAndMapRow & {
+  revision_id: string;
+  r2_key: string;
+  content_sha256: string;
+};
+
+const FIND_LINK_AND_MAP_BY_TOKEN_HASH_SQL = `
+SELECT
+  l.id AS link_id,
+  l.shared_map_id AS link_shared_map_id,
+  l.token_hash AS link_token_hash,
+  l.permission AS map_permission,
+  l.created_at AS link_created_at,
+  l.revoked_at AS link_revoked_at,
+  l.expires_at AS link_expires_at,
+  m.id AS map_id,
+  m.owner_user_id AS map_owner_user_id,
+  m.local_map_id AS map_local_map_id,
+  m.title AS map_title,
+  m.current_revision_id AS map_current_revision_id,
+  m.created_at AS map_created_at,
+  m.updated_at AS map_updated_at
+FROM share_links AS l
+INNER JOIN shared_maps AS m ON m.id = l.shared_map_id
+WHERE l.token_hash = ? AND l.revoked_at IS NULL
+LIMIT 1`.trim();
+
+const FIND_SHARE_VIEW_BY_TOKEN_HASH_SQL = `
+SELECT
+  l.id AS link_id,
+  l.shared_map_id AS link_shared_map_id,
+  l.token_hash AS link_token_hash,
+  l.permission AS map_permission,
+  l.created_at AS link_created_at,
+  l.revoked_at AS link_revoked_at,
+  l.expires_at AS link_expires_at,
+  m.id AS map_id,
+  m.owner_user_id AS map_owner_user_id,
+  m.local_map_id AS map_local_map_id,
+  m.title AS map_title,
+  m.current_revision_id AS map_current_revision_id,
+  m.created_at AS map_created_at,
+  m.updated_at AS map_updated_at,
+  r.id AS revision_id,
+  r.r2_key AS r2_key,
+  r.content_sha256 AS content_sha256
+FROM share_links AS l
+INNER JOIN shared_maps AS m ON m.id = l.shared_map_id
+INNER JOIN share_revisions AS r ON r.id = m.current_revision_id
+WHERE l.token_hash = ? AND l.revoked_at IS NULL AND m.current_revision_id IS NOT NULL
+LIMIT 1`.trim();
+
 function mapFromRow(row: MapRow): SharedMapRecord {
   return {
     id: row.id,
@@ -122,6 +210,43 @@ function linkFromRow(row: LinkRow): ShareLinkRecord {
     createdAt: row.created_at,
     revokedAt: row.revoked_at,
     expiresAt: null,
+  };
+}
+
+function linkAndMapFromRow(row: LinkAndMapRow): {
+  link: ShareLinkRecord;
+  map: SharedMapRecord;
+} {
+  return {
+    link: {
+      id: row.link_id,
+      sharedMapId: row.link_shared_map_id,
+      tokenHash: row.link_token_hash,
+      permission: row.map_permission,
+      createdAt: row.link_created_at,
+      revokedAt: row.link_revoked_at,
+      expiresAt: null,
+    },
+    map: {
+      id: row.map_id,
+      ownerUserId: row.map_owner_user_id,
+      localMapId: row.map_local_map_id,
+      title: row.map_title,
+      currentRevisionId: row.map_current_revision_id,
+      createdAt: row.map_created_at,
+      updatedAt: row.map_updated_at,
+    },
+  };
+}
+
+function shareViewFromRow(row: ShareViewRow): ShareViewRecord {
+  const { link, map } = linkAndMapFromRow(row);
+  return {
+    link,
+    map,
+    revisionId: row.revision_id,
+    r2Key: row.r2_key,
+    contentSha256: row.content_sha256,
   };
 }
 
@@ -247,6 +372,18 @@ export function createCloudflareShareStore(d1: D1Client, r2: R2Client): ShareSto
       );
       const row = result.results[0] as LinkRow | undefined;
       return row ? linkFromRow(row) : null;
+    },
+
+    async findLinkAndMapByTokenHash(tokenHash) {
+      const result = await d1.exec(FIND_LINK_AND_MAP_BY_TOKEN_HASH_SQL, [tokenHash]);
+      const row = result.results[0] as LinkAndMapRow | undefined;
+      return row ? linkAndMapFromRow(row) : null;
+    },
+
+    async findShareViewByTokenHash(tokenHash) {
+      const result = await d1.exec(FIND_SHARE_VIEW_BY_TOKEN_HASH_SQL, [tokenHash]);
+      const row = result.results[0] as ShareViewRow | undefined;
+      return row ? shareViewFromRow(row) : null;
     },
 
     async revokeLink(id, revokedAt) {

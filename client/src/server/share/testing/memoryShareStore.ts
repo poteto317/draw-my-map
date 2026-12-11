@@ -12,6 +12,19 @@ export function createMemoryShareStore(): ShareStore {
   const links = new Map<string, ShareLinkRecord>();
   const objects = new Map<string, Uint8Array>();
 
+  function activeLinkAndMap(tokenHash: string): {
+    link: ShareLinkRecord;
+    map: SharedMapRecord;
+  } | null {
+    const link =
+      [...links.values()].find((l) => l.tokenHash === tokenHash && l.revokedAt === null) ??
+      null;
+    if (!link) return null;
+    const map = maps.get(link.sharedMapId);
+    if (!map) return null;
+    return { link, map };
+  }
+
   return {
     async listMapsByOwner(ownerUserId) {
       return [...maps.values()]
@@ -66,6 +79,22 @@ export function createMemoryShareStore(): ShareStore {
     },
     async findLinkByTokenHash(tokenHash) {
       return [...links.values()].find((l) => l.tokenHash === tokenHash) ?? null;
+    },
+    async findLinkAndMapByTokenHash(tokenHash) {
+      return activeLinkAndMap(tokenHash);
+    },
+    async findShareViewByTokenHash(tokenHash) {
+      const found = activeLinkAndMap(tokenHash);
+      if (!found || found.map.currentRevisionId === null) return null;
+      const revision = revisions.get(found.map.currentRevisionId);
+      if (!revision) return null;
+      return {
+        link: found.link,
+        map: found.map,
+        revisionId: revision.id,
+        r2Key: revision.r2Key,
+        contentSha256: revision.contentSha256,
+      };
     },
     async revokeLink(id, revokedAt) {
       const link = links.get(id);

@@ -29,19 +29,18 @@ export async function resolveShareLinkByToken(
     return { ok: false, reason: "not-found" };
   }
   try {
-    const link = await store.findLinkByTokenHash(tokenHash(token, tokenSecret));
-    if (!link || link.revokedAt !== null) {
+    const found = await store.findLinkAndMapByTokenHash(tokenHash(token, tokenSecret));
+    if (!found || found.link.revokedAt !== null || found.map.currentRevisionId === null) {
       return { ok: false, reason: "not-found" };
     }
-    const permission = parseShareLinkPermission(link.permission);
+    const permission = parseShareLinkPermission(found.link.permission);
     if (permission === null) {
       return { ok: false, reason: "not-found" };
     }
-    const map = await store.getMap(link.sharedMapId);
-    if (!map || map.currentRevisionId === null) {
-      return { ok: false, reason: "not-found" };
-    }
-    return { ok: true, value: { link, map, permission } };
+    return {
+      ok: true,
+      value: { link: found.link, map: found.map, permission },
+    };
   } catch {
     return { ok: false, reason: "storage-error" };
   }
