@@ -207,6 +207,10 @@ beforeEach(() => {
 describe("parseExchangeContent の動的 import", () => {
   const hookSource = fs.readFileSync(path.join(__dirname, "../useExchangeImport.ts"), "utf8");
   const testSource = fs.readFileSync(path.join(__dirname, "useExchangeImport.test.tsx"), "utf8");
+  const parserSource = fs.readFileSync(
+    path.join(__dirname, "../../domain/exchange/parseExchangeContent.ts"),
+    "utf8",
+  );
 
   it("値の静的 import は無く、parseExchangeContent は import() だけ", () => {
     expect(hasRuntimeImport(hookSource, "@/domain/exchange/parseExchangeContent")).toBe(false);
@@ -218,6 +222,8 @@ describe("parseExchangeContent の動的 import", () => {
     expect(hookSource).toMatch(
       /import\s*\(\s*["']@\/domain\/exchange\/parseExchangeContent["']\s*\)/,
     );
+    // 区切り関数の値の再exportが残ると、そこを読むだけで fflate が初期グラフに戻る
+    expect(parserSource).not.toMatch(/\bdefaultDelimiterFromFileName\b/);
   });
 
   it("フィクスチャの fflate はアプリ経路と分かれ、開くだけ・ファイル設定では dynamic import が 0", () => {

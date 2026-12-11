@@ -270,7 +270,7 @@ export function createCollabService(deps: CollabServiceDeps) {
           ok: true,
           value: {
             ...toStartValue(active.id, ticket, wsOrigin),
-            // この join が行を足したときだけ、未接続の後始末が leave してよい
+            // この join が参加者行を挿入したときだけ true
             participantAdded: !already,
           },
         };

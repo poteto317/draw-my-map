@@ -27,6 +27,11 @@
 1. **共同編集ランタイムを初期チャンクから外す**
    - `yjs` / `y-protocols` / `lib0` およびそれらを直接 import するモジュール（`mapDocumentYjs`、`collabYjsProtocol`、`collabDocumentSession`）が、共同編集を開始するまで（または `/collab/[token]` の入口で必要になるまで）メインのエディター初期グラフに静的に載らないようにする。
    - **境界:** `useMapEditorCollab` の `attachWs`（および同等の開始経路）内で `createCollabDocumentSession` を `import()` する。**`useMapEditorCollab` モジュール自体は静的のまま**（CollabControl・ガードが初回から戻り値を使うため）。
+   - **未接続セッションの契約**（値と後始末の正本。leave する条件はここにある）:
+     - join の成功値は `participantAdded` を持つ。この join が参加者行を挿入したときだけ true。
+     - 未接続の後始末は、所有者はこの開始で作ったセッションを `endSession` する。参加者は `participantAdded === true` のときだけ `leaveSession` する。既参加（別タブ）は leave しない。
+     - end/leave が失敗した行は覚え、同じマップの次の開始・再試行では閉じるまで `startSession` / `joinSession` をしない。通知文言は `session-left-open`。
+     - 開始・再試行・招待の自動 join は、orphan の await より前に同期の in-flight ロックを取る。
    - 検証: 共同編集未開始の初期表示では `collabDocumentSession` / `yjs` 向けの `import()` が走らないことをテストで固定する（モックした dynamic import の呼び出し回数、または同等）。
    - `/collab/[token]` では必要なら入口で先行読み込みしてよい（初期 `/` を増やすな）。
 
