@@ -16,6 +16,7 @@ import { issueCollabTicket } from "@/server/collab/collabTicket";
 import type {
   CollabSessionEndValue,
   CollabSessionGetValue,
+  CollabSessionJoinValue,
   CollabSessionStartValue,
 } from "@/server/collab/collabTypes";
 import type { ShareStore } from "@/server/share/shareStore";
@@ -223,7 +224,7 @@ export function createCollabService(deps: CollabServiceDeps) {
     async joinSession(
       session: ShareSession,
       input: { token: string },
-    ): Promise<ShareResult<CollabSessionStartValue>> {
+    ): Promise<ShareResult<CollabSessionJoinValue>> {
       const owner = requireOwner(session);
       if (!owner.ok) return owner;
 
@@ -265,7 +266,14 @@ export function createCollabService(deps: CollabServiceDeps) {
           ticketSecret,
           nowMs(),
         );
-        return { ok: true, value: toStartValue(active.id, ticket, wsOrigin) };
+        return {
+          ok: true,
+          value: {
+            ...toStartValue(active.id, ticket, wsOrigin),
+            // この join が行を足したときだけ、未接続の後始末が leave してよい
+            participantAdded: !already,
+          },
+        };
       } catch {
         return { ok: false, reason: "storage-error" };
       }

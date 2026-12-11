@@ -8,6 +8,11 @@ export type CollabSessionStartValue = {
   wsUrl: string;
 };
 
+/** join の戻り。participantAdded が false のときは既に参加中（別タブ等）で、未接続の後始末では leave しない。 */
+export type CollabSessionJoinValue = CollabSessionStartValue & {
+  participantAdded: boolean;
+};
+
 export type CollabSessionEndValue = {
   documentJson: string;
 };

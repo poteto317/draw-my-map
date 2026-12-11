@@ -83,7 +83,12 @@ function createApi(overrides: Partial<CollabApiClient> = {}): CollabApiClient {
     })),
     joinSession: jest.fn(async () => ({
       ok: true as const,
-      value: { sessionId: "s1", ticket: "t1", wsUrl: "wss://example.test/collab/s1" },
+      value: {
+        sessionId: "s1",
+        ticket: "t1",
+        wsUrl: "wss://example.test/collab/s1",
+        participantAdded: true,
+      },
     })),
     endSession: jest.fn(async () => ({
       ok: true as const,
@@ -619,10 +624,328 @@ describe("createCollabDocumentSession の動的 import", () => {
     }
   });
 
-  it("import 待ち中の再入では先の session を載せず、後の開始だけ接続する", async () => {
+  it("同じターンの二重開始は startSession を 1 回にし、already-exists で先の接続を潰さない", async () => {
+    const ledger = createOpenSessionApi();
+    const { result, transport } = renderIdleCollab("m1", ledger.api);
+    let first!: ReturnType<typeof result.current.onStartCollab>;
+    let second!: ReturnType<typeof result.current.onStartCollab>;
+    await act(async () => {
+      first = result.current.onStartCollab();
+      second = result.current.onStartCollab();
+      await Promise.all([first, second]);
+    });
+    expect(ledger.startSession).toHaveBeenCalledTimes(1);
+    await expect(second).resolves.toEqual({ ok: false, reason: "busy" });
+    await expect(first).resolves.toMatchObject({ ok: true, value: { sessionId: "sess-m1" } });
+    expect(result.current.collabSession.status).toBe("connecting");
+    expect(result.current.notice?.kind).not.toBe("error");
+    act(() => {
+      transport.handlers.onOpen?.();
+      transport.handlers.onMessage?.(new Uint8Array([1]));
+    });
+    expect(result.current.collabSession.status).toBe("active");
+    expect(result.current.notice?.kind).not.toBe("error");
+  });
+
+  it("orphan の end 完了前の二度押しは、終わったあとも startSession を重ねない", async () => {
+    const ledger = createOpenSessionApi();
+    let releaseEnd!: () => void;
+    const endGate = new Promise<void>((resolve) => {
+      releaseEnd = resolve;
+    });
+    ledger.endSession.mockImplementation(async (sessionId) => {
+      await endGate;
+      for (const [localMapId, id] of ledger.openByMap) {
+        if (id === sessionId) ledger.openByMap.delete(localMapId);
+      }
+      return { ok: true as const, value: { documentJson: "{\"version\":3,\"nodes\":[]}" } };
+    });
+    const importer = readCollabDocumentSessionImporter(await import("@/hooks/useMapEditorCollab"));
+    const spy = jest.spyOn(importer, "load").mockRejectedValue(new Error("chunk failed"));
+    try {
+      const { result } = renderIdleCollab("m1", ledger.api);
+      let first!: ReturnType<typeof result.current.onStartCollab>;
+      await act(async () => {
+        first = result.current.onStartCollab();
+      });
+      await waitFor(() => {
+        expect(ledger.endSession).toHaveBeenCalledTimes(1);
+      });
+      expect(ledger.startSession).toHaveBeenCalledTimes(1);
+
+      let second!: ReturnType<typeof result.current.onStartCollab>;
+      await act(async () => {
+        second = result.current.onStartCollab();
+      });
+      expect(ledger.startSession).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        releaseEnd();
+        await first;
+        await second;
+      });
+      expect(ledger.startSession).toHaveBeenCalledTimes(1);
+      await expect(second).resolves.toEqual({ ok: false, reason: "busy" });
+      expect(result.current.collabSession).toEqual({
+        status: "error",
+        error: "connection-error",
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("同じターンの参加再試行は joinSession を 1 回にし、後発の失敗で接続表示を潰さない", async () => {
+    let joins = 0;
+    const joinSession = jest.fn<
+      ReturnType<CollabApiClient["joinSession"]>,
+      Parameters<CollabApiClient["joinSession"]>
+    >(async () => {
+      joins += 1;
+      if (joins === 1) return { ok: false, reason: "not-found" };
+      if (joins === 2) {
+        return {
+          ok: true,
+          value: {
+            sessionId: "s1",
+            ticket: "t1",
+            wsUrl: "wss://example.test/collab/s1",
+            participantAdded: true,
+          },
+        };
+      }
+      return { ok: false, reason: "storage-error" };
+    });
+    const { result, transport } = renderIdleCollab("m1", createApi({ joinSession }), {
+      joinToken: "invite",
+    });
+    await waitFor(() => {
+      expect(result.current.collabSession).toEqual({ status: "error", error: "not-found" });
+    });
+
+    let first!: ReturnType<typeof result.current.onRetryCollab>;
+    let second!: ReturnType<typeof result.current.onRetryCollab>;
+    await act(async () => {
+      first = result.current.onRetryCollab();
+      second = result.current.onRetryCollab();
+      await Promise.all([first, second]);
+    });
+    expect(joinSession).toHaveBeenCalledTimes(2);
+    await expect(second).resolves.toEqual({ ok: false, reason: "busy" });
+    await expect(first).resolves.toEqual({ ok: true, value: { sessionId: "s1" } });
+    expect(result.current.collabSession.status).toBe("connecting");
+    expect(result.current.notice?.message).toBe(COLLAB_MESSAGES.joinSuccess);
+    act(() => {
+      transport.handlers.onOpen?.();
+      transport.handlers.onMessage?.(new Uint8Array([1]));
+    });
+    expect(result.current.collabSession.status).toBe("active");
+    expect(result.current.notice?.message).toBe(COLLAB_MESSAGES.joinSuccess);
+  });
+
+  it("参加の leave 完了前の再試行は joinSession を重ねない", async () => {
+    let releaseLeave!: () => void;
+    const leaveGate = new Promise<void>((resolve) => {
+      releaseLeave = resolve;
+    });
+    let joins = 0;
+    const joinSession = jest.fn<
+      ReturnType<CollabApiClient["joinSession"]>,
+      Parameters<CollabApiClient["joinSession"]>
+    >(async () => {
+      joins += 1;
+      if (joins === 1) return { ok: false, reason: "not-found" };
+      return {
+        ok: true,
+        value: {
+          sessionId: "s1",
+          ticket: "t1",
+          wsUrl: "wss://example.test/collab/s1",
+          participantAdded: true,
+        },
+      };
+    });
+    const leaveSession = jest.fn<
+      ReturnType<CollabApiClient["leaveSession"]>,
+      Parameters<CollabApiClient["leaveSession"]>
+    >(async () => {
+      await leaveGate;
+      return { ok: true, value: undefined };
+    });
+    const importer = readCollabDocumentSessionImporter(await import("@/hooks/useMapEditorCollab"));
+    const spy = jest.spyOn(importer, "load").mockRejectedValue(new Error("chunk failed"));
+    try {
+      const { result } = renderIdleCollab("m1", createApi({ joinSession, leaveSession }), {
+        joinToken: "invite",
+      });
+      await waitFor(() => {
+        expect(result.current.collabSession).toEqual({ status: "error", error: "not-found" });
+      });
+      expect(joinSession).toHaveBeenCalledTimes(1);
+
+      let first!: ReturnType<typeof result.current.onRetryCollab>;
+      await act(async () => {
+        first = result.current.onRetryCollab();
+      });
+      await waitFor(() => {
+        expect(leaveSession).toHaveBeenCalledTimes(1);
+      });
+      expect(joinSession).toHaveBeenCalledTimes(2);
+
+      let second!: ReturnType<typeof result.current.onRetryCollab>;
+      await act(async () => {
+        second = result.current.onRetryCollab();
+      });
+      expect(joinSession).toHaveBeenCalledTimes(2);
+
+      await act(async () => {
+        releaseLeave();
+        await first;
+        await second;
+      });
+      expect(joinSession).toHaveBeenCalledTimes(2);
+      await expect(second).resolves.toEqual({ ok: false, reason: "busy" });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  function editorJoinApi(participantAdded: boolean) {
+    const leaveSession = jest.fn<
+      ReturnType<CollabApiClient["leaveSession"]>,
+      Parameters<CollabApiClient["leaveSession"]>
+    >(async () => ({ ok: true as const, value: undefined }));
+    const endSession = jest.fn<
+      ReturnType<CollabApiClient["endSession"]>,
+      Parameters<CollabApiClient["endSession"]>
+    >(async () => ({ ok: true as const, value: { documentJson: "{}" } }));
+    const joinSession = jest.fn<
+      ReturnType<CollabApiClient["joinSession"]>,
+      Parameters<CollabApiClient["joinSession"]>
+    >(async () => ({
+      ok: true as const,
+      value: {
+        sessionId: "s1",
+        ticket: "t1",
+        wsUrl: "wss://example.test/collab/s1",
+        participantAdded,
+      },
+    }));
+    return {
+      api: createApi({ joinSession, leaveSession, endSession }),
+      leaveSession,
+      endSession,
+      joinSession,
+    };
+  }
+
+  async function settleHeldImport(
+    held: Awaited<ReturnType<typeof holdImport>>,
+  ): Promise<void> {
+    await act(async () => {
+      held.release();
+      const pending = held.spy.mock.results[0]?.value;
+      if (pending && typeof (pending as Promise<unknown>).then === "function") {
+        await pending;
+      }
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
+  }
+
+  it("既に参加中の import 失敗は leave せず、別タブの参加者行を消さない", async () => {
+    const editor = editorJoinApi(false);
+    const importer = readCollabDocumentSessionImporter(await import("@/hooks/useMapEditorCollab"));
+    const spy = jest.spyOn(importer, "load").mockRejectedValue(new Error("chunk failed"));
+    try {
+      const { result } = renderIdleCollab("m1", editor.api, { joinToken: "invite" });
+      await waitFor(() => {
+        expect(result.current.collabSession).toEqual({
+          status: "error",
+          error: "connection-error",
+        });
+      });
+      expect(editor.leaveSession).not.toHaveBeenCalled();
+      expect(editor.endSession).not.toHaveBeenCalled();
+      expect(result.current.notice?.message).toBe("共同編集の接続に失敗しました。");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("既に参加中の import 待ち unmount は leave しない", async () => {
+    const held = await holdImport();
+    const editor = editorJoinApi(false);
+    try {
+      const { unmount } = renderIdleCollab("m1", editor.api, { joinToken: "invite" });
+      await waitFor(() => {
+        expect(held.spy).toHaveBeenCalled();
+      });
+      unmount();
+      await settleHeldImport(held);
+      expect(editor.leaveSession).not.toHaveBeenCalled();
+      expect(editor.endSession).not.toHaveBeenCalled();
+    } finally {
+      held.restore();
+    }
+  });
+
+  it("既に参加中の import 待ちに map が変わっても leave しない", async () => {
+    const held = await holdImport();
+    const editor = editorJoinApi(false);
+    try {
+      const { result, rerender } = renderIdleCollab("m1", editor.api, { joinToken: "invite" });
+      await waitFor(() => {
+        expect(held.spy).toHaveBeenCalled();
+      });
+      rerender({ mapId: "m2" });
+      await settleHeldImport(held);
+      expect(editor.leaveSession).not.toHaveBeenCalled();
+      expect(editor.endSession).not.toHaveBeenCalled();
+      expect(result.current.collabSession.status).toBe("idle");
+    } finally {
+      held.restore();
+    }
+  });
+
+  it("この参加で足した席は import 待ちの unmount と map 切替で leave する", async () => {
+    const held = await holdImport();
+    const editor = editorJoinApi(true);
+    try {
+      const { unmount } = renderIdleCollab("m1", editor.api, { joinToken: "invite" });
+      await waitFor(() => {
+        expect(held.spy).toHaveBeenCalled();
+      });
+      unmount();
+      await settleHeldImport(held);
+      expect(editor.leaveSession).toHaveBeenCalledWith("s1");
+      expect(editor.endSession).not.toHaveBeenCalled();
+    } finally {
+      held.restore();
+    }
+
+    const heldMap = await holdImport();
+    const editorMap = editorJoinApi(true);
+    try {
+      const { rerender } = renderIdleCollab("m1", editorMap.api, { joinToken: "invite" });
+      await waitFor(() => {
+        expect(heldMap.spy).toHaveBeenCalled();
+      });
+      rerender({ mapId: "m2" });
+      await settleHeldImport(heldMap);
+      expect(editorMap.leaveSession).toHaveBeenCalledWith("s1");
+      expect(editorMap.endSession).not.toHaveBeenCalled();
+    } finally {
+      heldMap.restore();
+    }
+  });
+
+  it("import 待ち中の再入は startSession を足さず、先の開始だけ接続する", async () => {
+    const ledger = createOpenSessionApi();
     const held = await holdImport();
     try {
-      const { result, transport } = renderIdleCollab();
+      const { result, transport } = renderIdleCollab("m1", ledger.api);
       let first!: ReturnType<typeof result.current.onStartCollab>;
       let second!: ReturnType<typeof result.current.onStartCollab>;
       await act(async () => {
@@ -631,17 +954,24 @@ describe("createCollabDocumentSession の動的 import", () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(held.spy.mock.calls.length).toBeGreaterThanOrEqual(2);
-      expect(mockCreateCollabDocumentSession).not.toHaveBeenCalled();
+      expect(ledger.startSession).toHaveBeenCalledTimes(1);
+      expect(held.spy).toHaveBeenCalledTimes(1);
       await act(async () => {
         held.release();
         await first;
         await second;
       });
+      await expect(second).resolves.toEqual({ ok: false, reason: "busy" });
+      expect(ledger.startSession).toHaveBeenCalledTimes(1);
+      expect(result.current.collabSession.status).toBe("connecting");
+      expect(result.current.notice?.message).toBe(COLLAB_MESSAGES.startSuccess);
       expect(transport.handlers.onOpen).toEqual(expect.any(Function));
-      expect(
-        mockCreateCollabDocumentSession.mock.calls.length - mockDocumentSessionDestroy.mock.calls.length,
-      ).toBe(1);
+      act(() => {
+        transport.handlers.onOpen?.();
+        transport.handlers.onMessage?.(new Uint8Array([1]));
+      });
+      expect(result.current.collabSession.status).toBe("active");
+      expect(result.current.notice?.kind).not.toBe("error");
     } finally {
       held.restore();
     }
@@ -1520,7 +1850,12 @@ describe("useMapEditorCollab のセッション操作", () => {
   });
 
   it("招待の初回失敗を表示し、自動で繰り返さず手動再試行する", async () => {
-    const value = { sessionId: "s-new", ticket: "t-new", wsUrl: "wss://example.test/collab/s-new" };
+    const value = {
+      sessionId: "s-new",
+      ticket: "t-new",
+      wsUrl: "wss://example.test/collab/s-new",
+      participantAdded: true,
+    };
     const joinSession = jest.fn<ReturnType<CollabApiClient["joinSession"]>, Parameters<CollabApiClient["joinSession"]>>()
       .mockResolvedValueOnce({ ok: false, reason: "not-found" })
       .mockResolvedValueOnce({ ok: false, reason: "storage-error" })
