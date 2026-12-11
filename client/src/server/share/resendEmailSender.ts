@@ -1,4 +1,5 @@
 import type { EmailSender } from "@/server/share/emailSender";
+import { RESEND_FETCH_TIMEOUT_MS } from "@/services/share/externalFetchTimeouts";
 
 export type { EmailSender, EmailSendResult } from "@/server/share/emailSender";
 
@@ -12,6 +13,7 @@ export type ResendEmailSenderOptions = {
 /**
  * Resend HTTPS API 経由のメール送信。未設定時はネットワークせず no-op 成功。
  * 非 2xx / ネットワーク失敗は throw せず { ok: false }。
+ * 時間切れは resend-network-error。
  */
 export function createResendEmailSender(options: ResendEmailSenderOptions): EmailSender {
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -39,6 +41,7 @@ export function createResendEmailSender(options: ResendEmailSenderOptions): Emai
             subject: input.subject,
             text: input.text,
           }),
+          signal: AbortSignal.timeout(RESEND_FETCH_TIMEOUT_MS),
         });
         if (!response.ok) {
           return { ok: false, reason: `resend-http-${response.status}` };
