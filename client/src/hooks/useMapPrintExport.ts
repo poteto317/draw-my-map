@@ -5,17 +5,27 @@ import {
   EMPTY_MAP_PRINT_MESSAGE,
   MAP_PRINT_FAILURE_MESSAGES,
 } from "@/domain/printExport/mapPrintMessages";
-import { startMapPrint } from "@/services/printExport/printMapSvg";
 import type { MapPrintResult, MapPrintSession, MapPrintSettings } from "@/types/mapPrintExport";
 import type { Node } from "@/types/node";
 import type { OperationNotice } from "@/types/operationNotice";
+
+type StartMapPrint = typeof import("@/services/printExport/printMapSvg").startMapPrint;
+
+/**
+ * 印刷の重い処理だけを遅延読み込みする。
+ * モジュール自体は静的のまま。呼び出しはプロパティ経由（import 待ちをテストが止められる）。
+ */
+export const printMapSvgImporter = {
+  load: () => import("@/services/printExport/printMapSvg"),
+};
 
 type UseMapPrintExportOptions = {
   nodes: readonly Node[];
   mapName: string;
   enabled: boolean;
   disabledReason?: string;
-  startPrint?: typeof startMapPrint;
+  /** テスト注入。有れば dynamic import しない。既定値に実体を束縛しない。 */
+  startPrint?: StartMapPrint;
 };
 
 export type MapPrintState = "idle" | "preparing" | "printing";
@@ -30,7 +40,7 @@ export function useMapPrintExport({
   mapName,
   enabled,
   disabledReason,
-  startPrint = startMapPrint,
+  startPrint,
 }: UseMapPrintExportOptions) {
   const [state, setState] = useState<MapPrintState>("idle");
   const [notice, setNotice] = useState<OperationNotice | null>(null);
@@ -57,6 +67,10 @@ export function useMapPrintExport({
     activeRef.current = active;
     setState("preparing");
     setNotice(null);
+    // SVG出力が参照する属性はプリミティブ。ノードと配列を開始時にコピーする。
+    const printNodes = nodes.map((node) => ({ ...node }));
+    const printName = mapName;
+    const printSettings: MapPrintSettings = { ...settings, margins: { ...settings.margins } };
 
     function complete(result: MapPrintResult) {
       if (activeRef.current !== active) return;
@@ -69,26 +83,39 @@ export function useMapPrintExport({
       }
     }
 
-    try {
-      active.session = startPrint({
-        // SVG出力が参照する属性はプリミティブ。ノードと配列を開始時にコピーする。
-        nodes: nodes.map((node) => ({ ...node })),
-        mapName,
-        settings: { ...settings, margins: { ...settings.margins } },
-        onPrinting() {
-          if (activeRef.current !== active || active.state !== "preparing") return;
-          active.state = "printing";
-          setState("printing");
-          setNotice({
-            kind: "status",
-            message: "印刷画面を開きました。PDF保存は印刷画面で選択してください。",
-          });
-        },
-      });
-      void active.session.done.then(complete);
-    } catch {
-      complete({ status: "failed", reason: "preparation" });
-    }
+    // Promise は返さない。注入時は await に入らず、このターンで startPrint まで進む。
+    void (async () => {
+      let run: StartMapPrint;
+      try {
+        run = startPrint ?? (await printMapSvgImporter.load()).startMapPrint;
+      } catch {
+        if (activeRef.current !== active) return;
+        complete({ status: "failed", reason: "preparation" });
+        return;
+      }
+      // import 完了前の unmount・取消では startMapPrint を呼ばない。
+      if (activeRef.current !== active) return;
+      try {
+        active.session = run({
+          nodes: printNodes,
+          mapName: printName,
+          settings: printSettings,
+          onPrinting() {
+            if (activeRef.current !== active || active.state !== "preparing") return;
+            active.state = "printing";
+            setState("printing");
+            setNotice({
+              kind: "status",
+              message: "印刷画面を開きました。PDF保存は印刷画面で選択してください。",
+            });
+          },
+        });
+        void active.session.done.then(complete);
+      } catch {
+        if (activeRef.current !== active) return;
+        complete({ status: "failed", reason: "preparation" });
+      }
+    })();
   }
 
   function cancel() {
