@@ -39,6 +39,7 @@
 4. D1 に設計どおりのテーブル（`shared_maps` / `share_revisions` / `share_links`）を用意する。スキーマの正本は設計書 §5.1。
    - **`shared_maps`**: `(owner_user_id, local_map_id)` に **UNIQUE** を付ける（二重共有・孤児リンク防止。アプリ側でも拒否する）。
    - **`owner_user_id`**: Auth.js の Google `sub` をそのまま格納する **不透明な文字列**。Phase 37 では `users` への **FOREIGN KEY は付けない**（OAuth 成功時の D1 `users` upsert も行わない）。`users` テーブルは将来のプロフィール紐付け用の論理枠であり、作成は任意。
+   - テーブル用意の直後に、`### 4.5 既存／新規 D1 への索引追加（#116）` の SQL も実行する（`token_hash` UNIQUE と `shared_map_id` 索引。新規環境でも必須）。
 
 ### 4.1 Phase 38: コメント用テーブルの追加
 
@@ -180,7 +181,7 @@ Phase 37 には DDL の正本が無かったため、`share_links.permission` �
    SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'share_links';
    ```
 
-3. 次を実行し、インデックスの `CREATE INDEX` 文を控える。
+3. 次を実行し、インデックスの `CREATE INDEX` 文を控える。`share_links` の作り直しで消えるのは `share_links` 上の INDEX だけである。控える対象に、`idx_share_links_token_hash`（UNIQUE）と `idx_share_links_shared_map_id` を含める。`idx_share_revisions_shared_map_id` は §4.2 では消えない。
 
    ```sql
    SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'share_links' AND sql IS NOT NULL;
@@ -202,7 +203,7 @@ Phase 37 には DDL の正本が無かったため、`share_links.permission` �
    ALTER TABLE share_links_new RENAME TO share_links;
    ```
 
-7. 手順 3 で控えた `CREATE INDEX` 文をそのまま実行して、インデックスを作り直す。
+7. 手順 3 で控えた `CREATE INDEX` 文をそのまま実行して、インデックスを作り直す。作り直し対象に `idx_share_links_token_hash`（UNIQUE）と `idx_share_links_shared_map_id` を含める。控えに無い場合や作り直し後は、`### 4.5` を再実行して 3 本の存在を確認する（revisions 側も 4.5 で揃える）。
 8. 手順 2 の `SELECT` をもう一度実行し、CHECK が `CHECK (permission IN ('view', 'comment', 'edit'))` に直っていることを確かめる。
 
 公式ドキュメントの URL は検索結果や他人のメッセージからたどらず、Cloudflare / Google の公式サイトのトップから進んでください。
@@ -280,6 +281,78 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
      - 新しいランダムな値にすると、既存の閲覧リンク（トークンの keyed hash を D1 に保存している）は無効になる。既存のリンクを残したい場合は、暫定として、いったん今の `AUTH_SECRET` と同じ値を `CF_SHARE_TOKEN_SECRET` に設定し、後で必ず別のランダムな値へ変えてリンクを発行し直す（同じ値のままにしない）。どちらにするかは運用者が決める。
    - `CF_COLLAB_TICKET_SECRET` を設定していなかった場合、共同編集 API が 503 になる。共同編集は共有の設定（`CF_SHARE_TOKEN_SECRET` を含む）も必要なので、上の共有の移行も済ませる。新しいランダムな値を `CF_COLLAB_TICKET_SECRET` と Worker の `TICKET_SECRET` の両方に設定する。参加チケットは短命なので、値を変えても既存のデータには影響しない（接続中の参加者は再接続でチケットを取り直す）。Worker の `TICKET_SECRET` に `AUTH_SECRET` と同じ値を置いていた場合は、必ず新しい値へ変える。
    - 専用の秘密を設定してもデプロイ後に共有 API・共同編集 API が 503 のままなら、秘密が実行環境に届いているか、ほかの必須の env（`CF_SHARE_*`・`CF_COLLAB_WS_ORIGIN`）が揃っているかを確かめる。`NODE_ENV` が `development`・`test` 以外なら `AUTH_SECRET` へは倒れないので、専用の秘密が届いていなければ 503 になる。
+
+### 4.5 既存／新規 D1 への索引追加（#116）
+
+トークン解決（`share_links.token_hash`）とマップ単位のリンク／リビジョン参照（`shared_map_id`）向けの索引です。`idx_share_links_token_hash` は探索加速に加え同一ハッシュ二重行を拒否する一意制約です。他 2 本は探索加速のみです。リポジトリにマイグレーションを実行する仕組みは無いので、共有用の**本番 D1**へ手動で SQL を実行します（Phase 38 コメント表と同じ運用）。
+
+- **実行する前に、共有用の本番 D1 であることを、`CF_SHARE_D1_DATABASE_ID` とダッシュボードの Database ID の照合で確認してください。** イラスト用・別用途の D1 には実行しないでください。
+- 既存のテーブル定義は変更しません。FOREIGN KEY は付けません。`IF NOT EXISTS` は付けません。同名がある索引は作り直さない・DROP しません。
+- **書き込み停止区間**: CREATE が必要なときのみ。重複確認（4.5.2）の直前から、CREATE 完了および確認 SELECT（4.5.4）まで。共有の開始・更新・リンク発行／失効／再発行・共有解除を止めてください。「作成中だけ」では足りません。4.5.1 で 3 行そろい意味一致なら停止は不要です。
+- 重複確認で 1 行でもあれば **3 本とも作らない**でください（非 UNIQUE も進めない）。自動削除はしません。
+- 新規に Phase 37 テーブルを作った環境でも、§4 のテーブル用意の直後に同じ SQL を実行してください。
+
+#### 4.5.1 既存索引の有無
+
+```sql
+SELECT name, sql
+FROM sqlite_master
+WHERE type = 'index'
+  AND name IN (
+    'idx_share_links_token_hash',
+    'idx_share_links_shared_map_id',
+    'idx_share_revisions_shared_map_id'
+  )
+ORDER BY name;
+```
+
+結果の解釈:
+
+- **3 行かつ意味一致**（`idx_share_links_token_hash` は表 `share_links`・列 `token_hash`・`sql` に `UNIQUE` を含む。`idx_share_links_shared_map_id` は表 `share_links`・列 `shared_map_id`・`UNIQUE` を含まない。`idx_share_revisions_shared_map_id` は表 `share_revisions`・列 `shared_map_id`・`UNIQUE` を含まない。空白・改行の文字完全一致は要求しない）→ 作成不要。4.5.2〜4.5.3 をスキップし、書き込み停止も不要。4.5.4（再確認）または証拠記録へ進む。
+- **0〜2 行**（不足分のみ後で作成）→ 4.5.2 へ。
+- **同名だが意味不一致** → DROP せず停止する。3 本とも触らない。
+
+#### 4.5.2 UNIQUE 前の重複確認
+
+**0 行必須**。1 行でもあれば **3 本とも作らない**（4.5.1 で作成スキップした場合は実行しない）。
+
+```sql
+SELECT token_hash, COUNT(*) AS c
+FROM share_links
+GROUP BY token_hash
+HAVING c > 1;
+```
+
+#### 4.5.3 索引の作成
+
+未作成の索引だけ実行する（4.5.2 が 0 行のときのみ）。
+
+```sql
+CREATE UNIQUE INDEX idx_share_links_token_hash
+  ON share_links (token_hash);
+CREATE INDEX idx_share_links_shared_map_id
+  ON share_links (shared_map_id);
+CREATE INDEX idx_share_revisions_shared_map_id
+  ON share_revisions (shared_map_id);
+```
+
+#### 4.5.4 適用後の確認
+
+4.5.1 と同じ SELECT を再実行し、3 行かつ意味一致（`idx_share_links_token_hash` の `sql` に `UNIQUE`・他 2 つは非 UNIQUE・表と列が正）であることを確かめる。文字完全一致は要求しない。この結果（`name` / `sql` のみ）がカード完了の証拠になる。
+
+#### 4.5.5 実行手段
+
+1. **優先:** Wrangler でリモートの共有用本番 D1 に実行できる場合。先にダッシュボード等で **Database 名と `CF_SHARE_D1_DATABASE_ID` の対応**を確認する。位置引数には名前を渡す（ID を名前スロットへ渡さない）。公式に `--database-id`（または同等）が使える場合のみ ID 指定でよい。例（`<DATABASE_NAME>` は対応確認済みの名前。秘密をコマンド履歴に残さない）:
+
+```bash
+npx wrangler d1 execute <DATABASE_NAME> --remote --command "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND name IN ('idx_share_links_token_hash', 'idx_share_links_shared_map_id', 'idx_share_revisions_shared_map_id') ORDER BY name;"
+```
+
+CREATE も `--command` で 1 文ずつ。`collab-worker/wrangler.toml` は共有 D1 のバインディング正本ではない。共有 D1 用設定が無いときはダッシュボードを使う。
+
+2. **代替:** Cloudflare ダッシュボードの D1 コンソールで実行する。開いている DB の ID が `CF_SHARE_D1_DATABASE_ID` と一致することを先に確かめる。分岐は 4.5.1 と同じ: **3 行・意味一致なら 4.5.2〜4.5.3 をスキップ**（書き込み停止も不要）し 4.5.4 へ。不足があるときだけ 4.5.1 → 4.5.2 → 4.5.3 → 4.5.4。
+
+3. wrangler もダッシュボードも使えない（認証・権限・到達不能）場合は 3 本とも作らず停止し、未完了として報告する。
 
 ## 5. `.env.local` の作り方
 
