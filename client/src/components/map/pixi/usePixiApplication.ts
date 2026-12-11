@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 import type { Application } from "pixi.js";
 import type { ScreenSize } from "@/components/map/mapViewport";
 import {
   resetFederatedPointerTypeForHitTest,
   setFederatedPointerTypeForHitTest,
 } from "@/components/map/pixi/federatedPointerTypeScope";
+import { preloadPixi } from "./preloadPixi";
 import type { PixiRuntime } from "./pixiTypes";
 
 export type { PixiRuntime } from "./pixiTypes";
@@ -16,6 +17,11 @@ export function usePixiApplication(
   onScreenResize?: (screen: ScreenSize) => void,
 ): PixiRuntime | null {
   const [runtime, setRuntime] = useState<PixiRuntime | null>(null);
+
+  // レンダー中ではなく layout で先に読む（init の useEffect より前のフェーズ）。
+  useLayoutEffect(() => {
+    void preloadPixi().catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -36,7 +42,12 @@ export function usePixiApplication(
     };
 
     void (async () => {
-      const pixi = await import("pixi.js");
+      let pixi: Awaited<ReturnType<typeof preloadPixi>>;
+      try {
+        pixi = await preloadPixi();
+      } catch {
+        return;
+      }
       if (cancelled) return;
 
       const createdApp = new pixi.Application();
