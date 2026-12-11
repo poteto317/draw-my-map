@@ -1,4 +1,4 @@
-import { decodeCsv, defaultDelimiterFromFileName } from "@/domain/exchange/csvTsvCodec";
+import { decodeCsv } from "@/domain/exchange/csvTsvCodec";
 import {
   isExchangeItemCountTooLarge,
   isExchangeTextTooLong,
@@ -18,8 +18,6 @@ export type ParsedExchange = {
 export type ParseExchangeResult =
   | { ok: true; parsed: ParsedExchange }
   | { ok: false; reason: string };
-
-export { defaultDelimiterFromFileName };
 
 function rejectIfTooManyItems(items: readonly { label: string }[]): ParseExchangeResult | null {
   if (isExchangeItemCountTooLarge(items.length)) {

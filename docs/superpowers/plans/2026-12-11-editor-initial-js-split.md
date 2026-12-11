@@ -83,6 +83,8 @@ async function attachWs(...): Promise<void> {
 
 **完了条件:** 未開始で dynamic import 0、開始後に session が動く、await 契約、既存 collab テスト緑。
 
+**実装で変わった点:** `attachWs` の戻りは `Promise<boolean>`（runtime に載せたら true。待ちの無効化は世代）。未接続のセッションは orphan として覚え、所有者はこの開始で作ったセッションを `endSession` し、参加者は `participantAdded === true` のときだけ `leaveSession` する。end/leave が失敗した行は、同じマップでは閉じるまで `startSession` / `joinSession` をしない。開始・再試行・招待の自動 join は、orphan の await より前に同期の in-flight ロックを取る。
+
 ### Task 3: Markdown プレビュー — `NodeNoteMarkdown` を dynamic
 
 **Files**
