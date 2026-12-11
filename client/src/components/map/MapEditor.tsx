@@ -15,6 +15,8 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import dynamic from "next/dynamic";
+import { dynamicChunkLoading } from "@/components/layout/dynamicChunkLoading";
 import { BrokenMapLinksDialog } from "@/components/layout/BrokenMapLinksDialog";
 import { CrossMapSearchDialog } from "@/components/layout/CrossMapSearchDialog";
 import { RelationPartnerPickerDialog } from "@/components/layout/RelationPartnerPickerDialog";
@@ -63,7 +65,6 @@ import { LabelReplaceControl } from "@/components/layout/LabelReplaceControl";
 import { LabelReplaceDialog } from "@/components/layout/LabelReplaceDialog";
 import { NodeMergeControl } from "@/components/layout/NodeMergeControl";
 import { NodeMergeDialog } from "@/components/layout/NodeMergeDialog";
-import { AiAssistDialog } from "@/components/layout/AiAssistDialog";
 import { NodeSplitControl } from "@/components/layout/NodeSplitControl";
 import { NodeSplitDialog } from "@/components/layout/NodeSplitDialog";
 import {
@@ -103,7 +104,6 @@ import { MapHeaderLayoutControls } from "@/components/layout/MapHeaderLayoutCont
 import { WheelZoomSensitivityControl } from "@/components/layout/WheelZoomSensitivityControl";
 import { ExchangeExportControls } from "@/components/layout/ExchangeExportControls";
 import { ExchangeImportControl } from "@/components/layout/ExchangeImportControl";
-import { ExchangeImportDialog } from "@/components/layout/ExchangeImportDialog";
 import type { ExchangeFormatEntry } from "@/domain/exchange/parseExchangeContent";
 import { MapImageExportControls } from "@/components/layout/MapImageExportControls";
 import { MapPrintControls } from "@/components/layout/MapPrintControls";
@@ -127,10 +127,9 @@ import { OutlineImportDialog } from "@/components/layout/OutlineImportDialog";
 import { CommentsControl } from "@/components/layout/CommentsControl";
 import { CollabControl } from "@/components/layout/CollabControl";
 import { CollabPublishConfirmDialog } from "@/components/layout/CollabPublishConfirmDialog";
-import { MapCommentsDialog, type MapCommentsDialogFilter } from "@/components/layout/MapCommentsDialog";
+import type { MapCommentsDialogFilter } from "@/components/layout/MapCommentsDialog";
 import { ShareNotificationsInbox } from "@/components/share/ShareNotificationsInbox";
 import { ShareControl } from "@/components/layout/ShareControl";
-import { ShareDialog } from "@/components/layout/ShareDialog";
 import { TourEditorControl } from "@/components/layout/TourEditorControl";
 import { TourEditorDialog } from "@/components/layout/TourEditorDialog";
 import { PresentationStartControl } from "@/components/layout/PresentationStartControl";
@@ -246,6 +245,24 @@ import { subtreeCollapseActionAvailability } from "@/domain/nodes/subtreeCollaps
 import type { MapStorageSession } from "@/types/mapStorageSession";
 import type { OperationNotice } from "@/types/operationNotice";
 import type { PendingMapNodeNavigation } from "@/types/pendingMapNavigation";
+
+// 閉じているあいだはチャンクを読まない。開いたときだけ各 Dialog を読む。
+const AiAssistDialog = dynamic(
+  () => import("@/components/layout/AiAssistDialog").then((m) => m.AiAssistDialog),
+  { ssr: false, loading: dynamicChunkLoading },
+);
+const ShareDialog = dynamic(
+  () => import("@/components/layout/ShareDialog").then((m) => m.ShareDialog),
+  { ssr: false, loading: dynamicChunkLoading },
+);
+const MapCommentsDialog = dynamic(
+  () => import("@/components/layout/MapCommentsDialog").then((m) => m.MapCommentsDialog),
+  { ssr: false, loading: dynamicChunkLoading },
+);
+const ExchangeImportDialog = dynamic(
+  () => import("@/components/layout/ExchangeImportDialog").then((m) => m.ExchangeImportDialog),
+  { ssr: false, loading: dynamicChunkLoading },
+);
 
 const LAYOUT_FAILED_NOTICE: OperationNotice = {
   kind: "status",
