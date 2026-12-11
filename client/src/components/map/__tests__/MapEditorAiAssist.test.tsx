@@ -12,6 +12,14 @@ import {
 import { createEmptyMapLibraryMeta } from "@/domain/mapLibrary/mapLibraryMeta";
 import { createTestStorageSession } from "@/testing/createTestStorageSession";
 
+// loading: () => null のまま、開いた Dialog を同期で実体化する
+jest.mock("next/dynamic", () => {
+  const sync = jest.requireActual<typeof import("@/testing/mockNextDynamicSync")>(
+    "@/testing/mockNextDynamicSync",
+  );
+  return sync.createNextDynamicSyncMock();
+});
+
 jest.mock("pixi.js", () => {
   const runtime = jest.requireActual<typeof import("@/components/map/testing/mapStageTestRuntime")>(
     "@/components/map/testing/mapStageTestRuntime",
