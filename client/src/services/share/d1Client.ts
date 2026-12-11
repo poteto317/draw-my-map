@@ -1,3 +1,5 @@
+import { D1_FETCH_TIMEOUT_MS } from "@/services/share/externalFetchTimeouts";
+
 export type D1ClientConfig = {
   accountId: string;
   apiToken: string;
@@ -68,6 +70,7 @@ export function createD1Client(
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ sql, params }),
+          signal: AbortSignal.timeout(D1_FETCH_TIMEOUT_MS),
         });
         body = (await response.json().catch(() => null)) as D1QueryResponse | null;
       } catch {

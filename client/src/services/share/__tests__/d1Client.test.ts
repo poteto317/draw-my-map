@@ -1,6 +1,7 @@
 /** @jest-environment node */
 
 import { createD1Client, D1QueryError, isD1MissingTableError } from "@/services/share/d1Client";
+import { D1_FETCH_TIMEOUT_MS } from "@/services/share/externalFetchTimeouts";
 
 const config = {
   accountId: "acct-123",
@@ -209,5 +210,147 @@ describe("createD1Client", () => {
       expect(isD1MissingTableError(new D1QueryError("failed"))).toBe(false);
       expect(isD1MissingTableError(new D1QueryError("no-such-table"))).toBe(true);
     });
+  });
+});
+
+describe("fetch タイムアウト（#115）", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  /** AbortSignal.timeout を、手元の AbortController の signal を返す spy に差し替える */
+  function mockTimeoutSignals() {
+    const controllers: AbortController[] = [];
+    const spy = jest.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const controller = new AbortController();
+      controllers.push(controller);
+      return controller.signal;
+    });
+    return {
+      spy,
+      controllers,
+      /** 時間切れを起こす（理由に秘密を混ぜ、外へ漏れないことも確かめる） */
+      expire(index = controllers.length - 1) {
+        controllers[index]!.abort(new DOMException(`timeout ${config.apiToken}`, "TimeoutError"));
+      },
+    };
+  }
+
+  /** signal が中断されたときだけ reject する（すでに中断済みなら即 reject） */
+  function rejectOnAbort(signal: AbortSignal | null | undefined): Promise<never> {
+    return new Promise<never>((_resolve, reject) => {
+      if (!signal) return;
+      if (signal.aborted) {
+        reject(signal.reason);
+        return;
+      }
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+  }
+
+  /** 応答が来ない fetch（中断でだけ reject する） */
+  function noResponseFetch() {
+    return jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>((_input, init) =>
+      rejectOnAbort(init?.signal),
+    );
+  }
+
+  /** ヘッダーは返るが本文が止まる fetch（cloudflareImageGenerator.test.ts の stalledBodyFetch と同型） */
+  function stalledBodyFetch() {
+    let started!: () => void;
+    const bodyReadStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const fetchImpl = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(
+      async (_input, init) =>
+        ({
+          ok: true,
+          status: 200,
+          json: () => {
+            started();
+            return rejectOnAbort(init?.signal);
+          },
+        }) as unknown as Response,
+    );
+    return { fetchImpl, bodyReadStarted };
+  }
+
+  async function captureRejection(promise: Promise<unknown>): Promise<unknown> {
+    try {
+      await promise;
+    } catch (error) {
+      return error;
+    }
+    throw new Error("expected rejection");
+  }
+
+  /**
+   * 呼び出しの直後（何も await せず）に使う。exec は fetch の前に await しないので、
+   * fetchImpl はこの時点で呼ばれている。実装前はここで即座に失敗する（待ち続けない）
+   */
+  function expectTimeoutSignalPassedSync(
+    fetchImpl: { mock: { calls: unknown[][] } },
+    timeouts: ReturnType<typeof mockTimeoutSignals>,
+  ) {
+    expect(timeouts.spy).toHaveBeenCalledTimes(1);
+    expect(timeouts.spy).toHaveBeenCalledWith(D1_FETCH_TIMEOUT_MS);
+    expect(fetchImpl.mock.calls).toHaveLength(1);
+    const init = fetchImpl.mock.calls[0]![1] as RequestInit | undefined;
+    expect(init?.signal).toBe(timeouts.controllers[0]!.signal);
+  }
+
+  function expectTimeoutFailure(error: unknown) {
+    expect(error).toBeInstanceOf(D1QueryError);
+    expect((error as D1QueryError).kind).toBe("failed");
+    expect((error as D1QueryError).message).toBe("d1-query-failed");
+    expect((error as D1QueryError).message).not.toContain(config.apiToken);
+    expect(isD1MissingTableError(error)).toBe(false);
+  }
+
+  it("fetch へ定数の値で作った signal を、呼び出しごとに新しく渡す", async () => {
+    const timeouts = mockTimeoutSignals();
+    const fetchImpl = jest.fn().mockImplementation(async () =>
+      jsonResponse({ success: true, result: [{ results: [], success: true }], errors: [] }),
+    );
+    const client = createD1Client(config, fetchImpl);
+
+    await client.exec("SELECT 1");
+    await client.exec("SELECT 2");
+
+    expect(timeouts.spy).toHaveBeenCalledTimes(2);
+    expect(timeouts.spy).toHaveBeenNthCalledWith(1, D1_FETCH_TIMEOUT_MS);
+    expect(timeouts.spy).toHaveBeenNthCalledWith(2, D1_FETCH_TIMEOUT_MS);
+    const first = (fetchImpl.mock.calls[0] as [string, RequestInit])[1].signal;
+    const second = (fetchImpl.mock.calls[1] as [string, RequestInit])[1].signal;
+    expect(first).toBe(timeouts.controllers[0]!.signal);
+    expect(second).toBe(timeouts.controllers[1]!.signal);
+    expect(first).not.toBe(second);
+  });
+
+  it("応答が来ないまま時間切れになると、D1QueryError(failed) で失敗する（no-such-table にしない）", async () => {
+    const timeouts = mockTimeoutSignals();
+    const fetchImpl = noResponseFetch();
+    const client = createD1Client(config, fetchImpl);
+
+    const pending = captureRejection(client.exec("SELECT 1"));
+    // 時間切れを起こす前に、定数で作った signal が fetch に渡っていること（実装前はここで失敗する）
+    expectTimeoutSignalPassedSync(fetchImpl, timeouts);
+    timeouts.expire();
+
+    expectTimeoutFailure(await pending);
+  });
+
+  it("ヘッダー受信後に本文が止まったまま時間切れになっても、D1QueryError(failed) で失敗する", async () => {
+    const timeouts = mockTimeoutSignals();
+    const { fetchImpl, bodyReadStarted } = stalledBodyFetch();
+    const client = createD1Client(config, fetchImpl);
+
+    const pending = captureRejection(client.exec("SELECT 1"));
+    // 本文の読み込みを待つ前に同期で確認する（fetch は先に解決するので、ここで signal が見える）
+    expectTimeoutSignalPassedSync(fetchImpl, timeouts);
+    await bodyReadStarted;
+    timeouts.expire();
+
+    expectTimeoutFailure(await pending);
   });
 });
