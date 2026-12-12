@@ -35,7 +35,7 @@
 4. client → Worker の step1 への step2(現状どおり。手元にしかない内容と削除を送る)。
 5. Worker → client の step1 への step2。
 6. client は step2 を適用し、「受け取り済み」を確かめてから UI を `active` にする(接続ごとに 1 回だけ)。
-7. `readDocument()` を画面へ投影する。投影で世代が進むので、開始時 push は送らない(既存の判定のまま)。
+7. `readDocument()` が手元の文書と同じ内容でなければ、画面へ投影する。投影で世代が進むので、開始時 push は送らない(既存の判定のまま)。同じ内容(`isSameCollabDocument`)なら投影しない。投影は Undo 履歴と画面の状態を消すためで、再接続のたびに消さないようにする。このときは開始時 push が走るが、差分が無いので update は出ない。
 
 「最初の受信」や「何かの update を受けた」は完了の印にしない。完了の印は sync の step2 だけにする。
 
@@ -60,9 +60,17 @@
 | `client/src/services/collab/collabYjsProtocol.ts` | 受信が sync の step2 かを判定する関数を足す(`encodeSyncStep1` は既存) |
 | `client/src/services/collab/collabDocumentSession.ts` | `requestSync(send)`(受け取り済みを false に戻して step1 を送る)と `syncStatus()` を足す。受け取り済みになるまでリモート投影を通知しない。`initialPushDone` をやめ、origin は「`meta` に `version` が無ければ `COLLAB_INITIAL_LOCAL_ORIGIN`、あれば `COLLAB_LOCAL_ORIGIN`」で決める |
 | `client/src/hooks/useMapEditorCollab.ts` | WS の `active` で `requestSync`。準備完了で既存の `active` 遷移を接続ごとに 1 回適用。初回同期のタイマー(3.5)。再接続 effect の依存の修正(3.6) |
+| `client/src/services/collab/collabSyncGate.ts` | 準備完了の判定(接続ごとに 1 回)と初回のタイムアウトのタイマー(3.2、3.5) |
+| `client/src/domain/collab/isSameCollabDocument.ts` | 受け取った文書が手元と同じ内容かを判定する(3.1) |
+| `client/src/domain/collab/collabSessionUi.ts` | 編集ロックを掛ける状態の判定 `isCollabEditLocked` を足す |
+| `client/src/domain/history/mapHistory.ts` | lease に、ロックで取り消されたかを返す `cancelledByLock` を足す |
+| `client/src/hooks/useNodeNoteEditing.ts` | ロックで取り消された下書きを捨てる(3.4) |
+| `client/src/components/map/CollabLockStatus.tsx` | 状態の表示と退出ボタン(3.4) |
 | `client/src/hooks/useMapHistory.ts` | 編集ロック `setEditLocked` / `isEditLocked`(3.4) |
 | `client/src/hooks/useNodeLayoutState.ts`、`useNodes.ts` | ロック中は各 `apply*` と `setBranchLayout` が失敗を返す。`setEditLocked` を `MapEditor` へ渡す |
-| `client/src/components/map/MapEditor.tsx` | セッションの状態をロックへ反映し、ロック中と接続エラー中は、`inert` の外に状態の表示を出し、再接続中とエラー中は退出のボタンも置く(3.4) |
+| `client/src/components/map/CollabEditLock.tsx` | ロックの反映だけを行う部品(3.4) |
+| `client/src/hooks/useMapJsonImport.ts`、`useMapFilePersistence.ts`、`useMapPersistence.ts` | 適用の直前に `isImportBlocked` を確かめる(3.4) |
+| `client/src/components/map/MapEditor.tsx` | `CollabEditLock` と、`inert` の外の `CollabLockStatus` を置く(3.4) |
 | `client/src/domain/collab/collabMessages.ts` | ロック中の表示の文言を足す |
 | `client/src/domain/collab/collabRoomPolicy.ts` | `COLLAB_SYNC_TIMEOUT_MS = 30_000` を足す |
 
@@ -79,10 +87,11 @@ origin の変更が要る理由は、受け取った文書への最初のユー�
 
 #### ロック
 
-- `locked` は `collabSession.status` が `connecting` または `reconnecting` のとき true。`useNodes` は共同編集の hook より先に呼ぶので、`MapEditor` が `useLayoutEffect` で `setEditLocked(locked)` を呼ぶ(ref に持つ)。`idle` / `active` / `error` では止めない。
+- `locked` は `collabSession.status` が `connecting` または `reconnecting` のとき true。`useNodes` は共同編集の hook より先に呼ぶので、ロックは状態が決まってから `CollabEditLock` の `useLayoutEffect` で `setEditLocked(locked)` を呼んで反映する(`useMapHistory` が ref に持つ)。`CollabEditLock` は `MapEditor` の画面より前に置く兄弟にする。根が `inert` になると `MapStage` が進行中のドラッグを layout effect で確定するので、親の effect では取り消しが間に合わない。`idle` / `active` / `error` では止めない。
 - true にした時点で、進行中の履歴グループ(ドラッグ、リサイズ、詳細メモの入力)を**取り消す**。グループ開始前の状態に戻り、lease は無効になる。リサイズが残らないので、投影を飛ばす既存のガード(L-775)にも当たらない。
 - ロック中は `commit` / `preview` / `undo` / `redo` は何もせず false を返し、`beginGroup` は無効な lease を返す。
-- `reset`(`replaceMap`)は止めない。受け取った文書の投影が通る経路である。ほかの呼び出し元は、JSON 読込(`jsonImport` が `idle` 以外で拒否)、競合の解決(競合中は開始できない)、起動時の復元である。
+- 詳細メモの入力中の下書きは、lease の `cancelledByLock` が true なら捨てて書かない。ロックが解けた後の blur、タイマー、Escape でも書かない。フォーカスを保ったまま入力を続けた場合は、その入力(取り消した下書きを含む値)も捨てて欄を現在のメモに戻し、以後の入力は新しいグループで受ける。
+- `reset`(`replaceMap`)は止めない。受け取った文書の投影が通る経路である。ほかの呼び出し元は、JSON 読込(`jsonImport` が `idle` 以外で拒否。読み取り中に共同編集が始まった場合も、適用の直前に `isImportBlocked` で確かめて取り込まない)、競合の解決(競合中は開始できない)、起動時の復元である。
 - `useNodeLayoutState` の `apply*` は `commit` の戻り値を見ずに true を返すので、先頭でロックを確かめて false を返す。`setBranchLayout` は `{ ok: false, reason: "invalid" }`。AI の適用や取り込みを成功と表示しないため(L-001)。
 - Yjs への書き込みと `yjsUndo` / `yjsRedo` はもともと `active` のときだけ動く。別のマップへの枝の移動と切り出しは `idle` 以外で拒否されている。
 
@@ -112,6 +121,8 @@ origin の変更が要る理由は、受け取った文書への最初のユー�
 - `COLLAB_SYNC_TIMEOUT_MS` 以内に最初の準備完了にならなければ、`reconnecting` 中でも既存の `error` 遷移(runtime の破棄、`connection-error` の通知)にする。ローカルの文書は変えず、編集ロックは解ける。
 - 一度準備完了した後の再接続には個別のタイマーを持たない。UI は `reconnecting` のままで、既存の 2 分の猶予が脱落を決める。ここで runtime を早く捨てると、切断前の未送信の編集を失う。
 - タイマーは、最初の準備完了、`error`、`closed`(tearDown・アンマウントを含む)で解除する(L-108)。
+- 所有者が初回同期でタイムアウトした場合、サーバーのセッションは残る。hook はそれを覚え、次の開始の前に終了する(終了しないと `already-exists` になる)。
+- 破棄した socket(接続中に捨てたものを含む)は後から `error` / `close` / 受信を通知しうる。runtime の現在の接続でなければ無視する。
 - 古い接続の結果を持ち越さないよう、`requestSync` のたびに受け取り済みを false に戻す。タイマーは runtime ごとに持つ(L-037 / L-571)。
 
 ### 3.6 再接続 effect の修正
@@ -150,6 +161,10 @@ client(`npm run verify`):
 - `useNodes` のテスト: ロック中に、文書を変える公開関数(追加、削除、移動、ピン移動、リサイズ、配置と様式、関連線とグループ、ツアー、学習、AI の適用、取り込み、Undo / Redo)を順に呼んでも状態が変わらず、結果を返すものは失敗を返す。
 - `MapEditor` のテスト: `connecting` と `reconnecting` でロックされ、状態の表示が出る。ドラッグ、ツールバーの Undo で文書が変わらない(コンテキストメニューからの操作は `useNodes` のテストで公開関数として確かめる)。ドラッグ中に切断すると位置が戻り、再接続の投影が反映される。表示と退出ボタンは `inert` の外にあり、`reconnecting` と `error` のボタンは `onLeaveCollab` を呼ぶ。`connecting` にはボタンがない。`active` では表示が消える。`error` ではロックが解ける。
 - `useMapEditorCollab.test.tsx`: step2 前は `active` にならない。step1 を 1 回送る。空のルームで所有者と参加者の扱いが分かれる。準備完了後に受信を続けても `active` の適用(初期投影)は 1 回で、再接続ではもう 1 回だけ適用して `reconnectingSince` が消える。初回のタイムアウトで `error`。チケット受理後・step2 前に切断して再接続した場合も、30 秒は最初の `active` から数える。step2 が来なければ `reconnecting` 中でも `error`。準備完了後の再接続中はタイムアウトで破棄しない。タイマーが残らない。再接続で step2 が遅れても `reissueTicket` は 1 回。transport が `error` → `close` の順に通知しても、その試行の失敗は 1 回で `reissueTicket` は 1 回。接続失敗では再試行する。再発行が例外でも 2 秒後に再試行する。退出 API が例外なら退出せず失敗を通知する。
+- `isSameCollabDocument.test.ts`: 同じ内容と違う内容の判定。同じ内容への開始時の書き込みは update を出さない。
+- `collabSyncGate.test.ts`: 接続ごとに 1 回の準備完了、所有者と参加者の `empty` の扱い、初回のタイマー。
+- `useNodeNoteEditing.test.ts`: ロックで取り消された下書きは、フォーカスを保った入力や Escape でも書かない。
+- 編集ロックの `useNodes` と `MapEditor` のテストは `useNodesEditLock.test.ts` と `MapEditorCollabLock.test.tsx` に置く。
 - 既存のモック session に `requestSync` と `syncStatus`(既定 `ready`)を足す。
 
 collab-worker(Jest と typecheck):
@@ -160,7 +175,7 @@ collab-worker(Jest と typecheck):
 
 - 再接続中もオフラインで編集を続けられるようにすること(受け取った文書との 3 者マージが要る)。
 - 空のルームが TTL を待つ間にメモリから追い出され、内容が失われる可能性。
-- 接続エラー後に残る所有者のセッションの後始末(現状の接続エラーと同じ)。初回のタイムアウトで `error` になった所有者や、`reconnecting` で「共同編集をやめる」を押した所有者は、セッションが残る間は再開始が `already-exists` になりうる(ルームが空になれば TTL の退避で終わる。他の参加者が残る間は続く)。
+- 接続エラー後に残る所有者のセッションの後始末(現状の接続エラーと同じ)。`reconnecting` で「共同編集をやめる」を押した所有者は、セッションが残る間は再開始が `already-exists` になりうる(ルームが空になれば TTL の退避で終わる。他の参加者が残る間は続く)。
 - 同じフィールドの同時編集は、CRDT の規則でどちらか一方になる。
 - ノード id の採番の衝突。
 
