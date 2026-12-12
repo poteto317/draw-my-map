@@ -18,6 +18,7 @@ import {
   handleLeaveCollabSession,
   handleReissueCollabTicket,
 } from "@/server/collab/handleCollabApi";
+import { resetCollabSecretWarnings } from "@/server/collab/collabSecret";
 
 jest.mock("@/auth", () => ({ auth: jest.fn() }));
 jest.mock("@/server/collab/handleCollabApi", () => ({
@@ -42,9 +43,9 @@ const configuredEnv: NodeJS.ProcessEnv = {
   CF_SHARE_R2_SECRET_ACCESS_KEY: "test-secret-key",
   CF_SHARE_R2_BUCKET: "bucket",
   CF_SHARE_R2_ENDPOINT: "https://r2.example.test",
-  CF_COLLAB_TICKET_SECRET: "test-ticket-secret",
+  CF_COLLAB_TICKET_SECRET: "t".repeat(32),
   CF_COLLAB_WS_ORIGIN: "https://collab.example.test",
-  CF_COLLAB_SERVICE_SECRET: "test-service-secret",
+  CF_COLLAB_SERVICE_SECRET: "s".repeat(32),
 };
 
 const routes = [
@@ -103,6 +104,68 @@ it.each([
 
   expect((await route(request)).status).toBe(503);
   expect(handler).not.toHaveBeenCalled();
+});
+
+describe("共同編集の秘密の最小長", () => {
+  // 境界はリテラルで書く（定数から作らない）。対の 2 つは長さだけが違う
+  beforeEach(() => {
+    resetCollabSecretWarnings();
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  describe.each(routes)("%s %s", (method, path, route, handler, handlerParams) => {
+    it("CF_COLLAB_TICKET_SECRET が 31 文字なら 503 で、ハンドラを呼ばない（32 文字なら呼ぶ）", async () => {
+      jest.replaceProperty(process, "env", { ...configuredEnv, CF_COLLAB_TICKET_SECRET: "a".repeat(31) });
+      const shortResponse = await route(new Request(new URL(path, "https://maps.example.test"), { method }), context);
+      expect(shortResponse.status).toBe(503);
+      expect(shortResponse.headers.get("Cache-Control")).toBe("private, no-store");
+      const shortBody = await shortResponse.text();
+      expect(JSON.parse(shortBody)).toEqual({ ok: false, reason: "not-configured" });
+      expect(shortBody.toLowerCase()).not.toContain("short");
+      expect(handler).not.toHaveBeenCalled();
+
+      jest.replaceProperty(process, "env", { ...configuredEnv, CF_COLLAB_TICKET_SECRET: "a".repeat(32) });
+      const request = new Request(new URL(path, "https://maps.example.test"), { method });
+      const expectedResponse = new Response("handler result", { status: 202 });
+      jest.mocked(handler).mockResolvedValue(expectedResponse);
+      await expect(route(request, context)).resolves.toBe(expectedResponse);
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(handler).toHaveBeenCalledWith(request, ...handlerParams, expect.objectContaining({
+        ticketSecret: "a".repeat(32),
+      }));
+    });
+  });
+
+  it.each([
+    [postCollabEvacuate, handleCollabEvacuate],
+    [postCollabDropParticipant, handleCollabDropParticipant],
+  ])("CF_COLLAB_SERVICE_SECRET が 31 文字なら 503 でハンドラを呼ばない（32 文字なら呼ぶ）", async (route, handler) => {
+    jest.replaceProperty(process, "env", { ...configuredEnv, CF_COLLAB_SERVICE_SECRET: "a".repeat(31) });
+    const shortResponse = await route(new Request("https://maps.example.test/api/collab/callback", { method: "POST" }));
+    expect(shortResponse.status).toBe(503);
+    const shortBody = await shortResponse.text();
+    expect(JSON.parse(shortBody)).toEqual({ ok: false, reason: "not-configured" });
+    expect(shortBody.toLowerCase()).not.toContain("short");
+    expect(handler).not.toHaveBeenCalled();
+
+    jest.replaceProperty(process, "env", { ...configuredEnv, CF_COLLAB_SERVICE_SECRET: "a".repeat(32) });
+    const request = new Request("https://maps.example.test/api/collab/callback", { method: "POST" });
+    const expectedResponse = new Response(null, { status: 202 });
+    jest.mocked(handler).mockResolvedValue(expectedResponse);
+    await expect(route(request)).resolves.toBe(expectedResponse);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledWith(request, expect.objectContaining({
+      serviceSecret: "a".repeat(32),
+    }));
+  });
+
+  it("CF_COLLAB_SERVICE_SECRET が 31 文字でも、サービス秘密を使わないルートは動く", async () => {
+    jest.replaceProperty(process, "env", { ...configuredEnv, CF_COLLAB_SERVICE_SECRET: "a".repeat(31) });
+    const request = new Request(new URL("/api/collab/join", "https://maps.example.test"), { method: "POST" });
+    const expectedResponse = new Response("handler result", { status: 202 });
+    jest.mocked(handleCollabJoin).mockResolvedValue(expectedResponse);
+    await expect(postCollabJoin(request)).resolves.toBe(expectedResponse);
+  });
 });
 
 it("終了 update のルートはリクエストを専用ハンドラへ渡す", async () => {

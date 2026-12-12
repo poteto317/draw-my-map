@@ -4,9 +4,15 @@ import {
   readCollabEnvConfig,
   resolveCollabWsOrigin,
 } from "@/server/collab/collabConfig";
+import { resetCollabSecretWarnings } from "@/server/collab/collabSecret";
+
+// 偽の値（繰り返し）。本物の秘密は使わない
+const TICKET_SECRET = "t".repeat(32);
+const SERVICE_SECRET = "s".repeat(32);
+const AUTH_SECRET_VALUE = "u".repeat(32);
 
 const baseShareEnv = {
-  AUTH_SECRET: "auth-secret",
+  AUTH_SECRET: AUTH_SECRET_VALUE,
   CF_SHARE_TOKEN_SECRET: "share-secret",
   CF_SHARE_ACCOUNT_ID: "acct",
   CF_SHARE_API_TOKEN: "token",
@@ -18,10 +24,21 @@ const baseShareEnv = {
 };
 
 describe("collabConfig", () => {
+  let warn: jest.SpyInstance;
+
+  beforeEach(() => {
+    resetCollabSecretWarnings();
+    warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
   it("CF_COLLAB_WS_ORIGIN を origin 正本にする", () => {
     const config = readCollabEnvConfig({
       ...baseShareEnv,
-      CF_COLLAB_TICKET_SECRET: "ticket",
+      CF_COLLAB_TICKET_SECRET: TICKET_SECRET,
       CF_COLLAB_WS_ORIGIN: "wss://collab.example.test/path",
     });
     expect(config?.wsOrigin).toBe("wss://collab.example.test");
@@ -29,7 +46,7 @@ describe("collabConfig", () => {
     expect(
       resolveCollabWsOrigin({
         ...baseShareEnv,
-        CF_COLLAB_TICKET_SECRET: "ticket",
+        CF_COLLAB_TICKET_SECRET: TICKET_SECRET,
         CF_COLLAB_WS_ORIGIN: "wss://collab.example.test",
       }),
     ).toBe("wss://collab.example.test");
@@ -38,18 +55,18 @@ describe("collabConfig", () => {
   it("CF_COLLAB_SERVICE_SECRET を読む", () => {
     const config = readCollabEnvConfig({
       ...baseShareEnv,
-      CF_COLLAB_TICKET_SECRET: "ticket",
+      CF_COLLAB_TICKET_SECRET: TICKET_SECRET,
       CF_COLLAB_WS_ORIGIN: "wss://collab.example.test",
-      CF_COLLAB_SERVICE_SECRET: "svc",
+      CF_COLLAB_SERVICE_SECRET: SERVICE_SECRET,
     });
-    expect(config?.serviceSecret).toBe("svc");
+    expect(config?.serviceSecret).toBe(SERVICE_SECRET);
   });
 
   it("WS origin 欠落時は null（request host にフォールバックしない）", () => {
     expect(
       readCollabEnvConfig({
         ...baseShareEnv,
-        CF_COLLAB_TICKET_SECRET: "ticket",
+        CF_COLLAB_TICKET_SECRET: TICKET_SECRET,
       }),
     ).toBeNull();
   });
@@ -68,9 +85,9 @@ describe("collabConfig", () => {
     expect(
       readCollabEnvConfig({
         ...productionEnv,
-        CF_COLLAB_TICKET_SECRET: "ticket",
+        CF_COLLAB_TICKET_SECRET: TICKET_SECRET,
       })?.ticketSecret,
-    ).toBe("ticket");
+    ).toBe(TICKET_SECRET);
   });
 
   it("本番で CF_COLLAB_TICKET_SECRET があっても CF_SHARE_TOKEN_SECRET が無ければ null（共有の設定に依存する）", () => {
@@ -78,7 +95,7 @@ describe("collabConfig", () => {
       readCollabEnvConfig({
         ...productionEnv,
         CF_SHARE_TOKEN_SECRET: undefined,
-        CF_COLLAB_TICKET_SECRET: "ticket",
+        CF_COLLAB_TICKET_SECRET: TICKET_SECRET,
       }),
     ).toBeNull();
   });
@@ -90,6 +107,181 @@ describe("collabConfig", () => {
         NODE_ENV: "test",
         CF_COLLAB_WS_ORIGIN: "wss://collab.example.test",
       })?.ticketSecret,
-    ).toBe("auth-secret");
+    ).toBe(AUTH_SECRET_VALUE);
+  });
+});
+
+describe("collabConfig の最小長", () => {
+  // 境界はリテラルで書く（定数から作らない）。対の 2 つは長さだけが違う
+  const SHORT = "a".repeat(31);
+  const ENOUGH = "a".repeat(32);
+  let warn: jest.SpyInstance;
+
+  beforeEach(() => {
+    resetCollabSecretWarnings();
+    warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
+  const productionEnv = {
+    ...baseShareEnv,
+    NODE_ENV: "production",
+    CF_COLLAB_WS_ORIGIN: "wss://collab.example.test",
+  };
+
+  /** 警告のすべての引数を JSON にした文字列 */
+  function warnedText(): string {
+    return JSON.stringify(warn.mock.calls);
+  }
+
+  it("CF_COLLAB_TICKET_SECRET が 31 文字なら null、32 文字なら使える（AUTH_SECRET が長くても短い値の後に倒れない）", () => {
+    expect(
+      readCollabEnvConfig({
+        ...productionEnv,
+        NODE_ENV: "test",
+        CF_COLLAB_TICKET_SECRET: SHORT,
+      }),
+    ).toBeNull();
+    expect(
+      readCollabEnvConfig({
+        ...productionEnv,
+        NODE_ENV: "test",
+        CF_COLLAB_TICKET_SECRET: ENOUGH,
+      })?.ticketSecret,
+    ).toBe(ENOUGH);
+  });
+
+  it("CF_COLLAB_TICKET_SECRET が 31 文字のとき、警告の名前は CF_COLLAB_TICKET_SECRET（AUTH_SECRET ではない）で、値も長さも出さない", () => {
+    readCollabEnvConfig({ ...productionEnv, NODE_ENV: "test", CF_COLLAB_TICKET_SECRET: SHORT });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith("collab-secret-too-short CF_COLLAB_TICKET_SECRET");
+    expect(warnedText()).not.toContain(SHORT);
+    expect(warnedText()).not.toContain("31");
+  });
+
+  it("NODE_ENV=test の AUTH_SECRET フォールバックが 31 文字なら null、32 文字なら使える", () => {
+    expect(
+      readCollabEnvConfig({ ...productionEnv, NODE_ENV: "test", AUTH_SECRET: SHORT }),
+    ).toBeNull();
+    expect(
+      readCollabEnvConfig({ ...productionEnv, NODE_ENV: "test", AUTH_SECRET: ENOUGH })?.ticketSecret,
+    ).toBe(ENOUGH);
+  });
+
+  it("NODE_ENV=development の AUTH_SECRET フォールバックにも同じ検査をする", () => {
+    expect(
+      readCollabEnvConfig({ ...productionEnv, NODE_ENV: "development", AUTH_SECRET: SHORT }),
+    ).toBeNull();
+    expect(
+      readCollabEnvConfig({ ...productionEnv, NODE_ENV: "development", AUTH_SECRET: ENOUGH })?.ticketSecret,
+    ).toBe(ENOUGH);
+  });
+
+  it("AUTH_SECRET フォールバックが 31 文字のとき、警告の名前は AUTH_SECRET で、値も長さも出さない", () => {
+    readCollabEnvConfig({ ...productionEnv, NODE_ENV: "test", AUTH_SECRET: SHORT });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith("collab-secret-too-short AUTH_SECRET");
+    expect(warnedText()).not.toContain(SHORT);
+    expect(warnedText()).not.toContain("31");
+  });
+
+  it("CF_COLLAB_TICKET_SECRET が空白だけ・未設定なら未設定扱いで、警告の名前は AUTH_SECRET", () => {
+    readCollabEnvConfig({
+      ...productionEnv,
+      NODE_ENV: "test",
+      CF_COLLAB_TICKET_SECRET: "   ",
+      AUTH_SECRET: SHORT,
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith("collab-secret-too-short AUTH_SECRET");
+    resetCollabSecretWarnings();
+    warn.mockClear();
+    readCollabEnvConfig({ ...productionEnv, NODE_ENV: "test", AUTH_SECRET: SHORT });
+    expect(warn).toHaveBeenCalledWith("collab-secret-too-short AUTH_SECRET");
+  });
+
+  it("CF_COLLAB_TICKET_SECRET と AUTH_SECRET が同じ短い値でも、警告の名前は CF_COLLAB_TICKET_SECRET", () => {
+    readCollabEnvConfig({
+      ...productionEnv,
+      NODE_ENV: "test",
+      CF_COLLAB_TICKET_SECRET: SHORT,
+      AUTH_SECRET: SHORT,
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith("collab-secret-too-short CF_COLLAB_TICKET_SECRET");
+  });
+
+  it("本番でも CF_COLLAB_TICKET_SECRET が 31 文字なら null", () => {
+    expect(readCollabEnvConfig({ ...productionEnv, CF_COLLAB_TICKET_SECRET: SHORT })).toBeNull();
+    expect(readCollabEnvConfig({ ...productionEnv, CF_COLLAB_TICKET_SECRET: ENOUGH })?.ticketSecret).toBe(ENOUGH);
+  });
+
+  it("trim 後に 31 文字になる CF_COLLAB_TICKET_SECRET は拒否し、32 文字に空白が付いた値は trim せずに返す", () => {
+    expect(readCollabEnvConfig({ ...productionEnv, CF_COLLAB_TICKET_SECRET: `${SHORT} ` })).toBeNull();
+    expect(
+      readCollabEnvConfig({ ...productionEnv, CF_COLLAB_TICKET_SECRET: `${ENOUGH} ` })?.ticketSecret,
+    ).toBe(`${ENOUGH} `);
+  });
+
+  it("CF_COLLAB_SERVICE_SECRET が 31 文字なら serviceSecret は null、32 文字なら使える", () => {
+    const withService = (value: string) =>
+      readCollabEnvConfig({
+        ...productionEnv,
+        CF_COLLAB_TICKET_SECRET: TICKET_SECRET,
+        CF_COLLAB_SERVICE_SECRET: value,
+      });
+    expect(withService(SHORT)?.serviceSecret).toBeNull();
+    expect(withService(ENOUGH)?.serviceSecret).toBe(ENOUGH);
+    expect(withService(`${SHORT} `)?.serviceSecret).toBeNull();
+    expect(withService(`${ENOUGH} `)?.serviceSecret).toBe(`${ENOUGH} `);
+  });
+
+  it("CF_COLLAB_SERVICE_SECRET が 31 文字でも、設定全体は null にならない（ticketSecret は使える）", () => {
+    const config = readCollabEnvConfig({
+      ...productionEnv,
+      CF_COLLAB_TICKET_SECRET: TICKET_SECRET,
+      CF_COLLAB_SERVICE_SECRET: SHORT,
+    });
+    expect(config).not.toBeNull();
+    expect(config?.ticketSecret).toBe(TICKET_SECRET);
+  });
+
+  it("CF_COLLAB_SERVICE_SECRET が 31 文字のとき、警告の名前は CF_COLLAB_SERVICE_SECRET で、値も長さも出さない", () => {
+    readCollabEnvConfig({
+      ...productionEnv,
+      CF_COLLAB_TICKET_SECRET: TICKET_SECRET,
+      CF_COLLAB_SERVICE_SECRET: SHORT,
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith("collab-secret-too-short CF_COLLAB_SERVICE_SECRET");
+    expect(warnedText()).not.toContain(SHORT);
+    expect(warnedText()).not.toContain("31");
+  });
+
+  it("同じ設定を何度読んでも、警告は名前ごとに 1 回", () => {
+    const env = { ...productionEnv, CF_COLLAB_TICKET_SECRET: SHORT, NODE_ENV: "test" };
+    readCollabEnvConfig(env);
+    readCollabEnvConfig(env);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("CF_COLLAB_SERVICE_SECRET が空白だけなら serviceSecret は null（挙動の変更。今までは受け入れていた）で、警告は出さない", () => {
+    const config = readCollabEnvConfig({
+      ...productionEnv,
+      CF_COLLAB_TICKET_SECRET: TICKET_SECRET,
+      CF_COLLAB_SERVICE_SECRET: "   ",
+    });
+    expect(config).not.toBeNull();
+    expect(config?.serviceSecret).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("未設定・空の秘密では警告を出さない", () => {
+    readCollabEnvConfig({ ...productionEnv, CF_COLLAB_TICKET_SECRET: "", CF_COLLAB_SERVICE_SECRET: "" });
+    readCollabEnvConfig({ ...productionEnv });
+    expect(warn).not.toHaveBeenCalled();
   });
 });
