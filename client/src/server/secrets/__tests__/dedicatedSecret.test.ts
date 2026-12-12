@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-import { readDedicatedSecret } from "@/server/secrets/dedicatedSecret";
+import { isSecretConfigured, readDedicatedSecret } from "@/server/secrets/dedicatedSecret";
 
 const NAMES = ["CF_SHARE_TOKEN_SECRET", "CF_COLLAB_TICKET_SECRET"] as const;
 const UNSET_VALUES: (string | undefined)[] = [undefined, "", "   "];
@@ -92,5 +92,15 @@ describe("readDedicatedSecret", () => {
         "CF_COLLAB_TICKET_SECRET",
       ),
     ).toBeNull();
+  });
+});
+
+describe("isSecretConfigured", () => {
+  it.each([undefined, "", "   ", "\n\t"])("%j は未設定", (value) => {
+    expect(isSecretConfigured(value)).toBe(false);
+  });
+
+  it.each(["x", " secret\n"])("%j は設定済み", (value) => {
+    expect(isSecretConfigured(value)).toBe(true);
   });
 });
