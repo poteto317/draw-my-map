@@ -31,6 +31,8 @@ export type MapHistoryGroupLease = {
   finish: () => void;
   /** グループ中の preview を破棄し groupStart へ戻す（past には積まない） */
   cancel: () => void;
+  /** 共同編集の編集ロックで取り消されたら true。入力中の下書きは捨てる */
+  cancelledByLock?: () => boolean;
 };
 
 /** reset は世代を進める。番号が同じなら置換は適用されていない（リサイズ中は何もしない）。 */

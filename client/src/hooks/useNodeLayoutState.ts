@@ -68,6 +68,9 @@ type UseNodeLayoutStateReturn = {
   undo: () => boolean;
   redo: () => boolean;
   beginMoveHistory: () => MapHistoryGroupLease;
+  // 共同編集の接続中の編集ロック
+  setEditLocked: (locked: boolean) => void;
+  isEditLocked: () => boolean;
 };
 
 type NodeChange = (currentNodes: readonly Node[]) => Node[] | null;
@@ -116,6 +119,8 @@ export function useNodeLayoutState(options?: UseMapHistoryOptions): UseNodeLayou
     reset,
     undo,
     redo,
+    setEditLocked,
+    isEditLocked,
   } = useMapHistory(EMPTY_MAP_STATE, options);
 
   const replaceLayoutState = useCallback((state: NodeMapState) => {
@@ -123,27 +128,30 @@ export function useNodeLayoutState(options?: UseMapHistoryOptions): UseNodeLayou
   }, [reset]);
 
   const applyNonStructuralChange = useCallback((update: NodeChange): boolean => {
+    if (isEditLocked()) return false;
     const current = getPresent();
     const nextNodes = update(current.nodes);
     if (!nextNodes) return false;
 
     commit(withUpdatedNodes(current, nextNodes));
     return true;
-  }, [getPresent, commit]);
+  }, [getPresent, commit, isEditLocked]);
 
   // 履歴グループ中は表示上の現在値だけを更新し、グループ外では1操作として確定する。
   // applyManualMove と違い、自動配置でも受理する（詳細メモの途中反映に使う）
   const applyNonStructuralPreview = useCallback((update: NodeChange): boolean => {
+    if (isEditLocked()) return false;
     const current = getPresent();
     const nextNodes = update(current.nodes);
     if (!nextNodes) return false;
 
     preview(withUpdatedNodes(current, nextNodes));
     return true;
-  }, [getPresent, preview]);
+  }, [getPresent, preview, isEditLocked]);
 
   // 移動グループ中は表示上の現在値だけを更新し、グループ外では1操作として確定する
   const applyManualMove = useCallback((update: NodeChange): boolean => {
+    if (isEditLocked()) return false;
     const current = getPresent();
     if (current.layoutMode === "auto") return false;
     const nextNodes = update(current.nodes);
@@ -151,9 +159,10 @@ export function useNodeLayoutState(options?: UseMapHistoryOptions): UseNodeLayou
 
     preview(withUpdatedNodes(current, nextNodes));
     return true;
-  }, [getPresent, preview]);
+  }, [getPresent, preview, isEditLocked]);
 
   const applyTreeChange = useCallback((update: TreeChange): boolean => {
+    if (isEditLocked()) return false;
     const current = getPresent();
     const layoutContext = layoutContextFromState(current);
     const candidateNodes = update(current.nodes, current.layoutMode, layoutContext);
@@ -167,9 +176,10 @@ export function useNodeLayoutState(options?: UseMapHistoryOptions): UseNodeLayou
 
     commit(withUpdatedNodes(current, nextNodes));
     return true;
-  }, [getPresent, commit]);
+  }, [getPresent, commit, isEditLocked]);
 
   const applyStateChange = useCallback((update: StateChange): boolean => {
+    if (isEditLocked()) return false;
     const current = getPresent();
     const layoutContext = layoutContextFromState(current);
     const candidate = update(current, layoutContext);
@@ -184,7 +194,7 @@ export function useNodeLayoutState(options?: UseMapHistoryOptions): UseNodeLayou
 
     commit({ ...candidate, nodes: nextNodes });
     return true;
-  }, [getPresent, commit]);
+  }, [getPresent, commit, isEditLocked]);
 
   const setLayoutMode = useCallback((mode: NodeLayoutMode) => {
     const current = getPresent();
@@ -228,6 +238,7 @@ export function useNodeLayoutState(options?: UseMapHistoryOptions): UseNodeLayou
     nodeId: number,
     direction: BranchLayoutDirection | null,
   ) => {
+    if (isEditLocked()) return { ok: false, reason: "invalid" } as const;
     const current = getPresent();
     const planned = planBranchLayoutUpdate(current, nodeId, direction);
     if (!planned.ok) {
@@ -239,19 +250,21 @@ export function useNodeLayoutState(options?: UseMapHistoryOptions): UseNodeLayou
     }
     commit(planned.state);
     return { ok: true } as const;
-  }, [getPresent, commit]);
+  }, [getPresent, commit, isEditLocked]);
 
   // auto 中のピンドラッグ用。グループ中は preview、グループ外は1操作。layoutMode に依らず受理
   const applyPinnedCoordinateMove = useCallback((update: NodeChange): boolean => {
+    if (isEditLocked()) return false;
     const current = getPresent();
     const nextNodes = update(current.nodes);
     if (!nextNodes) return false;
     preview(withUpdatedNodes(current, nextNodes));
     return true;
-  }, [getPresent, preview]);
+  }, [getPresent, preview, isEditLocked]);
 
   // ピンドラッグ終了時: 現在座標のまま他ノードを再配置して preview（グループ内なら1 Undo に載る）
   const relayoutAfterPinnedMove = useCallback((): boolean => {
+    if (isEditLocked()) return false;
     const current = getPresent();
     if (current.layoutMode !== "auto") return false;
     const layoutOptions = resolveLayoutNodeForestOptions(layoutContextFromState(current));
@@ -259,7 +272,7 @@ export function useNodeLayoutState(options?: UseMapHistoryOptions): UseNodeLayou
     if (!nextNodes) return false;
     preview(withUpdatedNodes(current, nextNodes));
     return true;
-  }, [getPresent, preview]);
+  }, [getPresent, preview, isEditLocked]);
 
   return {
     nodes: present.nodes,
@@ -293,5 +306,7 @@ export function useNodeLayoutState(options?: UseMapHistoryOptions): UseNodeLayou
     undo,
     redo,
     beginMoveHistory: beginGroup,
+    setEditLocked,
+    isEditLocked,
   };
 }
