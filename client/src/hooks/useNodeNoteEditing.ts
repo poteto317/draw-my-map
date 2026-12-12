@@ -71,14 +71,23 @@ export function useNodeNoteEditing({
     setDraft(next);
   }, []);
 
+  // 編集ロックで取り消されたグループの下書きは、ロックが解けた後も書かない
+  const discardCancelledDraft = useCallback(() => {
+    if (!leaseRef.current?.cancelledByLock?.()) return false;
+    leaseRef.current = null;
+    replaceDraft(null);
+    return true;
+  }, [replaceDraft]);
+
   // 下書きがあればマップへ反映する。履歴に積むかは previewNote（グループの有無）が決める
   const flush = useCallback(() => {
     clearTimer();
     pendingSinceRef.current = null;
+    if (discardCancelledDraft()) return;
     const pending = draftRef.current;
     if (pending === null) return;
     latestRef.current.previewNote(latestRef.current.nodeId, pending);
-  }, [clearTimer]);
+  }, [clearTimer, discardCancelledDraft]);
 
   const schedule = useCallback(() => {
     clearTimer();
@@ -105,10 +114,19 @@ export function useNodeNoteEditing({
   }, [beginGroup, note, onNoteEditorFocusChangeRef]);
 
   const onChange = useCallback((value: string) => {
+    // 取り消しの後もフォーカスを保ったまま入力を続けた場合、この値は取り消された下書きを含むので捨てる。
+    // 欄は現在のメモに戻し、以後の入力は新しいグループで受ける
+    if (discardCancelledDraft()) {
+      clearTimer();
+      pendingSinceRef.current = null;
+      leaseRef.current = beginGroup();
+      baseNoteRef.current = note ?? "";
+      return;
+    }
     replaceDraft(value);
     // 変換中は途中反映のタイマーを張らない（変換前の文字をマップへ入れない。L-474）。変換の確定で張る
     if (!composingRef.current) schedule();
-  }, [replaceDraft, schedule]);
+  }, [beginGroup, clearTimer, discardCancelledDraft, note, replaceDraft, schedule]);
 
   const onBlur = useCallback(() => {
     flush();
@@ -123,12 +141,15 @@ export function useNodeNoteEditing({
     if (composingRef.current || event.nativeEvent.isComposing || event.keyCode === IME_PROCESS_KEY_CODE) return;
     clearTimer();
     pendingSinceRef.current = null;
-    latestRef.current.previewNote(latestRef.current.nodeId, baseNoteRef.current);
+    // ロックで取り消されていれば、フォーカス時点のメモは書き戻さない（受け取った内容を上書きしない）
+    if (!discardCancelledDraft()) {
+      latestRef.current.previewNote(latestRef.current.nodeId, baseNoteRef.current);
+    }
     finishGroup();
     // 下書きを先に消すので、続く blur では何も反映しない（L-473）
     replaceDraft(null);
     event.currentTarget.blur();
-  }, [clearTimer, finishGroup, replaceDraft]);
+  }, [clearTimer, discardCancelledDraft, finishGroup, replaceDraft]);
 
   const onCompositionStart = useCallback(() => {
     composingRef.current = true;

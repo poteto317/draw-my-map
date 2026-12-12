@@ -14,6 +14,7 @@ type UseMapFilePersistenceOptions = {
   publishNotice: (notice: OperationNotice) => void;
   downloadJson?: (json: string, mapName: string) => void;
   readFile?: (file: File) => Promise<MapDocumentResult<string>>;
+  isImportBlocked?: () => boolean;
 };
 
 export function useMapFilePersistence({
@@ -24,6 +25,7 @@ export function useMapFilePersistence({
   publishNotice,
   downloadJson,
   readFile,
+  isImportBlocked,
 }: UseMapFilePersistenceOptions) {
   const exportJson = useMapJsonExport({
     getSnapshot: getDocumentSnapshot,
@@ -36,6 +38,7 @@ export function useMapFilePersistence({
     requestSnapshotSave,
     publishNotice,
     readFile,
+    isImportBlocked,
   });
 
   return { exportJson, importJsonFile };

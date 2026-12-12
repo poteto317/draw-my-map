@@ -14,6 +14,7 @@ import { createViewportFrameStore } from "@/components/map/viewportFrameStore";
 import {
   COLLAB_AWARENESS_UPDATE_LIMIT,
   COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS,
+  COLLAB_SYNC_TIMEOUT_MS,
 } from "@/domain/collab/collabRoomPolicy";
 import { StrictMode } from "react";
 
@@ -45,6 +46,8 @@ const mockHandleMessage = jest.fn<void, [Uint8Array, (data: Uint8Array) => void]
 const mockFlushPendingUpdates = jest.fn<void, []>();
 const endUpdate = Uint8Array.of(0, 255, 128);
 const mockEncodeEndUpdate = jest.fn(() => endUpdate);
+const mockRequestSync = jest.fn<void, [(data: Uint8Array) => void]>();
+const mockSyncStatus = jest.fn<"pending" | "empty" | "ready", []>(() => "ready");
 const mockCreateCollabDocumentSession = jest.fn(() => ({
   doc: {},
   undo: mockUndo,
@@ -57,6 +60,8 @@ const mockCreateCollabDocumentSession = jest.fn(() => ({
   onRemoteOrUndoDocument: mockOnProjection,
   flushPendingUpdates: mockFlushPendingUpdates,
   encodeEndUpdate: mockEncodeEndUpdate,
+  requestSync: mockRequestSync,
+  syncStatus: mockSyncStatus,
   destroy: mockDocumentSessionDestroy,
 }));
 
@@ -2020,14 +2025,15 @@ describe("useMapEditorCollab のセッション操作", () => {
 
   it("文書の同期と Undo/Redo の成否を反映し、マップ切替で履歴と接続を破棄する", async () => {
     const onYjsDocument = jest.fn();
-    mockReadDocument.mockReturnValue(document);
+    const seeded: MapDocumentV3 = { ...document, layoutMode: "auto" };
+    mockReadDocument.mockReturnValue(seeded);
     const { result, start, rerender, transport, send, api } = setup({
       onYjsDocument,
       getSharedMapId: () => "shared",
     });
     await start();
     expect(api.startSession).toHaveBeenCalledWith({ localMapId: "m1", sharedMapId: "shared", documentJson });
-    expect(onYjsDocument).toHaveBeenCalledWith(document);
+    expect(onYjsDocument).toHaveBeenCalledWith(seeded);
     expect(result.current.pushLocalDocumentJson("{")).toBe(false);
     expect(mockPushLocalDocument).not.toHaveBeenCalled();
 
@@ -2360,5 +2366,320 @@ describe("useMapEditorCollab の awareness 送信の間引き", () => {
       });
       expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe("useMapEditorCollab の初回同期", () => {
+  const readyDocument: MapDocumentV3 = { version: 3, layoutMode: "manual", nodes: [] };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockSyncStatus.mockReset().mockReturnValue("pending");
+    mockRequestSync.mockReset();
+    mockReadDocument.mockReset().mockReturnValue(readyDocument);
+    mockHandleMessage.mockReset();
+  });
+
+  afterEach(() => {
+    mockSyncStatus.mockReset().mockReturnValue("ready");
+    jest.useRealTimers();
+  });
+
+  const flush = () => act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  async function setup(overrides: Partial<UseMapEditorCollabOptions> = {}) {
+    const transport = createTransport();
+    const api = createApi();
+    const onYjsDocument = jest.fn();
+    const rendered = renderHook(() => useMapEditorCollab({
+      viewportFrameStore: emptyViewportFrameStore,
+      mapId: "m1",
+      shareSession: { userId: "u1", email: "a@example.com", displayName: null },
+      getDocumentJson: () => "{}",
+      getSharedMapId: () => null,
+      getStartGuard: () => baseGuard,
+      createTransport: () => transport,
+      nowMs: () => 1_000_000,
+      onYjsDocument,
+      api,
+      ...overrides,
+    }));
+    if (overrides.joinToken) {
+      await waitFor(() => expect(transport.handlers.onOpen).toBeDefined());
+    } else {
+      await act(async () => {
+        await rendered.result.current.onStartCollab();
+      });
+    }
+    const receive = () => act(() => {
+      transport.handlers.onMessage?.(new Uint8Array([1]));
+    });
+    /** ticket 受理（最初の受信） */
+    const open = () => {
+      act(() => {
+        transport.handlers.onOpen?.();
+      });
+      receive();
+    };
+    const close = () => act(() => {
+      transport.handlers.onClose?.();
+    });
+    const advance = (ms: number) => act(() => {
+      jest.advanceTimersByTime(ms);
+    });
+    return { ...rendered, transport, api, onYjsDocument, open, receive, close, advance };
+  }
+
+  it("step2 前は active にせず、step1 を 1 回送り、active の適用は 1 回にする", async () => {
+    const t = await setup();
+    t.open();
+    expect(mockRequestSync).toHaveBeenCalledTimes(1);
+    expect(t.result.current.collabSession.status).toBe("connecting");
+    expect(t.onYjsDocument).not.toHaveBeenCalled();
+
+    mockSyncStatus.mockReturnValue("ready");
+    t.receive();
+    t.receive();
+
+    expect(t.result.current.collabSession.status).toBe("active");
+    expect(t.onYjsDocument).toHaveBeenCalledTimes(1);
+  });
+
+  const localDocument: MapDocumentV3 = {
+    version: 3,
+    layoutMode: "manual",
+    nodes: [
+      { id: 1, parentId: null, label: "ルート", importance: "high", x: 0, y: 0, width: 100, height: 60 },
+    ],
+  };
+  /** キーの順と空白だけが違う手元の JSON */
+  const reorderedJson = JSON.stringify({
+    nodes: localDocument.nodes.map((node) => Object.fromEntries(Object.entries(node).reverse())),
+    layoutMode: "manual",
+    version: 3,
+  });
+
+  it("受け取った文書が手元と同じなら、開始でも再接続でも投影しない（Undo 履歴を残す）", async () => {
+    mockReadDocument.mockReturnValue(localDocument);
+    const t = await setup({ getDocumentJson: () => reorderedJson });
+    mockSyncStatus.mockReturnValue("ready");
+    t.open();
+    t.close();
+    await flush();
+    t.open();
+
+    expect(t.result.current.collabSession.status).toBe("active");
+    expect(t.onYjsDocument).not.toHaveBeenCalled();
+  });
+
+  it("受け取った文書が手元と違えば投影する", async () => {
+    const remote: MapDocumentV3 = { ...localDocument, layoutMode: "auto" };
+    mockReadDocument.mockReturnValue(remote);
+    const t = await setup({ getDocumentJson: () => reorderedJson });
+    mockSyncStatus.mockReturnValue("ready");
+    t.open();
+
+    expect(t.onYjsDocument).toHaveBeenCalledWith(remote);
+  });
+
+  it("空のルームは、所有者なら active にする", async () => {
+    mockReadDocument.mockReturnValue(null);
+    const t = await setup();
+    mockSyncStatus.mockReturnValue("empty");
+    t.open();
+    expect(t.result.current.collabSession.status).toBe("active");
+  });
+
+  it("空のルームは、参加者なら内容が届くまで待つ", async () => {
+    const t = await setup({ joinToken: "invite" });
+    mockSyncStatus.mockReturnValue("empty");
+    t.open();
+    expect(t.result.current.collabSession.status).toBe("connecting");
+
+    mockSyncStatus.mockReturnValue("ready");
+    t.receive();
+    expect(t.result.current.collabSession.status).toBe("active");
+  });
+
+  it("初回の準備完了が 30 秒で来なければ error にしてタイマーを残さない", async () => {
+    const t = await setup();
+    t.open();
+    t.advance(COLLAB_SYNC_TIMEOUT_MS - 1);
+    expect(t.result.current.collabSession.status).toBe("connecting");
+    t.advance(1);
+    expect(t.result.current.collabSession).toEqual({ status: "error", error: "connection-error" });
+    expect(t.result.current.notice?.kind).toBe("error");
+    expect(mockDocumentSessionDestroy).toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+
+    // エラー後は退出して idle に戻れる（画面の inert が解ける）
+    await act(async () => {
+      await t.result.current.onLeaveCollab();
+    });
+    expect(t.result.current.collabSession.status).toBe("idle");
+  });
+
+  it("所有者が初回同期でタイムアウトしたら、次の開始は残ったセッションを先に end する", async () => {
+    const ledger = createOpenSessionApi();
+    const t = await setup({ api: ledger.api });
+    t.open();
+    t.advance(COLLAB_SYNC_TIMEOUT_MS);
+    await act(async () => {
+      await t.result.current.onLeaveCollab();
+    });
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await t.result.current.onStartCollab();
+    });
+
+    expect(outcome).toEqual({ ok: true, value: { sessionId: "sess-m1" } });
+    expect(ledger.endSession).toHaveBeenCalledWith("sess-m1");
+    expect(ledger.endSession.mock.invocationCallOrder[0]).toBeLessThan(
+      ledger.startSession.mock.invocationCallOrder[1],
+    );
+  });
+
+  it("破棄した接続が後から error / close を通知しても、今の接続に影響しない", async () => {
+    const transports: ReturnType<typeof createTransport>[] = [];
+    const api = createApi();
+    const rendered = renderHook(
+      (props: { mapId: string }) => useMapEditorCollab({
+        viewportFrameStore: emptyViewportFrameStore,
+        mapId: props.mapId,
+        shareSession: { userId: "u1", email: "a@example.com", displayName: null },
+        getDocumentJson: () => "{}",
+        getSharedMapId: () => null,
+        getStartGuard: () => baseGuard,
+        createTransport: () => {
+          const transport = createTransport();
+          transports.push(transport);
+          return transport;
+        },
+        api,
+      }),
+      { initialProps: { mapId: "m1" } },
+    );
+    await act(async () => {
+      await rendered.result.current.onStartCollab();
+    });
+    // CONNECTING のまま破棄し、もう一度開始する
+    rendered.rerender({ mapId: "m2" });
+    await act(async () => {
+      await rendered.result.current.onStartCollab();
+    });
+    mockDocumentSessionDestroy.mockClear();
+
+    act(() => {
+      transports[0].handlers.onError?.("late");
+      transports[0].handlers.onClose?.();
+      transports[0].handlers.onMessage?.(new Uint8Array([1]));
+    });
+
+    expect(rendered.result.current.collabSession.status).toBe("connecting");
+    expect(mockDocumentSessionDestroy).not.toHaveBeenCalled();
+    expect(mockHandleMessage).not.toHaveBeenCalled();
+  });
+
+  it("step2 前の切断は 30 秒を数え直さず、reconnecting 中でも error にする", async () => {
+    const t = await setup();
+    t.open();
+    t.advance(20_000);
+    t.close();
+    await flush();
+    t.open();
+    expect(t.result.current.collabSession.status).toBe("reconnecting");
+    t.advance(COLLAB_SYNC_TIMEOUT_MS - 20_000);
+    expect(t.result.current.collabSession).toEqual({ status: "error", error: "connection-error" });
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it("準備完了後の再接続はタイムアウトで破棄せず、次の step2 で 1 回だけ active にする", async () => {
+    const t = await setup();
+    mockSyncStatus.mockReturnValue("ready");
+    t.open();
+    mockSyncStatus.mockReturnValue("pending");
+    t.close();
+    await flush();
+    t.open();
+    t.advance(COLLAB_SYNC_TIMEOUT_MS + 1_000);
+    expect(t.result.current.collabSession).toMatchObject({ status: "reconnecting", since: 1_000_000 });
+    expect(mockRequestSync).toHaveBeenCalledTimes(2);
+
+    mockSyncStatus.mockReturnValue("ready");
+    t.receive();
+    t.receive();
+    expect(t.result.current.collabSession.status).toBe("active");
+    expect(t.onYjsDocument).toHaveBeenCalledTimes(2);
+  });
+
+  it("再接続で step2 が遅れてもチケットの再発行は 1 回", async () => {
+    const t = await setup();
+    mockSyncStatus.mockReturnValue("ready");
+    t.open();
+    mockSyncStatus.mockReturnValue("pending");
+    t.close();
+    await flush();
+    await flush();
+    t.open();
+    await flush();
+    expect(t.api.reissueTicket).toHaveBeenCalledTimes(1);
+  });
+
+  it("error の後に close が来ても失敗は 1 回と数え、接続の失敗では再試行する", async () => {
+    const t = await setup();
+    mockSyncStatus.mockReturnValue("ready");
+    t.open();
+    const { onError, onClose } = t.transport.handlers;
+    act(() => {
+      onError?.("failed");
+    });
+    act(() => {
+      onClose?.();
+    });
+    await flush();
+    expect(t.api.reissueTicket).toHaveBeenCalledTimes(1);
+
+    t.close();
+    await flush();
+    expect(t.api.reissueTicket).toHaveBeenCalledTimes(2);
+  });
+
+  it("再発行が通信エラーで例外になっても 2 秒後にやり直す", async () => {
+    const t = await setup();
+    mockSyncStatus.mockReturnValue("ready");
+    t.open();
+    jest.mocked(t.api.reissueTicket).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    t.close();
+    await flush();
+    t.advance(2_000);
+    await flush();
+    expect(t.api.reissueTicket).toHaveBeenCalledTimes(2);
+  });
+
+  it("退出の API が例外なら、失敗を返して退出せず通知する", async () => {
+    const t = await setup();
+    mockSyncStatus.mockReturnValue("ready");
+    t.open();
+    jest.mocked(t.api.leaveSession).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await t.result.current.onLeaveCollab();
+    });
+    expect(outcome).toEqual({ ok: false, reason: "connection-error" });
+    expect(t.result.current.collabSession.status).toBe("active");
+    expect(t.result.current.notice?.kind).toBe("error");
+  });
+
+  it("準備完了前にアンマウントしてもタイマーが残らない", async () => {
+    const t = await setup();
+    t.open();
+    t.unmount();
+    // fake timers は待ちの microtask も数えるので、先に流してタイマーだけを数える
+    jest.runAllTicks();
+    expect(jest.getTimerCount()).toBe(0);
   });
 });

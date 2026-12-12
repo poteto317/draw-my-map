@@ -31,6 +31,11 @@ export const COLLAB_MESSAGES = {
   blockedByCollab: "共同編集中はこの操作をできません。",
   blockedWhileConnecting: "接続が確立するまで操作できません。",
   blockedWhileReconnecting: "再接続中は操作できません。",
+  /** 接続中の編集ロックの表示 */
+  lockedWhileConnecting: "接続中は編集できません。",
+  lockedWhileReconnecting: "再接続中は編集できません。",
+  lockedAfterError: "接続エラーのため編集できません。",
+  leaveWhileLocked: "共同編集をやめる",
   startBlockedProtected: "保護モード中は共同編集を開始できません。",
   startBlockedLearning: "学習中は共同編集を開始できません。",
   startBlockedPresentation: "プレゼン再生中は共同編集を開始できません。",

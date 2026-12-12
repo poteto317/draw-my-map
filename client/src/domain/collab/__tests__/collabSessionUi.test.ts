@@ -1,4 +1,5 @@
 import {
+  isCollabEditLocked,
   isCollabTabConflictGuardEnabled,
   type CollabSessionUi,
 } from "@/domain/collab/collabSessionUi";
@@ -20,5 +21,19 @@ describe("isCollabTabConflictGuardEnabled（inventory E2）", () => {
     expect(isCollabTabConflictGuardEnabled(connecting)).toBe(false);
     expect(isCollabTabConflictGuardEnabled(reconnecting)).toBe(false);
     expect(isCollabTabConflictGuardEnabled(error)).toBe(false);
+  });
+});
+
+describe("isCollabEditLocked", () => {
+  it("接続中と再接続中だけロックする（error はロックしない）", () => {
+    const sessions: CollabSessionUi[] = [
+      { status: "idle" },
+      { status: "connecting" },
+      { status: "active", sessionId: "s1", role: "owner" },
+      { status: "reconnecting", sessionId: "s1", since: 1 },
+      { status: "error", error: "dropped-grace" },
+    ];
+
+    expect(sessions.map(isCollabEditLocked)).toEqual([false, true, false, true, false]);
   });
 });

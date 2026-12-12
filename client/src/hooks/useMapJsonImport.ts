@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
+import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
 import { parseMapDocumentJson, serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
 import { nodeMapStateFromDocument } from "@/domain/persistence/mapDocumentState";
 import { readMapJsonFile } from "@/services/persistence/mapJsonFileReader";
@@ -13,6 +14,8 @@ type UseMapJsonImportOptions = {
   requestSnapshotSave: (snapshot: string) => void;
   publishNotice: (notice: OperationNotice) => void;
   readFile?: (file: File) => Promise<MapDocumentResult<string>>;
+  /** 共同編集が idle でないか。読み取り中に始まることがあるので、適用の直前に読む */
+  isImportBlocked?: () => boolean;
 };
 
 const IMPORT_PRESERVED_MESSAGE = "現在のマップは変更されていません。";
@@ -22,6 +25,7 @@ export function useMapJsonImport({
   requestSnapshotSave,
   publishNotice,
   readFile = readMapJsonFile,
+  isImportBlocked,
 }: UseMapJsonImportOptions): (file: File) => Promise<void> {
   const latestImportRevisionRef = useRef(0);
   const mountedRef = useRef(false);
@@ -65,9 +69,15 @@ export function useMapJsonImport({
       return;
     }
 
+    // 共同編集の投影と競合するので、idle でなければ取り込まない
+    if (isImportBlocked?.()) {
+      publishFailure(COLLAB_MESSAGES.blockedByCollab);
+      return;
+    }
+
     const importedSnapshot = serializeMapDocument(parsed.value);
     requestSnapshotSave(importedSnapshot);
     replaceMap(nodeMapStateFromDocument(parsed.value));
     publishNotice({ kind: "status", message: "マップを読み込みました。" });
-  }, [publishNotice, readFile, replaceMap, requestSnapshotSave]);
+  }, [isImportBlocked, publishNotice, readFile, replaceMap, requestSnapshotSave]);
 }

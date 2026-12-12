@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isSameCollabDocument } from "@/domain/collab/isSameCollabDocument";
 import { collabOperationFailureMessage } from "@/domain/collab/collabOperationMessages";
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
 import { knownTerminalCloseReason } from "@/domain/collab/collabRoomPolicy";
@@ -63,6 +64,7 @@ import {
   type CollabWsSession,
   type CollabWsTransport,
 } from "@/services/collab/collabWsSession";
+import { createCollabSyncGate } from "@/services/collab/collabSyncGate";
 
 /**
  * 共同編集の重いセッション生成だけを遅延読み込みする。
@@ -196,6 +198,8 @@ export function useMapEditorCollab(
   const [noticeState, setNoticeState] = useState<ShareNoticeState>(createEmptyShareNotice);
   const [canYjsUndo, setCanYjsUndo] = useState(false);
   const [canYjsRedo, setCanYjsRedo] = useState(false);
+  /** 再接続の失敗回数。接続の試行ごとに 1 回だけ増やし、チケットを再発行する */
+  const [reconnectFailures, setReconnectFailures] = useState(0);
   const runtimeRef = useRef<SessionRuntime | null>(null);
   /** runtime が採用していないサーバセッション。再開始の前に閉じる。 */
   const orphanRef = useRef<UnattachedSession | null>(null);
@@ -209,6 +213,7 @@ export function useMapEditorCollab(
   const aliveRef = useRef(true);
   const mapIdRef = useRef(mapId);
   const onYjsDocumentRef = useLatestRef(onYjsDocument);
+  const getDocumentJsonRef = useLatestRef(getDocumentJson);
   const getAwarenessProfileRef = useLatestRef(getAwarenessProfile);
   const getAwarenessSelectionRef = useLatestRef(getAwarenessSelection);
 
@@ -392,6 +397,7 @@ export function useMapEditorCollab(
       let reconnectingSince: number | null = null;
       // サーバーが再接続しても解消しない理由で閉じたときの理由（attachWs のたびに作り直すので接続ごとに消える）
       let terminalCloseReason: string | null = null;
+      let previousWsState: CollabConnectionState = "closed";
 
       let createCollabDocumentSession: Awaited<
         ReturnType<typeof collabDocumentSessionImporter.load>
@@ -423,18 +429,7 @@ export function useMapEditorCollab(
         refreshAwarenessUi(document);
       });
 
-      const applyConnection = (state: CollabConnectionState) => {
-        if (state === "closed") {
-          // intentional disconnect / tearDown 後の実 WS 非同期 close。
-          // error（connection-error / dropped-grace）を idle で潰さない（functional setState）。
-          setCollabSession((prev) => nextCollabSessionAfterClosed(prev));
-          setParticipants([]);
-          setParticipantsState("ready");
-          clearPresenceMaps();
-          syncYjsHistoryFlags(null);
-          return;
-        }
-
+      const applyTransition = (state: Exclude<CollabConnectionState, "closed">) => {
         const plan = planCollabConnectionTransition({
           connection: state,
           sessionId,
@@ -469,14 +464,63 @@ export function useMapEditorCollab(
         }
         if (plan.enterActive) {
           // 初回の awareness は、active 中の部品の初回 request() に一本化している
-          // 同期直後の投影（サーバー seed 反映）
+          // 同期直後の投影（サーバー seed 反映）。手元と同じなら省く（投影は Undo 履歴と画面の状態を消す）
           const initial = document.readDocument();
-          if (initial) {
+          if (initial && !isSameCollabDocument(getDocumentJsonRef.current(), initial)) {
             onYjsDocumentRef.current?.(initial);
           }
           refreshAwarenessUi(document);
           syncYjsHistoryFlags(document);
         }
+      };
+
+      // 準備完了の判定と初回のタイムアウトは runtime ごとに持つ
+      const syncGate = createCollabSyncGate({
+        role,
+        onTimeout: () => {
+          // 所有者のセッションはサーバーに残るので、次の開始の前に終了する
+          if (role === "owner") orphanRef.current = target;
+          applyTransition("error");
+        },
+      });
+
+      // 破棄した socket は後から error / close / message を通知しうる。今の runtime の接続以外は無視する
+      const isStale = () => runtimeRef.current?.ws !== ws;
+
+      const applyConnection = (state: CollabConnectionState) => {
+        if (isStale()) return;
+        const previous = previousWsState;
+        previousWsState = state;
+        if (state === "closed") {
+          syncGate.cancelTimeout();
+          // intentional disconnect / tearDown 後の実 WS 非同期 close。
+          // error（connection-error / dropped-grace）を idle で潰さない（functional setState）。
+          setCollabSession((prev) => nextCollabSessionAfterClosed(prev));
+          setParticipants([]);
+          setParticipantsState("ready");
+          clearPresenceMaps();
+          syncYjsHistoryFlags(null);
+          return;
+        }
+        if (state === "active") {
+          // UI は connecting / reconnecting のまま。step2 の受け取りで active にする
+          syncGate.begin();
+          document.requestSync((data) => {
+            ws.send(data);
+          });
+          return;
+        }
+        if (state === "error") syncGate.cancelTimeout();
+        // error → close の順の通知でも、1 回の試行の失敗は 1 回と数える
+        if (state === "reconnecting" && previous !== "reconnecting") {
+          setReconnectFailures((count) => count + 1);
+        }
+        applyTransition(state);
+      };
+
+      const applySyncIfReady = () => {
+        if (ws.getState() !== "active") return;
+        if (syncGate.tryOpen(() => document.syncStatus())) applyTransition("active");
       };
 
       const ws = createCollabWsSession({
@@ -489,11 +533,13 @@ export function useMapEditorCollab(
           terminalCloseReason = knownTerminalCloseReason(event.reason);
         },
         onMessage: (data) => {
+          if (isStale()) return;
           document.handleMessage(data, (out) => {
             ws.send(out);
           });
           // awareness 更新のたびに一覧・presence を更新
           refreshAwarenessUi(document);
+          applySyncIfReady();
         },
       });
       // 組み立て中に無効化されたら、runtime に載せず破棄する
@@ -539,15 +585,21 @@ export function useMapEditorCollab(
     return () => window.clearInterval(id);
   }, [applyUiReset, collabSession, nowMs, resolveApi]);
 
-  // reconnecting 中は ticket 再発行 API で短命 ticket を取り直してから WS 再接続
+  // reconnecting 中は ticket 再発行 API で短命 ticket を取り直してから WS 再接続。
+  // 依存はセッション id と失敗回数。connecting への遷移では再発行しない
+  const reconnectingSessionId =
+    collabSession.status === "reconnecting" ? collabSession.sessionId : null;
   useEffect(() => {
-    if (collabSession.status !== "reconnecting") return;
-    const sessionId = collabSession.sessionId;
+    if (reconnectingSessionId === null) return;
+    const sessionId = reconnectingSessionId;
     let cancelled = false;
     let retryTimer: number | undefined;
 
     const attempt = async () => {
-      const result = await resolveApi().reissueTicket(sessionId);
+      // オフラインでは fetch が例外になる。失敗と同じく再試行する
+      const result = await resolveApi()
+        .reissueTicket(sessionId)
+        .catch(() => ({ ok: false, reason: "connection-error" } as const));
       if (cancelled) return;
       if (!result.ok) {
         retryTimer = window.setTimeout(() => {
@@ -565,7 +617,7 @@ export function useMapEditorCollab(
       cancelled = true;
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
-  }, [collabSession, resolveApi]);
+  }, [reconnectingSessionId, reconnectFailures, resolveApi]);
 
   const prevStatusRef = useRef(collabSession.status);
   /* eslint-disable react-hooks/set-state-in-effect -- セッション状態変化での通知クリア（L-166） */
@@ -697,7 +749,9 @@ export function useMapEditorCollab(
     // 送信待ちの編集を Worker の最終文書に入れるため、API より先に送る。
     runtimeRef.current?.document.flushPendingUpdates();
     if (sessionId) {
-      const leaveResult = await resolveApi().leaveSession(sessionId);
+      const leaveResult = await resolveApi()
+        .leaveSession(sessionId)
+        .catch(() => ({ ok: false, reason: "connection-error" } as const));
       if (!leaveResult.ok && leaveResult.reason !== "not-found") {
         setNoticeState((prev) =>
           publishShareError(prev, collabOperationFailureMessage(leaveResult.reason)),
