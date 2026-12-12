@@ -52,7 +52,7 @@ function timingSafeEqualStr(a: string, b: string): boolean {
 
 /**
  * HMAC チケット検証。失敗理由に ticket 平文を含めない。
- * 秘密が未設定・空・空白だけなら署名を計算せず null を返す（fail-closed）。
+ * 秘密が未設定・空・空白だけ・最小長未満なら署名を計算せず null を返す（fail-closed）。
  */
 export async function verifyCollabTicket(
   ticket: string,

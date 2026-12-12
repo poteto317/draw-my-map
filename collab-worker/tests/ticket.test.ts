@@ -2,7 +2,7 @@ import { jest } from "@jest/globals";
 import { issueCollabTicket, verifyCollabTicket } from "../src/ticket";
 
 describe("collab-worker ticket", () => {
-  const secret = "shared-ticket-secret";
+  const secret = "k".repeat(32);
 
   it("発行と検証が一致し、改ざんは null", async () => {
     const nowMs = Date.parse("2026-11-27T12:00:00.000Z");
@@ -18,7 +18,7 @@ describe("collab-worker ticket", () => {
       exp: Math.floor(nowMs / 1000) + 60,
     });
     expect(await verifyCollabTicket(ticket + "x", secret, nowMs)).toBeNull();
-    expect(await verifyCollabTicket(ticket, "other", nowMs)).toBeNull();
+    expect(await verifyCollabTicket(ticket, "o".repeat(32), nowMs)).toBeNull();
   });
 
   it("失敗結果に ticket 平文を含めない", async () => {
@@ -35,7 +35,7 @@ describe("collab-worker ticket", () => {
 });
 
 describe("チケットの入力検証", () => {
-  const secret = "shared-ticket-secret";
+  const secret = "k".repeat(32);
   const now = Date.UTC(2026, 11, 3);
   const futureExp = now / 1000 + 60;
 
@@ -104,5 +104,29 @@ describe("秘密が使えないときのチケット検証", () => {
     } finally {
       importKey.mockRestore();
     }
+  });
+});
+
+describe("秘密の最小長（チケット検証）", () => {
+  const now = Date.parse("2026-12-05T12:00:00.000Z");
+  const claims = { sessionId: "s1", userId: "u1" };
+
+  // 境界はリテラル。対の 2 つは、同じ秘密で署名・検証し、長さだけが違う
+  it("31 文字の秘密は同じ値で署名したチケットでも null、32 文字なら通る", async () => {
+    const short = "a".repeat(31);
+    const enough = "a".repeat(32);
+    const shortTicket = await issueCollabTicket(claims, short, now);
+    const enoughTicket = await issueCollabTicket(claims, enough, now);
+    expect(await verifyCollabTicket(shortTicket, short, now)).toBeNull();
+    expect(await verifyCollabTicket(enoughTicket, enough, now)).toEqual({
+      ...claims,
+      exp: Math.floor(now / 1000) + 60,
+    });
+  });
+
+  it("前後の空白で水増しした 31 文字の秘密は null", async () => {
+    const padded = `${"a".repeat(31)} `;
+    const ticket = await issueCollabTicket(claims, padded, now);
+    expect(await verifyCollabTicket(ticket, padded, now)).toBeNull();
   });
 });
