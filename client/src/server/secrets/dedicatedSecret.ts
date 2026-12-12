@@ -3,10 +3,17 @@ const FALLBACK_NODE_ENVS: readonly string[] = ["development", "test"];
 
 export type DedicatedSecretName = "CF_SHARE_TOKEN_SECRET" | "CF_COLLAB_TICKET_SECRET";
 
-/** 文字列で、trim した長さが 0 でなければ元の値（trim しない）を返す */
+/**
+ * 秘密が設定済みか。文字列で、trim した長さが 0 でなければ設定済み。
+ * 未設定・空文字・空白だけは未設定（readDedicatedSecret の判定規則の正本）。
+ */
+export function isSecretConfigured(value: string | undefined): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+/** 設定済みなら元の値（trim しない）、未設定なら null */
 function configuredValue(value: string | undefined): string | null {
-  if (typeof value !== "string" || value.trim().length === 0) return null;
-  return value;
+  return isSecretConfigured(value) ? value : null;
 }
 
 /**

@@ -3,7 +3,10 @@ import {
   readShareEnvConfig,
   type ShareEnvConfig,
 } from "@/server/share/shareConfig";
-import { readDedicatedSecret } from "@/server/secrets/dedicatedSecret";
+import {
+  isSecretConfigured,
+  readDedicatedSecret,
+} from "@/server/secrets/dedicatedSecret";
 import { readCollabSecret } from "@/server/collab/collabSecret";
 import type { D1Client } from "@/services/share/d1Client";
 import type { R2Client } from "@/services/share/r2Client";
@@ -30,15 +33,17 @@ function nonEmpty(value: string | undefined): string | null {
  * チケット秘密を読む。`readDedicatedSecret` が返した値（CF_COLLAB_TICKET_SECRET、
  * または development・test の AUTH_SECRET フォールバック）に、最小長を課す。
  * 短い CF_COLLAB_TICKET_SECRET の後に AUTH_SECRET へは倒れない（readDedicatedSecret は設定済みの専用の値を先に返す）。
- * 警告の名前は、専用変数が設定済みか（readDedicatedSecret と同じ規則: 文字列で、trim した長さが 0 でない）で決める。
+ * 警告の名前は、専用変数が設定済みか（readDedicatedSecret と同じ判定 isSecretConfigured を共有）で決める。
  * 設定済みなら CF_COLLAB_TICKET_SECRET、未設定・空・空白だけで倒れたなら AUTH_SECRET（値の一致では判定しない）。
  */
-function readTicketSecret(env: Record<string, string | undefined>): string | null {
+function readTicketSecret(
+  env: Record<string, string | undefined>,
+): string | null {
   const resolved = readDedicatedSecret(env, "CF_COLLAB_TICKET_SECRET");
   if (resolved === null) return null;
-  const dedicated = env.CF_COLLAB_TICKET_SECRET;
-  const dedicatedIsSet = typeof dedicated === "string" && dedicated.trim().length > 0;
-  const name = dedicatedIsSet ? "CF_COLLAB_TICKET_SECRET" : "AUTH_SECRET";
+  const name = isSecretConfigured(env.CF_COLLAB_TICKET_SECRET)
+    ? "CF_COLLAB_TICKET_SECRET"
+    : "AUTH_SECRET";
   return readCollabSecret(resolved, name);
 }
 
@@ -62,7 +67,10 @@ export function readCollabEnvConfig(
     wsOrigin = wsOriginRaw.replace(/\/$/, "");
   }
 
-  const serviceSecret = readCollabSecret(env.CF_COLLAB_SERVICE_SECRET, "CF_COLLAB_SERVICE_SECRET");
+  const serviceSecret = readCollabSecret(
+    env.CF_COLLAB_SERVICE_SECRET,
+    "CF_COLLAB_SERVICE_SECRET",
+  );
   return { share, ticketSecret, wsOrigin, serviceSecret };
 }
 
