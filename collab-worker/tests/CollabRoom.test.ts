@@ -38,8 +38,8 @@ import {
 import { scanUpdate } from "../src/yjsUpdateScan";
 
 const NOW = Date.UTC(2026, 11, 3);
-const SERVICE_SECRET = "service";
-const TICKET_SECRET = "ticket";
+const SERVICE_SECRET = "s".repeat(32);
+const TICKET_SECRET = "t".repeat(32);
 const EVACUATE_URL = "https://api.example.test/evacuate";
 const DROP_URL = "https://api.example.test/drop";
 
@@ -61,11 +61,11 @@ class TestSocket extends EventTarget {
 
   async authenticate(
     userId: string,
-    options: { sessionId?: string; binary?: boolean; failSend?: boolean } = {},
+    options: { sessionId?: string; binary?: boolean; failSend?: boolean; secret?: string } = {},
   ) {
     const ticket = await issueCollabTicket(
       { sessionId: options.sessionId ?? "map", userId },
-      TICKET_SECRET,
+      options.secret ?? TICKET_SECRET,
     );
     if (options.failSend) {
       this.send.mockImplementationOnce(() => {
@@ -686,6 +686,170 @@ describe("CollabRoom の秘密が使えないとき", () => {
     expect(storage.put.mock.calls[0][0]).toBe("evacuatedUpdate");
     expect(console.log).toHaveBeenCalledWith("evacuate-stored");
     expect(console.log).not.toHaveBeenCalledWith("service-secret-missing");
+  });
+});
+
+describe("CollabRoom の秘密が短いとき（最小長 32 文字）", () => {
+  // 境界はリテラルで書く（定数から作らない）。対の 2 つは長さだけが違う
+  const SHORT = "a".repeat(31);
+  const ENOUGH = "a".repeat(32);
+  const adminActions = [
+    ["seed", "POST"],
+    ["export", "GET"],
+    ["connections", "GET"],
+    ["destroy", "POST"],
+  ] as const;
+
+  /** ログに渡された引数のすべてを JSON にした文字列 */
+  function loggedText(): string {
+    return JSON.stringify(jest.mocked(console.log).mock.calls);
+  }
+
+  /** 秘密の値も実際の長さ（31）も、ログに出ていない（定数 32 は出てよい） */
+  function expectNoSecretInLogs(secret: string): void {
+    const text = loggedText();
+    expect(text).not.toContain(secret);
+    expect(text).not.toContain("31");
+  }
+
+  it.each(adminActions)(
+    "SERVICE_SECRET が 31 文字なら %s は正しい Bearer でも 401（32 文字なら通る）",
+    async (action, method) => {
+      const short = createRoom({ SERVICE_SECRET: SHORT });
+      jest.mocked(console.log).mockClear();
+      const rejected = await short.request(`/rooms/map/${action}`, {
+        method,
+        headers: { Authorization: `Bearer ${SHORT}` },
+      });
+      expect(rejected.status).toBe(401);
+      expect(console.log).toHaveBeenCalledWith("service-secret-too-short");
+      expect(console.log).not.toHaveBeenCalledWith("service-secret-missing");
+      expectNoSecretInLogs(SHORT);
+
+      const enough = createRoom({ SERVICE_SECRET: ENOUGH });
+      const accepted = await enough.request(`/rooms/map/${action}`, {
+        method,
+        headers: { Authorization: `Bearer ${ENOUGH}` },
+      });
+      expect(accepted.status).not.toBe(401);
+      const wrong = await enough.request(`/rooms/map/${action}`, {
+        method,
+        headers: { Authorization: `Bearer ${"b".repeat(32)}` },
+      });
+      expect(wrong.status).toBe(401);
+    },
+  );
+
+  it("前後の空白で水増しした 31 文字の SERVICE_SECRET は、同じ Bearer でも 401", async () => {
+    const padded = `${SHORT} `;
+    const { request } = createRoom({ SERVICE_SECRET: padded });
+    jest.mocked(console.log).mockClear();
+    const response = await request("/rooms/map/connections", {
+      headers: { Authorization: `Bearer ${padded}` },
+    });
+    // ステータスは Headers の trim により実装前から 401。このテストの証拠はログの理由だけ。
+    expect(response.status).toBe(401);
+    expect(console.log).toHaveBeenCalledWith("service-secret-too-short");
+    expectNoSecretInLogs(SHORT);
+  });
+
+  it("TICKET_SECRET が 31 文字なら同じ値で署名したチケットでも 4401（32 文字なら認証できる）", async () => {
+    const short = createRoom({ TICKET_SECRET: SHORT });
+    const shortSocket = await short.open();
+    jest.mocked(console.log).mockClear();
+    await shortSocket.authenticate("editor", { secret: SHORT });
+    expect(shortSocket.close).toHaveBeenCalledWith(4401, "unauthorized");
+    expect(shortSocket.send).not.toHaveBeenCalled();
+    expect(console.log).toHaveBeenCalledWith("ws-auth-failed reason=ticket-secret-too-short");
+    expect(console.log).not.toHaveBeenCalledWith("ws-auth-failed reason=ticket-secret-missing");
+    expect(console.log).not.toHaveBeenCalledWith("ws-auth-failed reason=invalid-ticket");
+    expectNoSecretInLogs(SHORT);
+
+    const enough = createRoom({ TICKET_SECRET: ENOUGH });
+    const enoughSocket = await enough.open();
+    await enoughSocket.authenticate("editor", { secret: ENOUGH });
+    expect(enoughSocket.close).not.toHaveBeenCalled();
+    expect(enoughSocket.send).toHaveBeenCalled();
+  });
+
+  it.each([
+    [SHORT, false],
+    [ENOUGH, true],
+  ])("SERVICE_SECRET=%p のとき参加者削除の送信は行われる=%s", async (secret, sent) => {
+    const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    const { room, open } = createRoom({ PARTICIPANT_DROP_URL: DROP_URL, SERVICE_SECRET: secret });
+    const owner = await open();
+    await owner.authenticate("owner");
+    const editor = await open();
+    await editor.authenticate("editor");
+    owner.dispatchEvent(new Event("close"));
+
+    jest.setSystemTime(NOW + COLLAB_RECONNECT_GRACE_MS);
+    jest.mocked(console.log).mockClear();
+    await room.alarm();
+    if (sent) {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledWith(DROP_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${secret}`,
+          "x-collab-session-id": "map",
+          "x-collab-user-id": "owner",
+        },
+      });
+      expect(console.log).not.toHaveBeenCalledWith("service-secret-too-short");
+    } else {
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(console.log).toHaveBeenCalledWith("service-secret-too-short");
+      expect(console.log).not.toHaveBeenCalledWith("service-secret-missing");
+      expectNoSecretInLogs(secret);
+    }
+  });
+
+  it.each([
+    [SHORT, false],
+    [ENOUGH, true],
+  ])("SERVICE_SECRET=%p のとき TTL 退避の送信は行われる=%s", async (secret, sent) => {
+    const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    const { room, storage } = createRoom({
+      ARTIFACT_EVACUATE_URL: EVACUATE_URL,
+      SERVICE_SECRET: secret,
+    });
+    await room.alarm();
+
+    jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
+    jest.mocked(console.log).mockClear();
+    await room.alarm();
+    if (sent) {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][1]).toMatchObject({
+        headers: expect.objectContaining({ Authorization: `Bearer ${secret}` }),
+      });
+      expect(storage.put).not.toHaveBeenCalled();
+      expect(console.log).toHaveBeenCalledWith("evacuate-ok");
+      expect(console.log).not.toHaveBeenCalledWith("service-secret-too-short");
+    } else {
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(storage.put.mock.calls[0][0]).toBe("evacuatedUpdate");
+      expect(console.log).toHaveBeenCalledWith("service-secret-too-short");
+      expect(console.log).toHaveBeenCalledWith("evacuate-stored");
+      expect(console.log).not.toHaveBeenCalledWith("service-secret-missing");
+      expectNoSecretInLogs(secret);
+    }
+  });
+
+  it("退避先 URL が無ければ、短い SERVICE_SECRET でも秘密の欠落を記録せずに保存する", async () => {
+    const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    const { room, storage } = createRoom({ ARTIFACT_EVACUATE_URL: undefined, SERVICE_SECRET: SHORT });
+    await room.alarm();
+
+    jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
+    jest.mocked(console.log).mockClear();
+    await room.alarm();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(storage.put.mock.calls[0][0]).toBe("evacuatedUpdate");
+    expect(console.log).toHaveBeenCalledWith("evacuate-stored");
+    expect(console.log).not.toHaveBeenCalledWith("service-secret-too-short");
   });
 });
 

@@ -3,6 +3,9 @@ import type { CollabEnv } from "../src/CollabRoom";
 import { COLLAB_EMPTY_ROOM_TTL_MS } from "../src/constants";
 import * as protocol from "../src/yjsProtocol";
 
+const TICKET_SECRET = "t".repeat(32);
+const SERVICE_SECRET = "s".repeat(32);
+
 // Yjs encodes an empty document as a nonempty update. Simulate an encoder
 // returning zero bytes to exercise the room's defensive handling.
 jest.unstable_mockModule("../src/yjsProtocol", () => ({
@@ -30,8 +33,8 @@ function createRoom() {
   };
   const env: CollabEnv = {
     COLLAB_ROOM: {} as DurableObjectNamespace,
-    TICKET_SECRET: "ticket",
-    SERVICE_SECRET: "service",
+    TICKET_SECRET,
+    SERVICE_SECRET,
     ARTIFACT_EVACUATE_URL: "https://api.example.test/evacuate",
   };
   const room = new CollabRoom({ storage } as unknown as DurableObjectState, env);
@@ -41,7 +44,7 @@ function createRoom() {
 it("エンコーダーが 0 バイトを返した場合、export は本文なしの 404 を返す", async () => {
   const { room } = createRoom();
   const response = await room.fetch(new Request("https://worker.example.test/rooms/map/export", {
-    headers: { Authorization: "Bearer service" },
+    headers: { Authorization: `Bearer ${SERVICE_SECRET}` },
   }));
 
   expect(response.status).toBe(404);
