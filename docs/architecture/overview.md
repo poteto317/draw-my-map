@@ -126,9 +126,10 @@ client/src/
 │   └── collab/        # Yjs 接続・ドキュメントセッション・presence 橋渡し
 ├── domain/          # 5. Domain Layer (純粋ビジネスロジック・幾何演算・スキーマ検証)
 │   └── collab/        # MapDocument ↔ Yjs codec・共同編集ガード・文言
-├── server/          # 6. Server Layer (イラスト / AI 支援 / 共有 / 共同編集 API)
+├── server/          # 6. Server Layer (イラスト / AI 支援 / 共有 / 共同編集 API、CSP 違反の受信)
 ├── config/          # 7. Config & Constants Layer (アプリケーション共通定数)
 ├── types/           # 8. Shared Types & Interfaces (TypeScript 型定義)
+├── proxy.ts         # 画面の応答に Content-Security-Policy-Report-Only を付ける Proxy (Next.js)
 └── testing/         # 共通テストヘルパー・フィクスチャ (createTestNode, createTestMapHistoryLease, jpegFixture, createTestStorageSession, mapLibraryTestStorage)
 ```
 
@@ -616,7 +617,7 @@ Draw My Map のキャンバス描画とユーザーインタラクションは�
 
 ### 3.2 Pixi Application のライフサイクル管理
 
-Pixi.js の初期化と破棄は、`src/components/map/pixi/usePixiApplication.ts` カスタムフックによって React 19 のライフサイクルと完全に同期して管理されます。エディターの初期チャンク（route `/`）からは、共同編集セッション（`createCollabDocumentSession`）、詳細メモの Markdown プレビュー（`NodeNoteMarkdown`）、交換形式の取り込みパーサ（`parseExchangeContent`）、AI・共有・コメント・取り込みの Dialog、印刷の `printMapSvg` を `import()` または `next/dynamic` で外す（入口の hook・ボタンと、競合確認・公開確認・競合通知は静的のまま。交換形式の書き出しは静的のまま）。`pixi.js` は `preloadPixi` を `useLayoutEffect` で初期化より前に始め、初期化の `useEffect` は同じ Promise を待つ（レンダー中には呼ばない）。
+Pixi.js の初期化と破棄は、`src/components/map/pixi/usePixiApplication.ts` カスタムフックによって React 19 のライフサイクルと完全に同期して管理されます。エディターの初期チャンク（route `/`）からは、共同編集セッション（`createCollabDocumentSession`）、詳細メモの Markdown プレビュー（`NodeNoteMarkdown`）、交換形式の取り込みパーサ（`parseExchangeContent`）、AI・共有・コメント・取り込みの Dialog、印刷の `printMapSvg` を `import()` または `next/dynamic` で外す（入口の hook・ボタンと、競合確認・公開確認・競合通知は静的のまま。交換形式の書き出しは静的のまま）。`pixi.js` は `preloadPixi` を `useLayoutEffect` で初期化より前に始め、初期化の `useEffect` は同じ Promise を待つ（レンダー中には呼ばない）。`preloadPixi` は `pixi.js/unsafe-eval` の読み込みも待つ（Pixi の eval を使う処理をポリフィルに置き換え、CSP で `'unsafe-eval'` を許さずに済むようにする。#119）。
 
 1. **非同期初期化**:
    - 初期化の `useEffect` は `preloadPixi()` を待ち、SSR 時に `window` へ触れない。
@@ -1228,7 +1229,7 @@ D1・R2・共同編集 Worker・Resend への外向き fetch には、呼び出�
 
 - **ドメイン**（`domain/share/`）: リンク権限 `shareLinkPermission`、コメントの型 `shareComment`・上限 `shareCommentLimits`・本文／表示名の正規化、可否 `shareCommentCapabilities`、公開スナップショットのノードでの振り分け `classifyShareCommentThreads`（未解決／解決済み／削除されたノード）、一覧の差し替え `shareCommentListMutations`、固定文言 `shareCommentMessages`（`SHARE_COMMENT_MESSAGES` が文言の正本）と reason → 文言キーの対応 `shareCommentOperationMessages`、開く可否 `shareCommentsOpenGuards`。通知は `shareNotification`・`parseShareMentions`・`shareNotificationSummary`・`shareNotificationMessages`・`shareNotificationPrefs`。
 - **サーバー**（`server/share/`）: D1 のスレッド・コメント `shareCommentStore`、通知 `shareNotificationStore`、宛先メール `shareUserEmailStore`、配信 prefs `shareNotificationPrefsStore`、Resend 送信 `resendEmailSender`、アクセス解決と操作 `shareCommentService`／`shareNotificationService`、HTTP 層 `handleShareCommentsApi`／`handleShareNotificationsApi`／`handleShareNotificationPrefsApi`。コメント書込み系の判定順は経路のレート制限 → アクセス解決の 404／401 → 書込みの枠 → 本文の検証 → 操作。notifications／notification-prefs は読み取り枠のみ（書込み枠なし。notifications と同型）。レート制限のキーは `shareRateLimit` の `shareViewRateKeys`（IP キーが先、トークンは keyed hash）・`shareOwnerRateKey` を閲覧 API・所有者 API と共用し、トークン経路の応答ヘッダーは `shareResponses` の `withViewResponseHeaders`、JSON 本文の読取は `shareBody` の `readJsonBody` を使います（`handleShareApi` から受け取るのは `ShareApiDeps`（`trustedClientIp` を含む）だけで、IP の取り出しは `server/clientIp/trustedClientIp` の `clientIpFromRequest` を使います）。
-- **クライアント IP**（`server/clientIp/`）: `trustedClientIp` の `readTrustedClientIpConfig`（env の `TRUSTED_IP_HEADER`・`TRUSTED_PROXY_HOPS` を読む。未設定・不正な値は、どのヘッダーも信頼しない `{ kind: "none" }`）と `clientIpFromRequest`（設定で許したヘッダーだけを読み、取れなければ `unknown`）。共有（閲覧 API・コメント）と STT のレート制限のキーに使い、共有は `ShareApiDeps.trustedClientIp`、STT は `deps.env` から設定を受け取ります（#104。経路ごとの設定は api.md の 7.3 節）。
+- **クライアント IP**（`server/clientIp/`）: `trustedClientIp` の `readTrustedClientIpConfig`（env の `TRUSTED_IP_HEADER`・`TRUSTED_PROXY_HOPS` を読む。未設定・不正な値は、どのヘッダーも信頼しない `{ kind: "none" }`）と `clientIpFromRequest`（設定で許したヘッダーだけを読み、取れなければ `unknown`）。共有（閲覧 API・コメント）・STT・CSP 違反の受信のレート制限のキーに使い、共有は `ShareApiDeps.trustedClientIp`、STT と CSP 違反の受信は `deps.env` から設定を受け取ります（#104。経路ごとの設定は api.md の 7.3 節）。
 - **専用の秘密**（`server/secrets/`）: `dedicatedSecret` の `readDedicatedSecret`（共有の `CF_SHARE_TOKEN_SECRET` と共同編集の `CF_COLLAB_TICKET_SECRET` を読む。未設定・空・空白だけのとき `AUTH_SECRET` を使うのは `NODE_ENV` が `development`・`test` のときだけで、それ以外は未設定として扱い、共有 API・共同編集 API は 503）。値は trim せず、ログは出さない（#105）。
 - **API**: トークン経路 `GET/POST /api/share/view/:token/comment-threads`、`POST .../comment-threads/:threadId/replies|resolve|reopen`、`DELETE /api/share/view/:token/comments/:commentId`、`GET .../comment-participants`、`GET .../notifications`、`POST .../notifications/read`、`GET/PATCH .../notification-prefs`。所有者経路は同じ形で `/api/share/maps/:id/...`。成否とも `private, no-store`、トークン経路は `Referrer-Policy: no-referrer` も付けます。
 - **クライアント**: API クライアント `services/share/shareCommentsApiClient`・`shareNotificationsApiClient`。一覧の世代・要求番号と通知・prefs は `hooks/useShareCommentsController`／`useShareNotifications` が持ち、閲覧ページの `useShareViewerComments` と編集画面の `useMapEditorComments`（ダイアログの開閉は `useMapEditorCommentsDialog`）がそれを使います。`useShareNotifications` は `ShareResult.ok` のときだけインボックス一覧・未読を差し替え、操作成否は `ShareNoticeState`（インボックス行は載せない）。
@@ -1246,6 +1247,14 @@ D1・R2・共同編集 Worker・Resend への外向き fetch には、呼び出�
 - **UI**: ヘッダー `CollabControl`（接続状態・参加者名・色・開始／退出／終了）。所有者は `/`、参加者は `/collab/[token]`（Referrer-Policy: no-referrer）。presence は他者選択の輪郭色とビューポート枠（ポインタ軌跡なし）。`/share/[token]` には共同編集 UI を載せない。
 - **共有リンク**: `POST .../links` で `permission=edit` を許可（URL `/collab/[token]`）。
 - **非目標**: 常時クラウド正本（4B・4C。#66 クローズ）、共有スナップショットの自動公開・ポーリング（7B・7C。#68 クローズ）、コメントのリアルタイム同期・ポーリング（#83 非採用クローズ。手動再読込等。Phase 38）、長時間オフラインの完全マージ（#78 非採用クローズ。2 分超は脱落・再参加）、音声の同時編集チャネル（#79 非採用クローズ。共同編集セッション上の音声チャネルは実装しない）、モバイル専用 UI（#80 非採用クローズ。共同編集向けモバイル専用 UI は実装しない）、共同編集の監査ログ（#81 非採用クローズ。#77 コメント監査とは別）、エンドツーエンド暗号（#82 非採用クローズ。転送は TLS）。
+
+## CSP（Report-Only）と違反の受信（かんばん #119）
+
+強制する CSP は `frame-ancestors 'none'` だけです（`config/securityHeaders.ts`。`next.config.ts` の `headers()`）。script・style・接続先などの制限は `Content-Security-Policy-Report-Only` で、違反を報告するだけで何も止めません。
+
+- **組み立て**（`config/contentSecurityPolicy.ts`）: `buildContentSecurityPolicy({ wsOrigin, isDev })`。`connect-src` には `CF_COLLAB_WS_ORIGIN` を解釈し直した `ws(s)://host[:port]` だけを足し、使えない値は足しません。開発時だけ `'unsafe-eval'` を足します。
+- **付与**（`src/proxy.ts`）: `headers()` はビルド時に固定されるため、Proxy がリクエストのたびに env を読んで付けます。`/api`・`/_next/static`・`/_next/image`・`/favicon.ico` は対象外です。nonce は使いません（静的ページをすべて動的にする必要があるため）。そのため `script-src` は `'unsafe-inline'` を含み、インラインスクリプトの注入は検出しません。
+- **受信**（`app/api/csp-report/route.ts` → `server/csp/handleCspReport.ts`）: レート制限と本文の上限を掛け、`server/csp/redactCspReport.ts` で伏せ字にした項目だけをログに出します（api.md の 24 章）。`TRUSTED_IP_HEADER` が未設定なら全員が IP ごとの 1 分 60 回の枠を共有するので、報告をもとに強制を判断する前に本番の設定を確かめます。
 
 ## 学習と復習（Phase 35・候補088・089）
 

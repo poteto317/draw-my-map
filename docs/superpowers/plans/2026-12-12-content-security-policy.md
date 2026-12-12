@@ -10,6 +10,8 @@
 
 **Tech Stack:** Next.js 16.4.6（App Router・Proxy）、TypeScript（strict）、pixi.js 8.23、Jest（`next/jest`。サーバーのテストは `@jest-environment node`）。
 
+> 注: このプランのコード例と件数は作成時点のもので、レビュー後の修正を反映していない箇所がある（Task 3・4 の伏せ字の追加条件とテスト件数など）。現在の仕様は実装（`client/src`）とそのテストを正とし、再実装の元にしない。
+
 ## Global Constraints
 
 - TDD。先にテストを書き、`cd client && npx jest <path>` で RED（各タスクに書いた理由で失敗すること）を確認してから実装し、GREEN を確認する。最後に `cd client && npm run verify`。
@@ -93,7 +95,7 @@ describe("buildContentSecurityPolicy", () => {
     ["https://collab.example.com/ws/room?x=1#y", "wss://collab.example.com"],
     ["  wss://collab.example.com/  \n", "wss://collab.example.com"],
     ["https://user:pass@collab.example.com", "wss://collab.example.com"],
-    ["http://[::1]:8787", "ws://[::1]:8787"],
+    ["ws://localhost:8787", "ws://localhost:8787"],
     ["HTTPS://Collab.Example.com:443", "wss://collab.example.com"],
   ])("WebSocket の origin %j を connect-src に %s として足す", (input, expected) => {
     const policy = buildContentSecurityPolicy({ wsOrigin: input, isDev: false });
@@ -114,6 +116,11 @@ describe("buildContentSecurityPolicy", () => {
     "wss://*.example.com",
     "wss://a.example.com,b.example.com",
     "wss://'unsafe-eval'",
+    "http://[::1]:8787",
+    "wss://[2001:db8::1]",
+    "wss://collab_dev.example.com",
+    "wss://a..example.com",
+    "wss://.example.com",
   ])("使えない値 %j は何も足さない", (input) => {
     expect(buildContentSecurityPolicy({ wsOrigin: input, isDev: false })).toBe(
       BASE_DIRECTIVES.join("; "),
@@ -147,7 +154,7 @@ const WEB_SOCKET_SCHEMES: ReadonlyMap<string, "ws" | "wss"> = new Map([
 ]);
 
 // URL は host に ; , ' * などを残す。ヘッダーの区切りやワイルドカードになる文字は通さない
-const SAFE_HOST = /^(?:\[[0-9a-f:]+\]|[a-z0-9._-]+)(?::[0-9]+)?$/;
+const SAFE_HOST = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.?(?::[0-9]+)?$/;
 
 /** 解釈し直した scheme://host[:port] だけを返す。使えない値は null（生の値へ戻さない） */
 function toWebSocketOrigin(raw: string | undefined): string | null {
@@ -187,7 +194,7 @@ export function buildContentSecurityPolicy({
 
 `SAFE_HOST` は省けない。WHATWG の URL は host に `;`・`,`・`'`・`*` を残すので、`url.protocol` と `url.host` を見るだけだと `wss://a.example.com;script-src` がそのままヘッダーに入る。
 
-- [ ] 4. GREEN: `cd client && npx jest src/config/__tests__/contentSecurityPolicy.test.ts`（25 件 PASS）。`cd client && npm run typecheck` が通ること。
+- [ ] 4. GREEN: `cd client && npx jest src/config/__tests__/contentSecurityPolicy.test.ts`（30 件 PASS）。`cd client && npm run typecheck` が通ること。
 
 ---
 
@@ -269,7 +276,20 @@ describe("proxy", () => {
 });
 
 describe("proxy の matcher（Next の照合）", () => {
-  it.each(["/", "/help", "/auth/error", "/share/x", "/collab/x", "/unknown-page"])(
+  it.each([
+    "/",
+    "/help",
+    "/auth/error",
+    "/share/x",
+    "/collab/x",
+    "/unknown-page",
+    "/apifoo",
+    "/api-docs",
+    "/favicon.icox",
+    "/faviconxico",
+    "/_next/staticfoo",
+    "/_next/imagefoo",
+  ])(
     "%s に当たる",
     (url) => {
       expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
@@ -277,6 +297,7 @@ describe("proxy の matcher（Next の照合）", () => {
   );
 
   it.each([
+    "/api",
     "/api/csp-report",
     "/api/share/view/x",
     "/_next/static/chunks/a.js",
@@ -310,11 +331,13 @@ export function proxy(): NextResponse {
 
 // /api を除くのは、Proxy が API のリクエスト本文の扱いに影響しないようにするため
 export const config: ProxyConfig = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+  matcher: [
+    "/((?!api(?:/|$)|_next/static(?:/|$)|_next/image(?:/|$)|favicon\\.ico$).*)",
+  ],
 };
 ```
 
-- [ ] 4. GREEN: `cd client && npx jest src/__tests__/proxy.test.ts`（15 件 PASS）。`cd client && npm run typecheck && npx eslint src/proxy.ts src/__tests__/proxy.test.ts` が警告なしで通ること。
+- [ ] 4. GREEN: `cd client && npx jest src/__tests__/proxy.test.ts`（22 件 PASS）。`cd client && npm run typecheck && npx eslint src/proxy.ts src/__tests__/proxy.test.ts` が警告なしで通ること。
 
 ---
 

@@ -59,8 +59,8 @@
    - `form-action 'self' https://accounts.google.com`
    - `report-uri /api/csp-report`
    - `frame-ancestors` と `upgrade-insecure-requests` は入れない（Report-Only では無視され、コンソールに警告が出る）。
-2. **WebSocket の origin**: env の値は前後の空白を除き、URL として解釈できて、scheme が `ws:`・`wss:`・`http:`・`https:` のときだけ使う。`http` は `ws`、`https` は `wss` に直し、`scheme://host[:port]` の形にする。未設定・不正な値は何も足さない（`collabConfig` のように生の文字列へ戻さない。ヘッダーへ `;` などが混ざるのを防ぐ）。
-3. **Proxy**: 応答に `Content-Security-Policy-Report-Only` を 1 つ付ける。matcher は `api`・`_next/static`・`_next/image`・`favicon.ico` を除く。`/api` を除くのは、Proxy が API のリクエスト本文の扱いに影響しないようにするためである。
+2. **WebSocket の origin**: env の値は前後の空白を除き、URL として解釈できて、scheme が `ws:`・`wss:`・`http:`・`https:` のときだけ使う。`http` は `ws`、`https` は `wss` に直し、`scheme://host[:port]` の形にする。未設定・不正な値は何も足さない（`collabConfig` のように生の文字列へ戻さない。ヘッダーへ `;` などが混ざるのを防ぐ）。host は CSP の host-source の文法（英数字と `-` のラベル）だけを通し、IPv6 リテラル・`_`・空のラベルは足さない。
+3. **Proxy**: 応答に `Content-Security-Policy-Report-Only` を 1 つ付ける。matcher は `api`・`_next/static`・`_next/image`・`favicon.ico` を除く（区切り単位の一致。`/apifoo` や `/favicon.icox` には付く）。`/api` を除くのは、Proxy が API のリクエスト本文の扱いに影響しないようにするためである。
 4. **Pixi**: `preloadPixi()` が `pixi.js` と `pixi.js/unsafe-eval` の両方の読み込みを待つ。どちらも動的 import にして初期 JS を増やさない。失敗時に Promise を捨てて再試行できる現行の動きは保つ。`pixi.js/unsafe-eval` は型定義を解決できず `await import` が型検査で失敗する（TS7016）ので、`declare module "pixi.js/unsafe-eval";` を書いた `client/src/types/pixi-unsafe-eval.d.ts` を追加する（`tsconfig.json` の `include` の `**/*.ts` に含まれる）。
 5. **受信 API**: `POST /api/csp-report`（`app/api/csp-report/route.ts`、処理は `server/csp/handleCspReport.ts`）。認証は無い。次の順で処理する。
    - レート制限: 既存の `createShareRateLimiter` と `clientIpFromRequest`（`TRUSTED_IP_HEADER`）を使う。IP は `clientIpFromRequest(request, readTrustedClientIpConfig(process.env))` で取る。リミッタは IP ごと（1 分 60 回）と全体（1 分 300 回。IP を変えた大量送信でログがあふれないように）の 2 つを、モジュールで 1 回だけ作る。全体の枠は、IP ごとの判定を通ったリクエストだけが消費する。超過は 429。
@@ -71,8 +71,8 @@
 6. **伏せ字（必須）**: ログに出すのは次の項目だけにする。
    - `directive`: `effective-directive` を使い、無ければ `violated-directive` の最初の語を使う。次の許可リストに一致するときだけ出し、それ以外は `other`: `default-src`、`script-src`、`script-src-elem`、`script-src-attr`、`style-src`、`style-src-elem`、`style-src-attr`、`img-src`、`font-src`、`connect-src`、`worker-src`、`child-src`、`frame-src`、`media-src`、`manifest-src`、`object-src`、`base-uri`、`form-action`、`frame-ancestors`、`report-uri`、`require-trusted-types-for`、`trusted-types`。
    - `document`: パスのひな形。`/`、`/help`、`/auth/error`、`/share/[token]`、`/collab/[token]` のどれか。それ以外は `other`。クエリとフラグメントは捨てる。
-   - `blocked`: `inline`・`eval`・`wasm-eval`・`data`・`blob` のキーワードか、`http`・`https`・`ws`・`wss` の URL の origin だけ。パス・クエリ・資格情報は捨てる。それ以外は `other`。
-   - `source`: `source-file` の origin が同じ報告の `document-uri` の origin と一致し、かつパスが `/_next/static/` で始まるときだけ、パスを出す。それ以外（URL として解釈できない場合を含む）は出さない。クエリとフラグメントは出さない。同一オリジンの判定にリクエストのヘッダーと env は使わない。`line` は 0 以上の整数のときだけ。
+   - `blocked`: `inline`・`eval`・`wasm-eval`・`data`・`blob` のキーワードか、`http`・`https`・`ws`・`wss` の URL の origin だけ（200 文字まで）。パス・クエリ・資格情報は捨てる。それ以外は `other`。
+   - `source`: `source-file` の origin が同じ報告の `document-uri` の origin と一致し、かつパスが `/_next/static/` で始まるときだけ、パスを出す。それ以外（URL として解釈できない場合を含む）は出さない。クエリとフラグメントは出さない。同一オリジンの判定にリクエストのヘッダーと env は使わない。パスが `%2F`・`%5C`・`%25`（大文字・小文字を問わない）を含む場合は出さない。パスは 200 文字まで。`line` は 0 以上の安全な整数（`Number.isSafeInteger`）のときだけ。
    - `disposition`: `report` か `enforce` のときだけ。
    - 生の本文、`referrer`、`script-sample`、`original-policy`、クライアント IP、解析の例外の文言は、どの経路（成功・拒否・解析の失敗）でも出さない。
    - 値の長さに上限を付け、改行が 1 行のログを崩さないようにする（`JSON.stringify` で出す）。
