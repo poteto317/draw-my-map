@@ -11,6 +11,7 @@ jest.mock("@/components/map/pixi/illustrationTextureLoader");
 const mockedLoad = jest.mocked(loadIllustrationTexture);
 const IMAGE = "data:image/jpeg;base64,AAAA";
 const OTHER_IMAGE = "data:image/jpeg;base64,BBBB";
+const THIRD_IMAGE = "data:image/jpeg;base64,CCCC";
 const TextureClass = {};
 const runtime = { app: {}, constructors: { Texture: TextureClass } } as unknown as PixiRuntime;
 const illustratedNode = createTestNode({ id: 1, illustration: IMAGE });
@@ -89,9 +90,45 @@ async function settleLoads() {
   });
 }
 
+// 戻り値の Map の同一性が変わった回数（初期の参照を除く）を数えるプローブ。
+// renders は「破棄後のコールバックが setLoaded を呼ばない」確認にだけ使う。
+function renderTexturesProbe(initialRuntime: PixiRuntime | null, initialNodes: readonly Node[]) {
+  const seen: ReadonlyMap<string, Texture>[] = [];
+  const counts = { renders: 0 };
+  const hook = renderHook(
+    ({ currentRuntime, currentNodes }: { currentRuntime: PixiRuntime | null; currentNodes: readonly Node[] }) => {
+      const textures = useIllustrationTextures(currentRuntime, currentNodes);
+      counts.renders += 1;
+      if (seen[seen.length - 1] !== textures) seen.push(textures);
+      return textures;
+    },
+    { initialProps: { currentRuntime: initialRuntime, currentNodes: initialNodes } },
+  );
+  return {
+    ...hook,
+    counts,
+    changeCount: () => seen.length - 1,
+  };
+}
+
+// URL ごとに、完了の順序を制御できる読み込みを用意する（urls と同じ順の配列を返す）。
+function mockLoadsByUrl(urls: readonly string[]) {
+  const loads = urls.map(() => createDeferred<Texture>());
+  mockedLoad.mockImplementation((_TextureClass, url) => loads[urls.indexOf(url)].promise);
+  return loads;
+}
+
+async function resolveLoad(load: ReturnType<typeof createDeferred<Texture>>, texture: Texture) {
+  await act(async () => {
+    load.resolve(texture);
+    await load.promise;
+  });
+}
+
 describe("useIllustrationTextures", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockedLoad.mockReset(); // once のキューと実装は clearAllMocks では消えないので、テストの失敗がほかのテストへ連鎖しないようにリセットする
     installFrameQueue();
   });
 
@@ -267,5 +304,173 @@ describe("useIllustrationTextures", () => {
     flushFrames();
     expect(result.current.get(IMAGE)).toBe(second);
     expect(mockedLoad).toHaveBeenCalledTimes(2);
+  });
+
+  describe("完了を 1 フレームに束ねる", () => {
+    it("同じフレームの前に3枚が完了すると、Map の同一性が1回だけ変わり、3件を含む", async () => {
+      const urls = [IMAGE, OTHER_IMAGE, THIRD_IMAGE];
+      const textures = urls.map(() => createTexture());
+      const loads = mockLoadsByUrl(urls);
+      const nodes = urls.map((url, index) => createTestNode({ id: index + 1, illustration: url }));
+      const { result, changeCount } = renderTexturesProbe(runtime, nodes);
+
+      await resolveLoad(loads[0], textures[0]);
+      await resolveLoad(loads[1], textures[1]);
+      await resolveLoad(loads[2], textures[2]);
+
+      // フレームを流すまでは、Map は変わらない（完了ごとの更新をしない）
+      expect(changeCount()).toBe(0);
+      expect(frameQueue.requests).toHaveBeenCalledTimes(1);
+      expect(frameQueue.pending.size).toBe(1);
+
+      flushFrames();
+
+      expect(changeCount()).toBe(1);
+      expect(result.current.size).toBe(3);
+      urls.forEach((url, index) => expect(result.current.get(url)).toBe(textures[index]));
+      expect(frameQueue.requests).toHaveBeenCalledTimes(1);
+    });
+
+    it("1枚だけの完了でも、フレームの後に Map の同一性が1回だけ変わる", async () => {
+      const texture = createTexture();
+      const [load] = mockLoadsByUrl([IMAGE]);
+      const { result, changeCount } = renderTexturesProbe(runtime, [illustratedNode]);
+
+      await resolveLoad(load, texture);
+      expect(changeCount()).toBe(0);
+      expect(frameQueue.pending.size).toBe(1);
+
+      flushFrames();
+
+      expect(changeCount()).toBe(1);
+      expect(result.current.get(IMAGE)).toBe(texture);
+    });
+
+    it("完了がフレームをまたぐと、Map の同一性は2回変わる", async () => {
+      const urls = [IMAGE, OTHER_IMAGE];
+      const first = createTexture();
+      const second = createTexture();
+      const loads = mockLoadsByUrl(urls);
+      const nodes = urls.map((url, index) => createTestNode({ id: index + 1, illustration: url }));
+      const { result, changeCount } = renderTexturesProbe(runtime, nodes);
+
+      await resolveLoad(loads[0], first);
+      expect(changeCount()).toBe(0);
+      flushFrames();
+      expect(changeCount()).toBe(1);
+      expect(result.current.size).toBe(1);
+
+      await resolveLoad(loads[1], second);
+      // フレームのコールバックが pendingFrame を戻したので、新しいフレームが要求される
+      expect(frameQueue.pending.size).toBe(1);
+      expect(changeCount()).toBe(1);
+      flushFrames();
+
+      expect(changeCount()).toBe(2);
+      expect(result.current.size).toBe(2);
+      expect(frameQueue.requests).toHaveBeenCalledTimes(2);
+    });
+
+    it("1枚の読み込みに失敗しても、フレームの要求は成功した分の1回で、成功分だけが戻り値に入る", async () => {
+      const texture = createTexture();
+      mockedLoad.mockImplementation((_TextureClass, url) => (
+        url === IMAGE ? Promise.reject(new Error("decode failed")) : Promise.resolve(texture)
+      ));
+      const nodes = [illustratedNode, createTestNode({ id: 2, illustration: OTHER_IMAGE })];
+      const { result, changeCount } = renderTexturesProbe(runtime, nodes);
+
+      await settleLoads();
+      expect(frameQueue.requests).toHaveBeenCalledTimes(1);
+      expect(changeCount()).toBe(0);
+
+      flushFrames();
+
+      expect(changeCount()).toBe(1);
+      expect(result.current.size).toBe(1);
+      expect(result.current.get(OTHER_IMAGE)).toBe(texture);
+      expect(result.current.has(IMAGE)).toBe(false);
+    });
+
+    it("保留中に nodes が変わっても、フレームは取り消されず、読み込み済みのテクスチャが残る", async () => {
+      const texture = createTexture();
+      const loads = mockLoadsByUrl([IMAGE, OTHER_IMAGE]);
+      const { result, rerender, changeCount } = renderTexturesProbe(runtime, [illustratedNode]);
+      await resolveLoad(loads[0], texture);
+      expect(frameQueue.pending.size).toBe(1);
+
+      // IMAGE のノードを消し、別の URL（読み込みは終わらない）を足す
+      rerender({
+        currentRuntime: runtime,
+        currentNodes: [createTestNode({ id: 2, illustration: OTHER_IMAGE })],
+      });
+
+      expect(frameQueue.cancels).not.toHaveBeenCalled();
+      expect(frameQueue.pending.size).toBe(1);
+
+      flushFrames();
+
+      expect(changeCount()).toBe(1);
+      expect(result.current.get(IMAGE)).toBe(texture);
+      expect(texture.destroy).not.toHaveBeenCalled();
+    });
+
+    it("保留中のフレームがあるままアンマウントすると、フレームをキャンセルし、保留中のテクスチャを destroy する", async () => {
+      const texture = createTexture();
+      const [load] = mockLoadsByUrl([IMAGE]);
+      const { unmount } = renderTexturesProbe(runtime, [illustratedNode]);
+      await resolveLoad(load, texture);
+      expect(frameQueue.pending.size).toBe(1);
+      const [[frameId, callback]] = [...frameQueue.pending.entries()];
+
+      unmount();
+
+      expect(frameQueue.cancels).toHaveBeenCalledWith(frameId);
+      expect(frameQueue.pending.size).toBe(0);
+      expect(texture.destroy).toHaveBeenCalledTimes(1);
+      expect(texture.destroy).toHaveBeenCalledWith(true);
+
+      // キャンセルを逃れたコールバックが走っても、何も起きない（例外・二重の destroy）
+      expect(() => act(() => callback(0))).not.toThrow();
+      expect(texture.destroy).toHaveBeenCalledTimes(1);
+    });
+
+    it("runtime が変わると、保留中のフレームをキャンセルし、残ったコールバックは setLoaded を呼ばない", async () => {
+      const first = createTexture();
+      const nextRuntime = { app: {}, constructors: { Texture: {} } } as unknown as PixiRuntime;
+      mockedLoad
+        .mockReturnValueOnce(Promise.resolve(first))
+        .mockReturnValueOnce(createDeferred<Texture>().promise); // 新しい runtime の読み込みは終わらない
+      const { rerender, counts, changeCount } = renderTexturesProbe(runtime, [illustratedNode]);
+      await settleLoads();
+      expect(frameQueue.pending.size).toBe(1);
+      const [[frameId, callback]] = [...frameQueue.pending.entries()];
+
+      rerender({ currentRuntime: nextRuntime, currentNodes: [illustratedNode] });
+
+      expect(frameQueue.cancels).toHaveBeenCalledWith(frameId);
+      expect(frameQueue.pending.size).toBe(0);
+      expect(first.destroy).toHaveBeenCalledWith(true);
+
+      // 古い session のコールバックが走っても、setLoaded を呼ばない（再レンダリングが起きない）
+      const rendersAfterRerender = counts.renders;
+      const changesAfterRerender = changeCount();
+      act(() => callback(0));
+      expect(counts.renders).toBe(rendersAfterRerender);
+      expect(changeCount()).toBe(changesAfterRerender);
+    });
+
+    it("アンマウント後に届いた完了は、destroy され、フレームを要求しない", async () => {
+      const texture = createTexture();
+      const [load] = mockLoadsByUrl([IMAGE]);
+      const { unmount } = renderTexturesProbe(runtime, [illustratedNode]);
+      expect(frameQueue.requests).not.toHaveBeenCalled();
+
+      unmount();
+      await resolveLoad(load, texture);
+
+      expect(texture.destroy).toHaveBeenCalledWith(true);
+      expect(frameQueue.requests).not.toHaveBeenCalled();
+      expect(frameQueue.pending.size).toBe(0);
+    });
   });
 });
