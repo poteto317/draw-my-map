@@ -29,9 +29,11 @@ import {
   COLLAB_REMOTE_WS_ORIGIN,
   createCollabAwareness,
   encodeCollabAwarenessUpdate,
+  encodeSyncStep1,
   encodeSyncUpdate,
   handleCollabAwarenessMessage,
   handleCollabSyncMessage,
+  isCollabSyncStep2,
   Y,
 } from "@/services/collab/collabYjsProtocol";
 
@@ -42,12 +44,18 @@ export type CollabLocalAwarenessInput = {
   viewportCenter: { x: number; y: number };
 };
 
+/** pending: 受け取り前か読めない内容 / empty: 受け取ったが空 / ready: 読める */
+export type CollabSyncStatus = "pending" | "empty" | "ready";
+
 export type CollabDocumentSession = {
   readonly doc: Y.Doc;
   readonly undo: CollabUndoManager;
   /** WS 受信バイナリを処理。応答は send へ */
   handleMessage: (data: Uint8Array, send: (data: Uint8Array) => void) => void;
-  /** ローカル MapDocument を Yjs 正本へ。セッション最初の成功した書き込みは Undo 対象外、2 回目以降は自操作 Undo 対象 */
+  /** 受け取り済みを戻して自分の step1 を送る。接続のたびに呼ぶ */
+  requestSync: (send: (data: Uint8Array) => void) => void;
+  syncStatus: () => CollabSyncStatus;
+  /** ローカル MapDocument を Yjs 正本へ。空の文書を作る書き込みは Undo 対象外、それ以外は自操作 Undo 対象 */
   pushLocalDocument: (document: MapDocumentV3) => boolean;
   /** Yjs → MapDocument。失敗時 null（空成功に倒さない） */
   readDocument: () => MapDocumentV3 | null;
@@ -85,8 +93,8 @@ export function createCollabDocumentSession(
   let destroyed = false;
   /** pushLocalDocument 中は observer から投影しない（既に UI が正） */
   let pushingLocal = false;
-  /** 最初の書き込み（全ノードの作成）は Undo しない。成功したときだけ立てる */
-  let initialPushDone = false;
+  /** 今の接続で step2 を受け取ったか。受け取るまでリモートの更新を投影しない */
+  let received = false;
   // まとめる対象は生の Yjs update。sync メッセージへの包みはまとめた後に 1 回だけ
   const batcher = createCollabUpdateSendBatcher({
     send: (update) => options.send(encodeSyncUpdate(update)),
@@ -106,7 +114,7 @@ export function createCollabDocumentSession(
   const onDocUpdate = (update: Uint8Array, origin: unknown) => {
     if (destroyed) return;
     if (origin === COLLAB_REMOTE_WS_ORIGIN) {
-      notifyProjection();
+      if (received) notifyProjection();
       return;
     }
     // ローカル編集・Undo/Redo → 他者へ配信（間隔内はまとめて送る）
@@ -146,6 +154,7 @@ export function createCollabDocumentSession(
       if (kind === "sync") {
         const reply = handleCollabSyncMessage(doc, data);
         if (reply) send(reply);
+        if (isCollabSyncStep2(data)) received = true;
         return;
       }
       if (kind === "awareness") {
@@ -153,16 +162,26 @@ export function createCollabDocumentSession(
       }
     },
 
+    requestSync(send) {
+      if (destroyed) return;
+      received = false;
+      send(encodeSyncStep1(doc));
+    },
+
+    syncStatus() {
+      if (!received) return "pending";
+      if (doc.getMap("meta").size === 0 && doc.getMap("nodes").size === 0) return "empty";
+      return yDocToMapDocument(doc).ok ? "ready" : "pending";
+    },
+
     pushLocalDocument(document) {
       if (destroyed) return false;
       pushingLocal = true;
       try {
-        const origin = initialPushDone
+        const origin = doc.getMap("meta").has("version")
           ? COLLAB_LOCAL_ORIGIN
           : COLLAB_INITIAL_LOCAL_ORIGIN;
-        const result = applyMapDocumentToYDoc(doc, document, origin);
-        if (result.ok) initialPushDone = true;
-        return result.ok;
+        return applyMapDocumentToYDoc(doc, document, origin).ok;
       } finally {
         pushingLocal = false;
       }

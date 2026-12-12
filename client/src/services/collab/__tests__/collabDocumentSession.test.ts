@@ -8,10 +8,14 @@ import {
   applyMapDocumentToYDoc,
   yDocToMapDocument,
 } from "@/domain/collab/mapDocumentYjs";
-import { createCollabDocumentSession } from "@/services/collab/collabDocumentSession";
+import {
+  createCollabDocumentSession,
+  type CollabDocumentSession,
+} from "@/services/collab/collabDocumentSession";
 import {
   classifyCollabMessage,
   COLLAB_REMOTE_WS_ORIGIN,
+  encodeSyncStep1,
   encodeSyncUpdate,
   handleCollabSyncMessage,
   Y,
@@ -390,6 +394,150 @@ describe("createCollabDocumentSession の送信の束ね", () => {
     expect(send).toHaveBeenCalledTimes(1);
     jest.advanceTimersByTime(INTERVAL);
     expect(send).toHaveBeenCalledTimes(2);
+    session.destroy();
+  });
+});
+
+const SEED_CLIENT_ID = 1_000;
+
+function seededServer(): Y.Doc {
+  const server = new Y.Doc();
+  server.clientID = SEED_CLIENT_ID;
+  applyMapDocumentToYDoc(server, makeLargeDoc(2), "seed");
+  return server;
+}
+
+/** Worker と同じ順で往復する（client の step1、Worker の step1、双方の step2） */
+function connect(session: CollabDocumentSession, server: Y.Doc) {
+  const toServer: Uint8Array[] = [];
+  const send = (data: Uint8Array) => {
+    toServer.push(data);
+  };
+  session.requestSync(send);
+  session.handleMessage(encodeSyncStep1(server), send);
+  for (const message of toServer) {
+    const reply = handleCollabSyncMessage(server, message);
+    if (reply) session.handleMessage(reply, send);
+  }
+}
+
+/** session の送信をそのままサーバーへ適用する */
+function sessionFor(server: Y.Doc) {
+  return createCollabDocumentSession({
+    send: (data) => {
+      handleCollabSyncMessage(server, data);
+    },
+    scheduler: createFakeCollabSendScheduler().scheduler,
+  });
+}
+
+function exportedLabels(server: Y.Doc): string[] {
+  const exported = new Y.Doc();
+  Y.applyUpdate(exported, Y.encodeStateAsUpdate(server));
+  const result = yDocToMapDocument(exported);
+  exported.destroy();
+  if (!result.ok) throw new Error(result.reason);
+  return [...result.value.nodes].sort((a, b) => a.id - b.id).map((n) => n.label);
+}
+
+function structCount(doc: Y.Doc): number {
+  return Y.decodeUpdate(Y.encodeStateAsUpdate(doc)).structs.length;
+}
+
+describe("createCollabDocumentSession の初回同期", () => {
+  it.each([1, 2_000])(
+    "受け取ってから書けば、clientID %i でも編集がサーバーの書き出しに出る",
+    (clientId) => {
+      const server = seededServer();
+      const session = sessionFor(server);
+      session.doc.clientID = clientId;
+      connect(session, server);
+      const received = session.readDocument()!;
+
+      expect(session.pushLocalDocument(withNode(received, 2, { label: "EDITED" }))).toBe(true);
+      session.flushPendingUpdates();
+
+      expect(exportedLabels(server)).toEqual(["ルート", "EDITED"]);
+      session.destroy();
+    },
+  );
+
+  it("つなぎ直すと他者の変更が届き、step2 の適用は投影を通知しない", () => {
+    const server = seededServer();
+    const session = sessionFor(server);
+    const listener = jest.fn<void, [MapDocumentV3]>();
+    session.onRemoteOrUndoDocument(listener);
+    connect(session, server);
+    applyMapDocumentToYDoc(server, withNode(makeLargeDoc(2), 2, { label: "OTHER" }), "other");
+
+    connect(session, server);
+
+    expect(session.readDocument()?.nodes.find((n) => n.id === 2)?.label).toBe("OTHER");
+    expect(listener).not.toHaveBeenCalled();
+    session.destroy();
+  });
+
+  it("join を繰り返しても struct が増えない", () => {
+    const server = seededServer();
+    const before = structCount(server);
+    for (let i = 0; i < 4; i++) {
+      const session = sessionFor(server);
+      connect(session, server);
+      expect(session.pushLocalDocument(session.readDocument()!)).toBe(true);
+      session.flushPendingUpdates();
+      session.destroy();
+    }
+    expect(structCount(server)).toBe(before);
+  });
+
+  it("syncStatus は step2 の前は pending、空は empty、読める文書は ready を返す", () => {
+    const empty = new Y.Doc();
+    const session = sessionFor(empty);
+    expect(session.syncStatus()).toBe("pending");
+    connect(session, empty);
+    expect(session.syncStatus()).toBe("empty");
+    session.destroy();
+
+    const server = seededServer();
+    const seeded = sessionFor(server);
+    connect(seeded, server);
+    expect(seeded.syncStatus()).toBe("ready");
+    seeded.requestSync(() => {});
+    expect(seeded.syncStatus()).toBe("pending");
+    seeded.destroy();
+
+    const broken = new Y.Doc();
+    broken.getMap("nodes").set("1", new Y.Map());
+    const unreadable = sessionFor(broken);
+    connect(unreadable, broken);
+    expect(unreadable.syncStatus()).toBe("pending");
+    unreadable.destroy();
+  });
+
+  it("step2 を受け取るまではリモートの更新を投影しない", () => {
+    const server = seededServer();
+    const session = sessionFor(server);
+    const listener = jest.fn<void, [MapDocumentV3]>();
+    session.onRemoteOrUndoDocument(listener);
+    session.requestSync(() => {});
+
+    session.handleMessage(encodeSyncUpdate(Y.encodeStateAsUpdate(server)), () => {});
+
+    expect(listener).not.toHaveBeenCalled();
+    expect(session.syncStatus()).toBe("pending");
+    session.destroy();
+  });
+
+  it("受け取った文書への最初の編集は Undo できる", () => {
+    const server = seededServer();
+    const session = sessionFor(server);
+    connect(session, server);
+
+    session.pushLocalDocument(withNode(session.readDocument()!, 2, { label: "EDITED" }));
+
+    expect(session.undo.canUndo()).toBe(true);
+    expect(session.undo.undo()).toBe(true);
+    expect(session.readDocument()?.nodes.find((n) => n.id === 2)?.label).toBe("ノード2");
     session.destroy();
   });
 });

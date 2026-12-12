@@ -1792,3 +1792,35 @@ describe("CollabRoom の切断時の awareness", () => {
     expect(receivedStates(receiver).has(a.clientID)).toBe(false);
   });
 });
+
+describe("client が step1 を送って受け取ってから書く契約", () => {
+  it.each([1, 2_000])(
+    "seed の後の step1 に step2 が返り、差分の編集が export に出る（clientID %i）",
+    async (clientId) => {
+      const { admin, open } = createRoom();
+      const seed = new Y.Doc();
+      seed.clientID = 1_000;
+      const node = new Y.Map<unknown>();
+      seed.getMap<Y.Map<unknown>>("nodes").set("1", node);
+      node.set("label", "child");
+      await expect(admin("seed", "POST", Y.encodeStateAsUpdate(seed))).resolves.toMatchObject({ status: 204 });
+      const socket = await openAs(open, "client");
+      const doc = new Y.Doc();
+      doc.clientID = clientId;
+
+      socket.message(encodeSyncStep1(doc));
+      expect(socket.send).toHaveBeenCalledTimes(1);
+      handleSyncMessage(doc, socket.send.mock.calls[0]![0]);
+      const before = Y.encodeStateVector(doc);
+      doc.getMap<Y.Map<unknown>>("nodes").get("1")!.set("label", "EDITED");
+      socket.message(encodeSyncUpdate(Y.encodeStateAsUpdate(doc, before)));
+
+      const exported = new Y.Doc();
+      Y.applyUpdate(exported, await exportBytes(admin));
+      expect(exported.getMap<Y.Map<unknown>>("nodes").get("1")!.get("label")).toBe("EDITED");
+      seed.destroy();
+      doc.destroy();
+      exported.destroy();
+    },
+  );
+});

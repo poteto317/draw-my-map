@@ -9,6 +9,7 @@ import {
   encodeSyncUpdate,
   handleCollabAwarenessMessage,
   handleCollabSyncMessage,
+  isCollabSyncStep2,
   Y,
 } from "@/services/collab/collabYjsProtocol";
 
@@ -76,5 +77,20 @@ describe("collabYjsProtocol", () => {
 
   it.each([[[]], [[0xff]], [[2]], [[0x80, 0x01]]])("種別の欠落・未知データ %j は unknown", (data) => {
     expect(classifyCollabMessage(new Uint8Array(data))).toBe("unknown");
+  });
+});
+
+describe("isCollabSyncStep2", () => {
+  it("step2 だけを true にし、step1・update・awareness・空は false にする", () => {
+    const server = new Y.Doc();
+    const client = new Y.Doc();
+    const step2 = handleCollabSyncMessage(server, encodeSyncStep1(client))!;
+    expect(isCollabSyncStep2(step2)).toBe(true);
+    expect(isCollabSyncStep2(encodeSyncStep1(client))).toBe(false);
+    expect(isCollabSyncStep2(encodeSyncUpdate(Y.encodeStateAsUpdate(server)))).toBe(false);
+    expect(isCollabSyncStep2(Uint8Array.of(1, 1))).toBe(false);
+    expect(isCollabSyncStep2(new Uint8Array())).toBe(false);
+    server.destroy();
+    client.destroy();
   });
 });
