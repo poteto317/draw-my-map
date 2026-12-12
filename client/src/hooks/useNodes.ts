@@ -443,6 +443,8 @@ type UseNodesReturn = {
   contentRevision: number;
   /** apply 内で更新した世代を同期で読む */
   getContentRevision: () => number;
+  // 共同編集の接続中は文書の変更を止める（replaceMap は止めない）
+  setEditLocked: (locked: boolean) => void;
 };
 
 export function useNodes(options?: { onContentCommitted?: () => void }): UseNodesReturn {
@@ -482,6 +484,8 @@ export function useNodes(options?: { onContentCommitted?: () => void }): UseNode
     undo: undoLayout,
     redo: redoLayout,
     beginMoveHistory,
+    setEditLocked,
+    isEditLocked,
   } = useNodeLayoutState(options);
 
   const selectedNodeId = selection.primaryId;
@@ -578,8 +582,8 @@ export function useNodes(options?: { onContentCommitted?: () => void }): UseNode
   // §10 + リサイズ lease 保護: 関連線／グループ選択中・リサイズ中は他 mutation を通さない
   // （commit が lease を閉じ、auto で layout 前 preview が確定しうるのを防ぐ）
   const isNodeMutationBlocked = useCallback(
-    () => isNodeOpBlocked() || isNodeResizeInProgress(),
-    [isNodeOpBlocked, isNodeResizeInProgress],
+    () => isNodeOpBlocked() || isNodeResizeInProgress() || isEditLocked(),
+    [isNodeOpBlocked, isNodeResizeInProgress, isEditLocked],
   );
 
   const applyNonStructuralChange: typeof applyNonStructuralChangeRaw = useCallback((update) => {
@@ -876,12 +880,14 @@ export function useNodes(options?: { onContentCommitted?: () => void }): UseNode
     return { ok: true, appliedCount: result.appliedCount };
   }, [getCurrentState, applyStateChange, allocateEntityIds]);
 
+  // 以下の add 系の確定の失敗は共同編集の編集ロックだけで、reason はノードロックと同じ "locked" を返す
+  // （ロック中は画面が inert なので、この理由の文言は表示されない）。
   // 判定と確定は同じ最新の状態（getCurrentState と applyNonStructuralChange は同じ ref を読む）で行う。
   // 同じイベントの中で続けて呼んでも、直前の追加を反映した状態から判定する（L-453）
   const addNodeLink = useCallback((id: number, input: string): AddNodeLinkOutcome => {
     const result = computeNodeLinkAddition(getCurrentState().nodes, id, input);
     if (!result.ok) return { ok: false, reason: result.reason };
-    applyNonStructuralChange(() => result.nodes);
+    if (!applyNonStructuralChange(() => result.nodes)) return { ok: false, reason: "locked" };
     return { ok: true };
   }, [getCurrentState, applyNonStructuralChange]);
 
@@ -893,7 +899,7 @@ export function useNodes(options?: { onContentCommitted?: () => void }): UseNode
   const addNodeTag = useCallback((id: number, input: string): AddNodeTagOutcome => {
     const result = computeNodeTagAddition(getCurrentState().nodes, id, input);
     if (!result.ok) return { ok: false, reason: result.reason };
-    applyNonStructuralChange(() => result.nodes);
+    if (!applyNonStructuralChange(() => result.nodes)) return { ok: false, reason: "locked" };
     return { ok: true };
   }, [getCurrentState, applyNonStructuralChange]);
 
@@ -905,7 +911,7 @@ export function useNodes(options?: { onContentCommitted?: () => void }): UseNode
   const addNodeSource = useCallback((id: number, input: NodeSourceInput): AddNodeSourceOutcome => {
     const result = computeNodeSourceAddition(getCurrentState().nodes, id, input);
     if (!result.ok) return { ok: false, reason: result.reason };
-    applyNonStructuralChange(() => result.nodes);
+    if (!applyNonStructuralChange(() => result.nodes)) return { ok: false, reason: "locked" };
     return { ok: true };
   }, [getCurrentState, applyNonStructuralChange]);
 
@@ -918,7 +924,7 @@ export function useNodes(options?: { onContentCommitted?: () => void }): UseNode
     (nodeId: number, currentMapId: string, input: NodeMapLinkInput): AddNodeMapLinkOutcome => {
       const result = computeNodeMapLinkAddition(getCurrentState().nodes, nodeId, currentMapId, input);
       if (!result.ok) return { ok: false, reason: result.reason };
-      applyNonStructuralChange(() => result.nodes);
+      if (!applyNonStructuralChange(() => result.nodes)) return { ok: false, reason: "locked" };
       return { ok: true };
     },
     [getCurrentState, applyNonStructuralChange],
@@ -1524,5 +1530,6 @@ export function useNodes(options?: { onContentCommitted?: () => void }): UseNode
     getCurrentState,
     contentRevision,
     getContentRevision,
+    setEditLocked,
   };
 }

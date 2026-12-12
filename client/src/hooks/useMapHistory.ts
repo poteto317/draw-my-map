@@ -32,6 +32,9 @@ export function useMapHistory(initial: NodeMapState, options?: UseMapHistoryOpti
   // groupStart が閉じたら apply が失効させる（ここ以外でnullにしない）
   const activeTokenRef = useRef<number | null>(null);
   const nextTokenRef = useRef(0);
+  // 共同編集の接続中は true。文書の変更はすべてここを通るので、この 1 か所で止める
+  const editLockedRef = useRef(false);
+  const lockCancelledTokenRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     onContentCommittedRef.current = options?.onContentCommitted;
@@ -50,6 +53,7 @@ export function useMapHistory(initial: NodeMapState, options?: UseMapHistoryOpti
 
   const transition = useCallback(
     (step: (current: MapHistoryState) => MapHistoryState): boolean => {
+      if (editLockedRef.current) return false;
       const before = historyRef.current;
       const after = step(before);
       if (after !== before) apply(after, true);
@@ -77,6 +81,9 @@ export function useMapHistory(initial: NodeMapState, options?: UseMapHistoryOpti
   );
 
   const beginGroup = useCallback((): MapHistoryGroupLease => {
+    if (editLockedRef.current) {
+      return { isActive: () => false, finish: () => {}, cancel: () => {} };
+    }
     const token = nextTokenRef.current + 1;
     nextTokenRef.current = token;
     activeTokenRef.current = token;
@@ -84,6 +91,7 @@ export function useMapHistory(initial: NodeMapState, options?: UseMapHistoryOpti
     const isActive = () => activeTokenRef.current === token;
     return {
       isActive,
+      cancelledByLock: () => lockCancelledTokenRef.current === token,
       finish: () => {
         if (!isActive()) return;
         apply(finishMapHistoryGroup(historyRef.current), true);
@@ -94,6 +102,16 @@ export function useMapHistory(initial: NodeMapState, options?: UseMapHistoryOpti
       },
     };
   }, [apply]);
+
+  // ロックする時点で進行中のグループ（ドラッグ・リサイズ・入力中のメモ）は取り消す
+  const setEditLocked = useCallback((locked: boolean) => {
+    editLockedRef.current = locked;
+    if (locked && historyRef.current.groupStart !== null) {
+      lockCancelledTokenRef.current = activeTokenRef.current;
+      apply(cancelMapHistoryGroup(historyRef.current), false);
+    }
+  }, [apply]);
+  const isEditLocked = useCallback(() => editLockedRef.current, []);
 
   return {
     present: history.present,
@@ -108,5 +126,7 @@ export function useMapHistory(initial: NodeMapState, options?: UseMapHistoryOpti
     reset,
     undo,
     redo,
+    setEditLocked,
+    isEditLocked,
   };
 }

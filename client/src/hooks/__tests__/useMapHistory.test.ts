@@ -446,4 +446,60 @@ describe("useMapHistory", () => {
       expect(second).toHaveBeenCalledTimes(1);
     });
   });
+
+  it("ロック中は編集を受け付けず、状態・履歴・世代を変えない", () => {
+    const onContentCommitted = jest.fn();
+    const { result } = renderHook(() => useMapHistory(a, { onContentCommitted }));
+    act(() => {
+      result.current.commit(b);
+      result.current.commit(c);
+      result.current.undo();
+    });
+    onContentCommitted.mockClear();
+    const revision = result.current.getContentRevision();
+
+    act(() => {
+      result.current.setEditLocked(true);
+      expect(result.current.isEditLocked()).toBe(true);
+      expect(result.current.commit(d)).toBe(false);
+      expect(result.current.preview(d)).toBe(false);
+      expect(result.current.undo()).toBe(false);
+      expect(result.current.redo()).toBe(false);
+      expect(result.current.beginGroup().isActive()).toBe(false);
+    });
+
+    expect(result.current.present).toEqual(b);
+    expect(result.current.getContentRevision()).toBe(revision);
+    expect(result.current.canUndo).toBe(true);
+    expect(result.current.canRedo).toBe(true);
+    expect(onContentCommitted).not.toHaveBeenCalled();
+  });
+
+  it("ロック中も reset は反映し、解除後は編集できる", () => {
+    const { result } = renderHook(() => useMapHistory(a));
+    act(() => {
+      result.current.setEditLocked(true);
+      result.current.reset(b);
+    });
+    expect(result.current.present).toEqual(b);
+
+    act(() => {
+      result.current.setEditLocked(false);
+      expect(result.current.commit(c)).toBe(true);
+    });
+    expect(result.current.present).toEqual(c);
+  });
+
+  it("ロックした時点で進行中のグループを取り消し、lease を無効にする", () => {
+    const { result } = renderHook(() => useMapHistory(a));
+    act(() => {
+      const lease = result.current.beginGroup();
+      result.current.preview(b);
+      result.current.setEditLocked(true);
+      expect(lease.isActive()).toBe(false);
+      lease.finish();
+    });
+    expect(result.current.present).toEqual(a);
+    expect(result.current.canUndo).toBe(false);
+  });
 });
