@@ -10,6 +10,12 @@
 /** 全員切断後、成果物退避してルーム破棄するまでの TTL */
 export const COLLAB_EMPTY_ROOM_TTL_MS = 5 * 60 * 1000;
 
+/**
+ * 初回の同期（Worker の step2 の受け取り）を待つ時間。2 MiB の受信を遅い回線でも待つ。
+ * client だけの値（Worker に対応する定数は無い）。
+ */
+export const COLLAB_SYNC_TIMEOUT_MS = 30_000;
+
 /** 文書更新のレート制限（room・ユーザーあたり。step2 の応答を含む） */
 export const COLLAB_DOC_UPDATE_LIMIT = { limit: 40, windowMs: 1_000 } as const;
 
@@ -18,6 +24,7 @@ export const COLLAB_DOC_UPDATE_LIMIT = { limit: 40, windowMs: 1_000 } as const;
  * Worker は COLLAB_DOC_UPDATE_LIMIT をユーザー単位で（step2 の応答も含めて）数えるので、
  * 同じユーザーの 2 タブに通常送信を 18 通ずつ割り当て、step2 と終了時の flush に
  * 各タブ 2 通分を残す。56ms は 1 秒の窓に通常送信を 18 通までに収める最小の整数間隔。
+ * 接続と再接続では step1 も数えるが、その間は編集ロックで通常送信が無い（同じユーザーの別タブの送信とは窓を分け合う）。
  */
 export const COLLAB_LOCAL_UPDATE_SEND_INTERVAL_MS = 56;
 

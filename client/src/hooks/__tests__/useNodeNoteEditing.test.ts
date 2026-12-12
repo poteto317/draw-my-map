@@ -349,4 +349,40 @@ describe("useNodeNoteEditing", () => {
       expect(spy.lease.finish).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe("編集ロックで取り消されたグループ", () => {
+    function setupCancelled() {
+      const view = setup("元");
+      act(() => { view.result.current.onFocus(); view.result.current.onChange("元下書き"); });
+      Object.assign(view.spy.lease, { cancelledByLock: () => true });
+      view.spy.onBeginNodeMove.mockImplementationOnce(() => ({ ...view.spy.lease, cancelledByLock: () => false }));
+      return view;
+    }
+
+    it("フォーカスを保って入力しても、取り消された下書きを含む値は書かない", () => {
+      const { result, previewNote } = setupCancelled();
+      act(() => { result.current.onChange("元下書きあ"); });
+      advance(5000);
+
+      expect(result.current.value).toBe("元");
+      expect(previewNote).not.toHaveBeenCalled();
+
+      act(() => { result.current.onChange("元い"); });
+      advance(300);
+      expect(previewNote).toHaveBeenCalledTimes(1);
+      expect(previewNote).toHaveBeenLastCalledWith(7, "元い");
+    });
+
+    it("Escape はフォーカス時点のメモを書き戻さない（受け取った内容を上書きしない）", () => {
+      const view = setup("元");
+      act(() => { view.result.current.onFocus(); view.result.current.onChange("下書き"); });
+      Object.assign(view.spy.lease, { cancelledByLock: () => true });
+      const { event, blur } = keyEvent("Escape");
+      act(() => { view.result.current.onKeyDown(event); });
+
+      expect(view.previewNote).not.toHaveBeenCalled();
+      expect(view.result.current.value).toBe("元");
+      expect(blur).toHaveBeenCalledTimes(1);
+    });
+  });
 });

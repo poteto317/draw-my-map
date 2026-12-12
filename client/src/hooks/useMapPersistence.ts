@@ -49,6 +49,8 @@ export interface UseMapPersistenceOptions {
    * 後段で導出した localSave 可否。指定時は effect／flush 時にこれを読む。
    */
   getLocalSaveEnabled?: () => boolean;
+  /** JSON 取り込みの適用直前に読む。true なら取り込まない */
+  isImportBlocked?: () => boolean;
 }
 
 export interface UseMapPersistenceResult {
@@ -88,6 +90,7 @@ export function useMapPersistence({
   getConflictMonitorEnabled,
   localSaveEnabled = true,
   getLocalSaveEnabled,
+  isImportBlocked,
 }: UseMapPersistenceOptions): UseMapPersistenceResult {
   const [notice, setNotice] = useState<OperationNotice | null>(null);
   const [confirmedContentRevision, setConfirmedContentRevision] = useState<number | null>(null);
@@ -212,6 +215,7 @@ export function useMapPersistence({
     publishNotice: setNotice,
     downloadJson,
     readFile,
+    isImportBlocked,
   });
 
   return {

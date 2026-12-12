@@ -17,6 +17,8 @@ import {
 } from "react";
 import dynamic from "next/dynamic";
 import { dynamicChunkLoading } from "@/components/layout/dynamicChunkLoading";
+import { CollabEditLock } from "@/components/map/CollabEditLock";
+import { CollabLockStatus } from "@/components/map/CollabLockStatus";
 import { BrokenMapLinksDialog } from "@/components/layout/BrokenMapLinksDialog";
 import { CrossMapSearchDialog } from "@/components/layout/CrossMapSearchDialog";
 import { RelationPartnerPickerDialog } from "@/components/layout/RelationPartnerPickerDialog";
@@ -148,6 +150,8 @@ import { resolveCommentsEntry } from "@/domain/share/shareCommentsOpenGuards";
 import { collabAwarenessProfileFromShareSession } from "@/domain/collab/collabAwarenessProfile";
 import type { ShareSession } from "@/domain/share/shareSession";
 import {
+  isCollabEditLocked,
+  isCollabSessionBusy,
   isCollabTabConflictGuardEnabled,
 } from "@/domain/collab/collabSessionUi";
 import { applyCollabOutlineExportBlock } from "@/domain/collab/applyCollabExportFormatBlock";
@@ -456,6 +460,7 @@ export function MapEditor({
     revealLearnNode,
     resetLearnProgress,
     generateLearnReviewCards,
+    setEditLocked,
   } = useNodes({ onContentCommitted });
   const [viewMode, setViewMode] = useState<EditorViewMode>("map");
   const [exportScope, setExportScope] = useState<ExportScope>("all");
@@ -644,6 +649,9 @@ export function MapEditor({
     () => collabSavePolicyRef.current.conflictGuardEnabled,
     [],
   );
+  /** JSON の読み取り中に共同編集が始まったかを、適用の直前に読む（collab は後段なので ref） */
+  const collabImportBlockedRef = useRef(false);
+  const isCollabImportBlocked = useCallback(() => collabImportBlockedRef.current, []);
   /** share 配線前でも start 時に読めるよう後段で更新 */
   const sharedMapIdRef = useRef<string | null>(null);
 
@@ -657,6 +665,7 @@ export function MapEditor({
     onSaveCurrentAsNewMap,
     getConflictMonitorEnabled: getCollabConflictGuardEnabled,
     getLocalSaveEnabled: getCollabLocalSaveEnabled,
+    isImportBlocked: isCollabImportBlocked,
   });
   const relationEditDisabled = !resolveRelationMeaningEditAvailability({
     viewMode,
@@ -1176,6 +1185,17 @@ export function MapEditor({
     getContentRevision,
   });
   const collabInputBlocked = resolveCollabInputBlocked(collab.collabSession);
+  // useNodes は collab より前に呼ぶので、ロックは状態が決まってから反映する（CollabEditLock）
+  const collabStatus = collab.collabSession.status;
+  const collabEditLocked = isCollabEditLocked(collab.collabSession);
+  const collabImportBlocked = isCollabSessionBusy(collab.collabSession);
+  useLayoutEffect(() => {
+    collabImportBlockedRef.current = collabImportBlocked;
+  }, [collabImportBlocked]);
+  const focusEditorAfterCollabLeave = useCallback(() => {
+    const target = viewMode === "map" ? canvasContainerRef.current : resolveOutlineInitialFocusTarget();
+    target?.focus();
+  }, [viewMode]);
   const collabLearnBlocked = resolveCollabEntryBlocked("learn", collab.collabSession);
   const collabPresentationBlocked = resolveCollabEntryBlocked("presentation", collab.collabSession);
   const collabVoiceBlocked = resolveCollabEntryBlocked("voice", collab.collabSession);
@@ -2446,6 +2466,8 @@ export function MapEditor({
 
   return (
     <>
+      {/* 画面より前に置く（CollabEditLock の説明を参照） */}
+      <CollabEditLock locked={collabEditLocked} setEditLocked={setEditLocked} />
       <div
         className="flex min-h-0 flex-1 flex-col"
         data-map-id={mapId}
@@ -3175,6 +3197,11 @@ export function MapEditor({
         onDismiss={handleCollabPublishDismiss}
         onConfirm={handleCollabPublishConfirm}
         dialogMouseClickedAtRef={dialogMouseClickedAtRef}
+      />
+      <CollabLockStatus
+        status={collabStatus}
+        onLeave={collab.onLeaveCollab}
+        focusEditor={focusEditorAfterCollabLeave}
       />
       {collab.notice ? (
         <div

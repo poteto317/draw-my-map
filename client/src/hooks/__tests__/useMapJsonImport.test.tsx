@@ -37,6 +37,35 @@ function deferredRead() {
 }
 
 describe("useMapJsonImport", () => {
+  it("読み取り中に共同編集が始まったら、置換も保存要求もせず失敗を通知する", async () => {
+    const read = deferredRead();
+    let blocked = false;
+    const requestSnapshotSave = jest.fn();
+    const replaceMap = jest.fn();
+    const publishNotice = jest.fn();
+    const { result } = renderHook(() => useMapJsonImport({
+      replaceMap,
+      requestSnapshotSave,
+      publishNotice,
+      readFile: () => read.promise,
+      isImportBlocked: () => blocked,
+    }));
+
+    await act(async () => {
+      const importing = result.current(new File([], "map.json"));
+      blocked = true;
+      read.resolve({ ok: true, value: importedMapJson });
+      await importing;
+    });
+
+    expect(replaceMap).not.toHaveBeenCalled();
+    expect(requestSnapshotSave).not.toHaveBeenCalled();
+    expect(publishNotice.mock.calls).toEqual([[{
+      kind: "error",
+      message: "共同編集中はこの操作をできません。現在のマップは変更されていません。",
+    }]]);
+  });
+
   it("検証済みsnapshotの保存を要求してマップを置換する", async () => {
     const requestSnapshotSave = jest.fn();
     const replaceMap = jest.fn();
