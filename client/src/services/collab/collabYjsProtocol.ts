@@ -42,6 +42,17 @@ export function classifyCollabMessage(data: Uint8Array): InboundMessageKind {
   }
 }
 
+/** 受信が sync の step2（こちらの step1 への応答）か */
+export function isCollabSyncStep2(data: Uint8Array): boolean {
+  try {
+    const decoder = decoding.createDecoder(data);
+    if (decoding.readVarUint(decoder) !== MSG_SYNC) return false;
+    return decoding.readVarUint(decoder) === syncProtocol.messageYjsSyncStep2;
+  } catch {
+    return false;
+  }
+}
+
 /** 受信 sync を適用し、応答があれば返す */
 export function handleCollabSyncMessage(doc: Y.Doc, data: Uint8Array): Uint8Array | null {
   const decoder = decoding.createDecoder(data);
