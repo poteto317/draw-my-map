@@ -39,7 +39,7 @@
 4. D1 に設計どおりのテーブル（`shared_maps` / `share_revisions` / `share_links`）を用意する。スキーマの正本は設計書 §5.1。
    - **`shared_maps`**: `(owner_user_id, local_map_id)` に **UNIQUE** を付ける（二重共有・孤児リンク防止。アプリ側でも拒否する）。
    - **`owner_user_id`**: Auth.js の Google `sub` をそのまま格納する **不透明な文字列**。Phase 37 では `users` への **FOREIGN KEY は付けない**（OAuth 成功時の D1 `users` upsert も行わない）。`users` テーブルは将来のプロフィール紐付け用の論理枠であり、作成は任意。
-   - テーブル用意の直後に、`### 4.5 既存／新規 D1 への索引追加（#116）` の SQL も実行する（`token_hash` UNIQUE と `shared_map_id` 索引。新規環境でも必須）。
+   - テーブル用意の直後に §4.5 を実行する（新規の D1 でも必須）。
 
 ### 4.1 Phase 38: コメント用テーブルの追加
 
@@ -181,7 +181,7 @@ Phase 37 には DDL の正本が無かったため、`share_links.permission` �
    SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'share_links';
    ```
 
-3. 次を実行し、インデックスの `CREATE INDEX` 文を控える。`share_links` の作り直しで消えるのは `share_links` 上の INDEX だけである。控える対象に、`idx_share_links_token_hash`（UNIQUE）と `idx_share_links_shared_map_id` を含める。`idx_share_revisions_shared_map_id` は §4.2 では消えない。
+3. 次を実行し、既存のインデックスの `CREATE INDEX` 文を控える。`share_links` 上の 2 本（`idx_share_links_token_hash` と `idx_share_links_shared_map_id`）を含む。
 
    ```sql
    SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'share_links' AND sql IS NOT NULL;
@@ -203,7 +203,7 @@ Phase 37 には DDL の正本が無かったため、`share_links.permission` �
    ALTER TABLE share_links_new RENAME TO share_links;
    ```
 
-7. 手順 3 で控えた `CREATE INDEX` 文をそのまま実行して、インデックスを作り直す。作り直し対象に `idx_share_links_token_hash`（UNIQUE）と `idx_share_links_shared_map_id` を含める。控えに無い場合や作り直し後は、`### 4.5` を再実行して 3 本の存在を確認する（revisions 側も 4.5 で揃える）。
+7. 手順 3 で控えた `CREATE INDEX` 文をそのまま実行して、インデックスを作り直す。作り直し対象に `idx_share_links_token_hash`（UNIQUE）と `idx_share_links_shared_map_id` を含める。作り直したあとに、§4.5.1 の `SELECT` で 3 本の索引がそろっていることを確かめる。不足があれば、§4.5 を 4.5.1 から進める。
 8. 手順 2 の `SELECT` をもう一度実行し、CHECK が `CHECK (permission IN ('view', 'comment', 'edit'))` に直っていることを確かめる。
 
 公式ドキュメントの URL は検索結果や他人のメッセージからたどらず、Cloudflare / Google の公式サイトのトップから進んでください。
@@ -286,11 +286,17 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 
 トークン解決（`share_links.token_hash`）とマップ単位のリンク／リビジョン参照（`shared_map_id`）向けの索引です。`idx_share_links_token_hash` は探索加速に加え同一ハッシュ二重行を拒否する一意制約です。他 2 本は探索加速のみです。リポジトリにマイグレーションを実行する仕組みは無いので、共有用の**本番 D1**へ手動で SQL を実行します（Phase 38 コメント表と同じ運用）。
 
+新規に作った D1 にも、この索引が必要です。新規の D1 では 4.5.1 が 0 行を返すので、4.5.2 → 4.5.3 → 4.5.4 の順に実行してください。開始前に、4.5.5 で実行手段を決めておいてください。
+
 - **実行する前に、共有用の本番 D1 であることを、`CF_SHARE_D1_DATABASE_ID` とダッシュボードの Database ID の照合で確認してください。** イラスト用・別用途の D1 には実行しないでください。
 - 既存のテーブル定義は変更しません。FOREIGN KEY は付けません。`IF NOT EXISTS` は付けません。同名がある索引は作り直さない・DROP しません。
-- **書き込み停止区間**: CREATE が必要なときのみ。重複確認（4.5.2）の直前から、CREATE 完了および確認 SELECT（4.5.4）まで。共有の開始・更新・リンク発行／失効／再発行・共有解除を止めてください。「作成中だけ」では足りません。4.5.1 で 3 行そろい意味一致なら停止は不要です。
+- **書き込み停止**（次のとおり）。
+  - 条件: 4.5.1 で不足があり、CREATE が必要なときだけ。3 行そろって意味一致なら停止は不要です。
+  - 開始: 4.5.2 の重複確認の直前。
+  - 終了: 4.5.4 の確認 SELECT の後。
+  - 止める操作: 共有の開始・更新、リンクの発行・失効・再発行、共有解除。
+  - 「CREATE の実行中だけ」止めるのでは足りません。上の開始から終了まで止めてください。
 - 重複確認で 1 行でもあれば **3 本とも作らない**でください（非 UNIQUE も進めない）。自動削除はしません。
-- 新規に Phase 37 テーブルを作った環境でも、§4 のテーブル用意の直後に同じ SQL を実行してください。
 
 #### 4.5.1 既存索引の有無
 
@@ -323,6 +329,8 @@ GROUP BY token_hash
 HAVING c > 1;
 ```
 
+失効済み（`revoked_at` が入っている）の行も重複に数える。UNIQUE 索引は失効済みの行にも掛かるため。重複が見つかっても行を自動で削除しない。どの行を残すかは運用で判断し、解消してから 4.5.1 からやり直す。
+
 #### 4.5.3 索引の作成
 
 未作成の索引だけ実行する（4.5.2 が 0 行のときのみ）。
@@ -335,6 +343,8 @@ CREATE INDEX idx_share_links_shared_map_id
 CREATE INDEX idx_share_revisions_shared_map_id
   ON share_revisions (shared_map_id);
 ```
+
+途中の 1 文が失敗した場合（1 文ずつ実行すると、先に成功した索引だけが残る）は、4.5.1 からやり直す。作成済みの索引は、意味一致ならそのまま残して作成をスキップする。`DROP INDEX` はしない。やり直しが終わるまで、書き込み停止を解除しない。
 
 #### 4.5.4 適用後の確認
 
