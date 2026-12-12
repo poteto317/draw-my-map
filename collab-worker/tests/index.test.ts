@@ -2,6 +2,9 @@ import { jest } from "@jest/globals";
 import worker from "../src/index";
 import type { CollabEnv } from "../src/CollabRoom";
 
+const TICKET_SECRET = "t".repeat(32);
+const SERVICE_SECRET = "s".repeat(32);
+
 function createNamespace() {
   const id = {} as DurableObjectId;
   const fetch = jest.fn<(request: Request) => Promise<Response>>()
@@ -10,8 +13,8 @@ function createNamespace() {
   const get = jest.fn((_id: DurableObjectId) => ({ fetch }));
   const env: CollabEnv = {
     COLLAB_ROOM: { idFromName, get } as unknown as DurableObjectNamespace,
-    SERVICE_SECRET: "service",
-    TICKET_SECRET: "ticket",
+    SERVICE_SECRET,
+    TICKET_SECRET,
   };
   return { env, id, idFromName, get, fetch };
 }
