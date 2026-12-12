@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { loadIllustrationTexture } from "@/components/map/pixi/illustrationTextureLoader";
 import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
 import { useIllustrationTextures } from "@/components/map/useIllustrationTextures";
@@ -27,9 +27,76 @@ function createDeferred<T>() {
   return { promise, resolve };
 }
 
+// requestAnimationFrame のキュー。偽タイマーは使わず、フレームをテストから手で進める。
+type FrameQueue = {
+  pending: Map<number, FrameRequestCallback>;
+  requests: jest.Mock<number, [FrameRequestCallback]>;
+  cancels: jest.Mock<void, [number]>;
+};
+
+let frameQueue: FrameQueue;
+let restoreFrameApis: () => void = () => undefined;
+
+function installFrameQueue() {
+  const pending = new Map<number, FrameRequestCallback>();
+  let nextFrameId = 1;
+  const requests = jest.fn((callback: FrameRequestCallback) => {
+    const id = nextFrameId++;
+    pending.set(id, callback);
+    return id;
+  });
+  const cancels = jest.fn((id: number) => {
+    pending.delete(id);
+  });
+  const names = ["requestAnimationFrame", "cancelAnimationFrame"] as const;
+  const originals = names.map((name) => Object.getOwnPropertyDescriptor(window, name));
+  Object.defineProperty(window, "requestAnimationFrame", {
+    configurable: true,
+    writable: true,
+    value: requests,
+  });
+  Object.defineProperty(window, "cancelAnimationFrame", {
+    configurable: true,
+    writable: true,
+    value: cancels,
+  });
+  restoreFrameApis = () => {
+    names.forEach((name, index) => {
+      const original = originals[index];
+      if (original === undefined) {
+        Reflect.deleteProperty(window, name);
+      } else {
+        Object.defineProperty(window, name, original);
+      }
+    });
+  };
+  frameQueue = { pending, requests, cancels };
+}
+
+// 溜まっているコールバックを act の中で順に実行する。実行中に新しく要求された分は、次の flushFrames に回す。
+function flushFrames() {
+  const callbacks = [...frameQueue.pending.values()];
+  frameQueue.pending.clear();
+  act(() => {
+    callbacks.forEach((callback) => callback(0));
+  });
+}
+
+// 解決済みの読み込みの then を流す（実時間の 1 マクロタスク。偽タイマーではない）。
+async function settleLoads() {
+  await act(async () => {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  });
+}
+
 describe("useIllustrationTextures", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    installFrameQueue();
+  });
+
+  afterEach(() => {
+    restoreFrameApis();
   });
 
   it("イラストのあるノードのテクスチャを読み込んで、data URL をキーに返す", async () => {
@@ -37,8 +104,10 @@ describe("useIllustrationTextures", () => {
     mockedLoad.mockResolvedValue(texture);
 
     const { result } = renderHook(() => useIllustrationTextures(runtime, [illustratedNode]));
+    await settleLoads();
+    flushFrames();
 
-    await waitFor(() => expect(result.current.get(IMAGE)).toBe(texture));
+    expect(result.current.get(IMAGE)).toBe(texture);
     expect(mockedLoad).toHaveBeenCalledWith(TextureClass, IMAGE);
   });
 
@@ -50,7 +119,9 @@ describe("useIllustrationTextures", () => {
       ({ currentNodes }: { currentNodes: Node[] }) => useIllustrationTextures(runtime, currentNodes),
       { initialProps: { currentNodes: nodes } },
     );
-    await waitFor(() => expect(result.current.has(IMAGE)).toBe(true));
+    await settleLoads();
+    flushFrames();
+    expect(result.current.has(IMAGE)).toBe(true);
     rerender({ currentNodes: [...nodes] });
 
     expect(mockedLoad).toHaveBeenCalledTimes(1);
@@ -71,6 +142,7 @@ describe("useIllustrationTextures", () => {
       deferred.resolve(texture);
       await deferred.promise;
     });
+    flushFrames();
 
     expect(result.current.get(IMAGE)).toBe(texture);
     expect(texture.destroy).not.toHaveBeenCalled();
@@ -86,8 +158,10 @@ describe("useIllustrationTextures", () => {
       illustratedNode,
       createTestNode({ id: 2, illustration: OTHER_IMAGE }),
     ]));
+    await settleLoads();
+    flushFrames();
 
-    await waitFor(() => expect(result.current.size).toBe(2));
+    expect(result.current.size).toBe(2);
     expect(result.current.get(IMAGE)).toBe(first);
     expect(result.current.get(OTHER_IMAGE)).toBe(second);
   });
@@ -129,8 +203,10 @@ describe("useIllustrationTextures", () => {
     const nodes = [illustratedNode, createTestNode({ id: 2, illustration: OTHER_IMAGE })];
 
     const { result } = renderHook(() => useIllustrationTextures(runtime, nodes));
+    await settleLoads();
+    flushFrames();
 
-    await waitFor(() => expect(result.current.get(OTHER_IMAGE)).toBe(texture));
+    expect(result.current.get(OTHER_IMAGE)).toBe(texture);
     expect(result.current.has(IMAGE)).toBe(false);
   });
 
@@ -145,7 +221,9 @@ describe("useIllustrationTextures", () => {
     const texture = createTexture();
     mockedLoad.mockResolvedValue(texture);
     const { result, unmount } = renderHook(() => useIllustrationTextures(runtime, [illustratedNode]));
-    await waitFor(() => expect(result.current.has(IMAGE)).toBe(true));
+    await settleLoads();
+    flushFrames();
+    expect(result.current.has(IMAGE)).toBe(true);
 
     unmount();
 
@@ -177,13 +255,17 @@ describe("useIllustrationTextures", () => {
         useIllustrationTextures(currentRuntime, [illustratedNode]),
       { initialProps: { currentRuntime: runtime } },
     );
-    await waitFor(() => expect(result.current.get(IMAGE)).toBe(first));
+    await settleLoads();
+    flushFrames();
+    expect(result.current.get(IMAGE)).toBe(first);
 
     rerender({ currentRuntime: nextRuntime });
 
     expect(first.destroy).toHaveBeenCalledWith(true);
     expect(result.current.has(IMAGE)).toBe(false);
-    await waitFor(() => expect(result.current.get(IMAGE)).toBe(second));
+    await settleLoads();
+    flushFrames();
+    expect(result.current.get(IMAGE)).toBe(second);
     expect(mockedLoad).toHaveBeenCalledTimes(2);
   });
 });
