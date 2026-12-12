@@ -87,6 +87,31 @@ describe("collabDocumentCodec", () => {
     ).toEqual([[1, null], [3, null]]);
   });
 
+  it("必須キーが欠けた update を decode・recompact できる（終了時の書き出しと再開）", () => {
+    const seed = mapDocumentToYDoc(createMapDocument(sampleDoc.nodes, "auto"));
+    if (!seed.ok) throw new Error(seed.reason);
+    const yNode = seed.value.getMap("nodes").get("1") as Y.Map<unknown>;
+    for (const key of ["parentId", "x", "y", "width", "height", "label", "importance"]) {
+      yNode.delete(key);
+    }
+    seed.value.getMap("meta").delete("nextId");
+    seed.value.getMap("meta").delete("layoutMode");
+    const update = Y.encodeStateAsUpdate(seed.value);
+
+    const decoded = decodeYjsUpdate(update);
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok) return;
+    expect(JSON.parse(decoded.value)).toMatchObject({
+      layoutMode: "manual",
+      nodes: [{ id: 1, parentId: null, x: 0, y: 0, width: 100, height: 60, label: "", importance: "medium" }],
+    });
+
+    const recompacted = recompactYjsUpdate(update);
+    expect(recompacted.ok).toBe(true);
+    if (!recompacted.ok) return;
+    expect(decodeYjsUpdate(recompacted.value)).toEqual(decoded);
+  });
+
   describe("recompactYjsUpdate", () => {
     const twentyNodes = createMapDocument(
       Array.from({ length: 20 }, (_, index) =>

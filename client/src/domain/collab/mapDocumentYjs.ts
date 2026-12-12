@@ -1,5 +1,6 @@
 import { equalityDeep } from "lib0/function";
 import * as Y from "yjs";
+import { fillMissingCollabNodeFields } from "@/domain/collab/fillMissingCollabNodeFields";
 import {
   repairMapDocumentGraph,
   selectRawParentIdsToKeep,
@@ -395,13 +396,18 @@ export function yDocToMapDocument(ydoc: Y.Doc): CollabCodecResult<MapDocumentV3>
     const meta = ydoc.getMap(META_KEY);
 
     const version = meta.get("version");
-    const layoutMode = meta.get("layoutMode");
+    // 必須キーは Undo / Redo で欠けうる。欠けたときだけ補い、値が不正なら失敗にする（Y.Doc へは書き戻さない）
+    const layoutMode = meta.has("layoutMode") ? meta.get("layoutMode") : "manual";
     const nextId = meta.get("nextId");
 
     if (version !== 3 || !isLayoutMode(layoutMode)) {
       return { ok: false, reason: "invalid-document" };
     }
-    if (typeof nextId !== "number" || !Number.isInteger(nextId) || nextId < 1) {
+    // nextId は投影に出ず、次の書き込みが入れ直す
+    if (
+      meta.has("nextId") &&
+      (typeof nextId !== "number" || !Number.isInteger(nextId) || nextId < 1)
+    ) {
       return { ok: false, reason: "decode-error" };
     }
 
@@ -414,7 +420,7 @@ export function yDocToMapDocument(ydoc: Y.Doc): CollabCodecResult<MapDocumentV3>
       if (String(raw.id) !== key) {
         return { ok: false, reason: "decode-error" };
       }
-      rawNodes.push(raw);
+      rawNodes.push(fillMissingCollabNodeFields(raw));
     }
 
     // フィールド単位のマージで親子関係が壊れうるので、検証の前に決まった規則で直す（全員が同じ結果を得る）

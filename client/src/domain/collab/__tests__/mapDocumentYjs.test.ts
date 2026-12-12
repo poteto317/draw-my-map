@@ -30,6 +30,28 @@ function node(
   });
 }
 
+function seededPair(
+  nodes: Node[],
+  layoutMode: "manual" | "auto" = "manual",
+): { a: Y.Doc; b: Y.Doc } {
+  const seed = mapDocumentToYDoc(createMapDocument(nodes, layoutMode));
+  if (!seed.ok) throw new Error(`seed の作成に失敗: ${seed.reason}`);
+  const update = Y.encodeStateAsUpdate(seed.value);
+  const a = new Y.Doc();
+  const b = new Y.Doc();
+  Y.applyUpdate(a, update);
+  Y.applyUpdate(b, update);
+  return { a, b };
+}
+
+/** 互いに足りない update を送り合う（WebSocket の中継の代わり） */
+function exchange(a: Y.Doc, b: Y.Doc): void {
+  const toB = Y.encodeStateAsUpdate(a, Y.encodeStateVector(b));
+  const toA = Y.encodeStateAsUpdate(b, Y.encodeStateVector(a));
+  Y.applyUpdate(b, toB);
+  Y.applyUpdate(a, toA);
+}
+
 describe("initialNextId", () => {
   it("空ノードは 1", () => {
     expect(initialNextId([])).toBe(1);
@@ -522,25 +544,6 @@ describe("applyMapDocumentToYDoc の差分書き込み", () => {
 });
 
 describe("同時編集で親子関係が壊れても投影できる", () => {
-  function seededPair(nodes: Node[]): { a: Y.Doc; b: Y.Doc } {
-    const seed = mapDocumentToYDoc(createMapDocument(nodes, "manual"));
-    if (!seed.ok) throw new Error(`seed の作成に失敗: ${seed.reason}`);
-    const update = Y.encodeStateAsUpdate(seed.value);
-    const a = new Y.Doc();
-    const b = new Y.Doc();
-    Y.applyUpdate(a, update);
-    Y.applyUpdate(b, update);
-    return { a, b };
-  }
-
-  /** 互いに足りない update を送り合う（WebSocket の中継の代わり） */
-  function exchange(a: Y.Doc, b: Y.Doc): void {
-    const toB = Y.encodeStateAsUpdate(a, Y.encodeStateVector(b));
-    const toA = Y.encodeStateAsUpdate(b, Y.encodeStateVector(a));
-    Y.applyUpdate(b, toB);
-    Y.applyUpdate(a, toA);
-  }
-
   function write(doc: Y.Doc, nodes: Node[]): void {
     const result = applyMapDocumentToYDoc(doc, createMapDocument(nodes, "manual"), "local");
     if (!result.ok) throw new Error(`書き込みに失敗: ${result.reason}`);
@@ -689,5 +692,243 @@ describe("同時編集で親子関係が壊れても投影できる", () => {
     expect(rawParentId(a, 3)).toBeNull();
     expect(projectedParents(a)).toEqual({ 1: null, 2: 1, 3: null });
     expectConverged(a, b);
+  });
+});
+
+describe.each([
+  ["a が勝つ", 2, 1],
+  ["b が勝つ", 1, 2],
+])("Undo で欠けた必須キーを補って投影する（%s）", (_name, aClientId, bClientId) => {
+  const seedNodes = [node(1, null), node(2, 1), node(3, 1), node(4, 1)];
+  const aWins = aClientId > bClientId;
+
+  function setup(nodes: Node[] = seedNodes, layoutMode: "manual" | "auto" = "manual") {
+    const { a, b } = seededPair(nodes, layoutMode);
+    a.clientID = aClientId;
+    b.clientID = bClientId;
+    const undoA = createCollabUndoManager(a);
+    const undoB = createCollabUndoManager(b);
+    const [winner, winnerUndo] = aWins ? [a, undoA] : [b, undoB];
+    return { a, b, undoA, winner, winnerUndo };
+  }
+
+  function push(doc: Y.Doc, document: MapDocumentV3): void {
+    const result = applyMapDocumentToYDoc(doc, document, "local");
+    if (!result.ok) throw new Error(`書き込みに失敗: ${result.reason}`);
+  }
+
+  function patched(id: number, patch: Partial<Node>): MapDocumentV3 {
+    return createMapDocument(
+      seedNodes.map((current) => (current.id === id ? { ...current, ...patch } : current)),
+      "manual",
+    );
+  }
+
+  /** 両者の投影が一致することを確かめて返す（ノードの順序は比べない） */
+  function converged(a: Y.Doc, b: Y.Doc): MapDocumentV3 {
+    const [left, right] = [a, b].map((doc) => {
+      const projected = yDocToMapDocument(doc);
+      if (!projected.ok) throw new Error(`投影に失敗: ${projected.reason}`);
+      return {
+        ...projected.value,
+        nodes: [...projected.value.nodes].sort((x, y) => x.id - y.id),
+      };
+    });
+    expect(left).toEqual(right);
+    return left;
+  }
+
+  function findIn(document: MapDocumentV3, id: number): Node | undefined {
+    return document.nodes.find((current) => current.id === id);
+  }
+
+  it.each<[string, Partial<Node>, Partial<Node>, Partial<Node>]>([
+    ["ラベル", { label: "A" }, { label: "B" }, { label: "" }],
+    ["位置", { x: 500, y: 600 }, { x: 700, y: 800 }, { x: 0, y: 0 }],
+    [
+      "大きさ・重要度",
+      { width: 200, height: 80, importance: "high" },
+      { width: 300, height: 90, importance: "low" },
+      { width: 100, height: 60, importance: "medium" },
+    ],
+    ["親", { parentId: 2 }, { parentId: 4 }, { parentId: null }],
+  ])("%s を 2 人が変え、勝った側が Undo", (_label, patchA, patchB, expected) => {
+    const { a, b, winnerUndo } = setup();
+    push(a, patched(3, patchA));
+    push(b, patched(3, patchB));
+    exchange(a, b);
+
+    expect(winnerUndo.undo()).toBe(true);
+    exchange(a, b);
+
+    expect(findIn(converged(a, b), 3)).toEqual({ ...seedNodes[2], ...expected });
+  });
+
+  it("layoutMode を 2 人が変え、勝った側が Undo すると manual", () => {
+    const { a, b, winnerUndo } = setup(seedNodes, "auto");
+    push(a, createMapDocument(seedNodes, "manual"));
+    push(b, createMapDocument(seedNodes, "manual"));
+    exchange(a, b);
+
+    expect(winnerUndo.undo()).toBe(true);
+    exchange(a, b);
+
+    expect(a.getMap("meta").has("layoutMode")).toBe(false);
+    expect(converged(a, b).layoutMode).toBe("manual");
+  });
+
+  it("2 人がノードを追加し、勝った側が Undo（nextId の欠落）", () => {
+    const { a, b, winnerUndo } = setup([node(1, null)]);
+    push(a, createMapDocument([node(1, null), node(2, 1)], "manual"));
+    push(b, createMapDocument([node(1, null), node(3, 1)], "manual"));
+    exchange(a, b);
+
+    expect(winnerUndo.undo()).toBe(true);
+    exchange(a, b);
+
+    expect(a.getMap("meta").has("nextId")).toBe(false);
+    expect(converged(a, b).nodes.map((current) => current.id)).toEqual([1, aWins ? 3 : 2]);
+  });
+
+  it("A が削除、B が編集、A が Undo すると B が変えた項目が既定値", () => {
+    const { a, b, undoA } = setup();
+    push(a, createMapDocument(seedNodes.filter((current) => current.id !== 3), "manual"));
+    push(
+      b,
+      patched(3, {
+        parentId: 2,
+        x: 500,
+        y: 600,
+        width: 200,
+        height: 80,
+        label: "B",
+        importance: "high",
+      }),
+    );
+    exchange(a, b);
+
+    expect(undoA.undo()).toBe(true);
+    exchange(a, b);
+
+    expect(findIn(converged(a, b), 3)).toEqual({
+      id: 3,
+      parentId: null,
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 60,
+      label: "",
+      importance: "medium",
+    });
+  });
+
+  it("欠けた状態の投影を push するとキーが入り、その Undo の後も同じ投影", () => {
+    const { a, b, winner, winnerUndo } = setup();
+    push(a, patched(3, { label: "A" }));
+    push(b, patched(3, { label: "B" }));
+    exchange(a, b);
+    expect(winnerUndo.undo()).toBe(true);
+    exchange(a, b);
+    const missing = converged(a, b);
+    const yNode = () => winner.getMap("nodes").get("3") as Y.Map<unknown>;
+    expect(yNode().has("label")).toBe(false);
+
+    push(winner, missing);
+    exchange(a, b);
+    expect(yNode().get("label")).toBe("");
+    expect(converged(a, b)).toEqual(missing);
+
+    expect(winnerUndo.undo()).toBe(true);
+    exchange(a, b);
+    expect(yNode().has("label")).toBe(false);
+    expect(converged(a, b)).toEqual(missing);
+  });
+});
+
+describe("Redo で欠けた必須キーを補って投影する（A が勝つ）", () => {
+  const seedNodes = [node(1, null)];
+
+  function setup() {
+    const { a, b } = seededPair(seedNodes);
+    a.clientID = 2;
+    b.clientID = 1;
+    return { a, b, undoA: createCollabUndoManager(a) };
+  }
+
+  function pushLabel(doc: Y.Doc, label: string): void {
+    const result = applyMapDocumentToYDoc(
+      doc,
+      createMapDocument([node(1, null, { label })], "manual"),
+      "local",
+    );
+    if (!result.ok) throw new Error(`書き込みに失敗: ${result.reason}`);
+  }
+
+  function labels(a: Y.Doc, b: Y.Doc): string[] {
+    return [a, b].map((doc) => {
+      const projected = yDocToMapDocument(doc);
+      if (!projected.ok) throw new Error(`投影に失敗: ${projected.reason}`);
+      return projected.value.nodes[0].label;
+    });
+  }
+
+  it("Undo と並行して B が編集し、A が Redo すると空文字になり、続けて Undo すると戻る", () => {
+    const { a, b, undoA } = setup();
+    pushLabel(a, "A");
+    exchange(a, b);
+    expect(undoA.undo()).toBe(true);
+    pushLabel(b, "B");
+    exchange(a, b);
+
+    expect(undoA.redo()).toBe(true);
+    exchange(a, b);
+    expect(labels(a, b)).toEqual(["", ""]);
+
+    expect(undoA.undo()).toBe(true);
+    exchange(a, b);
+    // どちらの値に戻るかは Yjs の統合結果。両者が一致し、空でないことを確かめる
+    const [left, right] = labels(a, b);
+    expect(left).toBe(right);
+    expect(left).not.toBe("");
+  });
+
+  it("Redo と並行して B が編集し、A が Undo すると空文字", () => {
+    const { a, b, undoA } = setup();
+    pushLabel(a, "A");
+    exchange(a, b);
+    expect(undoA.undo()).toBe(true);
+    exchange(a, b);
+    expect(undoA.redo()).toBe(true);
+    pushLabel(b, "B");
+    exchange(a, b);
+
+    expect(undoA.undo()).toBe(true);
+    exchange(a, b);
+    expect(labels(a, b)).toEqual(["", ""]);
+  });
+});
+
+describe("補わないもの", () => {
+  function encoded(): Y.Doc {
+    const result = mapDocumentToYDoc(createMapDocument([node(1, null)], "manual"));
+    if (!result.ok) throw new Error(`作成に失敗: ${result.reason}`);
+    return result.value;
+  }
+
+  function yNode(doc: Y.Doc): Y.Map<unknown> {
+    return doc.getMap("nodes").get("1") as Y.Map<unknown>;
+  }
+
+  it.each<[string, (doc: Y.Doc) => void, string]>([
+    ["id の欠落", (doc) => yNode(doc).delete("id"), "decode-error"],
+    ["version の欠落", (doc) => doc.getMap("meta").delete("version"), "invalid-document"],
+    ["不正な label", (doc) => yNode(doc).set("label", 1), "invalid-document"],
+    ["不正な layoutMode", (doc) => doc.getMap("meta").set("layoutMode", "x"), "invalid-document"],
+    ["不正な nextId", (doc) => doc.getMap("meta").set("nextId", 0), "decode-error"],
+  ])("%s は失敗のまま", (_name, breakDoc, reason) => {
+    const doc = encoded();
+    breakDoc(doc);
+
+    expect(yDocToMapDocument(doc)).toEqual({ ok: false, reason });
   });
 });
