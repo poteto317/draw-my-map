@@ -23,7 +23,7 @@ import {
 } from "./participantDrop.js";
 import { createSlidingWindowLimiter } from "./rateLimit.js";
 import { RoomConnectionCore } from "./roomCore.js";
-import { isUsableSecret } from "./secret.js";
+import { isUsableSecret, secretUnusableReason } from "./secret.js";
 import { verifyCollabTicket } from "./ticket.js";
 import { judgeUpdateAdmission, type UpdateAdmissionVerdict } from "./updateAdmission.js";
 import { armWsAuthTimeout } from "./wsAuthTimeout.js";
@@ -82,6 +82,14 @@ function logSafe(message: string): void {
   console.log(message);
 }
 
+/**
+ * 使えない秘密の理由をログに出す（`service-secret-missing` / `service-secret-too-short` など）。値と長さは出さない。
+ * 呼び出し側は `!isUsableSecret(...)` の分岐の中でだけ呼ぶので、`?? "missing"` は型を満たすためだけのフォールバック（実際には通らない）。
+ */
+function secretFailureKey(name: "service" | "ticket", secret: unknown): string {
+  return `${name}-secret-${secretUnusableReason(secret) ?? "missing"}`;
+}
+
 function timingSafeEqualStr(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -91,7 +99,7 @@ function timingSafeEqualStr(a: string, b: string): boolean {
 
 function requireServiceAuth(request: Request, secret: string | undefined): boolean {
   if (!isUsableSecret(secret)) {
-    logSafe("service-secret-missing");
+    logSafe(secretFailureKey("service", secret));
     return false;
   }
   const header = request.headers.get("Authorization") ?? "";
@@ -322,7 +330,7 @@ export class CollabRoom implements DurableObject {
       }
       const ticket = text.slice(TICKET_PREFIX.length);
       if (!isUsableSecret(this.env.TICKET_SECRET)) {
-        this.rejectUnauthenticated(session, "ticket-secret-missing");
+        this.rejectUnauthenticated(session, secretFailureKey("ticket", this.env.TICKET_SECRET));
         return;
       }
       const claims = await verifyCollabTicket(ticket, this.env.TICKET_SECRET);
@@ -554,7 +562,7 @@ export class CollabRoom implements DurableObject {
     }
     const serviceSecret = this.env.SERVICE_SECRET;
     if (!isUsableSecret(serviceSecret)) {
-      logSafe("service-secret-missing");
+      logSafe(secretFailureKey("service", serviceSecret));
       return;
     }
     const ok = await postParticipantDrop({
@@ -607,7 +615,7 @@ export class CollabRoom implements DurableObject {
 
   /**
    * TTL 退避の送信先を決める。URL が無い、または秘密が使えないときは null（storage 保存へ回す）。
-   * 秘密が使えないときは `service-secret-missing` をログに出す（URL が無いときは出さない）。
+   * 秘密が使えないときは `service-secret-missing`（未設定・空）または `service-secret-too-short`（最小長未満）をログに出す（URL が無いときは出さない）。
    * 秘密なしでは送らない（fail-closed）。
    */
   private resolveEvacuateTarget(): { url: string; serviceSecret: string } | null {
@@ -615,7 +623,7 @@ export class CollabRoom implements DurableObject {
     if (!url) return null;
     const serviceSecret = this.env.SERVICE_SECRET;
     if (!isUsableSecret(serviceSecret)) {
-      logSafe("service-secret-missing");
+      logSafe(secretFailureKey("service", serviceSecret));
       return null;
     }
     return { url, serviceSecret };
