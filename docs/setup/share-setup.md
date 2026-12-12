@@ -419,7 +419,7 @@ CREATE も `--command` で 1 文ずつ。`collab-worker/wrangler.toml` は共有
    | 変数 | 意味 |
    |------|------|
    | `CF_COLLAB_TICKET_SECRET` | 参加チケット署名。**本番では必須**（空のとき `AUTH_SECRET` を使うのは開発とテストだけ）。Worker の `TICKET_SECRET` と同一 |
-   | `CF_COLLAB_WS_ORIGIN` | 発行する `wsUrl` の origin 正本（`x-forwarded-host` は使わない） |
+   | `CF_COLLAB_WS_ORIGIN` | 発行する `wsUrl` の origin 正本（`x-forwarded-host` は使わない）。画面の CSP（Report-Only）の `connect-src` にもこの origin を使う。ホストが IPv6 リテラルや `_` を含む場合は `connect-src` に足されず、違反が報告される（強制の CSP へ切り替えた後は接続できなくなる） |
    | `CF_COLLAB_DO_BINDING` | Durable Object バインディング名（Worker の `COLLAB_ROOM` と揃える） |
    | `CF_COLLAB_SERVICE_SECRET` | Next → collab-worker 管理 API 用。Worker の `SERVICE_SECRET` と同一 |
 

@@ -29,6 +29,7 @@
 21. [学習と復習のクライアント API](#21-学習と復習のクライアントapi)
 22. [共有コメント・変更通知の API（Phase 38）](#22-共有コメント変更通知の-apiphase-38)
 23. [サーバー STT の API（`/api/stt/*`）](#23-サーバー-sttの-apiapistt)
+24. [CSP 違反の受信 API（`POST /api/csp-report`）](#24-csp-違反の受信-apipost-apicsp-report)
 
 ---
 
@@ -447,8 +448,8 @@ export type IllustrationErrorKind =
 
 経路ごとの設定の正本はこの節です（ほかの文書はこの節を参照します）。
 
-- IP をキーにするレート制限は、共有の閲覧 API（`view:ip:<ip>`）、コメント系のトークン経路の読み取り枠（閲覧 API と同じ枠）、コメントの書き込み（`comment-write:ip:<ip>`）、サーバー STT（`stt:ip:<ip>`）です。キーと回数は 22.6 節・23.2 節を参照します。`<ip>` は `client/src/server/clientIp/trustedClientIp.ts` の `clientIpFromRequest` が、次の設定に従って取り出します。
-- **`TRUSTED_IP_HEADER` が未設定なら、どの転送ヘッダーも信頼せず、全員が `unknown` の 1 つの枠を共有します。** ローカルの単一利用者では問題になりませんが、公開すると 1 人の連打で全員が 429 になります。**公開するときは必ず設定します。**
+- IP をキーにするレート制限は、共有の閲覧 API（`view:ip:<ip>`）、コメント系のトークン経路の読み取り枠（閲覧 API と同じ枠）、コメントの書き込み（`comment-write:ip:<ip>`）、サーバー STT（`stt:ip:<ip>`）、CSP 違反の受信（`<ip>`。専用のリミッタ）です。キーと回数は 22.6 節・23.2 節・24 章を参照します。`<ip>` は `client/src/server/clientIp/trustedClientIp.ts` の `clientIpFromRequest` が、次の設定に従って取り出します。
+- **`TRUSTED_IP_HEADER` が未設定なら、どの転送ヘッダーも信頼せず、全員が `unknown` の 1 つの枠を共有します。** ローカルの単一利用者では問題になりませんが、公開すると 1 人の連打で全員が 429 になります。**公開するときは必ず設定します。** 未設定だと、CSP 違反の受信 API（24 章）の IP ごとの枠（1 分 60 回）も全員で共有し、報告が落ちることがあります。報告をもとに強制を判断する前に、本番の設定を確かめます。
 - ヘッダーを信頼してよいのは、アプリ（`next start` のポート）へ直接つなげず、そのヘッダーを付ける（上書きする）プロキシだけを通る経路にしたときだけです。直接つなげる経路があると、クライアントがヘッダーを付けて IP を偽装できます。
 - 設定値の規則:
   - `TRUSTED_IP_HEADER`: `cf-connecting-ip`・`x-real-ip`・`x-forwarded-for` のどれか（前後の空白を除き、大文字小文字は問いません）。空・空白だけは未設定と同じです。それ以外の値は、どのヘッダーも信頼しない扱い（全員が `unknown`）になります。
@@ -1541,3 +1542,36 @@ POST /api/stt/transcribe
 - `client/src/app/api/stt/status/route.ts`・`transcribe/route.ts`
 - `client/src/services/stt/sttClient.ts`
 - `client/src/domain/voice/serverSttSession.ts`・`voiceInputAvailability.ts`
+
+## 24. CSP 違反の受信 API（`POST /api/csp-report`）
+
+`Content-Security-Policy-Report-Only` の `report-uri` の受信先です（かんばん #119）。認証はありません。報告は保存せず、サーバーのログに 1 行だけ残します。
+
+### 24.1 処理の順
+
+1. レート制限: IP ごとに 1 分 60 回、続けて全体で 1 分 300 回（IP は 7.3 節の設定で取り出す。IP ごとの判定で拒否したリクエストは全体の枠を消費しない。リミッタはプロセス内なので、複数インスタンスでは上限が台数分になる）。超過は 429。`TRUSTED_IP_HEADER` が未設定なら、全員が IP ごとの 1 分 60 回の枠を共有するので、報告をもとに強制を判断する前に本番の設定を確かめる。
+2. `Content-Type`（パラメータを除き、小文字で比較）が `application/csp-report` でなければ 415（`application/reports+json` も 415）。
+3. 本文は 16 KiB まで（`Content-Length` の申告と実際の読み取りの両方で判定）。超過は 413、読み取りの失敗は 400。
+4. JSON として読めない、または `{ "csp-report": { ... } }` の形でなければ 400。
+5. 成功は 204。どの応答にも本文はありません。
+
+### 24.2 ログ
+
+`[csp-report] {"directive":"connect-src","document":"/share/[token]","blocked":"https://example.com","line":3,"disposition":"report"}` の形の `console.warn` 1 行です。出すのは次の項目だけで、受け取った本文、`referrer`、`script-sample`、`original-policy`、クライアント IP、例外の文言は出しません。
+
+| 項目 | 内容 |
+|---|---|
+| `directive` | `effective-directive`（無ければ `violated-directive` の最初の語）。CSP のディレクティブ名の許可リストに無ければ `other` |
+| `document` | `/`・`/help`・`/auth/error`・`/share/[token]`・`/collab/[token]`。それ以外は `other`。クエリとフラグメントは捨てる |
+| `blocked` | `inline`・`eval`・`wasm-eval`・`data`・`blob`、または `http`・`https`・`ws`・`wss` の origin（200 文字まで）。それ以外は `other` |
+| `source` | `source-file` が `document-uri` と同じ origin の `/_next/static/` で、パスにパーセントエンコードした `/`・`\`・`%`（`%2F`・`%5C`・`%25`）が無いときだけ、そのパス（200 文字まで） |
+| `line` | `line-number` が 0 以上の安全な整数（`Number.isSafeInteger`）のときだけ |
+| `disposition` | `report` か `enforce` のときだけ |
+
+誰でも送れる API なので、ログは参考情報として扱います。ポリシーを緩める根拠にするときは、手元で再現します。
+
+### 24.3 関連ソース
+
+- `client/src/proxy.ts`・`client/src/config/contentSecurityPolicy.ts`
+- `client/src/app/api/csp-report/route.ts`
+- `client/src/server/csp/handleCspReport.ts`・`redactCspReport.ts`
