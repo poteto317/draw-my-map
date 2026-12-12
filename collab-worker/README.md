@@ -14,16 +14,16 @@ Phase 39 共同編集用 Cloudflare Worker + Durable Object。
 
 | 名前 | 用途 |
 |------|------|
-| `TICKET_SECRET` | Next の `CF_COLLAB_TICKET_SECRET` と同一の専用の秘密（`AUTH_SECRET` と同じ値にしない） |
-| `SERVICE_SECRET` | Next の `CF_COLLAB_SERVICE_SECRET` と同一 |
+| `TICKET_SECRET` | Next の `CF_COLLAB_TICKET_SECRET` と同一の専用の秘密（`AUTH_SECRET` と同じ値にしない）。**32 文字以上** |
+| `SERVICE_SECRET` | Next の `CF_COLLAB_SERVICE_SECRET` と同一。**32 文字以上** |
 | `ARTIFACT_EVACUATE_URL` | 任意。全員切断 TTL（5 分）後の成果物 POST 先 |
 | `PARTICIPANT_DROP_URL` | 任意。grace 脱落時の参加者削除 POST 先（`/api/collab/drop-participant`） |
 
-秘密は十分に長いランダムな値にする（例: `openssl rand -base64 32`）。`TICKET_SECRET` または `SERVICE_SECRET` が未設定・空・空白だけのとき、Worker は fail-closed で動く。
+秘密は 32 文字以上（前後の空白を除いた長さ）にし、`openssl rand -base64 32`（44 文字）で作ることを推奨する。2 つの秘密は別の値にする。`TICKET_SECRET` または `SERVICE_SECRET` が未設定・空・空白だけ、または 32 文字未満のとき、Worker は fail-closed で動く（短い場合も同じ。応答は未設定と同じで、ログだけ理由を分ける。値と長さはログに出さない）。本番の秘密の確認・更新の手順は `docs/setup/share-setup.md` の 4.4 節「共同編集の秘密の最小長と更新手順」を見る。
 
-- 管理 API（`/rooms/...`）は 401 を返し、ログに `service-secret-missing` を出す。
-- WebSocket 認証は `4401` で閉じ、ログに `ws-auth-failed reason=ticket-secret-missing` を出す。
-- TTL 退避と参加者削除は、送信先（`ARTIFACT_EVACUATE_URL`・`PARTICIPANT_DROP_URL`）を設定しているとき、Next へ送らず、ログに `service-secret-missing` を出す（退避は DO の storage に残すが、取り出す API は無い）。
+- 管理 API（`/rooms/...`）は 401 を返し、ログに `service-secret-missing`（未設定・空）または `service-secret-too-short`（32 文字未満）を出す。
+- WebSocket 認証は `4401` で閉じ、ログに `ws-auth-failed reason=ticket-secret-missing` または `ws-auth-failed reason=ticket-secret-too-short` を出す。
+- TTL 退避と参加者削除は、送信先（`ARTIFACT_EVACUATE_URL`・`PARTICIPANT_DROP_URL`）を設定しているとき、Next へ送らず、ログに `service-secret-missing`（短いときは `service-secret-too-short`）を出す（退避は DO の storage に残すが、取り出す API は無い）。
 
 ```bash
 npx wrangler secret put TICKET_SECRET
