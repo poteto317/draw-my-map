@@ -256,8 +256,10 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 
    | Worker 秘密 | Next（`.env.local`） | 意味 |
    |-------------|----------------------|------|
-   | `TICKET_SECRET` | `CF_COLLAB_TICKET_SECRET` | 参加チケットの署名・検証。**両方で同じ値** |
-   | `SERVICE_SECRET` | `CF_COLLAB_SERVICE_SECRET` | Next → Worker 管理 API（seed／export／connections）の共有秘密。**両方で同じ値** |
+   | `TICKET_SECRET` | `CF_COLLAB_TICKET_SECRET` | 参加チケットの署名・検証。**両方で同じ値・32 文字以上** |
+   | `SERVICE_SECRET` | `CF_COLLAB_SERVICE_SECRET` | Next → Worker 管理 API（seed／export／connections）の共有秘密。**両方で同じ値・32 文字以上** |
+
+   秘密は `openssl rand -base64 32`（44 文字。`-hex 32` は 64 文字）で作る。前後の空白を除いた長さが 32 文字未満だと、Worker も Next も、その秘密を未設定と同じに扱って共同編集を止める（短い秘密を受け入れる経路は無い）。2 つの秘密は別の値にし、`AUTH_SECRET`・`CF_SHARE_TOKEN_SECRET` とも別にする。値の前後に改行や空白を入れない。文字種・エントロピーの検査はしないので、人が選んだ弱い 32 文字は防げない。
 
    ```bash
    npx wrangler secret put TICKET_SECRET
@@ -273,7 +275,7 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
    | `ARTIFACT_EVACUATE_URL` | `https://<app>/api/collab/evacuate` | TTL 退避 POST 先。`Authorization: Bearer SERVICE_SECRET` と `x-collab-session-id`。空 body は拒否（空文書で上書きしない） |
    | `PARTICIPANT_DROP_URL` | `https://<app>/api/collab/drop-participant` | 再接続猶予（120 秒）脱落時の D1 参加者削除。`Authorization: Bearer SERVICE_SECRET` と `x-collab-session-id` / `x-collab-user-id`。クライアント `leave` に依存しない |
 
-   `CF_COLLAB_TICKET_SECRET`・`CF_SHARE_TOKEN_SECRET` が空のときに `AUTH_SECRET` を使うのは、`NODE_ENV` が `development` か `test` のとき（ローカル開発とテスト）だけ。本番では両方を必ず設定し、本番のホストで `NODE_ENV` を `development`・`test` にしない（フォールバックが効いてしまう）。未設定なら共有 API・共同編集 API は 503（`not-configured`）になる。Worker の `TICKET_SECRET` は `CF_COLLAB_TICKET_SECRET` と同一値にし、`AUTH_SECRET` と同じ値にしない。
+   `CF_COLLAB_TICKET_SECRET`・`CF_SHARE_TOKEN_SECRET` が空のときに `AUTH_SECRET` を使うのは、`NODE_ENV` が `development` か `test` のとき（ローカル開発とテスト）だけ。本番では両方を必ず設定し、本番のホストで `NODE_ENV` を `development`・`test` にしない（フォールバックが効いてしまう）。未設定なら共有 API・共同編集 API は 503（`not-configured`）になる。Worker の `TICKET_SECRET` は `CF_COLLAB_TICKET_SECRET` と同一値にし、`AUTH_SECRET` と同じ値にしない。`AUTH_SECRET` へフォールバックした値にも、共同編集では 32 文字以上の最小長を課す（`NODE_ENV` で緩めない）。開発で `AUTH_SECRET` が 32 文字未満だと共同編集 API は 503 になり、Next のログに `collab-secret-too-short AUTH_SECRET` が 1 回出る。`CF_COLLAB_TICKET_SECRET` が短いまま設定されているときは `AUTH_SECRET` へは倒れず、ログの名前は `CF_COLLAB_TICKET_SECRET`。
 
    **移行の注意**（本番でフォールバックに頼っていた場合）
 
@@ -281,6 +283,48 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
      - 新しいランダムな値にすると、既存の閲覧リンク（トークンの keyed hash を D1 に保存している）は無効になる。既存のリンクを残したい場合は、暫定として、いったん今の `AUTH_SECRET` と同じ値を `CF_SHARE_TOKEN_SECRET` に設定し、後で必ず別のランダムな値へ変えてリンクを発行し直す（同じ値のままにしない）。どちらにするかは運用者が決める。
    - `CF_COLLAB_TICKET_SECRET` を設定していなかった場合、共同編集 API が 503 になる。共同編集は共有の設定（`CF_SHARE_TOKEN_SECRET` を含む）も必要なので、上の共有の移行も済ませる。新しいランダムな値を `CF_COLLAB_TICKET_SECRET` と Worker の `TICKET_SECRET` の両方に設定する。参加チケットは短命なので、値を変えても既存のデータには影響しない（接続中の参加者は再接続でチケットを取り直す）。Worker の `TICKET_SECRET` に `AUTH_SECRET` と同じ値を置いていた場合は、必ず新しい値へ変える。
    - 専用の秘密を設定してもデプロイ後に共有 API・共同編集 API が 503 のままなら、秘密が実行環境に届いているか、ほかの必須の env（`CF_SHARE_*`・`CF_COLLAB_WS_ORIGIN`）が揃っているかを確かめる。`NODE_ENV` が `development`・`test` 以外なら `AUTH_SECRET` へは倒れないので、専用の秘密が届いていなければ 503 になる。
+
+#### 共同編集の秘密の最小長と更新手順（#118）
+
+共同編集の共有秘密 2 組（`TICKET_SECRET`／`CF_COLLAB_TICKET_SECRET`、`SERVICE_SECRET`／`CF_COLLAB_SERVICE_SECRET`）は、前後の空白を除いて 32 文字以上でなければ使えない。短い秘密は未設定と同じに扱われ、共同編集が止まる（Worker は管理 API が 401・WebSocket が 4401、Next は共同編集 API が 503 `not-configured`）。**このルールを入れたコードは、運用者が本番の秘密を確認（または再生成）するまで、マージ・デプロイしない。**
+
+秘密の値は、リポジトリ・ログ・チャット・画面共有に出さない。長さの確認も、値を表示せず長さだけを表示する。
+
+**事前確認**
+
+1. **今の長さを確かめる（できる範囲で）**。Worker の秘密は読み出せない（`npx wrangler secret list` は名前だけ）。Next の env は、ホスティング先の画面か、実行環境のシェルで `printf %s "$CF_COLLAB_TICKET_SECRET" | wc -c`（長さだけ）で確かめる。ホスティング先と方法はリポジトリからは分からないので、運用者が決める。Worker 側の長さは確かめられないので、**確認できなければ再生成する**。
+
+**更新**（手順 2〜6）
+
+2. **再生成する場合**。ペアごとに新しい値を 1 つ作り、**両側に同じ値**を入れる。チケット用と管理 API 用で別々に 1 回ずつ実行する。
+
+   ```bash
+   openssl rand -base64 32
+   ```
+
+   値の前後に改行や空白を入れない（貼り付けの末尾の改行に注意。Next と Worker で値が食い違う原因になる）。
+3. **更新の順序**。ペアごとに、先に Next 側の新しい値を準備し（ホスティング先に設定する。反映の仕方は運用者が確認する）、次に Worker の秘密を更新し、すぐに Next を反映する。先にチケット、次に管理 API の順にする。**管理 API の秘密は、共同編集の参加者がいない時間帯に更新する**（手順 4 の退避の損失を避けるため）。
+
+   ```bash
+   cd collab-worker
+   npx wrangler secret put TICKET_SECRET     # プロンプトに新しい値を貼る
+   npx wrangler secret put SERVICE_SECRET
+   ```
+
+4. **食い違いの間に起きること**。
+   - チケット: Next が発行した参加チケットを Worker が拒否し、新しい接続・再接続が 4401 で閉じる（チケットの有効期限は 60 秒）。すでに認証済みの接続には影響しない。両側が揃った後は、クライアントの再接続で回復する。
+   - 管理 API: Next → Worker の seed・export・connections・destroy が 401 で失敗する（共同編集の開始・終了が失敗する）。Worker → Next の参加者削除も 401 で失敗する。
+   - **TTL 退避は、食い違いの間は編集が失われる**。Worker の `SERVICE_SECRET` が使える（32 文字以上）ときは、Worker が Next へ送る。食い違った Bearer に Next は 401 を返し、Worker は `evacuate-failed` をログに出すだけで、何も保存せず、再試行もせずにルームを破棄する。退避は、最後の接続が閉じてから 5 分後に、操作と関係なく自動で動く。
+   - 緩和: 管理 API の秘密は参加者がいない時間帯に更新し、食い違いの時間を最短にする。参加者がいないことを確実に保証する手段は無い（事前の周知、利用の少ない時間帯、`wrangler tail` での接続の確認）。
+5. **新しいコードのデプロイは、両側が 32 文字以上になってから**行う。(a) 両側の秘密を更新して反映、(b) 共同編集が動くことを確認（セッションの作成・参加・退避）、(c) Worker を `npm run deploy`、Next をホスティング先の手順でデプロイ、(d) もう一度確認。先に新しいコードを出すと、短い秘密のままの側で共同編集が止まる。Worker が短い `SERVICE_SECRET` のまま新しいコードになると、TTL 退避は Durable Object の storage にしか保存されず（取り出す API は無い）、編集が失われる。
+6. **確認**。Worker の WebSocket が 4401 になっていない、Next の `/api/collab/*` が 503 になっていない、Worker のログに `service-secret-too-short`・`ticket-secret-too-short` が出ていない。Next のログに `collab-secret-too-short <変数名>` が出ていない。これらが確認できたら、運用者が下書きの Pull Request を解除してマージし、かんばんのカードの完了を判断する。
+
+**障害時の復旧**
+
+7. **本番が短い秘密のままデプロイされてしまった場合**。手がかりは、Worker のログの `service-secret-too-short`・`ticket-secret-too-short`、Next の `collab-secret-too-short <変数名>`、共同編集 API の 503、Worker の 401・4401。復旧は 2 つの経路がある。
+   - 経路 A（秘密を直す）: 両側に 32 文字以上の新しい値を入れる（ペアごとに同じ値。手順 2・3）。
+   - 経路 B（コードを戻す）: Worker は `cd collab-worker && npx wrangler rollback`。Next は前のビルドを再デプロイする（ホスティング先は運用者が確認する）。
+   - 急ぐなら、先に Worker のコードを戻して止血してから、経路 A で秘密を直し、新しいコードを出し直す。急がないなら経路 A だけでよい。どちらも両側を同じ値にする。
 
 ### 4.5 既存／新規 D1 への索引追加（#116）
 
@@ -418,10 +462,10 @@ CREATE も `--command` で 1 文ずつ。`collab-worker/wrangler.toml` は共有
 
    | 変数 | 意味 |
    |------|------|
-   | `CF_COLLAB_TICKET_SECRET` | 参加チケット署名。**本番では必須**（空のとき `AUTH_SECRET` を使うのは開発とテストだけ）。Worker の `TICKET_SECRET` と同一 |
+   | `CF_COLLAB_TICKET_SECRET` | 参加チケット署名。**本番では必須**（空のとき `AUTH_SECRET` を使うのは開発とテストだけ）。Worker の `TICKET_SECRET` と同一。**32 文字以上**（短いと未設定と同じ。詳細は 4.4 節） |
    | `CF_COLLAB_WS_ORIGIN` | 発行する `wsUrl` の origin 正本（`x-forwarded-host` は使わない） |
    | `CF_COLLAB_DO_BINDING` | Durable Object バインディング名（Worker の `COLLAB_ROOM` と揃える） |
-   | `CF_COLLAB_SERVICE_SECRET` | Next → collab-worker 管理 API 用。Worker の `SERVICE_SECRET` と同一 |
+   | `CF_COLLAB_SERVICE_SECRET` | Next → collab-worker 管理 API 用。Worker の `SERVICE_SECRET` と同一。**32 文字以上**（短いと未設定と同じ。詳細は 4.4 節） |
 
 6. 公開するときは、`TRUSTED_IP_HEADER`（`x-forwarded-for` にするときは必要に応じて `TRUSTED_PROXY_HOPS` も）を入れます（名前の見本は `client/.env.example`）。ローカルでは空のままでかまいません（全員が 1 つのレート制限の枠を共有します）。値は経路によって違うので、`docs/specifications/api.md` の 7.3 節の表を見て決めます。
 

@@ -3854,7 +3854,7 @@ awareness で `{ userId, displayName, color, selectedNodeIds, viewportCenter }` 
 | GET | `/api/collab/sessions/:id` | 所有者または参加者 | それ以外は 404。成否とも `Cache-Control: private, no-store` |
 | WS | Durable Object（ticket 検証後） | 短命チケット | Yjs 同期・awareness |
 
-`POST /api/share/maps/:id/links` で `permission=edit` を発行できる（要ログイン。URL は `/collab/[token]`）。チケット署名鍵・`SERVICE_SECRET` は Next と `collab-worker/` で共有する（[share-setup.md](../setup/share-setup.md) の共同編集節）。
+`POST /api/share/maps/:id/links` で `permission=edit` を発行できる（要ログイン。URL は `/collab/[token]`）。チケット署名鍵・`SERVICE_SECRET` は Next と `collab-worker/` で共有する（[share-setup.md](../setup/share-setup.md) の共同編集節）。共有秘密は前後の空白を除いて 32 文字以上でなければ使えず、短いときは未設定と同じに扱って共同編集を止める（fail-closed。応答では区別しない）。
 
 ### 41.4 非目標
 
