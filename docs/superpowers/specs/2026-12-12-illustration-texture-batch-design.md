@@ -69,10 +69,10 @@
 ## テスト方針
 
 - 既存の `client/src/components/map/__tests__/useIllustrationTextures.test.tsx` の流儀を保つ: `loadIllustrationTexture` を `jest.mock` し、`createDeferred` で完了の順序を制御し、`renderHook` で戻り値を見る。
-- **フレームの扱い（要件）**: `useIllustrationTextures.test.tsx` の中に、ローカルのテスト用ヘルパーを 1 つだけ置く。`window.requestAnimationFrame` / `cancelAnimationFrame` を、コールバックを `Map<number, FrameRequestCallback>` に溜めるキューに差し替え（`jest.fn` で包み、呼び出し回数を見られるようにする。手法は `__tests__/useMapVisibilityTransition.test.tsx:36-50` と同じ `Object.defineProperty`）、`beforeEach` で取り付け、`afterEach` で元の値に戻す。`flushFrames()` は、溜まったコールバックを `act` の中で順に実行し、キューを空にする（実行中に新しく要求されたものは、次の `flushFrames()` に回す）。ヘルパーは共有モジュールにしない（このフックのテストだけが使う）。
+- **フレームの扱い（要件）**: `useIllustrationTextures.test.tsx` の中に、フレームのキュー用のローカルなテスト用ヘルパー（`installFrameQueue` / `flushFrames`）を置く。ほかの補助（`settleLoads`・`renderTexturesProbe` など）も、このファイル内に置く。`window.requestAnimationFrame` / `cancelAnimationFrame` を、コールバックを `Map<number, FrameRequestCallback>` に溜めるキューに差し替え（`jest.fn` で包み、呼び出し回数を見られるようにする。手法は `__tests__/useMapVisibilityTransition.test.tsx:36-50` と同じ `Object.defineProperty`）、`beforeEach` で取り付け、`afterEach` で元の値に戻す。`flushFrames()` は、溜まったコールバックを `act` の中で順に実行し、キューを空にする（実行中に新しく要求されたものは、次の `flushFrames()` に回す）。ヘルパーは共有モジュールにしない（このフックのテストだけが使う）。
 - **偽タイマーは使わない**: 既存のテストファイルは `jest.useFakeTimers` を使っていない（確認済み）。Promise の解決と混ざるので、今回も足さない。
 - **更新回数の数え方（1 つの方法に統一）**: 「戻り値の Map の同一性が変わった回数」だけで数える。小さなプローブ（`renderHook` のコールバックの中で、戻り値の参照が前回と違えば `Set<ReadonlyMap>` または配列に記録する）で、異なる Map の参照の数を集める。レンダリング回数のカウンターや `setLoaded` の呼び出し回数は使わない。初期値の `NO_TEXTURES`（空の Map）も 1 つの参照として数えるが、期待値は「初期の参照を除いた変化の回数」で書く。
-- **既存テストの変更（`waitFor` の扱い）**: 以前の想定（「jsdom の既定の rAF は非同期なので、`waitFor` は通る」）は取り下げる。実装後は、テクスチャが戻り値に入るのは、完了に加えて 1 フレームが走った後になる。キューに差し替えると、フレームを実行しない限り `waitFor` は通らない。また、`act(async …)` が終わった直後に戻り値を確認しているテスト（「読み込み中に nodes が変わっても…」「アンマウント後に読み込みが終わったテクスチャは…」の型）は、フレームが走るまで失敗する。そこで、フックのすべての既存テストを、次の形に機械的に直す: 「読み込みを解決する（`await act(async () => {…})`）→ `flushFrames()` → 確認」。`waitFor` は使わない。
+- **既存テストの変更（`waitFor` の扱い）**: 以前の想定（「jsdom の既定の rAF は非同期なので、`waitFor` は通る」）は取り下げる。実装後は、テクスチャが戻り値に入るのは、完了に加えて 1 フレームが走った後になる。キューに差し替えると、フレームを実行しない限り `waitFor` は通らない。また、`act(async …)` が終わった直後に戻り値を確認しているテスト（「読み込み中に nodes が変わっても…」「アンマウント後に読み込みが終わったテクスチャは…」の型）は、フレームが走るまで失敗する。そこで、待ちが必要な既存テスト 7 件を、次の形に機械的に直す（直さない 4 件は確認項目 8 を参照）: 「読み込みを解決する（`await act(async () => {…})`）→ `flushFrames()` → 確認」。`waitFor` は使わない。
 - 確認する項目:
   1. 同じフレームの前に 3 枚が完了 → フレームを実行して、戻り値の Map の同一性が 1 回だけ変わり、3 件を含む。フレームの要求は 1 回だけ（要件 1・2）。
   2. 1 枚が完了 → フレーム実行 → もう 1 枚が完了 → フレーム実行、で同一性の変化が 2 回（要件 3）。
