@@ -9,7 +9,7 @@ export type HeaderRule = { source: string; headers: HeaderEntry[] };
 export const SECURITY_HEADERS: ReadonlyArray<HeaderEntry> = [
   // 古いブラウザは frame-ancestors を解釈しないため、X-Frame-Options と併記する
   { key: "X-Frame-Options", value: "DENY" },
-  // CSP は frame-ancestors だけ。script/style を制限する完全な CSP はカード #119 で扱う
+  // 強制する CSP は frame-ancestors だけ。script/style などを制限する CSP は src/proxy.ts が Report-Only で付ける（強制はしていない）
   { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   // マイクは音声入力だけで使う
