@@ -291,7 +291,7 @@ client/src/
     - `useResettingMapReplacement.ts`: マップ置換時に `resetRevision` をインクリメントし、ステージ・コンテキストメニュー・解像度フィルタを同期リセットするフック（イラスト生成は `documentRevision` で失効する）。
   - **マップステージ制御フック (`src/components/map/use*.ts` 25 ファイル + `pixi/usePixiApplication.ts`)**:
     - `pixi/usePixiApplication.ts`: Pixi.js `Application` の非同期初期化・リサイズ追従・アンマウント時破棄。
-    - `useRenderedMapScene.ts`, `useIllustrationTextures.ts`, `useMapVisibilityTransition.ts`: React 状態から Pixi シーンへの差分描画同期、`PixiRuntime` ごとのイラスト `Texture` セッションキャッシュと `destroy(true)` 解放、160ms フェード Tween 調停。
+    - `useRenderedMapScene.ts`, `useIllustrationTextures.ts`, `useMapVisibilityTransition.ts`: React 状態から Pixi シーンへの差分描画同期、`PixiRuntime` ごとのイラスト `Texture` セッションキャッシュと `destroy(true)` 解放（読み込みの完了は `requestAnimationFrame`（`createBrowserFrameScheduler`）の 1 フレームに束ねて 1 回の state 更新にする。runtime の変更・アンマウントでは、保留中のフレームをキャンセルし、反映前のテクスチャも破棄する）、160ms フェード Tween 調停。
     - `useMapViewport.ts`, `useViewportScaleNotification.ts`, `useMapWheelZoom.ts`, `useMapViewportShortcut.ts`: ビューポート状態管理、親への `scale` 変更通知、ホイールズーム登録、`F` キー中央フォーカスショートカット。`useMapViewport` の `panBy`・`zoomAt`・`focusNode` は、同期 Ref の最新の値から次の viewport を計算し（`updateViewport`）、計算関数が同じ参照を返した（不正な入力・変化なし）ときは state を更新しない。
     - `useMapStageInteractions.ts`, `useStageInteractionValues.ts`: ステージポインタイベントのバインディングと最新 Props/State Ref の同期（`layoutModeRef`・`onReorderSiblingRef` を含む）。並べ替えのドラッグのプレビュー（`siblingReorderPreview`）を状態に持って描画へ渡し、並べ替えのドラッグ中かを返す `isSiblingReorderActive` を公開する。
     - `useNodeEditing.ts`, `useNodeKeyboardShortcuts.ts`: インラインラベル編集状態（開始・確定・キャンセル）と、`Tab` / `Enter` / `Delete` / `Backspace` キーボードショートカット（`Alt` を含む `Enter` は兄弟を足さず `preventDefault()` もしない。親の挿入の判定に任せる。`Ctrl`・`Cmd`・`Shift` だけとの `Enter` は変えない）。
@@ -657,6 +657,7 @@ graph TD
   - ノードとエッジは `retainedLayer` 経由の保持レイヤー（`createRetainedMapNodes` / `createRetainedMapEdges`）が扱います。キーごとに描画の入力値を比べ、変わらない表示物はそのまま残し（ノードの座標だけの変更は `position` の更新のみ）、変わったものだけを作り直し、消えたものは destroy します。可視性ターゲットは構成が変わらない間は同じ Map を返します。
   - 関連線・グループ・在席マーカーなどの補助レイヤーは、それぞれの入力が変わったときだけ描き直します。マーキーは専用の `Graphics` を 1 つ再利用し、矩形が変わったときだけ `clear` して描き直します。
   - 単なる**パンやズーム（ビューポート変化）**の際は、ノードの再構築は行わず、既存の `worldContainer` の `position` と `scale` のみを `applyViewportTransform` で更新します。これにより、ズームやパンの操作中に不要なオブジェクト再生成が一切発生しません。
+  - イラストの `Texture` を持つノードの描画入力には、自身のテクスチャ（`textures.get(node.illustration)` の値）が入ります。テクスチャの Map の同一性が変わるとシーンの effect が再実行され、ノードごとの描画入力が比較されます。作り直されるのは、自身のテクスチャが新しく届いて値が変わったノードだけで、ほかのノードの Container は再利用されます。Map の同一性が変わるのは、完了を束ねたフレーム（`useIllustrationTextures` の `requestAnimationFrame` 1 回）ごとで、完了した画像 1 枚ごとではありません。
 
 ---
 
