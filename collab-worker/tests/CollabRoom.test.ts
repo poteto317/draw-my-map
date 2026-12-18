@@ -1349,6 +1349,17 @@ describe("CollabRoom の 1 通の中の数", () => {
     expectNotRejected(sender);
   }, 60_000);
 
+  it("バイト上限内でも値の個数が多すぎる終了 update は 413 で拒否し文書を保つ", async () => {
+    const { admin } = createRoom();
+    await expect(admin("seed", "POST", makeUpdate("original"))).resolves.toMatchObject({ status: 204 });
+    const before = await exportBytes(admin);
+    const update = zerosUpdate(COLLAB_MAX_STRUCT_VALUES);
+    expect(update.byteLength).toBeLessThanOrEqual(COLLAB_MAX_MESSAGE_BYTES);
+
+    await expect(admin("export", "POST", update)).resolves.toMatchObject({ status: 413 });
+    expect(await exportBytes(admin)).toEqual(before);
+  }, 60_000);
+
   it("1 通の中の数が上限を超える seed は適用せずに 413 を返す", async () => {
     const { admin } = createRoom();
 
