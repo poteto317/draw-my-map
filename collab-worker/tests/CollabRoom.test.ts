@@ -47,6 +47,7 @@ class TestSocket extends EventTarget {
   readonly accept = jest.fn();
   readonly send = jest.fn<(data: Uint8Array) => void>();
   readonly close = jest.fn<(code: number, reason: string) => void>();
+  credential?: { userId: string; ticket: string };
   private onAuthResult?: () => void;
 
   constructor() {
@@ -63,7 +64,7 @@ class TestSocket extends EventTarget {
     userId: string,
     options: { linkId?: string; sessionId?: string; binary?: boolean; failSend?: boolean; secret?: string } = {},
   ) {
-    const ticket = await issueCollabTicket(
+    const ticket = this.credential?.userId === userId ? this.credential.ticket : await issueCollabTicket(
       { sessionId: options.sessionId ?? "map", userId, linkId: options.linkId ?? null },
       options.secret ?? TICKET_SECRET,
     );
@@ -108,7 +109,18 @@ class UpgradeResponse extends NativeResponse {
 }
 
 function createRoom(options: Partial<CollabEnv> = {}, data = new Map<string, unknown>()) {
+  let queue = Promise.resolve();
   const storage = {
+    transaction: jest.fn<(callback: (txn: unknown) => Promise<boolean>) => Promise<boolean>>()
+      .mockImplementation(callback => {
+        const result = queue.then(() => callback({
+          list: async ({ prefix }: { prefix: string }) => new Map([...data].filter(([key]) => key.startsWith(prefix))),
+          delete: async (keys: string[]) => keys.forEach(key => data.delete(key)),
+          put: async (key: string, value: number) => data.set(key, value),
+        }));
+        queue = result.then(() => {}, () => {});
+        return result;
+      }),
     get: async (key: string) => data.get(key),
     setAlarm: jest.fn<(deadline: number) => Promise<void>>().mockResolvedValue(),
     deleteAlarm: jest.fn<() => Promise<void>>().mockResolvedValue(),
@@ -137,21 +149,26 @@ function createRoom(options: Partial<CollabEnv> = {}, data = new Map<string, unk
     });
   }
 
+  function upgrade(ticket: string) {
+    return request("/collab/map", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": `dmm-v1, ticket.${ticket}` } });
+  }
+
   async function open(userId = "editor", opts: NonNullable<Parameters<TestSocket["authenticate"]>[1]> & { ticket?: string } = {}) {
     const ticket = opts.ticket ?? await issueCollabTicket(
       { sessionId: opts.sessionId ?? "map", userId, linkId: opts.linkId ?? null },
       opts.secret ?? TICKET_SECRET,
     );
-    const response = await request("/collab/map", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": `dmm-v1, ticket.${ticket}` } });
+    const response = await upgrade(ticket);
     expect(response.status).toBe(101);
     expect(response.headers.get("Sec-WebSocket-Protocol")).toBe("dmm-v1");
     expect(response.webSocket).toBeInstanceOf(TestSocket);
     const server = sockets.at(-1)!;
     expect(server.accept).toHaveBeenCalledTimes(1);
+    server.credential = { userId, ticket };
     return server;
   }
 
-  return { room, storage, request, admin, open };
+  return { room, storage, request, admin, open, upgrade };
 }
 
 function makeUpdate(value: string) {
@@ -324,25 +341,15 @@ describe("CollabRoom の WebSocket", () => {
     expect(invalid.close).toHaveBeenCalledWith(4401, "unauthorized");
     invalid.dispatchEvent(new Event("error"));
 
-    const wrongSession = await open("editor", { sessionId: "other" });
-    await wrongSession.authenticate("editor", { sessionId: "other" });
-    expect(wrongSession.close).toHaveBeenCalledWith(4401, "unauthorized");
-    expect(wrongSession.send).not.toHaveBeenCalled();
-
+    const { upgrade } = createRoom();
     const claims = { sessionId: "map", userId: "editor", linkId: null };
     const rejectedTickets = [
+      await issueCollabTicket({ ...claims, sessionId: "other" }, TICKET_SECRET),
       await issueCollabTicket(claims, "wrong-signing-key"),
       await issueCollabTicket({ ...claims, exp: 1 }, TICKET_SECRET),
     ];
     for (const ticket of rejectedTickets) {
-      const socket = await open("", { ticket });
-      const rejected = new Promise<void>((resolve) => {
-        socket.close.mockImplementationOnce(() => resolve());
-      });
-      socket.message(`ticket:${ticket}`);
-      await rejected;
-      expect(socket.close).toHaveBeenCalledWith(4401, "unauthorized");
-      expect(socket.send).not.toHaveBeenCalled();
+      expect((await upgrade(ticket)).status).toBe(401);
     }
 
     jest.advanceTimersByTime(COLLAB_WS_AUTH_TIMEOUT_MS);
@@ -665,21 +672,12 @@ describe("CollabRoom の秘密が使えないとき", () => {
     }
   });
 
-  it.each(unusableSecrets)("TICKET_SECRET=%p では WS 認証を 4401 で閉じる", async (secret) => {
-    const { open } = createRoom({ TICKET_SECRET: secret });
+  it.each(unusableSecrets)("TICKET_SECRET=%p では Upgrade を 401 で拒否する", async (secret) => {
+    const { upgrade } = createRoom({ TICKET_SECRET: secret });
     // 空白だけの秘密は同じ値で署名したチケットでも通さない（他は別の秘密で署名）
     const signingSecret = secret === "   " ? secret : "other-secret";
     const ticket = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, signingSecret);
-    const socket = await open("", { ticket });
-    const rejected = new Promise<void>((resolve) => {
-      socket.close.mockImplementationOnce(() => resolve());
-    });
-    socket.message(`ticket:${ticket}`);
-    await rejected;
-    expect(socket.close).toHaveBeenCalledWith(4401, "unauthorized");
-    expect(socket.send).not.toHaveBeenCalled();
-    expect(console.log).toHaveBeenCalledWith("ws-auth-failed reason=ticket-secret-missing");
-    expect(console.log).not.toHaveBeenCalledWith("ws-auth-failed reason=invalid-ticket");
+    expect((await upgrade(ticket)).status).toBe(401);
   });
 
   it.each(unusableSecrets)("SERVICE_SECRET=%p では参加者削除を送らない", async (secret) => {
@@ -803,16 +801,10 @@ describe("CollabRoom の秘密が短いとき（最小長 32 文字）", () => {
     expectNoSecretInLogs(SHORT);
   });
 
-  it("TICKET_SECRET が 31 文字なら同じ値で署名したチケットでも 4401（32 文字なら認証できる）", async () => {
+  it("TICKET_SECRET が 31 文字なら同じ値で署名したチケットでも 401（32 文字なら認証できる）", async () => {
     const short = createRoom({ TICKET_SECRET: SHORT });
-    const shortSocket = await short.open("editor", { secret: SHORT });
-    jest.mocked(console.log).mockClear();
-    await shortSocket.authenticate("editor", { secret: SHORT });
-    expect(shortSocket.close).toHaveBeenCalledWith(4401, "unauthorized");
-    expect(shortSocket.send).not.toHaveBeenCalled();
-    expect(console.log).toHaveBeenCalledWith("ws-auth-failed reason=ticket-secret-too-short");
-    expect(console.log).not.toHaveBeenCalledWith("ws-auth-failed reason=ticket-secret-missing");
-    expect(console.log).not.toHaveBeenCalledWith("ws-auth-failed reason=invalid-ticket");
+    const ticket = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, SHORT);
+    expect((await short.upgrade(ticket)).status).toBe(401);
     expectNoSecretInLogs(SHORT);
 
     const enough = createRoom({ TICKET_SECRET: ENOUGH });
@@ -1364,8 +1356,8 @@ describe("CollabRoom の 1 通の上限", () => {
   ) {
     const { open, admin } = createRoom();
     const ticket = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, TICKET_SECRET);
-    const paused = pauseNextTicketVerification();
     const socket = await open("", { ticket });
+    const paused = pauseNextTicketVerification();
 
     socket.message(`ticket:${ticket}`);
     await paused.signed;
@@ -1416,9 +1408,9 @@ describe("CollabRoom の 1 通の上限", () => {
   it("同じ接続で正当なチケットを 2 通続けて送っても 1 回だけ登録し、切断後の猶予で枠が空く", async () => {
     const { room, open, admin } = createRoom();
     const first = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, TICKET_SECRET);
-    const second = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, TICKET_SECRET);
-    const paused = pauseNextTicketVerification();
+    const second = first;
     const socket = await open("", { ticket: first });
+    const paused = pauseNextTicketVerification();
     const secondAuthed = new Promise<void>((resolve) => {
       socket.send.mockImplementationOnce(() => resolve());
     });
@@ -2203,9 +2195,10 @@ it("認証待ち8本まで許し、認証・切断・期限切れで枠を一度
   const pending = [];
   for (let i = 0; i < 8; i++) pending.push(await open());
   async function full() {
+    const ticket = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, TICKET_SECRET);
     const count = sockets.length;
     const response = await request("/collab/map", {
-      headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dmm-v1, ticket.a.b" },
+      headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": `dmm-v1, ticket.${ticket}` },
     });
     expect(response.status).toBe(429);
     expect(sockets.length).toBe(count);
@@ -2221,4 +2214,44 @@ it("認証待ち8本まで許し、認証・切断・期限切れで枠を一度
   jest.advanceTimersByTime(COLLAB_WS_AUTH_TIMEOUT_MS);
   for (let i = 0; i < 8; i++) await open();
   await full();
+});
+
+describe("チケットの一回利用", () => {
+  const issue = () => issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, TICKET_SECRET);
+
+  it("同時に一度だけ受理し、初回送信前の切断・再生成後も再利用を拒否する", async () => {
+    const data = new Map<string, unknown>();
+    const { upgrade } = createRoom({}, data);
+    const ticket = await issue();
+    const responses = await Promise.all([upgrade(ticket), upgrade(ticket)]);
+    expect(responses.map(r => r.status).sort()).toEqual([101, 401]);
+    sockets.at(-1)!.dispatchEvent(new Event("close"));
+    expect((await upgrade(ticket)).status).toBe(401);
+    const next = createRoom({}, data);
+    expect((await next.upgrade(ticket)).status).toBe(401);
+    const socket = await next.open();
+    await socket.authenticate("editor");
+    expect(socket.send).toHaveBeenCalled();
+    expect(next.storage.transaction).toHaveBeenCalledTimes(2);
+  });
+
+  it("記録失敗時は受理しない", async () => {
+    const { storage, upgrade } = createRoom();
+    storage.transaction.mockRejectedValueOnce(new Error("failed"));
+    expect((await upgrade(await issue())).status).toBe(503);
+    expect(sockets).toHaveLength(0);
+  });
+
+  it("次回消費時に期限切れの記録を回収する", async () => {
+    const data = new Map<string, unknown>();
+    const { open } = createRoom({}, data);
+    await open();
+    const keys = () => [...data.keys()].filter(k => k.startsWith("used:"));
+    expect(keys()).toHaveLength(1);
+    const [old] = keys();
+    jest.advanceTimersByTime(60000);
+    await open();
+    expect(keys()).toHaveLength(1);
+    expect(data.has(old)).toBe(false);
+  });
 });
