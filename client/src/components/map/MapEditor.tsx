@@ -42,7 +42,7 @@ import { resolveExchangeExportNodes } from "@/domain/exportScope/resolveExchange
 import { resolveExportNodes } from "@/domain/exportScope/resolveExportNodes";
 import { resolveSelectionTargetIds } from "@/domain/exportScope/resolveSelectionTargetIds";
 import { summarizeSelectionImportance } from "@/domain/nodes/selectionImportanceSummary";
-import { buildOutlineRows } from "@/domain/outline/outlineRows";
+import { buildOutlineRows, EMPTY_OUTLINE_ROWS } from "@/domain/outline/outlineRows";
 import { remapClosedForNodeIdMap } from "@/domain/map/relationGroupLifecycle";
 import {
   createMapDocument,
@@ -1590,10 +1590,9 @@ export function MapEditor({
     enabled: editorShortcutsEnabled,
     onOpen: crossMapDialogs.openCrossMapSearch,
   });
-  const outlineModel = useMemo(() => buildOutlineRows(nodes), [nodes]);
-  const exportOutlineModel = useMemo(
-    () => buildOutlineRows(exportDocumentNodes),
-    [exportDocumentNodes],
+  const outlineModel = useMemo(
+    () => viewMode === "outline" ? buildOutlineRows(nodes) : EMPTY_OUTLINE_ROWS,
+    [viewMode, nodes],
   );
   const exchangeClosedNodes = useMemo(
     () => resolveExchangeExportNodes(
@@ -1608,7 +1607,7 @@ export function MapEditor({
     closedNodes: exchangeClosedNodes,
     mapName,
   });
-  const outlineExport = useOutlineExport({ model: exportOutlineModel, mapName });
+  const outlineExport = useOutlineExport({ nodes: exportDocumentNodes, mapName });
   const outlineActions = useOutlineEditorActions({
     nodes, selectedNodeId, documentRevision,
     enabled: (editorShortcutsEnabled || learningActive) && viewMode === "outline",
