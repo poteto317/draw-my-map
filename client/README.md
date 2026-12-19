@@ -188,7 +188,8 @@ client/src/
 ### 3. 公開時の注意
 
 - 本機能は **ローカル開発環境専用** です。認証情報を入れたまま、インターネット上の公開 URL へデプロイしないでください。
-- 現状のイラスト生成 API ルート（`POST /api/illustrations`）には、認証・Origin チェック・レート制限がありません。公開デプロイすると無料枠の消費につながるため、インターネット公開の前にこれらの対策が必須です（詳細はリポジトリ直下の `SECURITY.md` と `docs/specifications/api.md` の第 7 章）。
+- `POST /api/illustrations` は Host、Origin、Sec-Fetch-Site、JSON の Content-Type を確認し、不許可の場合は 403 を返します。既定の許可先は `localhost`・`127.0.0.1`・`[::1]` です。`ILLUSTRATION_ALLOWED_HOSTS` にホスト名をカンマ区切りで追加できます。AI 支援・音声認識の追加設定は引き継ぎません。
+- 利用者認証とレート制限はありません。無料枠を第三者に使われるおそれがあるため、認証情報を設定したまま公開しないでください。（[API 仕様](../docs/specifications/api.md) 第 7 章）
 - Cloudflare アカウントは **Workers Free プラン** を使用してください（Workers Paid プランでは無料枠を超過した分が Neuron 単位で従量課金されます）。
 - ブラウザがリクエストを中断しても、サーバー側の上流 API 呼び出し（翻訳および生成）は即座には中断されず、無料枠を消費する可能性があります。
 

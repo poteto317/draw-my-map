@@ -123,7 +123,13 @@ export interface IllustrationRequestBody {
 
 ### 2.3 バリデーションルール
 
-リクエストはサーバー側で以下の 2 段階の検証が行われます。
+本文の読み取り、Cloudflare の資格情報の確認、翻訳・画像生成に先立ち、次の条件を確認します。満たさない場合は 403 `forbidden` を返します。
+
+- `Host` が存在し、ホスト名が許可リストに含まれること。既定の許可先は `localhost`・`127.0.0.1`・`[::1]` です。`ILLUSTRATION_ALLOWED_HOSTS` にホスト名をカンマ区切りで追加できます。AI 支援・音声認識の追加設定は引き継ぎません。
+- `Origin` がある場合、URL の host がポートを含めて `Host` と一致すること。`Sec-Fetch-Site` がある場合は `same-origin` であること。両方を省略したローカルリクエストも受け付けます。
+- `Content-Type` が `application/json` であること（`charset=utf-8` 付きも可）。
+
+通過後、本文を以下の 2 段階で検証します。
 
 1. **リクエスト構造検証 (`readLabel`)**:
    - リクエストボディが有効な JSON オブジェクト（`Record<string, unknown>`）であること（配列、プリミティブ、null は不可）。
@@ -182,6 +188,7 @@ export interface IllustrationSuccessResponse {
 
 | HTTP ステータス | エラーコード (`error`) | 発生契機 / 詳細 |
 | :--- | :--- | :--- |
+| **`403 Forbidden`** | `"forbidden"` | 送信元または Content-Type が不許可。 |
 | **`400 Bad Request`** | `"invalid-request"` | リクエストボディが不正な JSON、または `label` プロパティが存在しない/文字列型でない。 |
 | **`400 Bad Request`** | `"invalid-label"` | トリム後のラベルが空文字、または最大文字数（200文字）を超過している。 |
 | **`422 Unprocessable Entity`** | `"content-rejected"` | AI モデルの安全フィルター（NSFW フィルター等）により画像生成が拒否された（最大 3 回の試行すべてが失敗）。 |
@@ -205,6 +212,9 @@ sequenceDiagram
     participant CF_Image as Cloudflare FLUX.1 schnell (画像生成)
 
     Client->>Route: POST /api/illustrations { label }
+    break 送信元または Content-Type が不許可
+        Route-->>Client: 403 Forbidden { error: "forbidden" }
+    end
     
     rect rgb(240, 245, 255)
         Note over Route,Validator: 1. リクエスト検証 & 環境設定確認
@@ -402,6 +412,7 @@ export type IllustrationErrorKind =
 
 | エラー種別 (`kind`) | 対応ステータス | UI 表示メッセージ (`describeIllustrationError`) |
 | :--- | :---: | :--- |
+| `forbidden` | 403 | イラスト生成の送信元が許可されていません。アプリを開いたアドレスを確認してください。 |
 | `invalid-label` | 400 | ノードのテキストが空、または長すぎるため、イラストを生成できません。 |
 | `not-configured` | 503 | イラスト生成の設定（Cloudflareの認証情報）が見つかりません。README の手順で設定してください。 |
 | `quota-exceeded` | 429 | 無料の利用上限に達しました（1日の無料枠を使い切ったか、一時的な制限です）。時間をおいて（無料枠は毎日 0:00 UTC にリセット）、再度お試しください。 |
@@ -414,7 +425,7 @@ export type IllustrationErrorKind =
 
 ## 7. 本番公開に向けたセキュリティ・運用の考慮事項
 
-現行の実装は、**ローカル環境での単一開発者による利用**を主眼として設計されています。認証・Origin 確認・レート制限が無い状態のまま、インターネット上の公開 URL へデプロイしないでください（報告手順はリポジトリ直下の `SECURITY.md`）。パブリックな Web サービスとして本番環境（Vercel, Cloudflare Pages, AWS 等）へ出す場合には、次の対策が必須です。
+現行の実装は、**ローカル環境での単一開発者による利用**を主眼として設計されています。利用者認証・レート制限が無い状態のまま、インターネット上の公開 URL へデプロイしないでください（報告手順はリポジトリ直下の `SECURITY.md`）。パブリックな Web サービスとして本番環境（Vercel, Cloudflare Pages, AWS 等）へ出す場合には、次の対策が必須です。
 
 ### 7.1 必須セキュリティ対策
 
@@ -1116,7 +1127,7 @@ POST /api/ai-assist/missing-perspectives — 081。200 { "items": [{ "label", "p
 
 `handleAiAssistRequest`（`client/src/server/aiAssist/handleAiAssistRequest.ts`）は次の順に処理します。
 
-0. 送信元の確認（`checkAiAssistRequestOrigin`。POST の 2 ルートと `GET /status` の両方）:
+0. 送信元の確認（`checkRequestOrigin`。POST の 2 ルートと `GET /status` の両方）:
    - `Host` ヘッダーが無い、ホスト名として読めない（userinfo・パスなどを含む）、またはホスト名が許可リストに無い → 403 `forbidden`。許可リストは既定で `localhost`・`127.0.0.1`・`[::1]`（ポートは問わず、大文字・小文字を区別しない）で、環境変数 `AI_ASSIST_ALLOWED_HOSTS`（カンマ区切りのホスト名。各項目を trim し、空白だけは未設定。読めない項目は無視）で足せる（`readAiAssistAllowedHosts`）。`Origin` と `Host` の一致だけでは DNS rebinding（`Host: evil.test`・`Origin: http://evil.test`・`Sec-Fetch-Site: same-origin` がそろう）と LAN 内の別端末からの呼び出しを防げないため、他の確認より先に行う。
    - `Sec-Fetch-Site` があり `same-origin` でない → 403 `forbidden`。
    - `Origin` があり、その host が `Host` ヘッダーと一致しない（`Origin: null`・URL として読めない値・`Host` が無い場合も含む）→ 403 `forbidden`。
@@ -1174,7 +1185,8 @@ POST /api/ai-assist/missing-perspectives — 081。200 { "items": [{ "label", "p
 
 ### 20.7 関連ソース
 
-- `client/src/server/aiAssist/*`（`aiTextGenerator.ts`・`aiAssistConfig.ts`・`anthropicTextGenerator.ts`・`openaiTextGenerator.ts`・`createAiTextGenerator.ts`・`aiAssistPrompt.ts`・`aiAssistTasks.ts`・`aiAssistRequestOrigin.ts`・`handleAiAssistRequest.ts`）
+- `client/src/server/requestOrigin.ts`（イラスト生成・AI 支援・音声認識で共通の送信元確認）
+- `client/src/server/aiAssist/*`（`aiTextGenerator.ts`・`aiAssistConfig.ts`・`anthropicTextGenerator.ts`・`openaiTextGenerator.ts`・`createAiTextGenerator.ts`・`aiAssistPrompt.ts`・`aiAssistTasks.ts`・`handleAiAssistRequest.ts`）
 - `client/src/app/api/ai-assist/*`（`status`・`branch-summary`・`importance`・`child-candidates`・`classify-reorder`・`duplicates`・`missing-perspectives` の `route.ts`）
 - `client/src/services/aiAssist/aiAssistClient.ts`
 - `client/src/domain/aiAssist/*`（`aiBranchInput.ts`・`aiAssistOutput.ts`・`aiProposal.ts`・`aiStructureProposal.ts`・`aiAssistEntryAvailability.ts`）
@@ -1501,7 +1513,7 @@ POST /api/stt/transcribe
 
 `handleSttTranscribeRequest`（`client/src/server/stt/handleSttRequest.ts`）は次の順に処理します。
 
-0. **送信元の確認**（`checkAiAssistRequestOrigin`。`GET /status` も同型）:
+0. **送信元の確認**（`checkRequestOrigin`。`GET /status` も同型）:
    - 許可リストは既定で `localhost`・`127.0.0.1`・`[::1]`。`STT_ALLOWED_HOSTS`（カンマ区切り）で足す（`readSttAllowedHosts`）。不許可 → 403 `forbidden`。
    - `Sec-Fetch-Site`・`Origin` の扱いは AI 支援（20.2 節 0）と同型。
    - POST だけ: `Content-Type` のメディア型が **`multipart/form-data` でない** → 403 `forbidden`。
