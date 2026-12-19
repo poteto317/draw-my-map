@@ -14,6 +14,7 @@ export type CollabSessionRow = {
   ownerUserId: string;
   localMapId: string;
   sharedMapId: string | null;
+  disconnectPending?: boolean;
   status: CollabSessionStatus;
   artifactR2Key: string | null;
   createdAt: string;

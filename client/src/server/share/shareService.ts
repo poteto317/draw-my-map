@@ -1,3 +1,4 @@
+import { closeSharedRooms, disconnectLink, type CollabClosureDeps } from "@/server/collab/collabClosure";
 import { createHash, randomBytes } from "node:crypto";
 import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
 import { planPublishTransition } from "@/domain/share/planPublishTransition";
@@ -26,6 +27,7 @@ import { isD1MissingTableError } from "@/services/share/d1Client";
 export type { ShareListItem };
 
 export type ShareServiceDeps = {
+  collab?: CollabClosureDeps;
   store: ShareStore;
   commentStore: ShareCommentStore;
   notificationStore: ShareNotificationStore;
@@ -354,6 +356,9 @@ export function createShareService(deps: ShareServiceDeps) {
       if (!owned.ok) return owned;
       try {
         await store.revokeLink(linkId, nowIso());
+        if (owned.value.link.permission === "edit" && deps.collab) {
+          await disconnectLink(deps.collab, owned.value.map.id, linkId);
+        }
         return { ok: true, value: { linkId } };
       } catch {
         return { ok: false, reason: "storage-error" };
@@ -406,6 +411,9 @@ export function createShareService(deps: ShareServiceDeps) {
 
       try {
         await store.revokeLink(linkId, createdAt);
+        if (owned.value.link.permission === "edit" && deps.collab) {
+          await disconnectLink(deps.collab, owned.value.map.id, linkId);
+        }
       } catch {
         // 二重有効を防ぐ: 旧失効に失敗したら新リンクを削除して補償
         try {
@@ -428,6 +436,9 @@ export function createShareService(deps: ShareServiceDeps) {
       const revokedAt = nowIso();
 
       try {
+        if (deps.collab) {
+          await closeSharedRooms(deps.collab, mapId, owned.value.ownerUserId, nowIso);
+        }
         // 順序固定: 全リンク失効 → current null → 全 R2 削除 → DB 削除（リンク・リビジョン・コメント・スレッド・マップ）
         await store.revokeAllLinksByMap(mapId, revokedAt);
         await store.setCurrentRevision(mapId, null, revokedAt);

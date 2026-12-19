@@ -1,9 +1,9 @@
+import { closeSession } from "@/server/collab/collabClosure";
 import { isCollabJoinAtCapacity } from "@/domain/collab/collabJoinAdmission";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { requireOwner, type ShareSession } from "@/domain/share/shareSession";
 import { tokenHash } from "@/domain/share/tokenHash";
 import {
-  decodeYjsUpdate,
   encodeDocumentJson,
   recompactYjsUpdate,
 } from "@/server/collab/collabDocumentCodec";
@@ -39,10 +39,6 @@ function defaultId(): string {
 
 function buildWsUrl(origin: string, sessionId: string): string {
   return `${origin.replace(/\/$/, "")}/collab/${sessionId}`;
-}
-
-function artifactR2Key(sessionId: string): string {
-  return `collab/${sessionId}/artifact.ydoc`;
 }
 
 function toStartValue(
@@ -236,6 +232,13 @@ export function createCollabService(deps: CollabServiceDeps) {
           return { ok: false, reason: "no-active-session" };
         }
 
+        // 最初の解決とルーム作成の間に失効したリンクは、新しい Worker に通知されていない。
+        const current = await resolveEditLink(shareStore, input.token, tokenSecret);
+        if (!current.ok) return current;
+        if (current.value.linkId !== resolved.value.linkId || current.value.sharedMapId !== active.sharedMapId) {
+          return { ok: false, reason: "not-found" };
+        }
+
         const already = await store.hasParticipant(active.id, owner.value.userId);
         if (!already) {
           const countResult = await room.getConnectionCount(active.id);
@@ -291,41 +294,7 @@ export function createCollabService(deps: CollabServiceDeps) {
         if (!row || row.ownerUserId !== owner.value.userId) {
           return { ok: false, reason: "not-found" };
         }
-        if (row.status !== "active") {
-          return { ok: false, reason: "not-found" };
-        }
-
-        // L-003: 先に DO export 確定。失敗なら active のまま
-        const exported = await room.exportYjsUpdate(sessionId, update);
-        if (!exported.ok) {
-          return { ok: false, reason: exported.reason };
-        }
-
-        const documentJson = decodeYjsUpdate(exported.value);
-        if (!documentJson.ok) {
-          return documentJson;
-        }
-
-        // 同じ room を別タブで終了しても、先に参照が確定した成果物を書き換えない。
-        const r2Key = `collab/${sessionId}/end-${defaultId()}.ydoc`;
-        await store.putArtifact(r2Key, exported.value);
-        // 条件更新が例外を返した場合は適用済みの可能性があるので、成果物を消さない。
-        const completed = await store.completeSession(sessionId, nowIso(), r2Key);
-        if (!completed) {
-          await store.deleteArtifact(r2Key).catch(() => undefined);
-          return { ok: false, reason: "not-found" };
-        }
-
-        // 仕様: 成功後に DO destroy。失敗なら自分の成果物を参照している状態だけ戻す。
-        const destroyed = await room.destroy(sessionId);
-        if (!destroyed.ok) {
-          if (await store.reopenEndedSession(sessionId, r2Key)) {
-            await store.deleteArtifact(r2Key).catch(() => undefined);
-          }
-          return { ok: false, reason: "destroy-failed" };
-        }
-
-        return { ok: true, value: { documentJson: documentJson.value } };
+        return await closeSession(deps, row, nowIso, { update });
       } catch {
         return { ok: false, reason: "storage-error" };
       }
@@ -407,22 +376,21 @@ export function createCollabService(deps: CollabServiceDeps) {
         if (!row) {
           return { ok: false, reason: "not-found" };
         }
-        if (row.status === "ended" && row.artifactR2Key !== null) {
+        if (!row.disconnectPending && row.status === "ended" && row.artifactR2Key !== null) {
           return { ok: true, value: undefined };
         }
         if (row.status !== "active" && row.status !== "ended") {
           return { ok: false, reason: "not-found" };
         }
 
-        const r2Key = row.artifactR2Key ?? artifactR2Key(sessionId);
-        await store.putArtifact(r2Key, yjsUpdate);
-        // 並行する所有者の終了が先に成立した場合、その成果物への参照を保つ。
-        const completed = await store.completeSession(sessionId, row.endedAt ?? nowIso(), r2Key, true);
-        if (!completed) {
+        // 退避応答だけでは Worker の停止を保証できない。通常終了と同じ比較付き切断を行う。
+        const result = await closeSession(deps, row, nowIso, { evacuation: yjsUpdate });
+        if (!result.ok) {
+          if (row.disconnectPending) return { ok: false, reason: "disconnect-pending" };
+          if (result.reason !== "not-found") return result;
           const current = await store.getSession(sessionId);
-          if (current?.status !== "ended" || current.artifactR2Key === null) {
-            return { ok: false, reason: "not-found" };
-          }
+          if (current?.disconnectPending) return { ok: false, reason: "disconnect-pending" };
+          if (current?.status !== "ended" || !current.artifactR2Key) return result;
         }
         return { ok: true, value: undefined };
       } catch {

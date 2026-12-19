@@ -1,5 +1,8 @@
 /** @jest-environment node */
 
+import { createMemoryCollabStore } from "@/server/collab/testing/memoryCollabStore";
+import { createMemoryCollabRoomClient } from "@/server/collab/testing/memoryCollabRoomClient";
+import { encodeDocumentJson } from "@/server/collab/collabDocumentCodec";
 import {
   createMapDocument,
   serializeMapDocument,
@@ -1266,4 +1269,61 @@ describe("Share API 共有解除とコメント", () => {
     expect(commentStore.comments).toEqual([]);
     expect(commentStore.threads).toEqual([]);
   });
+});
+
+async function sharedRooms() {
+  const store = createMemoryCollabStore();
+  const room = createMemoryCollabRoomClient({ ticketSecret: SECRET });
+  const d = deps({ collab: { store, room } });
+  const { value: { sharedMapId } } = await createShare(d);
+  const update = encodeDocumentJson(validDocumentJson());
+  if (!update.ok) throw new Error("encode");
+  for (const id of ["a", "b", "other"]) {
+    await store.insertSession({
+      id, ownerUserId: "user-1", localMapId: "local-1",
+      sharedMapId: id === "other" ? "other" : sharedMapId,
+      status: "active", artifactR2Key: null, createdAt: "now", endedAt: null,
+    });
+    await room.seed(id, update.value);
+  }
+  const remove = () => handleDeleteShareMap(jsonRequest("http://localhost/", "DELETE"), sharedMapId, d);
+  return { store, room, d, sharedMapId, remove };
+}
+
+it("edit 再発行の切断失敗で新リンクを補償し、所有者だけが旧リンクの切断を再試行できる", async () => {
+  const { room, d, sharedMapId } = await sharedRooms();
+  await d.store!.insertLink({ id: "old", sharedMapId, tokenHash: "hash", permission: "edit",
+    createdAt: "now", revokedAt: null, expiresAt: null });
+  const revoke = jest.spyOn(room, "revokeLink").mockResolvedValueOnce({ ok: false, reason: "revoke-failed" });
+  const request = () => jsonRequest("http://localhost/", "POST");
+  expect((await handleRevokeShareLink(request(), "old", { ...d, getSession: async () => OTHER })).status).toBe(404);
+  expect(revoke).not.toHaveBeenCalled();
+  expect((await handleReissueShareLink(request(), "old", d)).status).toBe(502);
+  expect(await d.store!.listLinksByMap(sharedMapId)).toHaveLength(2);
+  expect((await d.store!.getLink("old"))?.revokedAt).not.toBeNull();
+  revoke.mockClear();
+  expect((await handleRevokeShareLink(request(), "old", d)).status).toBe(200);
+  expect(revoke.mock.calls).toEqual([["a", "old"], ["b", "old"]]);
+});
+
+it("作成中・保存失敗・切断応答消失では共有を残し、保存済みの成果物で再確認する", async () => {
+  const { store, room, d, sharedMapId, remove } = await sharedRooms();
+  await store.updateStatus("b", "creating");
+  expect((await remove()).ok).toBe(false);
+  await store.updateStatus("b", "active");
+  jest.spyOn(store, "putArtifact").mockRejectedValueOnce(new Error());
+  expect((await remove()).ok).toBe(false);
+  const destroy = room.destroyIfUnchanged;
+  jest.spyOn(room, "destroyIfUnchanged").mockImplementationOnce(async (...args) => {
+    await destroy(...args);
+    throw new Error();
+  });
+  expect((await remove()).ok).toBe(false);
+  expect((await d.store!.getMap(sharedMapId))?.currentRevisionId).toBeTruthy();
+  const saved = await store.getSession("a");
+  expect(saved?.disconnectPending).toBe(true);
+  expect((await remove()).ok).toBe(true);
+  expect((await store.getSession("a"))?.artifactR2Key).toBe(saved?.artifactR2Key);
+  expect((await store.getSession("b"))?.status).toBe("ended");
+  expect((await store.getSession("other"))?.status).toBe("active");
 });

@@ -1,3 +1,7 @@
+import { createCloudflareCollabStore } from "@/server/collab/collabStore";
+import { readCollabEnvConfig } from "@/server/collab/collabConfig";
+import { createUnimplementedCollabRoomClient } from "@/server/collab/collabRoomClient";
+import { createCollabRoomClientFromConfig } from "@/server/collab/createCollabApiDeps";
 import { auth } from "@/auth";
 import {
   toShareCommenter,
@@ -112,6 +116,7 @@ export function createShareApiDepsFromEnv(
   const config = readShareEnvConfig(env);
   if (!config) return null;
   const { d1, r2 } = createShareClientsFromConfig(config);
+  const collab = readCollabEnvConfig(env);
   const emailConfig = readShareEmailEnvConfig(env);
   const emailStore = createCloudflareShareUserEmailStore(d1);
   const prefsStore = createCloudflareShareNotificationPrefsStore(d1);
@@ -132,6 +137,10 @@ export function createShareApiDepsFromEnv(
   });
 
   return {
+    collab: {
+      store: createCloudflareCollabStore(d1, r2),
+      room: collab ? createCollabRoomClientFromConfig(collab) : createUnimplementedCollabRoomClient(),
+    },
     getSession: providers.getSession,
     getCommenter: providers.getCommenter,
     d1,

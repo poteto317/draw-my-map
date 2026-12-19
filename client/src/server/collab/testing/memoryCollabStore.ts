@@ -6,6 +6,7 @@ import type {
 
 /** API 契約テスト用のインメモリ CollabStore */
 export function createMemoryCollabStore(): CollabStore {
+  const closing = new Set<string>();
   const sessions = new Map<string, CollabSessionRow>();
   const participants = new Map<string, CollabParticipantRow>();
   const artifacts = new Map<string, Uint8Array>();
@@ -15,7 +16,23 @@ export function createMemoryCollabStore(): CollabStore {
   }
 
   return {
+    async listUnclosed(mapId) {
+      return [...sessions.values()].filter((s) => s.sharedMapId === mapId &&
+        (s.status === "creating" || s.status === "active" || s.disconnectPending));
+    },
+    async blockStarts(mapId) {
+      if ([...sessions.values()].some((s) => s.sharedMapId === mapId && s.status === "creating")) return false;
+      closing.add(mapId);
+      return true;
+    },
+    async confirmDisconnect(id, key) {
+      const row = sessions.get(id);
+      if (row?.status !== "ended" || row.artifactR2Key !== key) return false;
+      sessions.set(id, { ...row, disconnectPending: false });
+      return true;
+    },
     async insertSession(row) {
+      if (row.sharedMapId && closing.has(row.sharedMapId)) throw new Error("collab-start-blocked");
       sessions.set(row.id, { ...row });
     },
     async getSession(id) {
@@ -34,7 +51,7 @@ export function createMemoryCollabStore(): CollabStore {
           (s) =>
             s.ownerUserId === ownerUserId &&
             s.localMapId === localMapId &&
-            (s.status === "creating" || s.status === "active"),
+            (s.status === "creating" || s.status === "active" || s.disconnectPending),
         )
         .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
       return matches[0] ? { ...matches[0] } : null;
@@ -46,7 +63,7 @@ export function createMemoryCollabStore(): CollabStore {
             s.ownerUserId === ownerUserId &&
             s.localMapId === localMapId &&
             s.status === "ended" &&
-            s.artifactR2Key !== null,
+            !s.disconnectPending && s.artifactR2Key !== null,
         )
         .sort((a, b) => {
           const aEnd = a.endedAt ?? "";
@@ -71,15 +88,15 @@ export function createMemoryCollabStore(): CollabStore {
       if (!current) return false;
       const missingArtifact = current.status === "ended" && current.artifactR2Key === null;
       if (current.status !== "active" && !(allowMissingArtifact && missingArtifact)) return false;
-      sessions.set(id, { ...current, status: "ended", endedAt, artifactR2Key });
+      sessions.set(id, { ...current, status: "ended", disconnectPending: true, endedAt, artifactR2Key });
       return true;
     },
     async reopenEndedSession(id, artifactR2Key) {
       const current = sessions.get(id);
-      if (!current || current.status !== "ended" || current.artifactR2Key !== artifactR2Key) {
+      if (!current?.disconnectPending || current.status !== "ended" || current.artifactR2Key !== artifactR2Key) {
         return false;
       }
-      sessions.set(id, { ...current, status: "active", endedAt: null, artifactR2Key: null });
+      sessions.set(id, { ...current, status: "active", disconnectPending: false, endedAt: null, artifactR2Key: null });
       return true;
     },
     async addParticipant(row) {

@@ -573,3 +573,10 @@ describe("createShareApiDepsFromEnv の emailLinkOrigin（#106・L-060）", () =
     expect(deps?.emailLinkOrigin).toBe("https://share.example");
   });
 });
+
+it("共有 API の本番依存に共同編集管理を接続し、Worker 設定不足なら切断成功を返さない", async () => {
+  const deps = createShareApiDepsFromEnv(configuredEnv);
+  expect(deps?.collab?.store.blockStarts).toEqual(expect.any(Function));
+  await expect(deps?.collab?.room.revokeLink("session", "link"))
+    .resolves.toEqual({ ok: false, reason: "revoke-failed" });
+});
