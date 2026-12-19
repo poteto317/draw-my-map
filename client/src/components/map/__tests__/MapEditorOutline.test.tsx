@@ -1,3 +1,9 @@
+import { createNodeSearchIndex } from "@/domain/search/nodeLabelSearch";
+import { buildCommentNodeLabels } from "@/domain/nodes/commentNodeLabels";
+import { collectTaskProgress } from "@/domain/nodes/nodeTaskProgress";
+import { useMapEditorCommentsDialog } from "@/hooks/useMapEditorCommentsDialog";
+import { useMapEditorComments } from "@/hooks/useMapEditorComments";
+import { useNodes } from "@/hooks/useNodes";
 import { buildOutlineRows } from "@/domain/outline/outlineRows";
 import "@/components/map/testing/mockExchangeTextDownload";
 import { mockDownloadExchangeText } from "@/components/map/testing/mockExchangeTextDownload";
@@ -458,4 +464,73 @@ it("マップの更新中は行を作らず、書き出し時に最新の表示�
   await userEvent.click(screen.getByRole("button", { name: "Markdown書き出し" }));
   expect(buildOutlineRows).toHaveBeenCalledTimes(1);
   expect(mockDownloadOutlineText).toHaveBeenCalledWith("- 親A\n", "テストのマップ", "md");
+});
+
+jest.mock("@/hooks/useNodes", () => {
+  const actual = jest.requireActual<typeof import("@/hooks/useNodes")>("@/hooks/useNodes");
+  return { ...actual, useNodes: jest.fn(actual.useNodes) };
+});
+
+jest.mock("@/hooks/useMapEditorComments", () => {
+  const actual = jest.requireActual<typeof import("@/hooks/useMapEditorComments")>("@/hooks/useMapEditorComments");
+  return { ...actual, useMapEditorComments: jest.fn(actual.useMapEditorComments) };
+});
+
+jest.mock("@/hooks/useMapEditorCommentsDialog", () => {
+  const actual = jest.requireActual<typeof import("@/hooks/useMapEditorCommentsDialog")>("@/hooks/useMapEditorCommentsDialog");
+  return { ...actual, useMapEditorCommentsDialog: jest.fn(actual.useMapEditorCommentsDialog) };
+});
+
+jest.mock("@/domain/nodes/nodeTaskProgress", () => {
+  const actual = jest.requireActual<typeof import("@/domain/nodes/nodeTaskProgress")>("@/domain/nodes/nodeTaskProgress");
+  return { ...actual, collectTaskProgress: jest.fn(actual.collectTaskProgress) };
+});
+
+jest.mock("@/domain/nodes/commentNodeLabels", () => {
+  const actual = jest.requireActual<typeof import("@/domain/nodes/commentNodeLabels")>("@/domain/nodes/commentNodeLabels");
+  return { ...actual, buildCommentNodeLabels: jest.fn(actual.buildCommentNodeLabels) };
+});
+
+jest.mock("@/domain/search/nodeLabelSearch", () => {
+  const actual = jest.requireActual<typeof import("@/domain/search/nodeLabelSearch")>("@/domain/search/nodeLabelSearch");
+  return { ...actual, createNodeSearchIndex: jest.fn(actual.createNodeSearchIndex) };
+});
+
+it("移動中は検索・コメント・進捗・行を作り直さず編集時には最新値を使う", async () => {
+  const editor = () => jest.mocked(useNodes).mock.results.at(-1)!.value as ReturnType<typeof useNodes>;
+  const ids = () => jest.mocked(useMapEditorComments).mock.calls.at(-1)![0].nodeIds;
+  jest.mocked(buildCommentNodeLabels).mockClear();
+  await renderOutlineEditor();
+  const initial = ids();
+  expect(initial).toEqual(new Set([1, 2]));
+  expect(buildCommentNodeLabels).not.toHaveBeenCalled();
+  for (const query of ["", "親"]) {
+    if (query) searchFor(query);
+    jest.mocked(buildOutlineRows).mockClear();
+    jest.mocked(createNodeSearchIndex).mockClear();
+    jest.mocked(collectTaskProgress).mockClear();
+    for (const x of [120, 130, 140]) act(() => { editor().moveNode(1, x, 100); });
+    expect(editor().nodes[0].x).toBe(140);
+    expect(ids()).toBe(initial);
+    expect(buildOutlineRows).not.toHaveBeenCalled();
+    expect(createNodeSearchIndex).not.toHaveBeenCalled();
+    expect(collectTaskProgress).not.toHaveBeenCalled();
+    expect(buildCommentNodeLabels).not.toHaveBeenCalled();
+    act(() => { editor().moveNode(1, 100, 100); });
+  }
+  let id = 0;
+  act(() => { id = editor().addNode(400, 500); });
+  expect(ids()).toEqual(new Set([1, 2, id]));
+  act(() => { editor().deleteNode(id); });
+  expect(ids()).toEqual(new Set([1, 2]));
+  jest.mocked(collectTaskProgress).mockClear();
+  act(() => { editor().applyTask(2, undefined, { completed: true }); });
+  expect(jest.mocked(collectTaskProgress).mock.results.at(-1)!.value.get(1).percent).toBe(100);
+  act(() => { editor().updateNodeLabel(1, "最新版"); });
+  expect(buildCommentNodeLabels).not.toHaveBeenCalled();
+  act(() => { jest.mocked(useMapEditorCommentsDialog).mock.results.at(-1)!.value.show("all"); });
+  expect(jest.mocked(buildCommentNodeLabels).mock.results.at(-1)!.value.get(1)).toBe("最新版");
+  jest.mocked(buildCommentNodeLabels).mockClear();
+  act(() => { editor().moveNode(1, 170, 100); });
+  expect(buildCommentNodeLabels).not.toHaveBeenCalled();
 });

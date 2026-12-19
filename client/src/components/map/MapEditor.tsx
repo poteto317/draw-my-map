@@ -1,5 +1,7 @@
 "use client";
 
+import { useNodeProjection, collectNodeIds, sameId, sameLabel, sameTaskInput } from "@/hooks/useNodeProjection";
+import { buildCommentNodeLabels } from "@/domain/nodes/commentNodeLabels";
 import { collectTaskProgress } from "@/domain/nodes/nodeTaskProgress";
 import { useNodeTaskAttributeEditing } from "@/hooks/useNodeTaskAttributeEditing";
 import {
@@ -259,6 +261,8 @@ const ShareDialog = dynamic(
   () => import("@/components/layout/ShareDialog").then((m) => m.ShareDialog),
   { ssr: false, loading: dynamicChunkLoading },
 );
+const EMPTY_COMMENT_NODES = [] as const;
+const skipCommentLabels = () => null;
 const MapCommentsDialog = dynamic(
   () => import("@/components/layout/MapCommentsDialog").then((m) => m.MapCommentsDialog),
   { ssr: false, loading: dynamicChunkLoading },
@@ -516,7 +520,7 @@ export function MapEditor({
     if (viewMode === "map") return selectedNodeIds;
     return selectedNodeId === null ? [] : [selectedNodeId];
   }, [viewMode, selectedNodeIds, selectedNodeId]);
-  const taskProgress = useMemo(() => collectTaskProgress(nodes), [nodes]);
+  const taskProgress = useNodeProjection(nodes, sameTaskInput, collectTaskProgress);
   const importanceSummary = summarizeSelectionImportance(nodes, importanceTargetIds);
   const branchCollapse = useBranchCollapse({ nodes, documentRevision });
   const { expandNodes, index: collapseIndex } = branchCollapse;
@@ -1450,10 +1454,11 @@ export function MapEditor({
     // 自動 publish しない。確認後に共有ダイアログの更新へ誘導
     onShareDialogOpenChange(true);
   }, [collab, onShareDialogOpenChange]);
-  const commentNodeIds = useMemo(() => new Set(nodes.map((node) => node.id)), [nodes]);
-  const commentNodeLabelById = useMemo(
-    () => new Map(nodes.map((node) => [node.id, node.label] as const)),
-    [nodes],
+  const commentNodeIds = useNodeProjection(nodes, sameId, collectNodeIds);
+  const commentNodeLabelById = useNodeProjection<ReadonlyMap<number, string> | null>(
+    commentsDialog.open ? nodes : EMPTY_COMMENT_NODES,
+    sameLabel,
+    commentsDialog.open ? buildCommentNodeLabels : skipCommentLabels,
   );
   const comments = useMapEditorComments({
     mapId,
@@ -3194,7 +3199,7 @@ export function MapEditor({
           dialogMouseClickedAtRef={dialogMouseClickedAtRef}
         />
       )}
-      {commentsDialog.open && (
+      {commentsDialog.open && commentNodeLabelById && (
         <MapCommentsDialog
           comments={comments}
           nodeLabelById={commentNodeLabelById}
