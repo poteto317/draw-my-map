@@ -64,14 +64,7 @@ function hasDuplicateNodeIds(nodes: readonly Node[]): boolean {
   return false;
 }
 
-/**
- * ノードを検証する。repairGraph は Y.Doc から読むときだけ true にする（親子関係の補正。repairMapDocumentGraph）。
- * ローカルの文書を書くときは補正せず、壊れた親子関係は invalid-document で拒む。
- */
-function normalizeNodes(
-  candidates: readonly unknown[],
-  { repairGraph }: { repairGraph: boolean },
-): CollabCodecResult<Node[]> {
+function normalizeLocalNodes(candidates: readonly unknown[]): CollabCodecResult<Node[]> {
   const nodes: Node[] = [];
   for (const [index, candidate] of candidates.entries()) {
     const normalized = normalizeMapDocumentNode(candidate, index, 3);
@@ -80,6 +73,10 @@ function normalizeNodes(
     }
     nodes.push(normalized.value);
   }
+  return validateNodes(nodes, false);
+}
+
+function validateNodes(nodes: Node[], repairGraph: boolean): CollabCodecResult<Node[]> {
   if (hasDuplicateNodeIds(nodes)) {
     return { ok: false, reason: "id-collision" };
   }
@@ -256,7 +253,7 @@ function normalizeDocument(
     return { ok: false, reason: "invalid-document" };
   }
 
-  const nodesResult = normalizeNodes(doc.nodes, { repairGraph: false });
+  const nodesResult = normalizeLocalNodes(doc.nodes);
   if (!nodesResult.ok) return nodesResult;
 
   const metaResult = normalizeOptionalMeta(
@@ -387,6 +384,26 @@ export function applyMapDocumentToYDoc(
 }
 
 export function yDocToMapDocument(ydoc: Y.Doc): CollabCodecResult<MapDocumentV3> {
+  return readYDoc(ydoc, "strict");
+}
+
+export function recoverArtifactDocument(ydoc: Y.Doc): CollabCodecResult<MapDocumentV3> {
+  return readYDoc(ydoc, "artifact");
+}
+
+function readYNode(key: string, value: unknown, index: number): CollabCodecResult<Node> {
+  try {
+    if (!(value instanceof Y.Map)) return { ok: false, reason: "decode-error" };
+    const raw = value.toJSON() as Record<string, unknown>;
+    if (String(raw.id) !== key) return { ok: false, reason: "decode-error" };
+    const normalized = normalizeMapDocumentNode(fillMissingCollabNodeFields(raw), index, 3);
+    return normalized.ok ? normalized : { ok: false, reason: "invalid-document" };
+  } catch {
+    return { ok: false, reason: "decode-error" };
+  }
+}
+
+function readYDoc(ydoc: Y.Doc, mode: "strict" | "artifact"): CollabCodecResult<MapDocumentV3> {
   try {
     if (!ydoc.share.has(NODES_KEY) || !ydoc.share.has(META_KEY)) {
       return { ok: false, reason: "decode-error" };
@@ -411,20 +428,15 @@ export function yDocToMapDocument(ydoc: Y.Doc): CollabCodecResult<MapDocumentV3>
       return { ok: false, reason: "decode-error" };
     }
 
-    const rawNodes: unknown[] = [];
+    const nodes: Node[] = [];
     for (const [key, value] of nodesMap.entries()) {
-      if (!(value instanceof Y.Map)) {
-        return { ok: false, reason: "decode-error" };
-      }
-      const raw = value.toJSON() as Record<string, unknown>;
-      if (String(raw.id) !== key) {
-        return { ok: false, reason: "decode-error" };
-      }
-      rawNodes.push(fillMissingCollabNodeFields(raw));
+      const result = readYNode(key, value, nodes.length);
+      if (result.ok) nodes.push(result.value);
+      else if (mode === "strict") return result;
     }
 
     // フィールド単位のマージで親子関係が壊れうるので、検証の前に決まった規則で直す（全員が同じ結果を得る）
-    const nodesResult = normalizeNodes(rawNodes, { repairGraph: true });
+    const nodesResult = validateNodes(nodes, true);
     if (!nodesResult.ok) return nodesResult;
 
     const metaResult = normalizeOptionalMeta(
