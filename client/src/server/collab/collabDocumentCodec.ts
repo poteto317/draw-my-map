@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import { mapDocumentToYDoc, yDocToMapDocument } from "@/domain/collab/mapDocumentYjs";
+import { mapDocumentToYDoc, recoverArtifactDocument, yDocToMapDocument } from "@/domain/collab/mapDocumentYjs";
 import {
   parseMapDocumentJson,
   serializeMapDocument,
@@ -22,22 +22,38 @@ export function encodeDocumentJson(documentJson: string): ShareResult<Uint8Array
 }
 
 export function decodeYjsUpdate(update: Uint8Array): ShareResult<string> {
+  const result = readUpdate(update, yDocToMapDocument);
+  return result.ok ? { ok: true, value: result.value.documentJson } : result;
+}
+
+type ArtifactResult =
+  | { ok: true; value: { documentJson: string; omittedNodeCount: number } }
+  | { ok: false; reason: string; omittedNodeCount?: number };
+
+export function recoverArtifactUpdate(update: Uint8Array): ArtifactResult {
+  return readUpdate(update, recoverArtifactDocument);
+}
+
+function readUpdate(update: Uint8Array, project: typeof yDocToMapDocument): ArtifactResult {
   if (update.byteLength === 0) {
     return { ok: false, reason: "export-empty" };
   }
   try {
     const ydoc = new Y.Doc();
     Y.applyUpdate(ydoc, update);
-    const docResult = yDocToMapDocument(ydoc);
+    const docResult = project(ydoc);
     if (!docResult.ok) {
       // invalid-document / decode-error / id-collision を export-empty に潰さない
       return { ok: false, reason: docResult.reason };
     }
+    const omittedNodeCount = ydoc.getMap("nodes").size - docResult.value.nodes.length;
     // 空ノード文書を成功として localStorage 上書きさせない（L-002）
     if (docResult.value.nodes.length === 0) {
-      return { ok: false, reason: "export-empty" };
+      return omittedNodeCount > 0
+        ? { ok: false, reason: "invalid-document", omittedNodeCount }
+        : { ok: false, reason: "export-empty" };
     }
-    return { ok: true, value: serializeMapDocument(docResult.value) };
+    return { ok: true, value: { documentJson: serializeMapDocument(docResult.value), omittedNodeCount } };
   } catch {
     return { ok: false, reason: "decode-error" };
   }

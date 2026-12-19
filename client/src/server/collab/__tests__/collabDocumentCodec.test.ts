@@ -1,5 +1,6 @@
 import {
   decodeYjsUpdate,
+  recoverArtifactUpdate,
   encodeDocumentJson,
   recompactYjsUpdate,
 } from "@/server/collab/collabDocumentCodec";
@@ -150,5 +151,54 @@ describe("collabDocumentCodec", () => {
       if (decoded.ok) return;
       expect(recompactYjsUpdate(empty.value)).toEqual({ ok: false, reason: decoded.reason });
     });
+  });
+});
+
+describe("recoverArtifactUpdate", () => {
+  function seed() {
+    const result = mapDocumentToYDoc({
+      ...sampleDoc,
+      nodes: [...sampleDoc.nodes, createTestNode({ id: 2, parentId: 1 })],
+      relations: [{ id: 100, fromId: 1, toId: 2, kind: "related", directed: true }],
+    });
+    if (!result.ok) throw new Error(result.reason);
+    return result.value;
+  }
+
+  it("不正値、ID 不一致、型違い、変換例外を除外し、正常な子を残す", () => {
+    const doc = seed();
+    const nodes = doc.getMap("nodes");
+    (nodes.get("1") as Y.Map<unknown>).set("x", "invalid");
+    nodes.set("3", new Y.Map<unknown>()).set("id", 4);
+    nodes.set("4", false);
+    nodes.set("5", new Y.Map<unknown>()).set("id", { toString: null });
+    const update = Y.encodeStateAsUpdate(doc);
+    expect(decodeYjsUpdate(update).ok).toBe(false);
+    const result = recoverArtifactUpdate(update);
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.value.omittedNodeCount).toBe(4);
+    const recovered = JSON.parse(result.value.documentJson);
+    expect(recovered.nodes).toMatchObject([{ id: 2, parentId: null }]);
+    expect(recovered.relations ?? []).toEqual([]);
+  });
+
+  it("全件除外と元から空、メタ破損、update 破損を区別する", () => {
+    const doc = seed();
+    const nodes = doc.getMap("nodes");
+    nodes.set("1", false);
+    nodes.set("2", false);
+    expect(recoverArtifactUpdate(Y.encodeStateAsUpdate(doc))).toEqual({
+      ok: false, reason: "invalid-document", omittedNodeCount: 2,
+    });
+    doc.getMap("meta").set("treeDirection", "broken");
+    expect(recoverArtifactUpdate(Y.encodeStateAsUpdate(doc))).toEqual({
+      ok: false, reason: "invalid-document",
+    });
+    doc.getMap("meta").delete("treeDirection");
+    nodes.clear();
+    expect(recoverArtifactUpdate(Y.encodeStateAsUpdate(doc))).toEqual({
+      ok: false, reason: "export-empty",
+    });
+    expect(recoverArtifactUpdate(Uint8Array.of(1))).toEqual({ ok: false, reason: "decode-error" });
   });
 });
