@@ -2601,6 +2601,37 @@ describe("useMapEditorCollab の初回同期", () => {
     expect(t.result.current.collabSession.status).toBe("idle");
   });
 
+  it.each(["再試行", "別マップ", "通常開始"] as const)("成果物の初回同期失敗後、同じ再試行だけ除外件数を引き継ぐ（%s）", async (next) => {
+    const { api, transport, result, rerender } = renderIdleCollab();
+    jest.mocked(api.startSession).mockResolvedValueOnce({
+      ok: true, value: { sessionId: "old", ticket: "t1", wsUrl: "wss://example.test", omittedNodeCount: 7 },
+    });
+    const open = () => act(() => {
+      transport.handlers.onOpen?.();
+      transport.handlers.onMessage?.(new Uint8Array([1]));
+    });
+    await act(async () => result.current.onStartCollab(true));
+    open();
+    act(() => jest.advanceTimersByTime(COLLAB_SYNC_TIMEOUT_MS));
+    expect(result.current.collabSession.status).toBe("error");
+    if (next === "再試行") {
+      const confirm = jest.spyOn(window, "confirm").mockReturnValueOnce(true);
+      try {
+        await act(async () => result.current.onRetryCollab());
+      } finally {
+        confirm.mockRestore();
+      }
+    } else {
+      if (next === "別マップ") rerender({ mapId: "m2" });
+      await act(async () => result.current.onStartCollab(next === "別マップ"));
+    }
+    expect(api.endSession).toHaveBeenCalledWith("old");
+    mockSyncStatus.mockReturnValue("ready");
+    open();
+    expect(result.current.collabSession.status).toBe("active");
+    expect(result.current.notice?.message.includes("7件") ?? false).toBe(next === "再試行");
+  });
+
   it("所有者が初回同期でタイムアウトしたら、次の開始は残ったセッションを先に end する", async () => {
     const ledger = createOpenSessionApi();
     const t = await setup({ api: ledger.api });

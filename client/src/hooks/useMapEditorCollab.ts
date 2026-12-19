@@ -190,6 +190,8 @@ export function useMapEditorCollab(
   }, [injectedApi]);
   const createTransport = options.createTransport ?? createBrowserCollabWsTransport;
 
+  // 未接続セッションを閉じると次回の成果物は復旧済みになる。初回同期まで件数を保持する。
+  const pendingOmissions = useRef<number | undefined>(undefined);
   const [seedFromArtifact, setSeedFromArtifact] = useState(false);
   const [collabSession, setCollabSession] = useState<CollabSessionUi>({ status: "idle" });
   const [participants, setParticipants] = useState<readonly CollabParticipant[]>([]);
@@ -290,6 +292,7 @@ export function useMapEditorCollab(
   useEffect(() => {
     if (mapIdRef.current === mapId) return;
     mapIdRef.current = mapId;
+    pendingOmissions.current = undefined;
     setSeedFromArtifact(false);
     applyUiReset(planCollabUiResetToIdle());
     setNoticeState(createEmptyShareNotice());
@@ -472,6 +475,7 @@ export function useMapEditorCollab(
           const suffix = omissionMessage(omittedNodeCount);
           if (suffix) {
             setNoticeState((prev) => publishShareSuccess(prev, COLLAB_MESSAGES.startSuccess + suffix));
+            pendingOmissions.current = undefined;
             omittedNodeCount = undefined;
           }
           // 初回の awareness は、active 中の部品の初回 request() に一本化している
@@ -698,7 +702,7 @@ export function useMapEditorCollab(
     );
   }, []);
 
-  const onStartCollab = useCallback(async (recover = false): Promise<ShareResult<{ sessionId: string }>> => {
+  const startOwner = useCallback(async (recover: boolean, retry: boolean): Promise<ShareResult<{ sessionId: string }>> => {
     const blocked = resolveCollabStartBlocked({
       ...getStartGuard(),
       shareSession,
@@ -710,6 +714,7 @@ export function useMapEditorCollab(
     if (startInFlightRef.current) {
       return { ok: false, reason: "busy" };
     }
+    if (!recover || !retry) pendingOmissions.current = undefined;
     setSeedFromArtifact(recover);
     startInFlightRef.current = true;
     setCollabSession({ status: "connecting" });
@@ -729,6 +734,10 @@ export function useMapEditorCollab(
         publishStartFailure(result.reason, result.omittedNodeCount);
         return result;
       }
+      if (recover && mapIdRef.current === mapId && result.value.omittedNodeCount) {
+        pendingOmissions.current = result.value.omittedNodeCount;
+      }
+      const omittedNodeCount = recover && mapIdRef.current === mapId ? pendingOmissions.current : undefined;
       const attached = await attachWs(
         result.value.sessionId,
         result.value.ticket,
@@ -737,12 +746,12 @@ export function useMapEditorCollab(
         mapId,
         true,
         undefined,
-        result.value.omittedNodeCount,
+        omittedNodeCount,
       );
       if (!attached) {
         return { ok: false, reason: "connection-error" };
       }
-      if (!result.value.omittedNodeCount) {
+      if (!omittedNodeCount) {
         setNoticeState((prev) => publishShareSuccess(prev, COLLAB_MESSAGES.startSuccess));
       }
       return { ok: true, value: { sessionId: result.value.sessionId } };
@@ -761,6 +770,8 @@ export function useMapEditorCollab(
     resolveApi,
     shareSession,
   ]);
+
+  const onStartCollab = useCallback((recover = false) => startOwner(recover, false), [startOwner]);
 
   const onLeaveCollab = useCallback(async (): Promise<ShareResult<void>> => {
     if (
@@ -788,6 +799,7 @@ export function useMapEditorCollab(
         return leaveResult;
       }
     }
+    pendingOmissions.current = undefined;
     setSeedFromArtifact(false);
     applyUiReset(planCollabUiResetToIdle());
     setNoticeState((prev) => publishShareSuccess(prev, COLLAB_MESSAGES.leaveSuccess));
@@ -836,7 +848,7 @@ export function useMapEditorCollab(
       if (seedFromArtifact && !window.confirm(COLLAB_MESSAGES.confirmRecovery)) {
         return { ok: false, reason: "cancelled" };
       }
-      return onStartCollab(seedFromArtifact);
+      return startOwner(seedFromArtifact, true);
     }
     if (startInFlightRef.current) {
       return { ok: false, reason: "busy" };
@@ -872,7 +884,7 @@ export function useMapEditorCollab(
     } finally {
       startInFlightRef.current = false;
     }
-  }, [attachWs, joinToken, mapId, onStartCollab, publishStartFailure, releaseRememberedOrphan, resolveApi, seedFromArtifact]);
+  }, [attachWs, joinToken, mapId, startOwner, publishStartFailure, releaseRememberedOrphan, resolveApi, seedFromArtifact]);
 
   const joinedTokenRef = useRef<string | null>(null);
   useEffect(() => {
