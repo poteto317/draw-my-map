@@ -813,15 +813,6 @@ export function MapEditor({
     publishNotice: publishTreeEditNotice,
     navigateToNode,
   });
-  const { corpus, refreshCorpus } = useCrossMapCorpus({
-    maps: mapMoveTargets,
-    currentMapId: mapId,
-    currentMapName: mapName,
-    currentNodes: nodes,
-    storage: storageSession.storage,
-    storageMode,
-    libraryMeta,
-  });
   const guardedOnSwitchToMapTarget = useCallback((targetMapId: string, targetNodeId?: number) => {
     if (collabMapSwitchBlockedRef.current !== null) return;
     onSwitchToMapTarget(targetMapId, targetNodeId);
@@ -855,6 +846,8 @@ export function MapEditor({
     onSwitchToMapTarget: guardedOnSwitchToMapTarget,
   });
   const crossMapSearchButtonRef = useRef<HTMLButtonElement>(null);
+  const [corpusRefreshKey, setCorpusRefreshKey] = useState(0);
+  const refreshCorpus = useCallback(() => setCorpusRefreshKey((key) => key + 1), []);
   const crossMapDialogs = useCrossMapDialogs({
     storageMode,
     brokenLinksDialogRequest,
@@ -862,6 +855,29 @@ export function MapEditor({
     refreshCorpus,
     onNavigateToMapTarget: navigateToMapTarget,
     onBrokenLinksDialogClosed,
+  });
+  const [linkSections, setLinkSections] = useState({ mapId, mapLinks: false, backlinks: false });
+  const sections = linkSections.mapId === mapId
+    ? linkSections
+    : { mapId, mapLinks: false, backlinks: false };
+  if (sections !== linkSections) setLinkSections(sections);
+  function disclosure(key: "mapLinks" | "backlinks") {
+    return {
+      expanded: sections[key],
+      toggle: () => setLinkSections((prev) => ({ ...prev, [key]: !prev[key] })),
+    };
+  }
+  const { corpus } = useCrossMapCorpus({
+    enabled: sections.mapLinks || sections.backlinks ||
+      crossMapDialogs.crossMapSearchOpen || crossMapDialogs.brokenLinksDialogOpen,
+    corpusRefreshKey,
+    maps: mapMoveTargets,
+    currentMapId: mapId,
+    currentMapName: mapName,
+    currentNodes: nodes,
+    storage: storageSession.storage,
+    storageMode,
+    libraryMeta,
   });
   const handleAddMapLink = useCallback(
     (nodeId: number, input: { targetMapId: string; targetNodeId?: number }) =>
@@ -2722,6 +2738,8 @@ export function MapEditor({
               viewMode={viewMode}
               currentMapId={mapId}
               maps={mapMoveTargets}
+              mapLinks={disclosure("mapLinks")}
+              backlinks={disclosure("backlinks")}
               corpus={corpus}
               storageMode={storageMode}
               onPreviewNote={previewNodeNote}

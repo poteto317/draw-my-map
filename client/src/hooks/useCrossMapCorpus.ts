@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   composeCrossMapCorpus,
   createEmptyOtherMapsCorpus,
@@ -18,6 +18,8 @@ import type { MapLibraryStorage } from "@/services/persistence/mapLibraryStorage
 import type { Node } from "@/types/node";
 
 export type UseCrossMapCorpusOptions = {
+  readonly enabled: boolean;
+  readonly corpusRefreshKey: number;
   readonly maps: readonly MapIndexEntry[];
   readonly currentMapId: string;
   readonly currentMapName: string;
@@ -29,13 +31,14 @@ export type UseCrossMapCorpusOptions = {
 
 export type UseCrossMapCorpusResult = {
   readonly corpus: CrossMapCorpus;
-  readonly refreshCorpus: () => void;
 };
 
 // 他マップのスナップショットをキャッシュし、現在マップの編集・自動保存では再読込せず合成だけを軽量に行う。
-// 他マップの増減・名前や更新日時の変化・現在マップの切り替え・refreshCorpus() では読み直す。
+// 他マップの増減・名前や更新日時の変化・現在マップの切り替え・再取得要求 では読み直す。
 // 保護モード時はストレージを読まず空の他マップコーパスを返す（L-002）。
 export function useCrossMapCorpus({
+  enabled,
+  corpusRefreshKey,
   maps,
   currentMapId,
   currentMapName,
@@ -44,12 +47,6 @@ export function useCrossMapCorpus({
   storageMode,
   libraryMeta,
 }: UseCrossMapCorpusOptions): UseCrossMapCorpusResult {
-  const [corpusRefreshKey, setCorpusRefreshKey] = useState(0);
-
-  const refreshCorpus = useCallback(() => {
-    setCorpusRefreshKey((key) => key + 1);
-  }, []);
-
   // 自動保存のたびにインデックス（現在マップの updatedAt）が変わり maps が新しい配列になるので、maps そのものではなく
   // 他マップの内容に影響する項目のキーが変わったときだけ、読み込みに使う maps を差し替える（描画中の state 更新で揃える）
   const mapsKey = otherMapsCorpusKey(maps, currentMapId);
@@ -70,15 +67,17 @@ export function useCrossMapCorpus({
   );
 
   const otherMapsCorpus = useMemo(() => {
-    if (storageMode === "protected" || corpusRefreshKey < 0) {
+    if (!enabled || storageMode === "protected") {
       return createEmptyOtherMapsCorpus();
     }
+    // 検索・リンク切れ検出を開くたび、同じインデックスでも再取得する。
+    void corpusRefreshKey;
     return readOtherMapsCorpus({
       maps: corpusMaps,
       currentMapId,
       storage,
     });
-  }, [corpusMaps, currentMapId, storage, storageMode, corpusRefreshKey]);
+  }, [enabled, corpusMaps, currentMapId, storage, storageMode, corpusRefreshKey]);
 
   const corpus = useMemo(
     () =>
@@ -92,5 +91,5 @@ export function useCrossMapCorpus({
     [otherMapsCorpus, currentMapId, currentMapName, currentNodes, mapArchiveKey],
   );
 
-  return { corpus, refreshCorpus };
+  return { corpus };
 }

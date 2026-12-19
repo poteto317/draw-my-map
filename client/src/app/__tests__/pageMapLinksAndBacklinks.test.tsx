@@ -84,6 +84,9 @@ function backupFile(json: string): File {
 
 describe("マップ間リンク・被リンク・リンク切れ検出（ページ統合）", () => {
   it("マップ間リンクの追加（Undo/Redo 含む）、詳細メモ未確定下書きの blur→flush 保存付き他マップジャンプ、被リンク逆ジャンプが連動する（L-397）", async () => {
+    const thirdJson = v3Json([
+      { id: 30, parentId: null, label: "第三マップ", importance: "high", x: 100, y: 100 },
+    ]);
     seedMapLibrary(
       window.localStorage,
       [
@@ -104,13 +107,27 @@ describe("マップ間リンク・被リンク・リンク切れ検出（ペー�
             { id: 20, parentId: 10, label: "到着ノード", importance: "medium", note: "到着先のメモ", x: 300, y: 100 },
           ]),
         },
+        { id: "map-c", name: "マップC", updatedAt: "2026-11-19T08:00:00.000Z", json: thirdJson },
       ],
       { currentMapId: "map-a" },
     );
 
     const user = userEvent.setup();
+    const getItem = jest.spyOn(Storage.prototype, "getItem");
+    const parse = jest.spyOn(JSON, "parse");
     await renderPage();
     selectNode(0, 1);
+
+    expect(getItem).not.toHaveBeenCalledWith(mapBodyKey("map-b"));
+    expect(getItem).not.toHaveBeenCalledWith(mapBodyKey("map-c"));
+    expect(parse).not.toHaveBeenCalledWith(thirdJson);
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    expect(toggle("被リンク")).toHaveAttribute("aria-expanded", "false");
+    toggle("マップ間リンク").focus();
+    await user.keyboard("{Enter}");
+    expect(toggle("マップ間リンク")).toHaveAttribute("aria-expanded", "true");
+    expect(getItem).toHaveBeenCalledWith(mapBodyKey("map-c"));
+    expect(parse).toHaveBeenCalledWith(thirdJson);
 
     // マップ間リンクを追加して Undo/Redo を検証
     await user.selectOptions(within(mapLinksRegion()).getByRole("combobox", { name: "対象マップ" }), "map-b");
@@ -134,6 +151,8 @@ describe("マップ間リンク・被リンク・リンク切れ検出（ペー�
     await user.click(noteBox);
     fireEvent.change(noteBox, { target: { value: "移動直前の未確定メモ" } });
 
+    getItem.mockClear();
+    parse.mockClear();
     await user.click(within(mapLinksRegion()).getByRole("button", { name: "マップB / 到着ノード" }));
 
     // マップ B の到着ノード（id: 20）へ移動して選択・フォーカスされる
@@ -149,6 +168,12 @@ describe("マップ間リンク・被リンク・リンク切れ検出（ペー�
     expect(savedA.nodes.find((n) => n.id === 1)?.note).toBe("移動直前の未確定メモ");
 
     // 到着ノードの「被リンク」にマップ A / 出発ノードが表示され、クリックで逆ジャンプできる
+    expect(toggle("マップ間リンク")).toHaveAttribute("aria-expanded", "false");
+    expect(getItem).not.toHaveBeenCalledWith(mapBodyKey("map-c"));
+    expect(parse).not.toHaveBeenCalledWith(thirdJson);
+    await user.click(toggle("被リンク"));
+    expect(getItem).toHaveBeenCalledWith(mapBodyKey("map-c"));
+    expect(parse).toHaveBeenCalledWith(thirdJson);
     const backlinkBtn = within(backlinksRegion()).getByRole("button", { name: /出発ノード/ });
     expect(backlinkBtn).toHaveTextContent("マップA");
     expect(backlinkBtn).toHaveTextContent("このノードへ");

@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { renderHook } from "@testing-library/react";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import { archiveMapMeta, createEmptyMapLibraryMeta } from "@/domain/mapLibrary/mapLibraryMeta";
 import { useCrossMapCorpus } from "@/hooks/useCrossMapCorpus";
@@ -64,7 +64,7 @@ describe("useCrossMapCorpus", () => {
     jest.restoreAllMocks();
   });
 
-  it("現在マップの nodes 変更では他マップを再読込せず、refreshCorpus() 呼び出し時のみ再読込する", () => {
+  it("現在マップの nodes 変更では他マップを再読込せず、再取得要求時のみ再読込する", () => {
     const storage = createMemoryStorage({
       [mapBodyKey("map-b")]: makeMapJson([makeNode(10, "初期B")]),
     });
@@ -72,8 +72,10 @@ describe("useCrossMapCorpus", () => {
 
     const initialNodes = [makeNode(1, "初期A")];
     const { result, rerender } = renderHook(
-      (props: { currentNodes: readonly Node[] }) =>
+      (props: { refresh: number; currentNodes: readonly Node[] }) =>
         useCrossMapCorpus({
+          enabled: true,
+          corpusRefreshKey: props.refresh,
           maps,
           currentMapId: "map-a",
           currentMapName: "マップA",
@@ -82,7 +84,7 @@ describe("useCrossMapCorpus", () => {
           storageMode: "persistent",
           libraryMeta: createEmptyMapLibraryMeta(),
         }),
-      { initialProps: { currentNodes: initialNodes } },
+      { initialProps: { refresh: 0, currentNodes: initialNodes } },
     );
 
     expect(getItemSpy).toHaveBeenCalledTimes(1);
@@ -93,16 +95,14 @@ describe("useCrossMapCorpus", () => {
 
     // ストレージ上の他マップを書き換え、現在マップの nodes だけを変更する
     storage.setItem(mapBodyKey("map-b"), makeMapJson([makeNode(10, "更新B")]));
-    rerender({ currentNodes: [makeNode(1, "更新A")] });
+    rerender({ refresh: 0, currentNodes: [makeNode(1, "更新A")] });
 
     expect(getItemSpy).toHaveBeenCalledTimes(1);
     expect(result.current.corpus.readableMaps[0].nodes.map((n) => n.label)).toEqual(["更新A"]);
     expect(result.current.corpus.readableMaps[1].nodes.map((n) => n.label)).toEqual(["初期B"]);
 
-    // refreshCorpus() で初めて他マップが再読込される
-    act(() => {
-      result.current.refreshCorpus();
-    });
+    // 再取得要求で初めて他マップが再読込される
+    rerender({ currentNodes: initialNodes, refresh: 1 });
 
     expect(getItemSpy).toHaveBeenCalledTimes(2);
     expect(result.current.corpus.readableMaps[1].nodes.map((n) => n.label)).toEqual(["更新B"]);
@@ -114,8 +114,10 @@ describe("useCrossMapCorpus", () => {
     });
     const getItemSpy = jest.spyOn(storage, "getItem");
 
-    const { result } = renderHook(() =>
+    const { result, rerender } = renderHook((refresh: number) =>
       useCrossMapCorpus({
+        enabled: true,
+        corpusRefreshKey: refresh,
         maps,
         currentMapId: "map-a",
         currentMapName: "マップA",
@@ -124,6 +126,7 @@ describe("useCrossMapCorpus", () => {
         storageMode: "protected",
         libraryMeta: createEmptyMapLibraryMeta(),
       }),
+      { initialProps: 0 },
     );
 
     expect(getItemSpy).not.toHaveBeenCalled();
@@ -136,9 +139,7 @@ describe("useCrossMapCorpus", () => {
     });
     expect(result.current.corpus.unreadableMaps).toEqual([]);
 
-    act(() => {
-      result.current.refreshCorpus();
-    });
+    rerender(1);
 
     expect(getItemSpy).not.toHaveBeenCalled();
     expect(result.current.corpus.readableMaps).toHaveLength(1);
@@ -162,6 +163,8 @@ describe("useCrossMapCorpus", () => {
       const view = renderHook(
         (props: { maps: readonly MapIndexEntry[] }) =>
           useCrossMapCorpus({
+            enabled: true,
+            corpusRefreshKey: 0,
             maps: props.maps,
             currentMapId: "map-a",
             currentMapName: "マップA",
@@ -220,6 +223,8 @@ describe("useCrossMapCorpus", () => {
     const { result, rerender } = renderHook(
       (props: { libraryMeta: ReturnType<typeof createEmptyMapLibraryMeta> }) =>
         useCrossMapCorpus({
+          enabled: true,
+          corpusRefreshKey: 0,
           maps,
           currentMapId: "map-a",
           currentMapName: "マップA",
