@@ -1,3 +1,4 @@
+import { SHARE_LIMITS } from "@/domain/share/shareLimits";
 /** 共有 UI の固定日本語文言（プロバイダ生エラーは出さない） */
 export const SHARE_MESSAGES = {
   loginRequired: "共有するには Google でログインしてください。",
@@ -47,6 +48,7 @@ export const SHARE_MESSAGES = {
   revokeSuccess: "リンクを失効しました。",
   reissueSuccess: "リンクを再発行しました。",
   deleteSuccess: "共有を解除しました。",
+  quotaExceeded: `共有の上限に達しました（マップ${SHARE_LIMITS.maps}件、有効リンク${SHARE_LIMITS.activeLinks}本、公開版合計${SHARE_LIMITS.revisions}件）。不要なリンクを失効するか、不要なマップの共有を解除してください。`,
   operationFailed: "共有操作に失敗しました。",
   conflictBlocked: "競合中は共有できません。",
   learnBlocked: "学習モード中は共有できません。",

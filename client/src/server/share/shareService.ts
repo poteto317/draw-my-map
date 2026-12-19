@@ -1,3 +1,4 @@
+import { SHARE_LIMITS } from "@/domain/share/shareLimits";
 import { closeSharedRooms, disconnectLink, type CollabClosureDeps } from "@/server/collab/collabClosure";
 import { createHash, randomBytes } from "node:crypto";
 import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
@@ -165,7 +166,12 @@ export function createShareService(deps: ShareServiceDeps) {
     ): Promise<ShareResult<CreateShareValue>> {
       const owner = requireOwner(session);
       if (!owner.ok) return owner;
-      if (!isNonEmptyString(input.localMapId) || !isNonEmptyString(input.title)) {
+      if (
+        !isNonEmptyString(input.localMapId) ||
+        !isNonEmptyString(input.title) ||
+        [...input.localMapId].length > SHARE_LIMITS.localMapId ||
+        [...input.title].length > SHARE_LIMITS.title
+      ) {
         return { ok: false, reason: "invalid-request" };
       }
       const doc = validateDocumentJson(input.documentJson);

@@ -29,7 +29,8 @@ import {
   SHARE_VIEW_RATE_LIMIT,
   type ShareRateLimiter,
 } from "@/server/share/shareRateLimit";
-import { SHARE_VIEW_CACHE_CONTROL } from "@/server/share/shareResponses";
+import { createShareService } from "@/server/share/shareService";
+import { shareResultResponse, SHARE_VIEW_CACHE_CONTROL } from "@/server/share/shareResponses";
 import { createMemoryShareCommentStore } from "@/server/share/testing/memoryShareCommentStore";
 import { createMemoryShareNotificationStore } from "@/server/share/testing/memoryShareNotificationStore";
 import {
@@ -1324,4 +1325,47 @@ it("作成中・保存失敗・切断応答消失では共有を残し、保存�
   expect((await store.getSession("a"))?.artifactR2Key).toBe(saved?.artifactR2Key);
   expect((await store.getSession("b"))?.status).toBe("ended");
   expect((await store.getSession("other"))?.status).toBe("active");
+});
+
+describe("共有作成の上限", () => {
+  it.each([
+    [200, 128, 200],
+    [201, 128, 400],
+    [200, 129, 400],
+  ])("title %i文字、localMapId %i文字ならHTTP %i", async (titleLength, idLength, status) => {
+    const input = {
+      title: "🌍".repeat(titleLength),
+      localMapId: "😀".repeat(idLength),
+      documentJson: validDocumentJson(),
+    };
+    const store = createMemoryShareStore();
+    const writes = (["insertMap", "putDocument", "insertRevision", "insertLink"] as const)
+      .map((method) => jest.spyOn(store, method));
+    const response = await handleCreateShareMap(
+      jsonRequest("http://localhost/api/share/maps", "POST", input),
+      deps({ store }),
+    );
+    expect(response.status).toBe(status);
+    const service = createShareService({
+      store: status === 400 ? store : createMemoryShareStore(),
+      commentStore: createMemoryShareCommentStore(),
+      notificationStore: createMemoryShareNotificationStore(),
+      tokenSecret: SECRET,
+      publicOrigin: "http://localhost:3000",
+    });
+    const result = await service.createShare(OWNER, input);
+    if (status === 400) {
+      expect(result).toEqual({ ok: false, reason: "invalid-request" });
+      for (const write of writes) expect(write).not.toHaveBeenCalled();
+    } else {
+      expect(result.ok).toBe(true);
+    }
+  });
+
+  it("件数超過は専用の理由で409を返す", async () => {
+    const failure = { ok: false, reason: "quota-exceeded" } as const;
+    const response = shareResultResponse(failure);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual(failure);
+  });
 });
