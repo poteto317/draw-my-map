@@ -1,3 +1,4 @@
+import { resolveCallbackUrl } from "./callbackUrl.js";
 import { handshakeTicket, PROTOCOL } from "./handshake.js";
 import { createAwarenessOwnership } from "./awarenessOwnership.js";
 import {
@@ -718,6 +719,7 @@ export class CollabRoom implements DurableObject {
             return;
           }
           const response = await fetch(target.url, {
+            redirect: "error",
             method: "POST",
             headers: {
               Authorization: `Bearer ${target.serviceSecret}`,
@@ -766,7 +768,7 @@ export class CollabRoom implements DurableObject {
    * 秘密なしでは送らない（fail-closed）。
    */
   private resolveEvacuateTarget(): { url: string; serviceSecret: string } | null {
-    const url = this.env.ARTIFACT_EVACUATE_URL;
+    const url = resolveCallbackUrl(this.env.ARTIFACT_EVACUATE_URL);
     if (!url) return null;
     const serviceSecret = this.env.SERVICE_SECRET;
     if (!isUsableSecret(serviceSecret)) {
