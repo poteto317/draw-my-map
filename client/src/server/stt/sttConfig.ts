@@ -1,9 +1,9 @@
-import { aiAssistHostName } from "@/server/aiAssist/aiAssistRequestOrigin";
+import { DEFAULT_ALLOWED_HOSTS, readAllowedHosts } from "@/server/requestOrigin";
 
 export const STT_MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 export const STT_DEFAULT_MODEL = "whisper-1";
 
-export const STT_DEFAULT_ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"] as const;
+export const STT_DEFAULT_ALLOWED_HOSTS = DEFAULT_ALLOWED_HOSTS;
 
 export const STT_RATE_LIMIT = { limit: 20, windowMs: 60_000 } as const;
 
@@ -19,13 +19,7 @@ function readEnv(env: Record<string, string | undefined>, name: string): string 
 }
 
 export function readSttAllowedHosts(env: Record<string, string | undefined>): ReadonlySet<string> {
-  const hosts = new Set<string>(STT_DEFAULT_ALLOWED_HOSTS);
-  for (const item of (readEnv(env, "STT_ALLOWED_HOSTS") ?? "").split(",")) {
-    if (item.trim() === "") continue;
-    const hostName = aiAssistHostName(item);
-    if (hostName !== null) hosts.add(hostName);
-  }
-  return hosts;
+  return readAllowedHosts(env.STT_ALLOWED_HOSTS);
 }
 
 export function readSttConfig(env: Record<string, string | undefined>): SttConfig | null {

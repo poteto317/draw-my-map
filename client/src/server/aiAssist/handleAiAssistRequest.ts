@@ -1,5 +1,5 @@
 import { AI_ASSIST_PROVIDER_LABELS, readAiAssistAllowedHosts, readAiAssistConfig } from "@/server/aiAssist/aiAssistConfig";
-import { checkAiAssistRequestOrigin } from "@/server/aiAssist/aiAssistRequestOrigin";
+import { checkRequestOrigin } from "@/server/requestOrigin";
 import type { AiAssistTask } from "@/server/aiAssist/aiAssistTasks";
 import {
   AiAssistError,
@@ -88,7 +88,7 @@ export async function handleAiAssistRequest<Body>(
   { env, createGenerator }: AiAssistRouteDeps,
 ): Promise<Response> {
   // 拒んだときは本文を読まず、generator も作らない
-  if (!checkAiAssistRequestOrigin(request, "POST", readAiAssistAllowedHosts(env))) return errorResponse("forbidden", 403);
+  if (!checkRequestOrigin(request, "POST", readAiAssistAllowedHosts(env))) return errorResponse("forbidden", 403);
   // 申告された長さが上限を超えれば本文を読まない。申告は偽れる（無いこともある）ので、読みながらバイト数でも判定する
   if (Number(request.headers.get("content-length") ?? 0) > AI_ASSIST_MAX_BODY_BYTES) {
     return errorResponse("too-large", 413);
@@ -121,7 +121,7 @@ export function handleAiAssistStatusRequest(
   request: Request,
   { env }: { env: Record<string, string | undefined> },
 ): Response {
-  if (!checkAiAssistRequestOrigin(request, "GET", readAiAssistAllowedHosts(env))) return errorResponse("forbidden", 403);
+  if (!checkRequestOrigin(request, "GET", readAiAssistAllowedHosts(env))) return errorResponse("forbidden", 403);
   const config = readAiAssistConfig(env);
   if (config === null) return Response.json({ available: false });
   return Response.json({
