@@ -2,7 +2,7 @@ import { SHARE_LIMITS } from "@/domain/share/shareLimits";
 import { closeSharedRooms, disconnectLink, type CollabClosureDeps } from "@/server/collab/collabClosure";
 import { createHash, randomBytes } from "node:crypto";
 import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
-import { planPublishTransition } from "@/domain/share/planPublishTransition";
+import type { ShareWrite, WriteOutcome } from "./shareWrite";
 import { planShareLinkCreate } from "@/domain/share/planShareLinkCreate";
 import type { CreateShareValue, ShareLinkIssued } from "@/domain/share/shareLink";
 import {
@@ -18,11 +18,7 @@ import { loadShareDocumentFromRevision } from "@/server/share/loadShareDocumentF
 import { resolveShareViewByToken } from "@/server/share/resolveShareViewByToken";
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
 import type { ShareNotificationStore } from "@/server/share/shareNotificationStore";
-import type {
-  ShareLinkRecord,
-  SharedMapRecord,
-  ShareStore,
-} from "@/server/share/shareStore";
+import type { ShareLinkRecord, SharedMapRecord, ShareStore } from "@/server/share/shareStore";
 import { isD1MissingTableError } from "@/services/share/d1Client";
 
 export type { ShareListItem };
@@ -106,9 +102,7 @@ async function requireOwnedLink(
 }
 
 /** Phase 38 の DDL 未実行（コメント／通知の表が無い）だけは許容し、それ以外の失敗は投げ直す */
-async function ignoreMissingOptionalShareTables(
-  run: () => Promise<void>,
-): Promise<void> {
+async function ignoreMissingOptionalShareTables(run: () => Promise<void>): Promise<void> {
   try {
     await run();
   } catch (error) {
@@ -126,8 +120,28 @@ export function createShareService(deps: ShareServiceDeps) {
   const nowIso = deps.nowIso ?? (() => new Date().toISOString());
   const createId = deps.createId ?? defaultId;
   const createToken = deps.createToken ?? defaultToken;
-  const { store, commentStore, notificationStore, tokenSecret, publicOrigin } =
-    deps;
+  const { store, commentStore, notificationStore, tokenSecret, publicOrigin } = deps;
+
+  async function cleanup(mapId: string) {
+    for (const revision of await store.listRetiredRevisions(mapId)) {
+      await store.deleteDocument(revision.r2Key);
+      await store.deleteRetiredRevision(revision.id);
+    }
+  }
+
+  async function publishDocument(change: ShareWrite, body: Uint8Array): Promise<WriteOutcome> {
+    if (!change.revision) throw Error("missing-revision");
+    if (!change.initial) await cleanup(change.mapId);
+    const check = await store.checkShare(change);
+    if (check !== "ok") return check;
+    const key = change.revision.r2Key;
+    await store.putDocument(key, body);
+    // 通信例外は確定の有無が不明。明示的に拒否された場合だけ新規オブジェクトを消す。
+    const outcome = await store.commitShare(change);
+    if (outcome !== "ok") await store.deleteDocument(key);
+    else if (!change.initial) await cleanup(change.mapId);
+    return outcome;
+  }
 
   return {
     async listMaps(session: ShareSession): Promise<ShareResult<ShareListItem[]>> {
@@ -177,19 +191,6 @@ export function createShareService(deps: ShareServiceDeps) {
       const doc = validateDocumentJson(input.documentJson);
       if (!doc.ok) return doc;
 
-      // 設計 §5.1: 所有者×ローカルマップは共有 1 行。二重作成で孤児リンクを残さない
-      try {
-        const existing = await store.findMapByOwnerAndLocalMapId(
-          owner.value.userId,
-          input.localMapId,
-        );
-        if (existing) {
-          return { ok: false, reason: "already-exists" };
-        }
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
-
       const sharedMapId = createId();
       const revisionId = createId();
       const linkId = createId();
@@ -207,57 +208,41 @@ export function createShareService(deps: ShareServiceDeps) {
       });
 
       try {
-        await store.insertMap({
-          id: sharedMapId,
-          ownerUserId: owner.value.userId,
-          localMapId: input.localMapId,
-          title: input.title,
-          currentRevisionId: null,
-          createdAt,
-          updatedAt: createdAt,
-        });
-
-        try {
-          await store.putDocument(r2Key, body);
-          await store.insertRevision({
-            id: revisionId,
-            sharedMapId,
-            r2Key,
-            byteSize: body.byteLength,
-            contentSha256,
-            publishedAt: createdAt,
-          });
-          const transition = planPublishTransition({
-            currentRevisionId: null,
-            nextRevisionId: revisionId,
-          });
-          await store.setCurrentRevision(
-            sharedMapId,
-            transition.nextCurrentRevisionId,
-            createdAt,
-          );
-          await store.insertLink({
-            id: linkPlan.id,
-            sharedMapId: linkPlan.sharedMapId,
-            tokenHash: linkPlan.tokenHash,
-            permission: linkPlan.permission,
-            createdAt,
-            revokedAt: null,
-            expiresAt: linkPlan.expiresAt,
-          });
-        } catch {
-          // 部分成功を成功扱いにしない: 先に current を null にして空公開相当を残さない
-          try {
-            await store.setCurrentRevision(sharedMapId, null, nowIso());
-            await store.deleteLinksByMap(sharedMapId);
-            await store.deleteRevisionsByMap(sharedMapId);
-            await store.deleteDocument(r2Key).catch(() => undefined);
-            await store.deleteMap(sharedMapId);
-          } catch {
-            // ロールバック失敗も呼び出し元には storage-error
-          }
-          return { ok: false, reason: "storage-error" };
-        }
+        const ownerId = owner.value.userId;
+        const outcome = await publishDocument(
+          {
+            owner: ownerId,
+            mapId: sharedMapId,
+            initial: {
+              id: sharedMapId,
+              ownerUserId: ownerId,
+              localMapId: input.localMapId,
+              title: input.title,
+              currentRevisionId: null,
+              createdAt,
+              updatedAt: createdAt,
+            },
+            revision: {
+              id: revisionId,
+              sharedMapId,
+              r2Key,
+              byteSize: body.byteLength,
+              contentSha256,
+              publishedAt: createdAt,
+            },
+            link: {
+              id: linkId,
+              sharedMapId,
+              tokenHash: linkPlan.tokenHash,
+              permission: linkPlan.permission,
+              createdAt,
+              revokedAt: null,
+              expiresAt: null,
+            },
+          },
+          body,
+        );
+        if (outcome !== "ok") return { ok: false, reason: outcome };
 
         return {
           ok: true,
@@ -286,30 +271,25 @@ export function createShareService(deps: ShareServiceDeps) {
       const r2Key = revisionR2Key(mapId, revisionId);
       const body = new TextEncoder().encode(doc.value);
       const contentSha256 = createHash("sha256").update(body).digest("hex");
-      const previousRevisionId = owned.value.currentRevisionId;
-
       try {
-        await store.putDocument(r2Key, body);
-        await store.insertRevision({
-          id: revisionId,
-          sharedMapId: mapId,
-          r2Key,
-          byteSize: body.byteLength,
-          contentSha256,
-          publishedAt,
-        });
-        const transition = planPublishTransition({
-          currentRevisionId: previousRevisionId,
-          nextRevisionId: revisionId,
-        });
-        await store.setCurrentRevision(
-          mapId,
-          transition.nextCurrentRevisionId,
-          publishedAt,
+        const outcome = await publishDocument(
+          {
+            owner: owned.value.ownerUserId,
+            mapId,
+            revision: {
+              id: revisionId,
+              sharedMapId: mapId,
+              r2Key,
+              byteSize: body.byteLength,
+              contentSha256,
+              publishedAt,
+            },
+          },
+          body,
         );
+        if (outcome !== "ok") return { ok: false, reason: outcome };
         return { ok: true, value: { revisionId } };
       } catch {
-        // 途中失敗時は旧 current_revision_id のまま（空公開にしない）
         return { ok: false, reason: "storage-error" };
       }
     },
@@ -339,25 +319,27 @@ export function createShareService(deps: ShareServiceDeps) {
       });
 
       try {
-        await store.insertLink({
-          id: plan.id,
-          sharedMapId: plan.sharedMapId,
-          tokenHash: plan.tokenHash,
-          permission: plan.permission,
-          createdAt,
-          revokedAt: null,
-          expiresAt: plan.expiresAt,
+        const outcome = await store.commitShare({
+          owner: owned.value.ownerUserId,
+          mapId,
+          link: {
+            id: plan.id,
+            sharedMapId: plan.sharedMapId,
+            tokenHash: plan.tokenHash,
+            permission: plan.permission,
+            createdAt,
+            revokedAt: null,
+            expiresAt: plan.expiresAt,
+          },
         });
+        if (outcome !== "ok") return { ok: false, reason: outcome };
         return { ok: true, value: toIssued(linkId, token, publicOrigin, plan.permission) };
       } catch {
         return { ok: false, reason: "storage-error" };
       }
     },
 
-    async revokeLink(
-      session: ShareSession,
-      linkId: string,
-    ): Promise<ShareResult<{ linkId: string }>> {
+    async revokeLink(session: ShareSession, linkId: string): Promise<ShareResult<{ linkId: string }>> {
       const owned = await requireOwnedLink(store, session, linkId);
       if (!owned.ok) return owned;
       try {
@@ -371,10 +353,7 @@ export function createShareService(deps: ShareServiceDeps) {
       }
     },
 
-    async reissueLink(
-      session: ShareSession,
-      linkId: string,
-    ): Promise<ShareResult<ShareLinkIssued>> {
+    async reissueLink(session: ShareSession, linkId: string): Promise<ShareResult<ShareLinkIssued>> {
       const owned = await requireOwnedLink(store, session, linkId);
       if (!owned.ok) return owned;
       if (owned.value.map.currentRevisionId === null) {
@@ -401,27 +380,31 @@ export function createShareService(deps: ShareServiceDeps) {
       });
 
       try {
-        // 新リンク確定後に旧失効（insert 失敗時は旧を維持）
-        await store.insertLink({
-          id: plan.id,
-          sharedMapId: plan.sharedMapId,
-          tokenHash: plan.tokenHash,
-          permission: plan.permission,
-          createdAt,
-          revokedAt: null,
-          expiresAt: plan.expiresAt,
+        const outcome = await store.commitShare({
+          owner: owned.value.map.ownerUserId,
+          mapId: owned.value.map.id,
+          replaces: linkId,
+          link: {
+            id: plan.id,
+            sharedMapId: plan.sharedMapId,
+            tokenHash: plan.tokenHash,
+            permission: plan.permission,
+            createdAt,
+            revokedAt: null,
+            expiresAt: plan.expiresAt,
+          },
         });
+        if (outcome !== "ok") return { ok: false, reason: outcome };
       } catch {
         return { ok: false, reason: "storage-error" };
       }
 
       try {
-        await store.revokeLink(linkId, createdAt);
         if (owned.value.link.permission === "edit" && deps.collab) {
           await disconnectLink(deps.collab, owned.value.map.id, linkId);
         }
       } catch {
-        // 二重有効を防ぐ: 旧失効に失敗したら新リンクを削除して補償
+        // 編集リンクの切断失敗時は新リンクを削除して補償
         try {
           await store.deleteLink(newLinkId);
         } catch {
@@ -454,15 +437,9 @@ export function createShareService(deps: ShareServiceDeps) {
         }
         await store.deleteLinksByMap(mapId);
         await store.deleteRevisionsByMap(mapId);
-        await ignoreMissingOptionalShareTables(() =>
-          commentStore.deleteCommentsByMap(mapId),
-        );
-        await ignoreMissingOptionalShareTables(() =>
-          commentStore.deleteThreadsByMap(mapId),
-        );
-        await ignoreMissingOptionalShareTables(() =>
-          notificationStore.deleteBySharedMapId(mapId),
-        );
+        await ignoreMissingOptionalShareTables(() => commentStore.deleteCommentsByMap(mapId));
+        await ignoreMissingOptionalShareTables(() => commentStore.deleteThreadsByMap(mapId));
+        await ignoreMissingOptionalShareTables(() => notificationStore.deleteBySharedMapId(mapId));
         await store.deleteMap(mapId);
         return { ok: true, value: { sharedMapId: mapId } };
       } catch {

@@ -574,3 +574,20 @@ Phase 37 の見送りのうち #64（Magic Link 等）・#65（他スタック�
 - 共同編集の監査ログ（[#81](https://scrum-board-ajs5phscdq-an.a.run.app/items/81?project=5) で**非採用クローズ**。セッション操作の監査ログは実装しない。#77 コメント監査とは別。設計は `docs/superpowers/specs/2026-12-01-phase39-collab-audit-defer-design.md`）
 - エンドツーエンド暗号（[#82](https://scrum-board-ajs5phscdq-an.a.run.app/items/82?project=5) で**非採用クローズ**。Yjs／awareness の E2E 暗号は実装しない。転送は TLS。設計は `docs/superpowers/specs/2026-12-01-phase39-e2e-crypto-defer-design.md`）
 - コメントのリアルタイム同期（[#83](https://scrum-board-ajs5phscdq-an.a.run.app/items/83?project=5) で**非採用クローズ**。手動再読込等。文書同期の Yjs／DO とは別）
+
+## 共有件数制限の導入と復旧（#129）
+
+新規・既存とも、上記のテーブル作成と再構築がすべて終わった後、新版への切り替え前に共有の書き込みを止め、処理中のリクエストが終了してから D1 のバックアップを取ります。共有用 D1 に [share-quota.sql](./share-quota.sql) を一度だけ適用してください。既存の版はすべて整理対象外の状態で始まります。旧アプリと混在させないでください。
+
+```sql
+PRAGMA table_info(share_revisions);
+SELECT name FROM sqlite_master WHERE name IN
+ ('share_writes','apply_share_write','discard_share_write','revoke_when_unpublished');
+SELECT COUNT(*) FROM share_writes;
+```
+
+retired 列、表とトリガーの計4件、最後の件数が0であることを確認してから新版を起動します。途中で失敗した場合は書き込みを再開せず、バックアップに戻して再適用してください。以後、対象テーブルを再構築するときもトリガーと追加列を維持してください。
+
+- 初回作成、公開、発行、再発行では、上限判定と変更を単一の SQL 文で確定します。公開後は挿入順（rowid）で最新10版を残します。既存データの同時刻も rowid を順序として扱います。
+- 公開後の整理で 502 になった場合は、同じマップで再公開してください。現行版がすでに変わった場合もあります。未完了の整理（share_revisions.retired = 1）は R2 の削除、D1 の行削除の順で再試行されます。失敗が続く場合は R2 と D1 の削除権限・接続を確認してください。共有解除も再試行できます。
+- D1 の確定応答が失われた場合は一覧で状態を確認します。URL を取得できなかった有効リンクは失効して再作成してください。編集リンクは旧リンクの失効も再試行し、接続を切断してください。R2 に未参照ファイルが残る場合は、書き込みを止め、保留中のリクエストがすべて終了した後で、shares/ 配下のキーと share_revisions.r2_key 全件を照合します。バックアップ後に未参照と確認できたキーだけ削除してください。
