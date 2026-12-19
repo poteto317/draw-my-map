@@ -34,8 +34,15 @@ export function useOutlineWindow(rows: readonly OutlineRow[], editing?: number) 
   const total = offsets[rows.length];
   // 実測で位置が変わっても、表示範囲の計算前に移動先を補正して DOM を保つ。
   const target = scroll.target === undefined ? undefined : indices.get(scroll.target);
-  const top = target === undefined ? scroll.top
-    : Math.min(offsets[target], Math.max(scroll.top, offsets[target + 1] - height));
+  let top = scroll.top;
+  if (target !== undefined) {
+    const start = offsets[target];
+    const bottomAligned = offsets[target + 1] - height;
+    // 行全体が収まらない場合、編集時は末尾の入力欄、通常時は先頭を優先する。
+    top = scroll.target === editing && bottomAligned > start
+      ? bottomAligned
+      : Math.min(start, Math.max(scroll.top, bottomAligned));
+  }
   useLayoutEffect(() => {
     if (target !== undefined && viewport.current) viewport.current.scrollTop = top;
   }, [target, top, total]);
