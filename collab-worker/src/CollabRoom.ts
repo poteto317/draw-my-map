@@ -1,3 +1,4 @@
+import { handshakeTicket, PROTOCOL } from "./handshake.js";
 import { createAwarenessOwnership } from "./awarenessOwnership.js";
 import {
   COLLAB_AWARENESS_UPDATE_LIMIT,
@@ -50,6 +51,7 @@ import { countDocStructs, measureDocumentSize } from "./yjsDocumentGrowth.js";
 
 export type CollabEnv = {
   COLLAB_ROOM: DurableObjectNamespace;
+  COLLAB_ALLOWED_ORIGINS?: string;
   TICKET_SECRET?: string;
   SERVICE_SECRET?: string;
   /** 任意。TTL 退避時に POST（body: yjs update, header Authorization） */
@@ -75,6 +77,7 @@ type SessionSocket = {
   rejected: boolean;
   /** close・error を受けた接続。onSocketClose は 1 回だけ処理し、以後のメッセージは処理しない。検証中のチケットが後から成功しても登録しない */
   closed: boolean;
+  expectedTicket?: string;
   clearAuthTimeout?: () => void;
 };
 
@@ -99,7 +102,7 @@ function timingSafeEqualStr(a: string, b: string): boolean {
   return diff === 0;
 }
 
-function requireServiceAuth(request: Request, secret: string | undefined): boolean {
+export function requireServiceAuth(request: Request, secret: string | undefined): boolean {
   if (!isUsableSecret(secret)) {
     logSafe(secretFailureKey("service", secret));
     return false;
@@ -244,7 +247,7 @@ export class CollabRoom implements DurableObject {
     ) {
       this.sessionId = parts[1];
       if (previous && !this.connections.isDestroyed()) return new Response(null, { status: 503 });
-      return this.handleWebsocket(parts[1]);
+      return this.handleWebsocket(parts[1], request);
     }
 
     return new Response("Not Found", { status: 404 });
@@ -366,11 +369,17 @@ export class CollabRoom implements DurableObject {
     });
   }
 
-  private handleWebsocket(sessionId: string): Response {
+  private handleWebsocket(sessionId: string, request: Request): Response {
     if (this.connections.isDestroyed()) {
       return new Response("Gone", { status: 410 });
     }
 
+    const expectedTicket = handshakeTicket(request);
+    if (!expectedTicket) return new Response(null, { status: 401 });
+    let pending = 0;
+    for (const socket of this.sockets.values()) {
+      if (!socket.authed && ++pending >= 8) return new Response(null, { status: 429 });
+    }
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
@@ -379,6 +388,7 @@ export class CollabRoom implements DurableObject {
     const session: SessionSocket = {
       linkId: null,
       userId: "",
+      expectedTicket,
       socket: server,
       authed: false,
       rejected: false,
@@ -401,7 +411,7 @@ export class CollabRoom implements DurableObject {
       this.onSocketClose(session);
     });
 
-    return new Response(null, { status: 101, webSocket: client });
+    return new Response(null, { status: 101, webSocket: client, headers: { "Sec-WebSocket-Protocol": PROTOCOL } });
   }
 
   private async onSocketMessage(
@@ -431,6 +441,10 @@ export class CollabRoom implements DurableObject {
       const ticket = text.slice(TICKET_PREFIX.length);
       if (!isUsableSecret(this.env.TICKET_SECRET)) {
         this.rejectUnauthenticated(session, secretFailureKey("ticket", this.env.TICKET_SECRET));
+        return;
+      }
+      if (ticket !== session.expectedTicket) {
+        this.rejectUnauthenticated(session, "invalid-ticket");
         return;
       }
       const claims = await verifyCollabTicket(ticket, this.env.TICKET_SECRET);
@@ -463,6 +477,7 @@ export class CollabRoom implements DurableObject {
       }
       session.linkId = claims.linkId;
       session.userId = claims.userId;
+      session.expectedTicket = undefined;
       session.authed = true;
       session.clearAuthTimeout?.();
       session.clearAuthTimeout = undefined;
@@ -596,6 +611,7 @@ export class CollabRoom implements DurableObject {
     logReason: string | null,
   ): void {
     session.rejected = true;
+    this.onSocketClose(session);
     if (logReason !== null) logSafe(`ws-auth-failed reason=${logReason}`);
     try {
       session.socket.close(code, reason);
