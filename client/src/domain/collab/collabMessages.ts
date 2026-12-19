@@ -1,6 +1,7 @@
 /** 共同編集 UI の固定日本語文言（ticket / token 平文は出さない） */
 export const COLLAB_MESSAGES = {
   controlLabel: "共同編集",
+  confirmRecovery: "現在の文書を前回の共同編集の成果物で置き換えます。再開しますか？",
   start: "共同編集を開始",
   leave: "退出",
   end: "終了",

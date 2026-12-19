@@ -19,7 +19,7 @@ export type CollabLocalDocumentPushController = {
   /** collab が useNodes より後にできるので、gate だけ後から渡す */
   bindGate: (gate: CollabLocalDocumentPushGate) => void;
   /** セッション状態の変化。送るかは decideCollabLocalDocumentStartPush */
-  syncSession: (status: string, getContentRevision: () => number) => void;
+  syncSession: (status: string, getContentRevision: () => number, seedFromArtifact?: boolean) => void;
 };
 
 function idleGate(): CollabLocalDocumentPushGate {
@@ -83,11 +83,11 @@ export function useCollabLocalDocumentPush() {
     bindGate(gate) {
       runtimeRef.current.gate = gate;
     },
-    syncSession(status, getContentRevision) {
+    syncSession(status, getContentRevision, seedFromArtifact) {
       const runtime = runtimeRef.current;
       const decision = decideCollabLocalDocumentStartPush({
         status,
-        didPushOnStart: runtime.didPushOnStart,
+        didPushOnStart: runtime.didPushOnStart || !!seedFromArtifact,
         applying: runtime.applying,
         projectedRevision: runtime.projectedRevision,
         readContentRevision: getContentRevision,
@@ -129,19 +129,20 @@ export function useCollabLocalDocumentPush() {
 export function useCollabLocalDocumentPushSession(
   controller: CollabLocalDocumentPushController,
   args: {
+    seedFromArtifact?: boolean;
     status: string;
     push: (documentJson: string) => boolean;
     getSnapshot: () => string;
     getContentRevision: () => number;
   },
 ): void {
-  const { status, push, getSnapshot, getContentRevision } = args;
+  const { seedFromArtifact, status, push, getSnapshot, getContentRevision } = args;
 
   useLayoutEffect(() => {
     controller.bindGate({ status, push, getSnapshot });
   }, [controller, getSnapshot, push, status]);
 
   useEffect(() => {
-    controller.syncSession(status, getContentRevision);
-  }, [controller, getContentRevision, status]);
+    controller.syncSession(status, getContentRevision, seedFromArtifact);
+  }, [controller, getContentRevision, seedFromArtifact, status]);
 }

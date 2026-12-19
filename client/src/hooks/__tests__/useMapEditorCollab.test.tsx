@@ -2010,6 +2010,74 @@ describe("useMapEditorCollab のセッション操作", () => {
     expect(mockFlushPendingUpdates).not.toHaveBeenCalled();
   });
 
+  it("成果物から再開するとローカル文書を送らず、再開と終了の除外件数を表示する", async () => {
+    const api = createApi();
+    jest.mocked(api.startSession).mockResolvedValueOnce({
+      ok: true, value: { sessionId: "s1", ticket: "t1", wsUrl: "wss://example.test", omittedNodeCount: 2 },
+    });
+    jest.mocked(api.endSession)
+      .mockResolvedValueOnce({ ok: false, reason: "invalid-document", omittedNodeCount: 4 })
+      .mockResolvedValueOnce({ ok: true, value: { documentJson, omittedNodeCount: 3 } });
+    const onApplyEndedDocument = jest.fn();
+    const onYjsDocument = jest.fn();
+    const seeded = { ...document, layoutMode: "auto" as const };
+    mockReadDocument.mockReturnValue(seeded);
+    const { result, acceptTicket } = setup({ api, onApplyEndedDocument, onYjsDocument });
+    await act(async () => result.current.onStartCollab(true));
+    expect(api.startSession).toHaveBeenCalledWith({ localMapId: "m1", seedFromArtifact: true });
+    acceptTicket();
+    expect(onYjsDocument).toHaveBeenCalledWith(seeded);
+    expect(mockPushLocalDocument).not.toHaveBeenCalled();
+    expect(result.current.notice?.message).toContain("2件");
+    await act(async () => result.current.onEndCollab());
+    expect(result.current.notice?.message).toContain("4件");
+    expect(onApplyEndedDocument).not.toHaveBeenCalled();
+    await act(async () => result.current.onEndCollab());
+    expect(result.current.notice?.message).toContain("3件");
+    expect(onApplyEndedDocument).toHaveBeenCalledWith(documentJson);
+  });
+
+  it("再開失敗後も再確認し、同意した再試行だけ成果物を指定する。退出後は通常開始できる", async () => {
+    const api = createApi();
+    const failure = { ok: false, reason: "invalid-document", omittedNodeCount: 5 } as const;
+    const startSession = jest.mocked(api.startSession);
+    startSession.mockResolvedValueOnce(failure).mockResolvedValueOnce(failure);
+    const options = {
+      api,
+      getStartGuard: () => baseGuard,
+      getDocumentJson: () => documentJson,
+      getSharedMapId: () => null,
+      createTransport,
+    };
+    const { result, rerender } = setup(options);
+    await act(async () => result.current.onStartCollab(true));
+    const retry = result.current.onRetryCollab;
+    rerender(options);
+    expect(result.current.onRetryCollab).toBe(retry);
+    expect(result.current.notice?.message).toContain("5件");
+    const confirm = jest.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    try {
+      await act(async () => result.current.onRetryCollab());
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining("置き換"));
+      expect(startSession).toHaveBeenCalledTimes(1);
+      await act(async () => result.current.onRetryCollab());
+      expect(confirm).toHaveBeenCalledTimes(2);
+      expect(startSession).toHaveBeenNthCalledWith(2, { localMapId: "m1", seedFromArtifact: true });
+      await act(async () => result.current.onLeaveCollab());
+      expect(result.current.collabSession.status).toBe("idle");
+      await act(async () => result.current.onStartCollab());
+      expect(startSession).toHaveBeenNthCalledWith(3, { localMapId: "m1", documentJson });
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it("通常開始はローカル文書だけを指定する", async () => {
+    const { start, api } = setup();
+    await start();
+    expect(api.startSession).toHaveBeenCalledWith({ localMapId: "m1", documentJson });
+  });
+
   it("終了 API 失敗時は active を保ち、空の終了文書は適用せず共有も尋ねない", async () => {
     const endSession = jest.fn<ReturnType<CollabApiClient["endSession"]>, [string]>()
       .mockResolvedValueOnce({ ok: false, reason: "storage-error" })

@@ -1180,6 +1180,7 @@ export function MapEditor({
   }, [collabMapSwitchBlocked]);
   useCollabLocalDocumentPushSession(collabDocumentPush, {
     status: collab.collabSession.status,
+    seedFromArtifact: collab.seedFromArtifact,
     push: collab.pushLocalDocumentJson,
     getSnapshot: persistence.getDocumentSnapshot,
     getContentRevision,
@@ -2419,6 +2420,7 @@ export function MapEditor({
         collabSession={collab.collabSession}
         participants={collab.participants}
         participantsState={collab.participantsState}
+        allowRecovery={!collabJoinToken}
         onStartCollab={collab.onStartCollab}
         onLeaveCollab={collab.onLeaveCollab}
         onEndCollab={collab.onEndCollab}
@@ -3209,9 +3211,10 @@ export function MapEditor({
           data-testid="collab-notice"
           data-notice-kind={collab.notice.kind}
           data-notice-sequence={collab.noticeSequence}
-          className="sr-only"
+          className="fixed bottom-4 left-1/2 z-50 flex max-w-full -translate-x-1/2 items-center gap-3 rounded bg-zinc-900 p-3 text-sm text-white shadow"
         >
           {collab.notice.message}
+          <button type="button" onClick={collab.clearNotice} aria-label="共同編集の通知を閉じる">×</button>
         </div>
       ) : null}
     </>

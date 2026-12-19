@@ -40,7 +40,7 @@ import {
   publishShareSuccess,
   type ShareNoticeState,
 } from "@/domain/share/shareNotice";
-import type { ShareResult } from "@/domain/share/shareResult";
+import { omissionMessage, type ShareResult } from "@/domain/share/shareResult";
 import type { ShareSession } from "@/domain/share/shareSession";
 import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
 import type { MapDocumentV3 } from "@/types/mapDocument";
@@ -105,6 +105,7 @@ export type UseMapEditorCollabOptions = {
 };
 
 export type UseMapEditorCollabResult = {
+  seedFromArtifact: boolean;
   collabSession: CollabSessionUi;
   participants: readonly CollabParticipant[];
   participantsState: CollabParticipantsState;
@@ -122,7 +123,7 @@ export type UseMapEditorCollabResult = {
   yjsRedo: () => boolean;
   /** active 中にローカル文書を Yjs へ押し込む */
   pushLocalDocumentJson: (documentJson: string) => boolean;
-  onStartCollab: () => Promise<ShareResult<{ sessionId: string }>>;
+  onStartCollab: (seedFromArtifact?: boolean) => Promise<ShareResult<{ sessionId: string }>>;
   onLeaveCollab: () => Promise<ShareResult<void>>;
   onEndCollab: () => Promise<ShareResult<void>>;
   onRetryCollab: () => Promise<ShareResult<{ sessionId: string }>>;
@@ -189,6 +190,7 @@ export function useMapEditorCollab(
   }, [injectedApi]);
   const createTransport = options.createTransport ?? createBrowserCollabWsTransport;
 
+  const [seedFromArtifact, setSeedFromArtifact] = useState(false);
   const [collabSession, setCollabSession] = useState<CollabSessionUi>({ status: "idle" });
   const [participants, setParticipants] = useState<readonly CollabParticipant[]>([]);
   const [participantsState, setParticipantsState] = useState<CollabParticipantsState>("ready");
@@ -288,6 +290,7 @@ export function useMapEditorCollab(
   useEffect(() => {
     if (mapIdRef.current === mapId) return;
     mapIdRef.current = mapId;
+    setSeedFromArtifact(false);
     applyUiReset(planCollabUiResetToIdle());
     setNoticeState(createEmptyShareNotice());
   }, [mapId, applyUiReset]);
@@ -376,6 +379,7 @@ export function useMapEditorCollab(
       localMapId: string,
       releaseParticipation: boolean,
       token?: string,
+      omittedNodeCount?: number,
     ): Promise<boolean> => {
       const inflight = inflightBySessionRef.current;
       inflight.set(sessionId, (inflight.get(sessionId) ?? 0) + 1);
@@ -465,6 +469,11 @@ export function useMapEditorCollab(
           setNoticeState((prev) => publishShareError(prev, message));
         }
         if (plan.enterActive) {
+          const suffix = omissionMessage(omittedNodeCount);
+          if (suffix) {
+            setNoticeState((prev) => publishShareSuccess(prev, COLLAB_MESSAGES.startSuccess + suffix));
+            omittedNodeCount = undefined;
+          }
           // 初回の awareness は、active 中の部品の初回 request() に一本化している
           // 同期直後の投影（サーバー seed 反映）。手元と同じなら省く（投影は Undo 履歴と画面の状態を消す）
           const initial = document.readDocument();
@@ -680,16 +689,16 @@ export function useMapEditorCollab(
     return () => window.removeEventListener("pagehide", onPageHide);
   }, [collabSession.status, flushAwareness]);
 
-  const publishStartFailure = useCallback((reason: string) => {
+  const publishStartFailure = useCallback((reason: string, count?: number) => {
     // 先の接続が runtime に載っているとき、後発の already-exists で表示を潰さない
     if (runtimeRef.current) return;
     setCollabSession({ status: "error", error: reason });
     setNoticeState((prev) =>
-      publishShareError(prev, collabOperationFailureMessage(reason)),
+      publishShareError(prev, omissionMessage(count, true) || collabOperationFailureMessage(reason)),
     );
   }, []);
 
-  const onStartCollab = useCallback(async (): Promise<ShareResult<{ sessionId: string }>> => {
+  const onStartCollab = useCallback(async (recover = false): Promise<ShareResult<{ sessionId: string }>> => {
     const blocked = resolveCollabStartBlocked({
       ...getStartGuard(),
       shareSession,
@@ -701,6 +710,7 @@ export function useMapEditorCollab(
     if (startInFlightRef.current) {
       return { ok: false, reason: "busy" };
     }
+    setSeedFromArtifact(recover);
     startInFlightRef.current = true;
     setCollabSession({ status: "connecting" });
     try {
@@ -711,12 +721,12 @@ export function useMapEditorCollab(
       setNoticeState((prev) => clearShareNotice(prev));
       const result = await resolveApi().startSession({
         localMapId: mapId,
-        documentJson: getDocumentJson(),
+        ...(recover ? { seedFromArtifact: true } : { documentJson: getDocumentJson() }),
         sharedMapId: getSharedMapId() ?? undefined,
       });
       if (!result.ok) {
         if (runtimeRef.current) return { ok: false, reason: "busy" };
-        publishStartFailure(result.reason);
+        publishStartFailure(result.reason, result.omittedNodeCount);
         return result;
       }
       const attached = await attachWs(
@@ -726,11 +736,15 @@ export function useMapEditorCollab(
         "owner",
         mapId,
         true,
+        undefined,
+        result.value.omittedNodeCount,
       );
       if (!attached) {
         return { ok: false, reason: "connection-error" };
       }
-      setNoticeState((prev) => publishShareSuccess(prev, COLLAB_MESSAGES.startSuccess));
+      if (!result.value.omittedNodeCount) {
+        setNoticeState((prev) => publishShareSuccess(prev, COLLAB_MESSAGES.startSuccess));
+      }
       return { ok: true, value: { sessionId: result.value.sessionId } };
     } finally {
       startInFlightRef.current = false;
@@ -774,6 +788,7 @@ export function useMapEditorCollab(
         return leaveResult;
       }
     }
+    setSeedFromArtifact(false);
     applyUiReset(planCollabUiResetToIdle());
     setNoticeState((prev) => publishShareSuccess(prev, COLLAB_MESSAGES.leaveSuccess));
     return { ok: true, value: undefined };
@@ -794,7 +809,7 @@ export function useMapEditorCollab(
       : { ok: false, reason: "export-failed" } as const;
     if (!result.ok) {
       setNoticeState((prev) =>
-        publishShareError(prev, collabOperationFailureMessage(result.reason)),
+        publishShareError(prev, omissionMessage("omittedNodeCount" in result ? result.omittedNodeCount : undefined, true) || collabOperationFailureMessage(result.reason)),
       );
       return result;
     }
@@ -802,7 +817,7 @@ export function useMapEditorCollab(
       onApplyEndedDocument?.(result.value.documentJson);
     }
     applyUiReset(planCollabUiResetToIdle());
-    setNoticeState((prev) => publishShareSuccess(prev, COLLAB_MESSAGES.endSuccess));
+    setNoticeState((prev) => publishShareSuccess(prev, COLLAB_MESSAGES.endSuccess + omissionMessage(result.value.omittedNodeCount)));
     if (getSharedMapId() !== null) {
       onAskPublishAfterEnd?.();
     }
@@ -817,7 +832,12 @@ export function useMapEditorCollab(
   ]);
 
   const onRetryCollab = useCallback(async (): Promise<ShareResult<{ sessionId: string }>> => {
-    if (!joinToken) return onStartCollab();
+    if (!joinToken) {
+      if (seedFromArtifact && !window.confirm(COLLAB_MESSAGES.confirmRecovery)) {
+        return { ok: false, reason: "cancelled" };
+      }
+      return onStartCollab(seedFromArtifact);
+    }
     if (startInFlightRef.current) {
       return { ok: false, reason: "busy" };
     }
@@ -852,7 +872,7 @@ export function useMapEditorCollab(
     } finally {
       startInFlightRef.current = false;
     }
-  }, [attachWs, joinToken, mapId, onStartCollab, publishStartFailure, releaseRememberedOrphan, resolveApi]);
+  }, [attachWs, joinToken, mapId, onStartCollab, publishStartFailure, releaseRememberedOrphan, resolveApi, seedFromArtifact]);
 
   const joinedTokenRef = useRef<string | null>(null);
   useEffect(() => {
@@ -914,6 +934,7 @@ export function useMapEditorCollab(
   }, [collabSession.status, syncYjsHistoryFlags]);
 
   return {
+    seedFromArtifact: seedFromArtifact && !joinToken,
     collabSession,
     participants,
     participantsState,

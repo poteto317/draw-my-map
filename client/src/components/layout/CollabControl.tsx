@@ -23,13 +23,14 @@ export type CollabControlProps = {
   collabSession: CollabSessionUi;
   participants: readonly CollabParticipant[];
   participantsState: CollabParticipantsState;
-  onStartCollab: () => Promise<ShareResult<{ sessionId: string }>>;
+  onStartCollab: (seedFromArtifact?: boolean) => Promise<ShareResult<{ sessionId: string }>>;
   /** 参加者の退出（session は他人がいれば active のまま） */
   onLeaveCollab: () => Promise<ShareResult<void>>;
   /** 所有者のみ。export + session end */
   onEndCollab: () => Promise<ShareResult<void>>;
   shareSession: ShareSession;
   /** 開始が塞がれている理由（表示用）。null なら押せる */
+  allowRecovery?: boolean;
   startDisabledReason?: string | null;
   /** 再試行（error 時） */
   onRetryCollab?: () => Promise<ShareResult<{ sessionId: string }>>;
@@ -50,6 +51,7 @@ export function CollabControl({
   onLeaveCollab,
   onEndCollab,
   shareSession,
+  allowRecovery = true,
   startDisabledReason = null,
   onRetryCollab,
 }: CollabControlProps) {
@@ -121,6 +123,23 @@ export function CollabControl({
           onKeyDown={preventRepeatedActivationClick}
         >
           {COLLAB_MESSAGES.start}
+        </button>
+      ) : null}
+
+      {visibility.showStart && shareSession && allowRecovery ? (
+        <button
+          type="button"
+          className={buttonClassName}
+          disabled={visibility.startDisabled}
+          title={startDisabledReason ?? undefined}
+          onClick={() => {
+            if (window.confirm(COLLAB_MESSAGES.confirmRecovery)) {
+              void onStartCollab(true);
+            }
+          }}
+          onKeyDown={preventRepeatedActivationClick}
+        >
+          成果物から再開
         </button>
       ) : null}
 

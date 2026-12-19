@@ -9,6 +9,7 @@ import {
 
 type Session = {
   status: string;
+  seedFromArtifact?: boolean;
   push: (documentJson: string) => boolean;
   getSnapshot: () => string;
   getContentRevision: () => number;
@@ -35,6 +36,14 @@ describe("共同編集 push の判定", () => {
     expect(shouldPushCollabLocalDocumentOnCommit(false, "idle")).toBe(false);
     expect(shouldPushCollabLocalDocumentOnCommit(false, "active")).toBe(true);
     expect(shouldPushCollabLocalDocumentOnCommit(true, "active")).toBe(false);
+  });
+
+  it("成果物から再開すると初回送信を抑え、その後の編集は送る", () => {
+    const push = jest.fn(() => true);
+    const { result } = renderHook(() => useHarness(session({ status: "active", seedFromArtifact: true, push })));
+    expect(push).not.toHaveBeenCalled();
+    act(() => result.current.onContentCommitted());
+    expect(push).toHaveBeenCalledTimes(1);
   });
 
   it("開始前は世代を読まない", () => {

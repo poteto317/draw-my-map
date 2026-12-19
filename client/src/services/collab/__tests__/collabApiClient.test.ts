@@ -110,3 +110,9 @@ it("再発行の参加トークンは POST 本文だけに含める", async () =
     body: JSON.stringify({ token: "invite" }),
   });
 });
+
+it("全件不正なら正の除外件数だけを失敗理由とともに返す", async () => {
+  const failure = { ok: false, reason: "invalid-document", omittedNodeCount: 4 };
+  const api = collab.createCollabApiClient(async () => Response.json({ ...failure, nodes: [] }));
+  await expect(api.endSession("s1")).resolves.toEqual(failure);
+});
