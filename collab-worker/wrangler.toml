@@ -17,5 +17,7 @@ new_classes = ["CollabRoom"]
 
 # 秘密はダッシュボード / `wrangler secret put` で設定（リポジトリに書かない）:
 # TICKET_SECRET, SERVICE_SECRET
+# 以下の両 URL は localhost を含め全環境で HTTPS 必須。資格情報を含めず、転送不要の最終 URL を指定する。
+# 不正な宛先への送信は省略し、成果物は DO に保存、参加枠は解放する。
 # 任意: ARTIFACT_EVACUATE_URL（全員切断 TTL 後の成果物 POST 先）
 # 任意: PARTICIPANT_DROP_URL（grace 脱落時の参加者削除 POST 先）
