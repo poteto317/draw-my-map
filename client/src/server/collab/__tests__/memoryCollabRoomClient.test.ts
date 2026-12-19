@@ -15,7 +15,7 @@ function ticketFor(
   nowMs: number,
   sessionId: string = SESSION,
 ): string {
-  return issueCollabTicket({ sessionId, userId }, SECRET, nowMs, 60);
+  return issueCollabTicket({ sessionId, userId, linkId: null }, SECRET, nowMs, 60);
 }
 
 function yUpdate(label = "root"): Uint8Array {

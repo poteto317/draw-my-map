@@ -100,3 +100,13 @@ describe("createCollabApiClient", () => {
     await expect(api.getSession(SESSION.sessionId)).resolves.toEqual({ ok: false, reason: "invalid-response" });
   });
 });
+
+it("再発行の参加トークンは POST 本文だけに含める", async () => {
+  const fetchImpl = jest.fn().mockResolvedValue(Response.json({ ok: true, value: SESSION }));
+  await collab.createCollabApiClient(fetchImpl).reissueTicket("s1", "invite");
+  expect(fetchImpl).toHaveBeenCalledWith("/api/collab/sessions/s1/ticket", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: "invite" }),
+  });
+});

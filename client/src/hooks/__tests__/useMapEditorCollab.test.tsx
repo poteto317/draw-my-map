@@ -2629,6 +2629,15 @@ describe("useMapEditorCollab の初回同期", () => {
     expect(t.api.reissueTicket).toHaveBeenCalledTimes(1);
   });
 
+  it("リンク参加の再接続に参加時のトークンを渡す", async () => {
+    const t = await setup({ joinToken: "invite" });
+    mockSyncStatus.mockReturnValue("ready");
+    t.open();
+    t.close();
+    await flush();
+    expect(t.api.reissueTicket).toHaveBeenCalledWith("s1", "invite");
+  });
+
   it("error の後に close が来ても失敗は 1 回と数え、接続の失敗では再試行する", async () => {
     const t = await setup();
     mockSyncStatus.mockReturnValue("ready");

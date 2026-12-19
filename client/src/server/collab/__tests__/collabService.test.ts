@@ -1,4 +1,6 @@
 /** @jest-environment node */
+import { tokenHash } from "@/domain/share/tokenHash";
+import { verifyCollabTicket } from "@/server/collab/collabTicket";
 import { createMapDocument, serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
 import type { ShareSession } from "@/domain/share/shareSession";
 import { decodeYjsUpdate, encodeDocumentJson } from "@/server/collab/collabDocumentCodec";
@@ -297,4 +299,34 @@ it("破棄失敗時は今回の R2 成果物への参照を解除してから削
     status: "active", artifactR2Key: null, endedAt: null,
   });
   await expect(store.getArtifact(key)).resolves.toBeNull();
+});
+
+it("同一人物のリンク別に発行し、別地図・閲覧用・未参加の再発行を拒否する", async () => {
+  const { service, shareStore } = setup();
+  for (const id of ["map", "other"]) {
+    await shareStore.insertMap({
+      id, ownerUserId: "owner", localMapId: id, title: id,
+      createdAt: NOW, updatedAt: NOW, currentRevisionId: null,
+    });
+  }
+  for (const id of ["a", "b", "other", "view"]) {
+    await shareStore.insertLink({
+      id, sharedMapId: id === "other" ? "other" : "map",
+      tokenHash: tokenHash(id, "token-secret"), permission: id === "view" ? "view" : "edit",
+      createdAt: NOW, revokedAt: null, expiresAt: null,
+    });
+  }
+  const started = await service.startSession(OWNER, { localMapId: "map", sharedMapId: "map", documentJson });
+  if (!started.ok) throw new Error("開始失敗");
+  const refresh = (token: string) => service.reissueTicket(PARTICIPANT, started.value.sessionId, token);
+  const denied = { ok: false, reason: "not-found" };
+  await expect(refresh("a")).resolves.toEqual(denied);
+  for (const token of ["a", "b", "a"]) {
+    const joined = await service.joinSession(PARTICIPANT, { token });
+    if (!joined.ok) throw new Error("参加失敗");
+    expect(verifyCollabTicket(joined.value.ticket, "ticket-secret")?.linkId).toBe(token);
+  }
+  for (const token of ["other", "view"]) {
+    await expect(refresh(token)).resolves.toEqual(denied);
+  }
 });

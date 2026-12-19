@@ -24,7 +24,7 @@ export type CollabApiClient = {
   leaveSession: (sessionId: string) => Promise<ShareResult<void>>;
   getSession: (sessionId: string) => Promise<ShareResult<CollabSessionGetValue>>;
   /** reconnecting 用。短命 ticket（60 秒）を取り直す */
-  reissueTicket: (sessionId: string) => Promise<ShareResult<CollabSessionStartValue>>;
+  reissueTicket: (sessionId: string, token?: string) => Promise<ShareResult<CollabSessionStartValue>>;
 };
 
 export function createCollabApiClient(fetchImpl?: FetchLike): CollabApiClient {
@@ -80,10 +80,16 @@ export function createCollabApiClient(fetchImpl?: FetchLike): CollabApiClient {
       return parseShareResult<CollabSessionGetValue>(response);
     },
 
-    async reissueTicket(sessionId) {
+    async reissueTicket(sessionId, token) {
       const response = await fetchFn(
         `/api/collab/sessions/${encodeURIComponent(sessionId)}/ticket`,
-        { method: "POST" },
+        token === undefined
+          ? { method: "POST" }
+          : {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ token }),
+            },
       );
       return parseShareResult<CollabSessionStartValue>(response);
     },

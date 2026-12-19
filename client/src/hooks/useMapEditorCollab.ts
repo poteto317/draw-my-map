@@ -130,6 +130,7 @@ export type UseMapEditorCollabResult = {
 };
 
 type SessionRuntime = {
+  token?: string;
   sessionId: string;
   role: "owner" | "editor";
   ws: CollabWsSession;
@@ -374,6 +375,7 @@ export function useMapEditorCollab(
       role: "owner" | "editor",
       localMapId: string,
       releaseParticipation: boolean,
+      token?: string,
     ): Promise<boolean> => {
       const inflight = inflightBySessionRef.current;
       inflight.set(sessionId, (inflight.get(sessionId) ?? 0) + 1);
@@ -548,7 +550,7 @@ export function useMapEditorCollab(
         return finish(false, false);
       }
       // runtimeRef.current は status を active にするより先に代入する。詳細は useCollabAwarenessThrottle のコメント。
-      runtimeRef.current = { sessionId, role, ws, document, reconnectingSince: null };
+      runtimeRef.current = { sessionId, role, token, ws, document, reconnectingSince: null };
       setCollabSession({ status: "connecting" });
       setParticipants([]);
       setParticipantsState("loading");
@@ -597,8 +599,12 @@ export function useMapEditorCollab(
 
     const attempt = async () => {
       // オフラインでは fetch が例外になる。失敗と同じく再試行する
-      const result = await resolveApi()
-        .reissueTicket(sessionId)
+      const runtime = runtimeRef.current;
+      if (!runtime || runtime.sessionId !== sessionId) return;
+      const api = resolveApi();
+      const result = await (runtime.token === undefined
+        ? api.reissueTicket(sessionId)
+        : api.reissueTicket(sessionId, runtime.token))
         .catch(() => ({ ok: false, reason: "connection-error" } as const));
       if (cancelled) return;
       if (!result.ok) {
@@ -607,8 +613,7 @@ export function useMapEditorCollab(
         }, 2000);
         return;
       }
-      const runtime = runtimeRef.current;
-      if (!runtime || runtime.sessionId !== sessionId) return;
+      if (runtimeRef.current !== runtime) return;
       runtime.ws.connect(result.value.ticket);
     };
 
@@ -827,6 +832,7 @@ export function useMapEditorCollab(
         "editor",
         mapId,
         result.value.participantAdded === true,
+        joinToken,
       );
       if (!attached) {
         return { ok: false, reason: "connection-error" };
@@ -861,6 +867,7 @@ export function useMapEditorCollab(
           "editor",
           mapId,
           result.value.participantAdded === true,
+          joinToken,
         );
         if (!attached) return;
         setNoticeState((prev) => publishShareSuccess(prev, COLLAB_MESSAGES.joinSuccess));

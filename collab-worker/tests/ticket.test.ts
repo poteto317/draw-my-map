@@ -7,7 +7,7 @@ describe("collab-worker ticket", () => {
   it("発行と検証が一致し、改ざんは null", async () => {
     const nowMs = Date.parse("2026-11-27T12:00:00.000Z");
     const ticket = await issueCollabTicket(
-      { sessionId: "s1", userId: "u1" },
+      { sessionId: "s1", userId: "u1", linkId: null },
       secret,
       nowMs,
       60,
@@ -15,6 +15,7 @@ describe("collab-worker ticket", () => {
     expect(await verifyCollabTicket(ticket, secret, nowMs)).toEqual({
       sessionId: "s1",
       userId: "u1",
+      linkId: null,
       exp: Math.floor(nowMs / 1000) + 60,
     });
     expect(await verifyCollabTicket(ticket + "x", secret, nowMs)).toBeNull();
@@ -24,7 +25,7 @@ describe("collab-worker ticket", () => {
   it("失敗結果に ticket 平文を含めない", async () => {
     const nowMs = Date.now();
     const ticket = await issueCollabTicket(
-      { sessionId: "s1", userId: "u1" },
+      { sessionId: "s1", userId: "u1", linkId: null },
       secret,
       nowMs,
     );
@@ -65,18 +66,18 @@ describe("チケットの入力検証", () => {
   it.each([
     null,
     0,
-    { sessionId: 0, userId: "editor", exp: futureExp },
-    { sessionId: "map", userId: 0, exp: futureExp },
-    { sessionId: "map", userId: "editor", exp: String(futureExp) },
-    { sessionId: "", userId: "editor", exp: futureExp },
-    { sessionId: "map", userId: "", exp: futureExp },
+    { sessionId: 0, userId: "editor", linkId: null, exp: futureExp },
+    { sessionId: "map", userId: 0, linkId: null, exp: futureExp },
+    { sessionId: "map", userId: "editor", linkId: null, exp: String(futureExp) },
+    { sessionId: "", userId: "editor", linkId: null, exp: futureExp },
+    { sessionId: "map", userId: "", linkId: null, exp: futureExp },
   ])("正しく署名された不正なクレーム %j を拒否する", async (claims) => {
     const payload = btoa(JSON.stringify(claims)).replace(/=+$/, "");
     await expect(verifyCollabTicket(await signPayload(payload), secret, now)).resolves.toBeNull();
   });
 
   it("有効期限の 1ms 前は受理し、期限ちょうどで拒否する", async () => {
-    const claims = { sessionId: "map", userId: "editor", exp: now / 1000 + 1 };
+    const claims = { sessionId: "map", userId: "editor", linkId: null, exp: now / 1000 + 1 };
     const ticket = await issueCollabTicket(claims, secret, now);
     await expect(verifyCollabTicket(ticket, secret, now + 999)).resolves.toEqual(claims);
     await expect(verifyCollabTicket(ticket, secret, now + 1000)).resolves.toBeNull();
@@ -87,12 +88,12 @@ describe("秘密が使えないときのチケット検証", () => {
   const now = Date.parse("2026-12-05T12:00:00.000Z");
 
   it.each([undefined, "", "   "])("秘密 %p では null を返す", async (secret) => {
-    const ticket = await issueCollabTicket({ sessionId: "s1", userId: "u1" }, "real-secret", now);
+    const ticket = await issueCollabTicket({ sessionId: "s1", userId: "u1", linkId: null }, "real-secret", now);
     expect(await verifyCollabTicket(ticket, secret, now)).toBeNull();
   });
 
   it("空白だけの秘密で署名したチケットも受け付けない", async () => {
-    const ticket = await issueCollabTicket({ sessionId: "s1", userId: "u1" }, "   ", now);
+    const ticket = await issueCollabTicket({ sessionId: "s1", userId: "u1", linkId: null }, "   ", now);
     expect(await verifyCollabTicket(ticket, "   ", now)).toBeNull();
   });
 
@@ -109,7 +110,7 @@ describe("秘密が使えないときのチケット検証", () => {
 
 describe("秘密の最小長（チケット検証）", () => {
   const now = Date.parse("2026-12-05T12:00:00.000Z");
-  const claims = { sessionId: "s1", userId: "u1" };
+  const claims = { sessionId: "s1", userId: "u1", linkId: null };
 
   // 境界はリテラル。対の 2 つは、同じ秘密で署名・検証し、長さだけが違う
   it("31 文字の秘密は同じ値で署名したチケットでも null、32 文字なら通る", async () => {
