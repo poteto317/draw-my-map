@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { createShareApiDepsFromEnv } from "@/server/share/createShareApiDeps";
 import { POST as postCreateCollabSession } from "../sessions/route";
 import { GET as getGetCollabSession } from "../sessions/[id]/route";
 import { POST as postReissueCollabTicket } from "../sessions/[id]/ticket/route";
@@ -67,6 +68,15 @@ afterEach(() => {
 });
 
 describe.each(routes)("%s %s", (method, path, route, handler, handlerParams, workerOnly) => {
+  it("本番の外部 ws は未設定扱いにする", async () => {
+    jest.replaceProperty(process, "env", {
+      ...configuredEnv, NODE_ENV: "production", CF_COLLAB_WS_ORIGIN: "ws://room.test",
+    });
+    const request = new Request(new URL(path, "https://maps.example.test"), { method });
+    expect((await route(request, context)).status).toBe(503);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it("returns a non-cacheable 503 when required configuration is absent", async () => {
     jest.replaceProperty(process, "env", { NODE_ENV: "test" });
     const request = new Request(new URL(path, "https://maps.example.test"), { method });
@@ -184,4 +194,15 @@ it("終了 update のルートはリクエストを専用ハンドラへ渡す",
     wsOrigin: configuredEnv.CF_COLLAB_WS_ORIGIN,
   }));
   expect(handleEndCollabSession).not.toHaveBeenCalled();
+});
+
+it("共有リンク切断も本番の送信先制限を適用する", async () => {
+  const post = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+  const room = (origin: string) => createShareApiDepsFromEnv({
+    ...configuredEnv, NODE_ENV: "production", CF_COLLAB_WS_ORIGIN: origin,
+  })?.collab?.room;
+  await expect(room("ws://room.test")?.revokeLink("s", "link")).resolves.toEqual({ ok: false, reason: "revoke-failed" });
+  expect(post).not.toHaveBeenCalled();
+  await room("wss://room.test/path")?.revokeLink("s", "link");
+  expect(post).toHaveBeenCalledWith("https://room.test/rooms/s/revoke-link", expect.objectContaining({ redirect: "error" }));
 });

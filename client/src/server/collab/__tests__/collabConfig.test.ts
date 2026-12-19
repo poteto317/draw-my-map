@@ -285,3 +285,22 @@ describe("collabConfig の最小長", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 });
+
+it.each([
+  ["production", "ws://localhost:8787", "ws://localhost:8787"],
+  ["production", "http://localhost", "http://localhost"],
+  ["production", "ws://localhost.example", null],
+  ["production", "http://127.0.0.1", null],
+  ["production", " WSS://ROOM.test/path\n", "wss://room.test"],
+  ["development", "ws://room.test", "ws://room.test"],
+  ["test", "http://room.test", "http://room.test"],
+  [undefined, "ws://room.test", null],
+  ["test", "https://user:pass@room.test", null],
+  ["test", "ftp://room.test", null],
+  ["test", "invalid", null],
+  ["test", "  ", null],
+])("%s で %s の許可を判定する", (NODE_ENV, CF_COLLAB_WS_ORIGIN, expected) => {
+  expect(resolveCollabWsOrigin({
+    ...baseShareEnv, NODE_ENV, CF_COLLAB_WS_ORIGIN, CF_COLLAB_TICKET_SECRET: TICKET_SECRET,
+  })).toBe(expected);
+});

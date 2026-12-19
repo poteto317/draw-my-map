@@ -1,3 +1,4 @@
+import { parseCollabOrigin } from "./collabOrigin";
 import {
   createShareClientsFromConfig,
   readShareEnvConfig,
@@ -22,12 +23,6 @@ export type CollabEnvConfig = {
    */
   serviceSecret: string | null;
 };
-
-/** 空文字だけを未設定にする（CF_COLLAB_WS_ORIGIN 用。秘密は readCollabSecret で読む） */
-function nonEmpty(value: string | undefined): string | null {
-  if (typeof value !== "string" || value.length === 0) return null;
-  return value;
-}
 
 /**
  * チケット秘密を読む。`readDedicatedSecret` が返した値（CF_COLLAB_TICKET_SECRET、
@@ -57,15 +52,8 @@ export function readCollabEnvConfig(
 ): CollabEnvConfig | null {
   const share = readShareEnvConfig(env);
   const ticketSecret = readTicketSecret(env);
-  const wsOriginRaw = nonEmpty(env.CF_COLLAB_WS_ORIGIN);
-  if (!share || !ticketSecret || !wsOriginRaw) return null;
-
-  let wsOrigin: string;
-  try {
-    wsOrigin = new URL(wsOriginRaw).origin;
-  } catch {
-    wsOrigin = wsOriginRaw.replace(/\/$/, "");
-  }
+  const wsOrigin = parseCollabOrigin(env.CF_COLLAB_WS_ORIGIN, env.NODE_ENV)?.origin;
+  if (!share || !ticketSecret || !wsOrigin) return null;
 
   const serviceSecret = readCollabSecret(
     env.CF_COLLAB_SERVICE_SECRET,
