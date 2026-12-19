@@ -23,7 +23,6 @@ import {
   isShareEmailDeliveryEnabled,
   readShareEmailEnvConfig,
   readShareEnvConfig,
-  readSharePublicOriginFromEnv,
   resolveSharePublicOrigin,
 } from "@/server/share/shareConfig";
 import {
@@ -102,7 +101,6 @@ export function createShareCommentServiceFromApiDeps(
     tokenSecret: deps.tokenSecret,
     getSession: deps.getSession,
     getCommenter: deps.getCommenter,
-    emailLinkOrigin: deps.emailLinkOrigin,
     nowIso: deps.nowIso,
     createId: deps.createId,
   });
@@ -147,7 +145,6 @@ export function createShareApiDepsFromEnv(
     r2,
     tokenSecret: config.tokenSecret,
     publicOrigin: resolveSharePublicOrigin(env, request),
-    emailLinkOrigin: readSharePublicOriginFromEnv(env),
     trustedClientIp: readTrustedClientIpConfig(env),
     prefsStore,
     emailStore,

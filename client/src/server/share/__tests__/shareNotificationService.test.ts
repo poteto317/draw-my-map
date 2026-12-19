@@ -803,9 +803,8 @@ describe("ShareNotificationService.getPrefs / upsertPrefs", () => {
 
 describe("ShareNotificationService メール best-effort 送信", () => {
   const EMAIL_SUBJECT = "Draw My Map: コメント通知";
-  const SHARE_URL = "http://localhost:3000/share/plain-token";
 
-  it("通知成功後、recipient ごとに send 1 回（要約一致・sub/他人 email 無し）", async () => {
+  it("通知成功後、recipient ごとに send 1 回（定型文一致・sub/他人 email 無し）", async () => {
     const commentStore = createMemoryShareCommentStore();
     const notificationStore = createMemoryShareNotificationStore();
     const emailDirectory = createMemoryShareUserEmailStore();
@@ -835,7 +834,6 @@ describe("ShareNotificationService メール best-effort 送信", () => {
       actorUserId: CAROL_ID,
       actorName: "Carol",
       body: "返信です",
-      shareUrl: SHARE_URL,
     });
 
     expect(result).toEqual({
@@ -843,18 +841,17 @@ describe("ShareNotificationService メール best-effort 送信", () => {
       value: { notificationIds: ["n-1", "n-2"] },
     });
     expect(sender.calls).toHaveLength(2);
-    const summary = buildNotificationSummary("reply", "Carol", "返信です");
     expect(sender.calls).toEqual(
       expect.arrayContaining([
         {
           to: "alice@example.com",
           subject: EMAIL_SUBJECT,
-          text: expect.stringContaining(summary),
+          text: "返信\nアプリで確認",
         },
         {
           to: "bob@example.com",
           subject: EMAIL_SUBJECT,
-          text: expect.stringContaining(summary),
+          text: "返信\nアプリで確認",
         },
       ]),
     );
@@ -868,89 +865,6 @@ describe("ShareNotificationService メール best-effort 送信", () => {
     const bobCall = sender.calls.find((c) => c.to === "bob@example.com")!;
     expect(aliceCall.text).not.toContain("bob@example.com");
     expect(bobCall.text).not.toContain("alice@example.com");
-  });
-
-  it("shareUrl あり → text にその URL／なし・null → リンク行なし", async () => {
-    const commentStore = createMemoryShareCommentStore();
-    const notificationStore = createMemoryShareNotificationStore();
-    const emailDirectory = createMemoryShareUserEmailStore();
-    await emailDirectory.upsert({
-      userId: ALICE_ID,
-      email: "alice@example.com",
-      updatedAt: "2026-11-30T12:00:00.000Z",
-    });
-    commentStore.threads.push(threadRecord({ id: "t1", sharedMapId: "m1" }));
-    commentStore.comments.push(
-      commentRecord({
-        id: "c1",
-        threadId: "t1",
-        sharedMapId: "m1",
-        authorUserId: ALICE_ID,
-      }),
-      commentRecord({
-        id: "c2",
-        threadId: "t1",
-        sharedMapId: "m1",
-        authorUserId: BOB_ID,
-        authorName: "Bob",
-        createdAt: "2026-11-20T00:01:00.000Z",
-      }),
-    );
-
-    const withUrl = createRecordingSender();
-    await createNotificationService({
-      commentStore,
-      notificationStore,
-      emailDirectory,
-      emailSender: withUrl,
-    }).notifyForReply({
-      sharedMapId: "m1",
-      threadId: "t1",
-      commentId: "c2",
-      actorUserId: BOB_ID,
-      actorName: "Bob",
-      body: "返信",
-      shareUrl: SHARE_URL,
-    });
-    expect(withUrl.calls).toHaveLength(1);
-    expect(withUrl.calls[0]!.text).toContain(SHARE_URL);
-
-    notificationStore.rows.splice(0, notificationStore.rows.length);
-    const withoutUrl = createRecordingSender();
-    await createNotificationService({
-      commentStore,
-      notificationStore,
-      emailDirectory,
-      emailSender: withoutUrl,
-    }).notifyForReply({
-      sharedMapId: "m1",
-      threadId: "t1",
-      commentId: "c2",
-      actorUserId: BOB_ID,
-      actorName: "Bob",
-      body: "返信",
-    });
-    expect(withoutUrl.calls).toHaveLength(1);
-    expect(withoutUrl.calls[0]!.text).not.toMatch(/https?:\/\//);
-
-    notificationStore.rows.splice(0, notificationStore.rows.length);
-    const nullUrl = createRecordingSender();
-    await createNotificationService({
-      commentStore,
-      notificationStore,
-      emailDirectory,
-      emailSender: nullUrl,
-    }).notifyForReply({
-      sharedMapId: "m1",
-      threadId: "t1",
-      commentId: "c2",
-      actorUserId: BOB_ID,
-      actorName: "Bob",
-      body: "返信",
-      shareUrl: null,
-    });
-    expect(nullUrl.calls).toHaveLength(1);
-    expect(nullUrl.calls[0]!.text).not.toMatch(/https?:\/\//);
   });
 
   it("getEmail null → send しない", async () => {
@@ -979,7 +893,6 @@ describe("ShareNotificationService メール best-effort 送信", () => {
       actorUserId: CAROL_ID,
       actorName: "Carol",
       body: "返信です",
-      shareUrl: SHARE_URL,
     });
 
     expect(result.ok).toBe(true);
@@ -1211,7 +1124,6 @@ describe("ShareNotificationService メール best-effort 送信", () => {
       actorUserId: CAROL_ID,
       actorName: "Carol",
       body: "返信です",
-      shareUrl: SHARE_URL,
     });
 
     expect(result).toEqual({ ok: false, reason: "storage-error" });
@@ -1220,7 +1132,6 @@ describe("ShareNotificationService メール best-effort 送信", () => {
 });
 
 describe("ShareNotificationService prefs ゲート", () => {
-  const SHARE_URL = "http://localhost:3000/share/plain-token";
 
   async function setupReplyWithEmail(): Promise<{
     commentStore: MemoryShareCommentStore;
@@ -1277,7 +1188,6 @@ describe("ShareNotificationService prefs ゲート", () => {
       actorUserId: CAROL_ID,
       actorName: "Carol",
       body: "返信です",
-      shareUrl: SHARE_URL,
     });
 
     expect(result).toEqual({ ok: true, value: { notificationIds: [] } });
@@ -1304,7 +1214,6 @@ describe("ShareNotificationService prefs ゲート", () => {
       actorUserId: CAROL_ID,
       actorName: "Carol",
       body: "返信です",
-      shareUrl: SHARE_URL,
     });
 
     expect(result).toEqual({ ok: true, value: { notificationIds: ["n-1"] } });
@@ -1335,7 +1244,6 @@ describe("ShareNotificationService prefs ゲート", () => {
       actorUserId: CAROL_ID,
       actorName: "Carol",
       body: "返信です",
-      shareUrl: SHARE_URL,
     });
 
     expect(result).toEqual({
@@ -1379,7 +1287,6 @@ describe("ShareNotificationService prefs ゲート", () => {
       actorUserId: CAROL_ID,
       actorName: "Carol",
       body: "返信です",
-      shareUrl: SHARE_URL,
     });
 
     expect(result.ok).toBe(true);
@@ -1415,7 +1322,6 @@ describe("ShareNotificationService prefs ゲート", () => {
       actorUserId: CAROL_ID,
       actorName: "Carol",
       body: "返信です",
-      shareUrl: SHARE_URL,
     });
 
     expect(result).toEqual({
@@ -1448,7 +1354,6 @@ describe("ShareNotificationService prefs ゲート", () => {
       actorUserId: CAROL_ID,
       actorName: "Carol",
       body: "返信です",
-      shareUrl: SHARE_URL,
     });
 
     expect(result).toEqual({
@@ -1492,7 +1397,6 @@ describe("ShareNotificationService prefs ゲート", () => {
       actorUserId: CAROL_ID,
       actorName: "Carol",
       body: "返信です",
-      shareUrl: SHARE_URL,
     });
 
     expect(result).toEqual({ ok: false, reason: "storage-error" });
@@ -1502,6 +1406,8 @@ describe("ShareNotificationService prefs ゲート", () => {
 
 describe("ShareCommentService × ShareNotificationService 結合", () => {
   type Fixture = {
+    shareService: ReturnType<typeof createShareService>;
+    commentLinkId: string;
     sharedMapId: string;
     commentToken: string;
     commentStore: ReturnType<typeof createMemoryShareCommentStore>;
@@ -1514,6 +1420,7 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
 
   async function setupFixture(
     options: {
+      emailSender?: EmailSender;
       notificationStore?: MemoryShareNotificationStore;
     } = {},
   ): Promise<Fixture> {
@@ -1548,6 +1455,8 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
     let time = 0;
     return {
       sharedMapId: created.value.sharedMapId,
+      shareService,
+      commentLinkId: comment.value.linkId,
       commentToken: comment.value.token,
       commentStore,
       notificationStore,
@@ -1556,6 +1465,10 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
         const notificationService = createShareNotificationService({
           commentStore,
           notificationStore: nStore,
+          emailSender: options.emailSender,
+          emailDirectory: {
+            getEmail: async (id) => id === ALICE_ID ? "alice@example.com" : null,
+          },
           createId: () => `n-${++idSeq}`,
           nowIso: () =>
             `2026-11-30T12:00:${String(time++).padStart(2, "0")}.000Z`,
@@ -1567,7 +1480,6 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
           tokenSecret: SECRET,
           getSession: async () => OWNER_SESSION,
           getCommenter: async () => ctx.commenter,
-          emailLinkOrigin: "http://localhost:3000",
           nowIso: () =>
             `2026-11-30T12:00:${String(time++).padStart(2, "0")}.000Z`,
           createId: () => `c-${++idSeq}`,
@@ -1585,6 +1497,45 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
     if (!access.ok) throw new Error(access.reason);
     return { service, access: access.value };
   }
+
+  it("失効したリンクの参加者には新リンクや自由入力を含まない定型メールだけが届く", async () => {
+    const sender = createRecordingSender();
+    const fx = await setupFixture({ emailSender: sender });
+    const alice = await accessAs(fx, ALICE);
+    const thread = await alice.service.createThread(alice.access, {
+      nodeId: 1,
+      body: "開始",
+    });
+    if (!thread.ok) throw new Error(thread.reason);
+    const next = await fx.shareService.reissueLink(OWNER_SESSION, fx.commentLinkId);
+    if (!next.ok) throw new Error(next.reason);
+    expect(next.value.token).not.toBe(fx.commentToken);
+    const old = await alice.service.resolveAccess(
+      { kind: "token", token: fx.commentToken },
+      { requireActor: true },
+    );
+    expect(old.ok).toBe(false);
+
+    const actor = { userId: OWNER_ID, displayName: next.value.token };
+    const { service, access } = await accessAs(
+      { ...fx, commentToken: next.value.token },
+      actor,
+    );
+    const id = thread.value.id;
+    const body = `@Alice https://app.example/share/${next.value.token}`;
+    expect((await service.reply(access, id, { body })).ok).toBe(true);
+    expect((await service.resolveThread(access, id)).ok).toBe(true);
+    expect((await service.reopenThread(access, id)).ok).toBe(true);
+    expect(fx.notificationStore.rows.find((row) => row.kind === "reply")?.summary)
+      .toBe(buildNotificationSummary("reply", actor.displayName, body));
+    expect(sender.calls).toEqual(
+      ["返信", "メンション", "解決", "再開"].map((label) => ({
+        to: "alice@example.com",
+        subject: "Draw My Map: コメント通知",
+        text: `${label}\nアプリで確認`,
+      })),
+    );
+  });
 
   it("createThread は mention のみ（reply 通知なし）。メンション失敗時はコメントとスレッドを消す", async () => {
     const fx = await setupFixture();

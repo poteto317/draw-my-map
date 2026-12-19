@@ -158,7 +158,6 @@ async function setup(): Promise<Fixture> {
       r2: clients.r2,
       tokenSecret: SECRET,
       publicOrigin: "http://localhost:3000",
-      emailLinkOrigin: null,
       trustedClientIp: { kind: "none" },
       store,
       commentStore,
@@ -666,7 +665,6 @@ describe("コメント API: 判定順", () => {
           actor: null,
           isOwner: false,
           via: "token",
-          shareUrl: null,
         },
       }),
     };
