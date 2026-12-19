@@ -1279,6 +1279,10 @@ Phase 38（候補096・097・098・メール配信 #89・ミュート #90）。P
 
 どちらの拒否も `{"ok":false,"reason":"invalid-request"}` に `Cache-Control: private, no-store` と `Referrer-Policy: no-referrer` を付けます。通過後も各操作の必須入力・JSON 構文の検証（400）とサイズ制限は有効です。[送信元の設定と手動実行](../setup/share-setup.md#変更操作の送信元と本文形式)も参照してください。
 
+### 共同編集の退避・seed（#137）
+
+サービス認証後、`POST /api/collab/evacuate` と Worker の `POST /rooms/{sessionId}/seed` は Yjs バイナリを 2 MiB まで受け付けます。`Content-Length` または実際の本文が上限を超えた場合は読み取りを打ち切り、保存・反映せず 413 を返します。
+
 ### 共同編集の成果物の除外件数（#134）
 
 所有者の終了（更新付きも含む）、成果物からの再開、共有解除で一部のノードを除外した場合、成功応答の `value.omittedNodeCount` に除外件数を返します。除外がなければこのフィールドはありません。全件を除外した場合は `{"ok":false,"reason":"invalid-document","omittedNodeCount":3}` のように件数を応答直下に返します。元から空の文書は従来どおり `export-empty` または `decode-error` となります。
@@ -1309,7 +1313,7 @@ Phase 38（候補096・097・098・メール配信 #89・ミュート #90）。P
 | DELETE | `{base}/comments/:commentId` | — | `{ commentId, threadDeleted }` |
 | GET | `{base}/comment-participants` | — | `{ participants: { displayName: string }[] }`（表示名昇順・同一名は重複のまま。未ログインは空配列） |
 | GET | `{base}/notifications` | — | `{ notifications: ShareNotificationView[], unreadCount: number }`（ログイン必須） |
-| POST | `{base}/notifications/read` | `{ ids?: string[] }` | `{ readIds: string[], unreadCount: number }`（ログイン必須。`ids` 省略または空なら当該マップの自分宛をすべて既読。範囲外は無視） |
+| POST | `{base}/notifications/read` | `{ ids?: string[] }` | `{ readIds: string[], unreadCount: number }`（ログイン必須。`ids` は重複を含め50件まで。超過時は更新せず400。`ids` 省略または空なら当該マップの自分宛をすべて既読。範囲外は無視） |
 | GET | `{base}/notification-prefs` | — | `ShareNotificationPrefs`（#90。ログイン必須。Auth セッションの自分の prefs のみ。行無しはすべて配信の既定。email / `sub` は出さない） |
 | PATCH | `{base}/notification-prefs` | `Partial<ShareNotificationPrefs>`（各値は boolean のみ） | `ShareNotificationPrefs`（#90。ログイン必須。許可キー以外・非 boolean・email / `sub` は 400 `invalid-request`） |
 
