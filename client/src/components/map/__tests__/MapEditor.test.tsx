@@ -457,6 +457,7 @@ it.each([false, true])("同一マップの枝外リンクで集中表示を解�
   await navigateBySearch(user, "集中する枝");
   await user.click(screen.getByRole("button", { name: "枝に集中" }));
   if (fromOutline) await user.click(screen.getByRole("button", { name: "アウトライン" }));
+  await user.click(screen.getByRole("button", { name: "マップ間リンク" }));
   await user.click(screen.getByRole("button", { name: "テストのマップ / 別のルート" }));
   expect(screen.queryByRole("button", { name: "集中表示を終了" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "マップ" })).toHaveAttribute("aria-pressed", "true");
