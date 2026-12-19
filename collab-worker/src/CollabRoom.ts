@@ -66,6 +66,7 @@ type AwarenessMessageVerdict =
   | { kind: "drop"; logReason: "awareness-too-large" | "invalid-message" | "awareness-client-limit" | null };
 
 type SessionSocket = {
+  linkId: string | null;
   userId: string;
   socket: WebSocket;
   authed: boolean;
@@ -131,6 +132,11 @@ export class CollabRoom implements DurableObject {
       maxNested: COLLAB_MAX_DOC_NESTED_VALUES,
     },
   });
+  private readonly revoked = new Set<string>();
+  // 再生成後の空の Y.Doc は比較に使えない。最後の書き出し以降の変更は空の印で区別する。
+  private readonly previousSnapshot: Promise<Uint8Array | undefined>;
+  private revision = 0;
+  private snapshotRecorded = false;
   private evacuated = false;
   private sessionId: string | null = null;
 
@@ -138,11 +144,17 @@ export class CollabRoom implements DurableObject {
     private readonly state: DurableObjectState,
     private readonly env: CollabEnv,
   ) {
+    this.previousSnapshot = state.storage.get<Uint8Array>("snapshot");
     this.doc = createRoomDoc();
     this.awareness = createAwareness(this.doc);
     this.connections = new RoomConnectionCore(() => Date.now());
 
     this.doc.on("update", (update: Uint8Array, origin: unknown) => {
+      this.revision++;
+      if (this.snapshotRecorded) {
+        this.snapshotRecorded = false;
+        void this.state.storage.put("snapshot", new Uint8Array());
+      }
       if (origin === "seed") return;
       this.broadcastRaw(encodeSyncUpdate(update), origin instanceof WebSocket ? origin : null);
     });
@@ -165,6 +177,7 @@ export class CollabRoom implements DurableObject {
   }
 
   async fetch(request: Request): Promise<Response> {
+    if (await this.state.storage.get("ended")) this.connections.markDestroyed();
     const url = new URL(request.url);
     const parts = url.pathname.split("/").filter(Boolean);
 
@@ -174,6 +187,14 @@ export class CollabRoom implements DurableObject {
         return new Response("Unauthorized", { status: 401 });
       }
       const action = parts[2];
+      if (parts.length === 3 && request.method === "POST") {
+        if (action === "revoke-link") return this.revokeLink(request);
+        if (action === "destroy-if-unchanged") return this.destroyIfUnchanged(request);
+      }
+      if (await this.previousSnapshot && !this.connections.isDestroyed() &&
+          (action === "seed" || action === "export" || action === "connections")) {
+        return new Response(null, { status: 503 });
+      }
       if (action === "seed" && request.method === "POST") {
         return this.handleSeed(request);
       }
@@ -201,6 +222,7 @@ export class CollabRoom implements DurableObject {
       request.headers.get("Upgrade") === "websocket"
     ) {
       this.sessionId = parts[1];
+      if (await this.previousSnapshot && !this.connections.isDestroyed()) return new Response(null, { status: 503 });
       return this.handleWebsocket(parts[1]);
     }
 
@@ -208,6 +230,7 @@ export class CollabRoom implements DurableObject {
   }
 
   async alarm(): Promise<void> {
+    if (this.connections.isDestroyed() || await this.previousSnapshot || await this.state.storage.get("ended")) return;
     await this.flushGraceDrops();
     if (this.connections.shouldEvacuate()) {
       await this.evacuateAndDestroy();
@@ -216,11 +239,51 @@ export class CollabRoom implements DurableObject {
     await this.scheduleNextAlarm();
   }
 
+  private async revokeLink(request: Request): Promise<Response> {
+    const body = await readEndUpdate(request, 512);
+    if (body.status !== 200) return new Response(null, { status: body.status });
+    const id = new TextDecoder().decode(body.update);
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) return new Response(null, { status: 400 });
+    this.revoked.add(id);
+    for (const session of this.sockets.values()) {
+      if (session.linkId !== id) continue;
+      this.closeRejected(session, 4403, "link-revoked", null);
+      this.onSocketClose(session);
+    }
+    await this.state.storage.put(`revoked:${id}`, true);
+    return new Response(null, { status: 204 });
+  }
+
+  private async destroyIfUnchanged(request: Request): Promise<Response> {
+    const body = await readEndUpdate(request, COLLAB_MAX_MESSAGE_BYTES);
+    if (body.status !== 200) return new Response(null, { status: body.status });
+    const saved = body.update;
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", saved));
+    const ended = await this.state.storage.get<Uint8Array>("ended");
+    if (ended) {
+      return new Response(null, { status: digest.every((b, i) => b === ended[i]) ? 204 : 412 });
+    }
+    const previous = await this.previousSnapshot;
+    if (previous) {
+      if (!digest.every((b, i) => b === previous[i])) return new Response(null, { status: 412 });
+      await this.destroyRoom("room-ended", 4410, digest);
+      return new Response(null, { status: 204 });
+    }
+    // 比較と送受信の停止は同じターンで実行する。
+    const current = encodeStateAsUpdate(this.doc);
+    if (current.length !== saved.length || current.some((b, i) => b !== saved[i])) {
+      return new Response(null, { status: this.connections.isDestroyed() ? 412 : 409 });
+    }
+    await this.destroyRoom("room-ended", 4410, digest);
+    return new Response(null, { status: 204 });
+  }
+
   private async handleSeed(request: Request): Promise<Response> {
     if (this.connections.isDestroyed()) {
       return new Response("Gone", { status: 410 });
     }
     const body = new Uint8Array(await request.arrayBuffer());
+    if (this.connections.isDestroyed()) return new Response(null, { status: 410 });
     if (body.byteLength === 0) {
       return new Response("Empty", { status: 400 });
     }
@@ -230,6 +293,7 @@ export class CollabRoom implements DurableObject {
       return new Response("Payload Too Large", { status: 413 });
     }
     applySeedUpdate(this.doc, body);
+    await this.state.storage.put("snapshot", new Uint8Array());
     this.evacuated = false;
     logSafe("seed-ok");
     return new Response(null, { status: 204 });
@@ -253,7 +317,16 @@ export class CollabRoom implements DurableObject {
     return this.handleExport();
   }
 
-  private handleExport(): Response {
+  private async recordSnapshot(update: Uint8Array): Promise<boolean> {
+    const revision = this.revision;
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", update));
+    if (this.connections.isDestroyed() || this.revision !== revision) return false;
+    this.snapshotRecorded = true;
+    await this.state.storage.put("snapshot", digest);
+    return this.revision === revision && !this.connections.isDestroyed();
+  }
+
+  private async handleExport(): Promise<Response> {
     if (this.connections.isDestroyed()) {
       return new Response(null, { status: 404 });
     }
@@ -261,6 +334,7 @@ export class CollabRoom implements DurableObject {
     if (update.byteLength === 0) {
       return new Response(null, { status: 404 });
     }
+    if (!await this.recordSnapshot(update)) return new Response(null, { status: 503 });
     return new Response(update, {
       status: 200,
       headers: { "content-type": "application/octet-stream" },
@@ -278,6 +352,7 @@ export class CollabRoom implements DurableObject {
     server.accept();
 
     const session: SessionSocket = {
+      linkId: null,
       userId: "",
       socket: server,
       authed: false,
@@ -340,20 +415,30 @@ export class CollabRoom implements DurableObject {
         this.rejectUnauthenticated(session, "invalid-ticket");
         return;
       }
+      if (claims.linkId !== null) {
+        const revoked = await this.state.storage.get(`revoked:${claims.linkId}`);
+        if (session.rejected || session.authed || session.closed) return;
+        if (revoked || this.revoked.has(claims.linkId)) {
+          this.closeRejected(session, 4403, "link-revoked", null);
+          return;
+        }
+      }
       const connected = this.connections.connect(claims.userId);
       if (!connected.ok) {
         if (connected.reason === "too-many-connections") {
-          this.closeUnauthenticated(session, 4429, "too-many-connections", "too-many-connections");
+          this.closeRejected(session, 4429, "too-many-connections", "too-many-connections");
           return;
         }
-        this.closeUnauthenticated(session, 4410, "room-gone", null);
+        this.closeRejected(session, 4410, "room-gone", null);
         return;
       }
+      session.linkId = claims.linkId;
       session.userId = claims.userId;
       session.authed = true;
       session.clearAuthTimeout?.();
       session.clearAuthTimeout = undefined;
       await this.flushGraceDrops();
+      if (session.rejected || session.closed) return;
       void this.scheduleNextAlarm();
       try {
         session.socket.send(encodeSyncStep1(this.doc));
@@ -471,11 +556,11 @@ export class CollabRoom implements DurableObject {
    * 検証中のチケットが後から成功しても登録しない。logReason が null ならログを出さない。
    */
   private rejectUnauthenticated(session: SessionSocket, logReason: string | null): void {
-    this.closeUnauthenticated(session, 4401, "unauthorized", logReason);
+    this.closeRejected(session, 4401, "unauthorized", logReason);
   }
 
-  /** 認証前の接続を閉じる。以後その接続のメッセージは処理しない。logReason が null ならログを出さない */
-  private closeUnauthenticated(
+  /** 拒否した接続を閉じる。以後その接続のメッセージは処理しない。logReason が null ならログを出さない */
+  private closeRejected(
     session: SessionSocket,
     code: number,
     reason: string,
@@ -581,6 +666,10 @@ export class CollabRoom implements DurableObject {
       const target = update.byteLength > 0 ? this.resolveEvacuateTarget() : null;
       if (target) {
         try {
+          if (!await this.recordSnapshot(update)) {
+            await this.scheduleNextAlarm();
+            return;
+          }
           const response = await fetch(target.url, {
             method: "POST",
             headers: {
@@ -608,6 +697,12 @@ export class CollabRoom implements DurableObject {
           logSafe("evacuate-store-failed");
         }
       }
+      // 共有解除の照合待ちとその応答消失を区別できないため、未確認なら保持する。
+      if (this.connections.isDestroyed()) return;
+      if (!this.evacuated && update.byteLength > 0) {
+        await this.state.storage.setAlarm(Date.now() + 60_000);
+        return;
+      }
     }
 
     await this.destroyRoom("room-ttl");
@@ -630,21 +725,24 @@ export class CollabRoom implements DurableObject {
   }
 
   /** 全 WS 切断 + ルーム破棄。再接続は 410。 */
-  private async destroyRoom(closeReason: string): Promise<void> {
-    for (const ws of this.sockets.keys()) {
+  private async destroyRoom(closeReason: string, code = 1000, digest?: Uint8Array): Promise<void> {
+    for (const [ws, session] of this.sockets) {
+      if (session.authed) session.rejected = true;
+      session.clearAuthTimeout?.();
       try {
-        ws.close(1000, closeReason);
+        ws.close(code, closeReason);
       } catch {
         /* ignore */
       }
     }
     this.sockets.clear();
     this.connections.markDestroyed();
+    if (digest) await this.state.storage.put("ended", digest);
   }
 
   private broadcastRaw(data: Uint8Array, except: WebSocket | null): void {
     for (const [ws, session] of this.sockets) {
-      if (!session.authed) continue;
+      if (!session.authed || session.rejected || (session.linkId && this.revoked.has(session.linkId))) continue;
       if (except && ws === except) continue;
       try {
         ws.send(data);

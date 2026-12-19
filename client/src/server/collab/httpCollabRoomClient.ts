@@ -36,7 +36,33 @@ export function createHttpCollabRoomClient(
   const base = toHttpOrigin(options.origin);
   const fetchImpl = options.fetchImpl ?? fetch;
 
+  async function postControl(sessionId: string, action: string, body: string | Uint8Array) {
+    try {
+      const response = await fetchImpl(`${base}/rooms/${encodeURIComponent(sessionId)}/${action}`, {
+        method: "POST",
+        headers: authHeaders(options.serviceSecret),
+        body: typeof body === "string" ? body : Buffer.from(body),
+        signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
+        redirect: "error",
+      });
+      return response.status;
+    } catch {
+      return null;
+    }
+  }
+
   return {
+    async revokeLink(sessionId, linkId) {
+      const status = await postControl(sessionId, "revoke-link", linkId);
+      return status === 204 ? { ok: true } : { ok: false, reason: "revoke-failed" };
+    },
+
+    async destroyIfUnchanged(sessionId, update) {
+      const status = await postControl(sessionId, "destroy-if-unchanged", update);
+      if (status === 204) return { ok: true };
+      return { ok: false, reason: status === 409 ? "room-changed" : "destroy-failed" };
+    },
+
     async seed(sessionId, yjsUpdate) {
       try {
         const response = await fetchImpl(`${base}/rooms/${encodeURIComponent(sessionId)}/seed`, {
