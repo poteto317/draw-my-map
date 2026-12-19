@@ -29,6 +29,20 @@ function createProps(overrides: Partial<CollabControlProps> = {}): CollabControl
 }
 
 describe("CollabControl", () => {
+  it("成果物からの再開は置き換えの確認後のみ", async () => {
+    const user = userEvent.setup();
+    const props = createProps();
+    const confirm = jest.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    render(<CollabControl {...props} />);
+    const button = screen.getByRole("button", { name: /成果物から再開/ });
+    await user.click(button);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("置き換"));
+    expect(props.onStartCollab).not.toHaveBeenCalled();
+    await user.click(button);
+    expect(props.onStartCollab).toHaveBeenCalledWith(true);
+    confirm.mockRestore();
+  });
+
   it("L-060: 必須 props キーが揃っている（未配線 RED 用の正本）", () => {
     const props = createProps();
     for (const key of REQUIRED_COLLAB_CONTROL_PROP_KEYS) {
