@@ -1,3 +1,4 @@
+import { writeShare, type ShareWrite, type WriteOutcome } from "./shareWrite";
 import type { D1Client } from "@/services/share/d1Client";
 import type { R2Client } from "@/services/share/r2Client";
 
@@ -40,6 +41,10 @@ export type ShareViewRecord = {
 };
 
 export type ShareStore = {
+  checkShare(change: ShareWrite): Promise<WriteOutcome>;
+  commitShare(change: ShareWrite): Promise<WriteOutcome>;
+  listRetiredRevisions(mapId: string): Promise<ShareRevisionRecord[]>;
+  deleteRetiredRevision(id: string): Promise<void>;
   listMapsByOwner(ownerUserId: string): Promise<SharedMapRecord[]>;
   getMap(id: string): Promise<SharedMapRecord | null>;
   /** 所有者×ローカルマップ ID で既存共有を探す（二重作成防止） */
@@ -254,6 +259,19 @@ function shareViewFromRow(row: ShareViewRow): ShareViewRecord {
 /** D1 REST + R2 を束ねた永続化（秘密はクライアント生成時に閉じる） */
 export function createCloudflareShareStore(d1: D1Client, r2: R2Client): ShareStore {
   return {
+    checkShare: change => writeShare(d1, change, false),
+    commitShare: change => writeShare(d1, change, true),
+    async listRetiredRevisions(mapId) {
+      const result = await d1.exec(
+        "SELECT * FROM share_revisions WHERE shared_map_id=? AND retired=1",
+        [mapId],
+      );
+      return (result.results as RevisionRow[]).map(revisionFromRow);
+    },
+    async deleteRetiredRevision(id) {
+      await d1.exec("DELETE FROM share_revisions WHERE id=? AND retired=1", [id]);
+    },
+
     async listMapsByOwner(ownerUserId) {
       const result = await d1.exec(
         "SELECT id, owner_user_id, local_map_id, title, current_revision_id, created_at, updated_at FROM shared_maps WHERE owner_user_id = ? ORDER BY updated_at DESC",

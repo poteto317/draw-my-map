@@ -1,3 +1,5 @@
+import { SHARE_LIMITS, SHARE_QUOTA_EXCEEDED } from "@/domain/share/shareLimits";
+import type { ShareWrite, WriteOutcome } from "../shareWrite";
 import type {
   ShareLinkRecord,
   ShareRevisionRecord,
@@ -12,13 +14,43 @@ export function createMemoryShareStore(): ShareStore {
   const links = new Map<string, ShareLinkRecord>();
   const objects = new Map<string, Uint8Array>();
 
+  const retired = new Set<string>();
+  function check({ mapId, owner, initial, revision, link, replaces }: ShareWrite): WriteOutcome {
+    const owned = [...maps.values()].filter((m) => m.ownerUserId === owner);
+    const ids = new Set(owned.map((m) => m.id));
+    if (initial) {
+      if (owned.some((m) => m.localMapId === initial.localMapId)) return "already-exists";
+      if (maps.has(mapId)) return "storage-error";
+      if (ids.size >= SHARE_LIMITS.maps) return SHARE_QUOTA_EXCEEDED;
+    } else if (!ids.has(mapId) || !maps.get(mapId)?.currentRevisionId) return "storage-error";
+    if (replaces) {
+      const old = links.get(replaces);
+      if (!old || old.revokedAt !== null || old.sharedMapId !== mapId) return "storage-error";
+    } else if (
+      link &&
+      [...links.values()].filter((l) => ids.has(l.sharedMapId) && l.revokedAt === null).length >=
+        SHARE_LIMITS.activeLinks
+    )
+      return SHARE_QUOTA_EXCEEDED;
+    if (revision) {
+      const rows = [...revisions.values()].filter((r) => ids.has(r.sharedMapId));
+      const local = rows.filter((r) => r.sharedMapId === mapId);
+      if (local.some((r) => retired.has(r.id)) || revisions.has(revision.id)) return "storage-error";
+      if (
+        rows.length - local.length + Math.min(local.length + 1, SHARE_LIMITS.revisionsPerMap) >
+        SHARE_LIMITS.revisions
+      )
+        return SHARE_QUOTA_EXCEEDED;
+    }
+    return "ok";
+  }
+
   function activeLinkAndMap(tokenHash: string): {
     link: ShareLinkRecord;
     map: SharedMapRecord;
   } | null {
     const link =
-      [...links.values()].find((l) => l.tokenHash === tokenHash && l.revokedAt === null) ??
-      null;
+      [...links.values()].find((l) => l.tokenHash === tokenHash && l.revokedAt === null) ?? null;
     if (!link) return null;
     const map = maps.get(link.sharedMapId);
     if (!map) return null;
@@ -26,6 +58,37 @@ export function createMemoryShareStore(): ShareStore {
   }
 
   return {
+    async checkShare(change) {
+      return check(change);
+    },
+    async commitShare(change) {
+      // 判定から確定まで await を挟まない。
+      const outcome = check(change);
+      if (outcome !== "ok") return outcome;
+      const { initial, mapId, revision, link, replaces } = change;
+      if (initial) maps.set(mapId, initial);
+      if (revision) {
+        revisions.set(revision.id, revision);
+        maps.set(mapId, {
+          ...maps.get(mapId)!,
+          currentRevisionId: revision.id,
+          updatedAt: revision.publishedAt,
+        });
+        const rows = [...revisions.values()].filter((r) => r.sharedMapId === mapId);
+        for (const r of rows.reverse().slice(SHARE_LIMITS.revisionsPerMap)) retired.add(r.id);
+      }
+      if (link) {
+        if (replaces) links.set(replaces, { ...links.get(replaces)!, revokedAt: link.createdAt });
+        links.set(link.id, link);
+      }
+      return "ok";
+    },
+    async listRetiredRevisions(mapId) {
+      return [...revisions.values()].filter((r) => r.sharedMapId === mapId && retired.has(r.id));
+    },
+    async deleteRetiredRevision(id) {
+      if (retired.delete(id)) revisions.delete(id);
+    },
     async listMapsByOwner(ownerUserId) {
       return [...maps.values()]
         .filter((m) => m.ownerUserId === ownerUserId)
@@ -36,9 +99,8 @@ export function createMemoryShareStore(): ShareStore {
     },
     async findMapByOwnerAndLocalMapId(ownerUserId, localMapId) {
       return (
-        [...maps.values()].find(
-          (m) => m.ownerUserId === ownerUserId && m.localMapId === localMapId,
-        ) ?? null
+        [...maps.values()].find((m) => m.ownerUserId === ownerUserId && m.localMapId === localMapId) ??
+        null
       );
     },
     async insertMap(row) {
@@ -48,6 +110,12 @@ export function createMemoryShareStore(): ShareStore {
       const map = maps.get(mapId);
       if (!map) throw new Error("missing-map");
       maps.set(mapId, { ...map, currentRevisionId: revisionId, updatedAt });
+      if (revisionId === null) {
+        for (const [id, link] of links) {
+          if (link.sharedMapId === mapId && link.revokedAt === null)
+            links.set(id, { ...link, revokedAt: updatedAt });
+        }
+      }
     },
     async deleteMap(id) {
       maps.delete(id);
@@ -63,7 +131,10 @@ export function createMemoryShareStore(): ShareStore {
     },
     async deleteRevisionsByMap(sharedMapId) {
       for (const [id, row] of revisions) {
-        if (row.sharedMapId === sharedMapId) revisions.delete(id);
+        if (row.sharedMapId === sharedMapId) {
+          revisions.delete(id);
+          retired.delete(id);
+        }
       }
     },
     async insertLink(row) {
