@@ -30,6 +30,10 @@ export class RoomConnectionCore {
 
   constructor(private readonly nowMs: () => number = () => Date.now()) {}
 
+  restoreEmptySince(since: number): void {
+    this.emptySince = since;
+  }
+
   isDestroyed(): boolean {
     return this.destroyed;
   }
