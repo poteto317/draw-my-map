@@ -2,6 +2,10 @@ name = "draw-my-map-collab"
 main = "src/index.ts"
 compatibility_date = "2025-11-01"
 
+# 必須。配備先ごとに画面の実際の Origin に置き換えて有効にする。
+# [vars]
+# COLLAB_ALLOWED_ORIGINS = "https://app.example.com,https://editor.example.com"
+
 [durable_objects]
 bindings = [
   { name = "COLLAB_ROOM", class_name = "CollabRoom" }

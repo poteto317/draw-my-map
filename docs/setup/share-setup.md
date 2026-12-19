@@ -261,7 +261,7 @@ Worker、Next の順で更新し、両方の更新後に利用を再開します
 
 Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare Worker + Durable Object）が担います。Next.js の CollabAPI と **同じ秘密** を Worker 側にも置く必要があります。
 
-1. `collab-worker` で依存関係を入れる。Next.js と Worker をデプロイする順序は、[collab-worker の「配備の順序」](../../collab-worker/README.md#配備の順序)に従う。
+1. `collab-worker` で依存関係を入れる。今回の切替には下記の「接続前認証の切替」を適用する。
 
    ```bash
    cd collab-worker
@@ -302,7 +302,7 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 
 #### 共同編集の秘密の最小長と更新手順（#118）
 
-共同編集の共有秘密 2 組（`TICKET_SECRET`／`CF_COLLAB_TICKET_SECRET`、`SERVICE_SECRET`／`CF_COLLAB_SERVICE_SECRET`）は、前後の空白を除いて 32 文字以上でなければ使えない。短い秘密は未設定と同じに扱われ、共同編集が止まる（Worker は管理 API が 401・WebSocket が 4401、Next は共同編集 API が 503 `not-configured`）。**このルールを入れたコードは、運用者が本番の秘密を確認（または再生成）するまで、マージ・デプロイしない。**
+共同編集の共有秘密 2 組（`TICKET_SECRET`／`CF_COLLAB_TICKET_SECRET`、`SERVICE_SECRET`／`CF_COLLAB_SERVICE_SECRET`）は、前後の空白を除いて 32 文字以上でなければ使えない。短い秘密は未設定と同じに扱われ、共同編集が止まる（Worker は管理 API が 401・WebSocket の Upgrade が HTTP 403、Next は共同編集 API が 503 `not-configured`）。**このルールを入れたコードは、運用者が本番の秘密を確認（または再生成）するまで、マージ・デプロイしない。**
 
 秘密の値は、リポジトリ・ログ・チャット・画面共有に出さない。長さの確認も、値を表示せず長さだけを表示する。
 
@@ -328,19 +328,27 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
    ```
 
 4. **食い違いの間に起きること**。
-   - チケット: Next が発行した参加チケットを Worker が拒否し、新しい接続・再接続が 4401 で閉じる（チケットの有効期限は 60 秒）。すでに認証済みの接続には影響しない。両側が揃った後は、クライアントの再接続で回復する。
+   - チケット: Next が発行した参加チケットを Worker が拒否し、新しい接続・再接続の Upgrade が HTTP 403 になる（チケットの有効期限は 60 秒）。すでに認証済みの接続には影響しない。両側が揃った後は、クライアントの再接続で回復する。
    - 管理 API: Next → Worker の seed・export・connections・destroy が 401 で失敗する（共同編集の開始・終了が失敗する）。Worker → Next の参加者削除も 401 で失敗する。
    - **TTL 退避は、秘密が食い違う間は完了しません。** 最後の切断から 5 分後に Worker が Next に退避を依頼します。Bearer が一致しなければ 401、Next の鍵が未設定・32 文字未満なら 503 となります。退避できなかった Worker はルームを保持し、60 秒後に再試行します。Next は保存後に Worker へ比較付き切断を依頼し、その確認後に退避成功を返します。退避再送時は切断を再確認し、未確認のままなら 409 を返します。所有者が同じセッションの終了または共有解除で切断を再確認してください。
    - 緩和: 管理 API の秘密は参加者がいない時間帯に更新し、食い違いの時間を最短にする。参加者がいないことを確実に保証する手段は無い（事前の周知、利用の少ない時間帯、`wrangler tail` での接続の確認）。
 5. **新しいコードのデプロイは、両側が 32 文字以上になってから**行う。(a) 両側の秘密を更新して反映、(b) 共同編集が動くことを確認（セッションの作成・参加・退避）、(c) Worker を `npm run deploy`、Next をホスティング先の手順でデプロイ、(d) もう一度確認。先に新しいコードを出すと、短い秘密のままの側で共同編集が止まる。Worker が短い `SERVICE_SECRET` のまま新しいコードになると、TTL 退避は Durable Object の storage にしか保存されず（取り出す API は無い）、編集が失われる。
-6. **確認**。Worker の WebSocket が 4401 になっていない、Next の `/api/collab/*` が 503 になっていない、Worker のログに `service-secret-too-short`・`ticket-secret-too-short` が出ていない。Next のログに `collab-secret-too-short <変数名>` が出ていない。これらが確認できたら、運用者が下書きの Pull Request を解除してマージし、かんばんのカードの完了を判断する。
+6. **確認**。チケット秘密の不備は入口で理由を記録せず拒否するため、正常な画面から参加・再接続を試す。Worker の WebSocket の Upgrade が HTTP 403 になっていない、Next の `/api/collab/*` が 503 になっていない、Worker のログに `service-secret-too-short` が出ていない。Next のログに `collab-secret-too-short <変数名>` が出ていない。これらが確認できたら、運用者が下書きの Pull Request を解除してマージし、かんばんのカードの完了を判断する。
 
 **障害時の復旧**
 
-7. **本番が短い秘密のままデプロイされてしまった場合**。手がかりは、Worker のログの `service-secret-too-short`・`ticket-secret-too-short`、Next の `collab-secret-too-short <変数名>`、共同編集 API の 503、Worker の 401・4401。復旧は 2 つの経路がある。
+7. **本番が短い秘密のままデプロイされてしまった場合**。手がかりは、Worker のログの `service-secret-too-short`、Next の `collab-secret-too-short <変数名>`、共同編集 API の 503、Worker の 401・403。復旧は 2 つの経路がある。
    - 経路 A（秘密を直す）: 両側に 32 文字以上の新しい値を入れる（ペアごとに同じ値。手順 2・3）。
    - 経路 B（コードを戻す）: Worker は `cd collab-worker && npx wrangler rollback`。Next は前のビルドを再デプロイする（ホスティング先は運用者が確認する）。
    - 急ぐなら、先に Worker のコードを戻して止血してから、経路 A で秘密を直し、新しいコードを出し直す。急がないなら経路 A だけでよい。どちらも両側を同じ値にする。
+
+#### 接続前認証の切替（#130）
+
+1. Worker の `wrangler.toml` の `[vars]` 例を有効にし、`COLLAB_ALLOWED_ORIGINS` にブラウザで開く画面の Origin をカンマ区切りで指定する。開発例は `http://localhost:3000`。本番には本番用だけを登録する。ブラウザの `location.origin` と完全一致させる。末尾のスラッシュ、パス、ワイルドカード、空要素は不可。未設定または1件でも不正なら全 Upgrade を拒否する。
+2. Cloudflare、プロキシ、監視ツールのログ・トレースでリクエストヘッダーとフレーム本文の収集を無効にする。特に `Sec-WebSocket-Protocol` と `Authorization` を保存しない。チケットを URL に付けず、検証でも HAR やリクエスト全体を共有しない。
+3. Cloudflare の対象ゾーンで Worker を通すプロキシ済みホストに WAF のレート制限ルールを作る。対象はそのホストの GET でパスが `/collab/` から始まるリクエスト。送信元 IP ごとに集計し、例として10秒間に30件を超えたら10秒間 Block する。契約で使える期間と共有 IP からの再接続量に合わせて調整する。`/rooms/` は対象外。ゾーン外の workers.dev やプレビュー URL が迂回路にならないよう無効化し、Next の接続先も保護対象のホストに揃える。
+4. 検証環境で同一 IP からチケットなしの Upgrade を試し、通常の 403 がしきい値超過後に 429 になり、制限解除後に 403 に戻ることを確認する。Cloudflare のイベントで該当ルールの発動を確認し、ルームの待ち枠による 429 と区別する。ログにヘッダー値が残っていないことも確認する。
+5. 旧セッションの保存・終了後、メンテナンス中に許可リスト、Worker、Next（ブラウザ配信分を含む）を一緒に切り替える。旧画面は接続・再接続できないため再読み込みを案内する。許可した画面で参加と通信復旧時の再接続が成功し、選択プロトコルが `dmm-v1` だけになること、許可外の Origin は 403 になることを確認して再開する。戻す場合も停止中に両方のビルドと設定を戻す。
 
 ### 4.5 既存／新規 D1 への索引追加（#116）
 

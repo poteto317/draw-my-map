@@ -19,10 +19,10 @@ Phase 39 共同編集用 Cloudflare Worker + Durable Object。
 | `ARTIFACT_EVACUATE_URL` | 任意。全員切断 TTL（5 分）後の成果物 POST 先 |
 | `PARTICIPANT_DROP_URL` | 任意。grace 脱落時の参加者削除 POST 先（`/api/collab/drop-participant`） |
 
-秘密は 32 文字以上（前後の空白を除いた長さ）にし、`openssl rand -base64 32`（44 文字）で作ることを推奨する。2 つの秘密は別の値にする。`TICKET_SECRET` または `SERVICE_SECRET` が未設定・空・空白だけ、または 32 文字未満のとき、Worker は fail-closed で動く（短い場合も同じ。応答は未設定と同じで、ログだけ理由を分ける。値と長さはログに出さない）。本番の秘密の確認・更新の手順は `docs/setup/share-setup.md` の 4.4 節「共同編集の秘密の最小長と更新手順」を見る。
+秘密は 32 文字以上（前後の空白を除いた長さ）にし、`openssl rand -base64 32`（44 文字）で作ることを推奨する。2 つの秘密は別の値にする。`TICKET_SECRET` または `SERVICE_SECRET` が未設定・空・空白だけ、または 32 文字未満のとき、Worker は fail-closed で動く（短い場合の応答は未設定と同じ。値と長さはログに出さない）。本番の秘密の確認・更新の手順は `docs/setup/share-setup.md` の 4.4 節「共同編集の秘密の最小長と更新手順」を見る。
 
 - 管理 API（`/rooms/...`）は 401 を返し、ログに `service-secret-missing`（未設定・空）または `service-secret-too-short`（32 文字未満）を出す。
-- WebSocket 認証は `4401` で閉じ、ログに `ws-auth-failed reason=ticket-secret-missing` または `ws-auth-failed reason=ticket-secret-too-short` を出す。
+- `TICKET_SECRET` が使えない場合、Worker 入口で WebSocket Upgrade を HTTP 403 で拒否する。ルームには転送せず、拒否理由のログも出さない。
 - TTL 退避と参加者削除は、送信先（`ARTIFACT_EVACUATE_URL`・`PARTICIPANT_DROP_URL`）を設定しているとき、Next へ送らず、ログに `service-secret-missing`（短いときは `service-secret-too-short`）を出す（退避は DO の storage に残すが、取り出す API は無い）。
 
 ```bash
@@ -32,7 +32,8 @@ npx wrangler secret put SERVICE_SECRET
 
 ## 制約
 
-- 同時接続 8（超過は WS close 4429 / 管理側は接続数で判定）
+- 認証待ちはルームごとに8接続まで（超過は HTTP 429、5秒でタイムアウト）
+- 認証済みの同時接続 8（超過は WS close 4429 / 管理側は接続数で判定）
 - 切断後 2 分以内は再接続猶予、超過で脱落
 - 全員切断後 5 分で成果物退避してルーム破棄
 - 所有者不在でも他参加者は継続
@@ -42,7 +43,7 @@ npx wrangler secret put SERVICE_SECRET
   - 見積もりの struct の数は、新しい struct の数に分割数を足す。分割は、新しい item の origin・rightOrigin、または削除範囲の端が Worker の文書の長さ 2 以上の `Y.Item` の内側を指すときだけ数える（削除範囲の端は Worker で削除済みでない struct のときだけ）。update の中どうしの分割は、update の中の長さ 2 以上の `Y.Item` の（長さ − 1）の合計で上を抑える
   - 現在の struct の数には、依存の欠けた update（pending）の struct を予約として足す（`Y.Item` は「長さ + 2」、`GC` は 1）
   - 新しい struct が 0 の update（参加者の step2 など）は struct の数を判定せず、byte 数だけで判定する。pending の予約で上限を超えた後もルームへの参加は妨げない
-- 1 通の上限: 認証後は 2.5 MiB（`COLLAB_MAX_MESSAGE_BYTES`）で、超えると `4413`（理由 `message-too-large`）で閉じる。sync の step1 は 64 KiB（`COLLAB_MAX_SYNC_STEP1_BYTES`）で、超えると同じく `4413`（`message-too-large`）。ログは `ws-message-rejected reason=message-too-large`。認証前（チケット）は 4 KiB（`COLLAB_MAX_TICKET_MESSAGE_BYTES`）で、超えると `4401`（`unauthorized`）で閉じ、ログは `ws-auth-failed reason=message-too-large`。文字列のメッセージは `length` で先に判定し、UTF-8 の byte 数でもう一度判定する
+- 1 通の上限: 認証後は 2.5 MiB（`COLLAB_MAX_MESSAGE_BYTES`）で、超えると `4413`（理由 `message-too-large`）で閉じる。sync の step1 は 64 KiB（`COLLAB_MAX_SYNC_STEP1_BYTES`）で、超えると同じく `4413`（`message-too-large`）。ログは `ws-message-rejected reason=message-too-large`。Upgrade 後の先頭フレーム（チケット）は 4 KiB（`COLLAB_MAX_TICKET_MESSAGE_BYTES`）で、超えると `4401`（`unauthorized`）で閉じ、ログは `ws-auth-failed reason=message-too-large`。文字列のメッセージは `length` で先に判定し、UTF-8 の byte 数でもう一度判定する
   - client は接続と再接続のたびに自分の step1 を送る。state vector は clientID ごとに最大 10 byte 程度で、64 KiB は書き込んだ clientID が数千個まで収まる。超える文書では接続が `message-too-large` で閉じる。step1 もユーザー単位の更新制限（`COLLAB_DOC_UPDATE_LIMIT`）に数える
 - 認証前に閉じた接続（`4401`・`4429`・`4410`）は登録しない。チケットの検証を待つ間に、拒否・切断・認証の期限切れ・同じ接続の 2 通目のチケットでの認証があったときも登録しない。閉じた接続に後から届いたメッセージは捨て、close と error の両方が届いても切断の処理は 1 回だけ行う
 - sync の step2・update と seed は、`Y.diffUpdate` の前に値を実体化せずに読み通す（`src/yjsUpdateScan.ts`）。使う内容の種類は `GC`・`Skip`・`Item`（`ContentDeleted`・`ContentAny`・Y.Map の `ContentType`）だけ。ほかの種類と途中で切れた update は適用せずに捨てる（`invalid-message`。接続は閉じない。seed は捨てずに例外を投げ、管理 API はエラーになる。Next は `seed-failed` になる）。1 通の中の入れ子の値 250,000（`COLLAB_MAX_DOC_NESTED_VALUES`）・1 struct の値 450,000（`COLLAB_MAX_STRUCT_VALUES`）・削除範囲 100,000（`COLLAB_MAX_DOC_STRUCTS`）を超えると `4413`（`message-too-large`）で閉じる（seed は 413・`seed-too-large`）。yjs と lib0 の版を上げるときは `tests/yjsUpdateScan.test.ts` で確かめる。許す内容の種類を変えるときは `client/src/domain/collab/__tests__/mapDocumentYjsContentKinds.test.ts` の一覧も合わせる
@@ -53,9 +54,13 @@ npx wrangler secret put SERVICE_SECRET
   - 接続が閉じたら、その接続が持ち主の clientID の状態を消して全員へ配信する
 - ログは理由だけを出し、userId・clientID・byte 数・数えた値・メッセージの中身は出さない
 - 管理 API の `seed` も同じ上限で判定し、超えるなら 413（ログ `seed-too-large`）。Next は `seed-failed` になる
-- 上限の値は `src/constants.ts` の 1 か所で変える。close コードと理由を変えるときは client の `client/src/domain/collab/collabRoomPolicy.ts` も合わせ、`collabRoomPolicy.sync.test.ts` を通す
+- 文書・メッセージの上限の値は `src/constants.ts` の 1 か所で変える。close コードと理由を変えるときは client の `client/src/domain/collab/collabRoomPolicy.ts` も合わせ、`collabRoomPolicy.sync.test.ts` を通す
 
 ## 配備の順序
+
+#130 では `COLLAB_ALLOWED_ORIGINS` が必須。画面の Origin をカンマ区切りで指定する（`wrangler.toml` の例を参照）。[接続前認証の切替手順](../docs/setup/share-setup.md#接続前認証の切替130)に従い、メンテナンス中に許可リスト、Worker、Next.js をまとめて切り替える。旧画面は再読み込みが必要。初回・再接続とも `Sec-WebSocket-Protocol` に `dmm-v1` と `ticket.<短命チケット>` を提示するため、ヘッダーをログに残さない。
+
+### 旧版の配備順序
 
 #123（終了時の編集を保存する版）へ更新する場合は、配備済みの Next.js に合わせて次の順で配備する。
 
