@@ -477,6 +477,33 @@ describe("CollabRoom の WebSocket", () => {
 });
 
 describe("CollabRoom の alarm", () => {
+  const invalidTargets = ["http://api.test", "http://localhost", "https://user@api.test", "invalid"];
+
+  it.each(invalidTargets)("不正な %s への通知を省略して枠を解放する", async (url) => {
+    const post = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response());
+    const { room, open, admin } = createRoom({ PARTICIPANT_DROP_URL: url });
+    const owner = await open("owner");
+    await owner.authenticate("owner");
+    const editor = await open("editor");
+    await editor.authenticate("editor");
+    owner.dispatchEvent(new Event("close"));
+    jest.setSystemTime(NOW + COLLAB_RECONNECT_GRACE_MS);
+    await room.alarm();
+    expect(post).not.toHaveBeenCalled();
+    expect(console.log).toHaveBeenCalledWith("participant-drop-misconfigured");
+    await expect((await admin("connections")).json()).resolves.toEqual({ count: 1 });
+  });
+
+  it.each(invalidTargets)("不正な %s に退避せず保存する", async (url) => {
+    const post = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response());
+    const { room, storage } = createRoom({ ARTIFACT_EVACUATE_URL: url });
+    await room.alarm();
+    jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
+    await room.alarm();
+    expect(post).not.toHaveBeenCalled();
+    expect(storage.put).toHaveBeenCalledWith("evacuatedUpdate", expect.any(Uint8Array));
+  });
+
   it.each([true, false])("再接続猶予を消化し、脱落通知を一度だけ送る（成功=%s）", async (ok) => {
     const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: ok ? 204 : 500 }));
     const { room, open, admin, storage } = createRoom({ PARTICIPANT_DROP_URL: DROP_URL });
@@ -491,6 +518,7 @@ describe("CollabRoom の alarm", () => {
     jest.setSystemTime(NOW + COLLAB_RECONNECT_GRACE_MS);
     await room.alarm();
     expect(fetchMock).toHaveBeenCalledWith(DROP_URL, {
+      redirect: "error",
       method: "POST",
       headers: {
         Authorization: `Bearer ${SERVICE_SECRET}`,
@@ -555,6 +583,7 @@ describe("CollabRoom の alarm", () => {
       } else {
         expect(storage.put).not.toHaveBeenCalledWith("evacuatedUpdate", expect.anything());
         expect(fetchMock).toHaveBeenCalledWith(EVACUATE_URL, {
+          redirect: "error",
           method: "POST",
           headers: {
             Authorization: `Bearer ${SERVICE_SECRET}`,
@@ -581,6 +610,7 @@ describe("CollabRoom の alarm", () => {
     await room.alarm();
     const empty = new Y.Doc();
     expect(fetchMock).toHaveBeenCalledWith(EVACUATE_URL, {
+      redirect: "error",
       method: "POST",
       headers: {
         Authorization: `Bearer ${SERVICE_SECRET}`,
@@ -810,6 +840,7 @@ describe("CollabRoom の秘密が短いとき（最小長 32 文字）", () => {
     if (sent) {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(fetchMock).toHaveBeenCalledWith(DROP_URL, {
+        redirect: "error",
         method: "POST",
         headers: {
           Authorization: `Bearer ${secret}`,

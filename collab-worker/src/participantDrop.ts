@@ -1,3 +1,4 @@
+import { resolveCallbackUrl } from "./callbackUrl.js";
 /**
  * grace 脱落時に Next の drop-participant へ通知する。
  * 失敗は呼び出し側でログし、DO 側の枠解放は既に完了している前提（best-effort）。
@@ -12,10 +13,11 @@ export function resolveParticipantDropTarget(options: {
   url: string | undefined;
   sessionId: string | null;
 }): ParticipantDropTarget {
-  if (!options.url || !options.sessionId) {
+  const url = resolveCallbackUrl(options.url);
+  if (!url || !options.sessionId) {
     return { ok: false, reason: "participant-drop-misconfigured" };
   }
-  return { ok: true, url: options.url, sessionId: options.sessionId };
+  return { ok: true, url, sessionId: options.sessionId };
 }
 
 export async function postParticipantDrop(options: {
@@ -27,7 +29,10 @@ export async function postParticipantDrop(options: {
 }): Promise<boolean> {
   const fetchImpl = options.fetchImpl ?? fetch;
   try {
-    const response = await fetchImpl(options.url, {
+    const url = resolveCallbackUrl(options.url);
+    if (!url) return false;
+    const response = await fetchImpl(url, {
+      redirect: "error",
       method: "POST",
       headers: {
         Authorization: `Bearer ${options.serviceSecret}`,
