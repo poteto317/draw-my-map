@@ -31,7 +31,7 @@ import {
   type ShareNoticeState,
 } from "@/domain/share/shareNotice";
 import { shareOperationFailureMessage } from "@/domain/share/shareOperationMessages";
-import type { ShareResult } from "@/domain/share/shareResult";
+import { omissionMessage, type ShareResult } from "@/domain/share/shareResult";
 import type { ShareSession } from "@/domain/share/shareSession";
 import {
   clearShareLocalMetaForMap,
@@ -244,7 +244,7 @@ export function useMapEditorShare({
   const runOperation = useCallback(
     async <T,>(
       operation: () => Promise<ShareResult<T>>,
-      onOk: (value: T) => { notice: "success" } | { notice: "error"; message: string },
+      onOk: (value: T) => { notice: "success"; message?: string } | { notice: "error"; message: string },
       successMessage: string,
       failureHint = "",
     ): Promise<ShareResult<T>> => {
@@ -258,14 +258,14 @@ export function useMapEditorShare({
       try {
         const result = await operation();
         if (!result.ok) {
-          setNoticeState((prev) => publishShareError(prev, shareOperationFailureMessage(result.reason) + failureHint));
+          setNoticeState((prev) => publishShareError(prev, (omissionMessage(result.omittedNodeCount, true) || shareOperationFailureMessage(result.reason)) + failureHint));
           return result;
         }
         const applied = onOk(result.value);
         if (applied.notice === "error") {
           setNoticeState((prev) => publishShareError(prev, applied.message));
         } else {
-          setNoticeState((prev) => publishShareSuccess(prev, successMessage));
+          setNoticeState((prev) => publishShareSuccess(prev, applied.message ?? successMessage));
         }
         return result;
       } finally {
@@ -420,7 +420,8 @@ export function useMapEditorShare({
     }
     return runOperation(
       () => resolveApi().deleteShare(sharedMapId),
-      () => {
+      (value) => {
+        const suffix = omissionMessage(value?.omittedNodeCount);
         const plan = planShareLocalMetaClear(clearMeta(getStorageRef.current, mapId));
         if (plan.localMeta !== null) {
           setLocalMeta(plan.localMeta);
@@ -428,9 +429,9 @@ export function useMapEditorShare({
         if (plan.notice === "success") {
           setLastIssuedLink(null);
           setShareList((prev) => prev.filter((item) => item.id !== sharedMapId));
-          return { notice: "success" as const };
+          return { notice: "success" as const, message: SHARE_MESSAGES.deleteSuccess + suffix };
         }
-        return { notice: "error" as const, message: plan.message };
+        return { notice: "error" as const, message: plan.message + suffix };
       },
       SHARE_MESSAGES.deleteSuccess,
       SHARE_MESSAGES.deleteRetry,

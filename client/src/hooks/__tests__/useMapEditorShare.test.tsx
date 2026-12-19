@@ -771,6 +771,14 @@ describe("useMapEditorShare の公開・共有解除", () => {
     expect(result.current.notice).toBeNull();
   });
 
+  it("共有解除で除外件数を表示する", async () => {
+    const { result } = setup({
+      api: createApi({ deleteShare: async () => ({ ok: true, value: { omittedNodeCount: 5 } }) }),
+    });
+    await act(async () => result.current.onDeleteShare());
+    expect(result.current.notice?.message).toContain("5件");
+  });
+
   it("共有解除の失敗時は保留と再試行を案内し、共有情報を残す", async () => {
     const { result } = setup({
       api: createApi({ deleteShare: async () => ({ ok: false, reason: "store-error" }) }),

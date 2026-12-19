@@ -16,7 +16,7 @@ import {
 import type { CreateShareValue, ShareLinkIssued } from "@/domain/share/shareLink";
 import { SHARE_MESSAGES } from "@/domain/share/shareMessages";
 import type { ShareLocalMetaRead } from "@/domain/share/shareLocalMeta";
-import type { ShareResult } from "@/domain/share/shareResult";
+import type { DeleteShareValue, ShareResult } from "@/domain/share/shareResult";
 import type { ShareSession } from "@/domain/share/shareSession";
 import type { OperationNotice } from "@/types/operationNotice";
 
@@ -41,7 +41,7 @@ export type ShareDialogProps = {
   onCreateEditLink: () => Promise<ShareResult<ShareLinkIssued>>;
   onRevokeLink: (linkId: string) => Promise<ShareResult<void>>;
   onReissueLink: (linkId: string) => Promise<ShareResult<ShareLinkIssued>>;
-  onDeleteShare: () => Promise<ShareResult<void>>;
+  onDeleteShare: () => Promise<ShareResult<DeleteShareValue>>;
   onLogin: () => void;
   onClose: () => void;
   dialogMouseClickedAtRef: RefObject<number | null>;
