@@ -117,7 +117,12 @@ describe("createShareApiDeps wiring（email）", () => {
       });
       return {
         ...providers,
-        d1: clients.d1,
+        d1: {
+          async exec(sql, params) {
+            if (!sql.includes("INSERT INTO share_email_limits")) return clients.d1.exec(sql, params);
+            return { results: [{ reserved: 1 }], meta: {} };
+          },
+        },
         r2: clients.r2,
         tokenSecret: SECRET,
         publicOrigin: "https://app.example",

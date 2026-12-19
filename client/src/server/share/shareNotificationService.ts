@@ -88,6 +88,7 @@ export type ShareNotificationServiceDeps = {
   createId?: () => string;
   emailDirectory?: Pick<ShareUserEmailStore, "getEmail">;
   emailSender?: EmailSender;
+  reserveEmail?: (address: string) => Promise<boolean>;
   /**
    * 未注入 → ゲート no-op＝すべて配信（L-001）。
    * getPrefs／upsertPrefs API は upsertPrefs も必要（無いと storage-error）。
@@ -149,6 +150,7 @@ export function createShareNotificationService(
     notificationStore,
     emailDirectory,
     emailSender,
+    reserveEmail,
     prefsStore,
   } = deps;
 
@@ -169,7 +171,7 @@ export function createShareNotificationService(
     recipientUserIds: readonly string[];
     kind: ShareNotificationKind;
   }): Promise<void> {
-    if (!emailDirectory || !emailSender) return;
+    if (!emailDirectory || !emailSender || !reserveEmail) return;
     const text = buildEmailText(args.kind);
     for (const recipientUserId of args.recipientUserIds) {
       try {
@@ -177,7 +179,7 @@ export function createShareNotificationService(
         const prefs = await resolvePrefsForDelivery(recipientUserId);
         if (!shouldDeliverEmail(prefs, args.kind)) continue;
         const to = await emailDirectory.getEmail(recipientUserId);
-        if (to === null) continue;
+        if (to === null || !(await reserveEmail(to))) continue;
         await emailSender.send({
           to,
           subject: EMAIL_SUBJECT,
