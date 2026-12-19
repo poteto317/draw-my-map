@@ -76,12 +76,16 @@ function normalizeLocalNodes(candidates: readonly unknown[]): CollabCodecResult<
   return validateNodes(nodes, false);
 }
 
-function validateNodes(nodes: Node[], repairGraph: boolean): CollabCodecResult<Node[]> {
+function validateNodes(
+  nodes: Node[],
+  repairGraph: boolean,
+  detachedCache?: WeakMap<Node, Node>,
+): CollabCodecResult<Node[]> {
   if (hasDuplicateNodeIds(nodes)) {
     return { ok: false, reason: "id-collision" };
   }
   const graph = validateMapDocumentGraph(
-    repairGraph ? repairMapDocumentGraph(nodes) : nodes,
+    repairGraph ? repairMapDocumentGraph(nodes, detachedCache) : nodes,
   );
   if (!graph.ok) {
     return { ok: false, reason: "invalid-document" };
@@ -227,16 +231,18 @@ function writeNodeFields(
   yNode: Y.Map<unknown>,
   node: Node,
   { keepParentId }: { keepParentId: boolean },
+  previous?: Node,
 ): void {
   const written = new Set<string>();
   for (const [key, value] of Object.entries(node)) {
     if (value === undefined) continue;
     written.add(key);
     if (key === "parentId" && keepParentId) continue;
+    if (previous && equalityDeep(previous[key as keyof Node], value)) continue;
     setIfChanged(yNode, key, value);
   }
   for (const key of [...yNode.keys()]) {
-    if (!written.has(key)) yNode.delete(key);
+    if (!written.has(key) && (!previous || Object.hasOwn(previous, key))) yNode.delete(key);
   }
 }
 
@@ -295,32 +301,40 @@ function collectRawParentIds(
  * ノードを id で突き合わせて差分で書く。document に無いノードは delete する。
  * 投影の補正で null になっただけの parentId は書かない（selectRawParentIdsToKeep）。
  */
-function writeNodes(nodesMap: Y.Map<unknown>, nodes: readonly Node[]): void {
+function writeNodes(
+  nodesMap: Y.Map<unknown>,
+  nodes: readonly Node[],
+  baseline?: MapDocumentV3,
+): void {
+  const before = baseline && new Map(baseline.nodes.map(n => [String(n.id), n]));
   const keptParentIds = selectRawParentIdsToKeep(
     nodes,
     collectRawParentIds(nodesMap, nodes),
   );
   const wanted = new Map(nodes.map((current) => [String(current.id), current]));
   for (const key of [...nodesMap.keys()]) {
-    if (!wanted.has(key)) nodesMap.delete(key);
+    if (!wanted.has(key) && (!before || before.has(key))) nodesMap.delete(key);
   }
   for (const [key, current] of wanted) {
     const existing = nodesMap.get(key);
+    const previous = before?.get(key);
+    // 画面に残っていても、受信済みの削除を取り消さない。
+    if (previous && !(existing instanceof Y.Map)) continue;
     // 無いノード・Y.Map でない値（壊れたリモートの書き込み）は新しい Y.Map で作り直す。
     // 新しい Y.Map は先に文書へ入れてから（統合後に）フィールドを書く。
     const yNode =
       existing instanceof Y.Map
         ? (existing as Y.Map<unknown>)
         : nodesMap.set(key, new Y.Map<unknown>());
-    writeNodeFields(yNode, current, { keepParentId: keptParentIds.has(current.id) });
+    writeNodeFields(yNode, current, { keepParentId: keptParentIds.has(current.id) }, previous);
   }
 }
 
 /** meta を差分で書く。document に無い任意のキーは delete する */
-function writeMeta(meta: Y.Map<unknown>, document: MapDocumentV3): void {
+function writeMeta(meta: Y.Map<unknown>, document: MapDocumentV3, baseline?: MapDocumentV3): void {
   setIfChanged(meta, "nextId", initialNextId(document.nodes));
   setIfChanged(meta, "version", document.version);
-  setIfChanged(meta, "layoutMode", document.layoutMode);
+  if (baseline?.layoutMode !== document.layoutMode) setIfChanged(meta, "layoutMode", document.layoutMode);
 
   for (const key of [
     "treeDirection",
@@ -332,6 +346,7 @@ function writeMeta(meta: Y.Map<unknown>, document: MapDocumentV3): void {
     "tour",
     "learn",
   ] as const) {
+    if (baseline && equalityDeep(baseline[key], document[key])) continue;
     // 無いキーと undefined のキーは delete（setIfChanged が undefined を delete する）
     setIfChanged(meta, key, Object.hasOwn(document, key) ? document[key] : undefined);
   }
@@ -341,13 +356,14 @@ function writeDocumentIntoYDoc(
   ydoc: Y.Doc,
   document: MapDocumentV3,
   origin: unknown,
+  baseline?: MapDocumentV3,
 ): void {
   const nodesMap = ydoc.getMap(NODES_KEY);
   const meta = ydoc.getMap(META_KEY);
 
   ydoc.transact(() => {
-    writeNodes(nodesMap, document.nodes);
-    writeMeta(meta, document);
+    writeNodes(nodesMap, document.nodes, baseline);
+    writeMeta(meta, document, baseline);
   }, origin);
 }
 
@@ -372,11 +388,12 @@ export function applyMapDocumentToYDoc(
   ydoc: Y.Doc,
   doc: MapDocumentV3,
   origin: unknown = null,
+  baseline?: MapDocumentV3,
 ): CollabCodecResult<void> {
   try {
     const normalized = normalizeDocument(doc);
     if (!normalized.ok) return normalized;
-    writeDocumentIntoYDoc(ydoc, normalized.value, origin);
+    writeDocumentIntoYDoc(ydoc, normalized.value, origin, baseline);
     return { ok: true, value: undefined };
   } catch {
     return { ok: false, reason: "encode-error" };
@@ -403,7 +420,33 @@ function readYNode(key: string, value: unknown, index: number): CollabCodecResul
   }
 }
 
-function readYDoc(ydoc: Y.Doc, mode: "strict" | "artifact"): CollabCodecResult<MapDocumentV3> {
+/** 修復前の値だけを保持し、親の追加・削除による修復結果の変化は毎回計算する。 */
+export function createMapDocumentProjection(ydoc: Y.Doc) {
+  const nodes = ydoc.getMap(NODES_KEY);
+  const cache = new Map<string, Node>();
+  const detachedCache = new WeakMap<Node, Node>();
+  const invalidate: Parameters<typeof nodes.observeDeep>[0] = (events) => {
+    for (const event of events) {
+      if (event.target === nodes) {
+        for (const key of event.changes.keys.keys()) cache.delete(key);
+      } else {
+        cache.delete(String(event.path[0]));
+      }
+    }
+  };
+  nodes.observeDeep(invalidate);
+  return {
+    read: () => readYDoc(ydoc, "strict", cache, detachedCache),
+    dispose: () => nodes.unobserveDeep(invalidate),
+  };
+}
+
+function readYDoc(
+  ydoc: Y.Doc,
+  mode: "strict" | "artifact",
+  cache?: Map<string, Node>,
+  detachedCache?: WeakMap<Node, Node>,
+): CollabCodecResult<MapDocumentV3> {
   try {
     if (!ydoc.share.has(NODES_KEY) || !ydoc.share.has(META_KEY)) {
       return { ok: false, reason: "decode-error" };
@@ -430,13 +473,20 @@ function readYDoc(ydoc: Y.Doc, mode: "strict" | "artifact"): CollabCodecResult<M
 
     const nodes: Node[] = [];
     for (const [key, value] of nodesMap.entries()) {
+      const cached = cache?.get(key);
+      if (cached) {
+        nodes.push(cached);
+        continue;
+      }
       const result = readYNode(key, value, nodes.length);
-      if (result.ok) nodes.push(result.value);
-      else if (mode === "strict") return result;
+      if (result.ok) {
+        nodes.push(result.value);
+        cache?.set(key, result.value);
+      } else if (mode === "strict") return result;
     }
 
     // フィールド単位のマージで親子関係が壊れうるので、検証の前に決まった規則で直す（全員が同じ結果を得る）
-    const nodesResult = validateNodes(nodes, true);
+    const nodesResult = validateNodes(nodes, true, detachedCache);
     if (!nodesResult.ok) return nodesResult;
 
     const metaResult = normalizeOptionalMeta(
