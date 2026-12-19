@@ -72,14 +72,14 @@ describe.each(routes)("%s %s", (method, path, route, handler, handlerParams, wor
     jest.replaceProperty(process, "env", {
       ...configuredEnv, NODE_ENV: "production", CF_COLLAB_WS_ORIGIN: "ws://room.test",
     });
-    const request = new Request(new URL(path, "https://maps.example.test"), { method });
+    const request = new Request(new URL(path, "https://maps.example.test"), { method, headers: method === "GET" || workerOnly ? {} : { origin: "https://maps.example.test" } });
     expect((await route(request, context)).status).toBe(503);
     expect(handler).not.toHaveBeenCalled();
   });
 
   it("returns a non-cacheable 503 when required configuration is absent", async () => {
     jest.replaceProperty(process, "env", { NODE_ENV: "test" });
-    const request = new Request(new URL(path, "https://maps.example.test"), { method });
+    const request = new Request(new URL(path, "https://maps.example.test"), { method, headers: method === "GET" || workerOnly ? {} : { origin: "https://maps.example.test" } });
 
     const response = await route(request, context);
 
@@ -91,7 +91,7 @@ describe.each(routes)("%s %s", (method, path, route, handler, handlerParams, wor
 
   it("passes the request, route parameters and configuration to the handler", async () => {
     jest.replaceProperty(process, "env", configuredEnv);
-    const request = new Request(new URL(path, "https://maps.example.test"), { method });
+    const request = new Request(new URL(path, "https://maps.example.test"), { method, headers: method === "GET" || workerOnly ? {} : { origin: "https://maps.example.test" } });
     const expectedResponse = new Response("handler result", { status: 202 });
     jest.mocked(handler).mockResolvedValue(expectedResponse);
 
@@ -123,10 +123,10 @@ describe("共同編集の秘密の最小長", () => {
     jest.spyOn(console, "warn").mockImplementation(() => {});
   });
 
-  describe.each(routes)("%s %s", (method, path, route, handler, handlerParams) => {
+  describe.each(routes)("%s %s", (method, path, route, handler, handlerParams, workerOnly) => {
     it("CF_COLLAB_TICKET_SECRET が 31 文字なら 503 で、ハンドラを呼ばない（32 文字なら呼ぶ）", async () => {
       jest.replaceProperty(process, "env", { ...configuredEnv, CF_COLLAB_TICKET_SECRET: "a".repeat(31) });
-      const shortResponse = await route(new Request(new URL(path, "https://maps.example.test"), { method }), context);
+      const shortResponse = await route(new Request(new URL(path, "https://maps.example.test"), { method, headers: method === "GET" || workerOnly ? {} : { origin: "https://maps.example.test" } }), context);
       expect(shortResponse.status).toBe(503);
       expect(shortResponse.headers.get("Cache-Control")).toBe("private, no-store");
       const shortBody = await shortResponse.text();
@@ -135,7 +135,7 @@ describe("共同編集の秘密の最小長", () => {
       expect(handler).not.toHaveBeenCalled();
 
       jest.replaceProperty(process, "env", { ...configuredEnv, CF_COLLAB_TICKET_SECRET: "a".repeat(32) });
-      const request = new Request(new URL(path, "https://maps.example.test"), { method });
+      const request = new Request(new URL(path, "https://maps.example.test"), { method, headers: method === "GET" || workerOnly ? {} : { origin: "https://maps.example.test" } });
       const expectedResponse = new Response("handler result", { status: 202 });
       jest.mocked(handler).mockResolvedValue(expectedResponse);
       await expect(route(request, context)).resolves.toBe(expectedResponse);
@@ -171,7 +171,7 @@ describe("共同編集の秘密の最小長", () => {
 
   it("CF_COLLAB_SERVICE_SECRET が 31 文字でも、サービス秘密を使わないルートは動く", async () => {
     jest.replaceProperty(process, "env", { ...configuredEnv, CF_COLLAB_SERVICE_SECRET: "a".repeat(31) });
-    const request = new Request(new URL("/api/collab/join", "https://maps.example.test"), { method: "POST" });
+    const request = new Request(new URL("/api/collab/join", "https://maps.example.test"), { method: "POST", headers: { origin: "https://maps.example.test" } });
     const expectedResponse = new Response("handler result", { status: 202 });
     jest.mocked(handleCollabJoin).mockResolvedValue(expectedResponse);
     await expect(postCollabJoin(request)).resolves.toBe(expectedResponse);
@@ -183,7 +183,7 @@ it("終了 update のルートはリクエストを専用ハンドラへ渡す",
   const { POST } = await import("../sessions/[id]/end-with-update/route");
   const request = new Request("https://maps.example.test/api/collab/sessions/map-1/end-with-update", {
     method: "POST",
-    headers: { "content-type": "application/octet-stream" },
+    headers: { origin: "https://maps.example.test", "content-type": "application/octet-stream" },
     body: Uint8Array.of(0, 1),
   });
   const expectedResponse = new Response(null, { status: 200 });
