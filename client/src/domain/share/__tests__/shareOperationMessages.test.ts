@@ -8,3 +8,8 @@ describe("shareOperationFailureMessage", () => {
     expect(shareOperationFailureMessage("")).toBe(SHARE_MESSAGES.operationFailed);
   });
 });
+
+it("件数超過だけに上限を案内する", () => {
+  expect(shareOperationFailureMessage("quota-exceeded")).toContain("上限");
+  expect(shareOperationFailureMessage("already-exists")).toBe(SHARE_MESSAGES.operationFailed);
+});

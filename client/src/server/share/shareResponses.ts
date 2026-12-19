@@ -1,3 +1,4 @@
+import { SHARE_QUOTA_EXCEEDED } from "@/domain/share/shareLimits";
 import type { ShareResult } from "@/domain/share/shareResult";
 
 /** reason → HTTP。他者・不明は 404（存在非漏洩） */
@@ -5,6 +6,7 @@ const STATUS_BY_REASON: Readonly<Record<string, number>> = {
   unauthenticated: 401,
   "not-found": 404,
   "already-exists": 409,
+  [SHARE_QUOTA_EXCEEDED]: 409,
   "invalid-request": 400,
   "invalid-document": 400,
   "invalid-permission": 400,
