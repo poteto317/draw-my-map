@@ -1,5 +1,6 @@
+import { useOutlineWindow } from "./useOutlineWindow";
 import type { TaskProgress } from "@/domain/nodes/nodeTaskProgress";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useLayoutEffect, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Node } from "@/types/node";
 import type { OutlineRows } from "@/domain/outline/outlineRows";
 import { resolveLabelTextPresentation } from "@/domain/nodes/labelTextStyle";
@@ -79,6 +80,27 @@ export function OutlineEditor({
   const draftNodeId = draft?.nodeId;
   const entryId = selectedNodeId !== null && model.allNodeIds.has(selectedNodeId) ? selectedNodeId : model.rows[0]?.nodeId;
 
+  const { viewport, visible, offsets, total, reveal, onScroll } = useOutlineWindow(model.rows, draftNodeId);
+  const pendingFocus = useRef<number | null>(null);
+  function focusRow(id: number) {
+    const button = rowButtons.current.get(id);
+    if (button) {
+      reveal(id);
+      button.focus();
+      button.scrollIntoView?.({ block: "nearest" });
+    } else if (model.allNodeIds.has(id)) {
+      pendingFocus.current = id;
+      reveal(id);
+    }
+  }
+
+  useLayoutEffect(() => {
+    const id = pendingFocus.current;
+    if (id === null) return;
+    pendingFocus.current = null;
+    if (interactive) focusRow(id);
+  });
+
   // 選択 ID 変化のみ live 文言を更新（同一 ID 再選択・空マップは据え置き）
   if (selectedNodeId !== null && selectedNodeId !== selectionStatus.id) {
     const next = formatSelectionStatus(model, selectedNodeId, learnDisplay);
@@ -90,8 +112,12 @@ export function OutlineEditor({
   useEffect(() => {
     if (!enabled || lastScrolledSelection.current === selectedNodeId) return;
     lastScrolledSelection.current = selectedNodeId;
-    if (selectedNodeId !== null) rowButtons.current.get(selectedNodeId)?.scrollIntoView?.({ block: "nearest" });
-  }, [selectedNodeId, enabled]);
+    if (selectedNodeId !== null) {
+      const button = rowButtons.current.get(selectedNodeId);
+      if (button) button.scrollIntoView?.({ block: "nearest" });
+      reveal(selectedNodeId);
+    }
+  });
 
   useEffect(() => {
     if (draftNodeId !== undefined) textareaRef.current?.focus();
@@ -102,10 +128,11 @@ export function OutlineEditor({
     if (!request || request.sequence <= consumedSequence.current) return;
     consumedSequence.current = request.sequence;
     if (!interactive || request.documentRevision !== documentRevision) return;
-    const target = request.target.kind === "root-add" ? rootAddButtonRef.current : rowButtons.current.get(request.target.nodeId);
+    if (request.target.kind === "row") return focusRow(request.target.nodeId);
+    const target = rootAddButtonRef.current;
     target?.focus();
     target?.scrollIntoView?.({ block: "nearest" });
-  }, [actions.focusRequest, documentRevision, interactive]);
+  });
 
   function handleRowKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     if (!interactive || isComposing(event) || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -141,7 +168,7 @@ export function OutlineEditor({
     event.preventDefault();
     const id = model.rows[next].nodeId;
     actions.select(id);
-    rowButtons.current.get(id)?.focus();
+    focusRow(id);
   }
 
   function handleDraftKey(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -150,49 +177,94 @@ export function OutlineEditor({
     else if (event.key === "Escape") { event.preventDefault(); actions.cancelEdit(); }
   }
 
+  const events = useRef<RowEvents | null>(null);
+  useLayoutEffect(() => {
+    events.current = { actions, handleRowKey, handleDraftKey };
+  });
+
   return <section aria-label="アウトライン" data-outline-root className="flex h-full min-h-0 min-w-0 flex-col gap-3 p-4">
     <OutlineToolbar actions={actions} enabled={interactive} selectedNodeId={selectedNodeId} rootAddButtonRef={rootAddButtonRef} />
     <p role="status" aria-live="polite" className="sr-only">{selectionStatus.text}</p>
     <p className="text-sm text-slate-600">折りたたみや表示の細かさに関係なく、すべてのノードを表示します。兄弟追加は末尾に追加します。</p>
     <p id="outline-delete-description" className="text-sm text-slate-600">「ノードだけ削除」は子孫を残します。</p>
     {model.invalidStructure && <p role="alert" className="text-sm text-red-700">{model.duplicateIds ? "IDが重複しているため、選択と編集はできません。" : "親子関係に不正があるため、構造の変更はできません。ラベルは編集できます。"}</p>}
-    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-      {model.rows.length === 0 ? <p>ノードがありません</p> : <ol className="min-w-0 space-y-1">
-        {model.rows.map((row, index) => {
-          const node = model.nodesById.get(row.nodeId)!;
-          const { text: displayLabel, realLabelForWidth } = resolveLearnLabelDisplay(node, learnDisplay);
-          const progress = taskProgress.get(row.nodeId);
-          const progressLabel = progress ? `・完了率${progress.percent}%、残り${progress.remaining}件` : "";
-          return <li key={row.nodeId} className="min-w-0" style={{ paddingInlineStart: `${(Math.min(row.depth, 12) - 1) * 1.25}rem` }}>
-            <button type="button" aria-label={`階層${row.depth}・${displayLabel}${progressLabel}`} aria-pressed={selectedNodeId === row.nodeId}
-              tabIndex={interactive && entryId === row.nodeId ? 0 : -1} disabled={!interactive}
-              ref={element => { if (element) rowButtons.current.set(row.nodeId, element); else rowButtons.current.delete(row.nodeId); }}
-              className="flex w-full min-w-0 items-stretch gap-2 whitespace-pre-wrap break-words rounded border border-slate-200 px-3 py-2 text-left aria-pressed:bg-blue-50"
-              onClick={() => { if (interactive) actions.select(row.nodeId); }}
-              onDoubleClick={() => { if (interactive && !learnDisplay.learningActive) actions.beginEdit(row.nodeId); }}
-              onKeyDown={event => handleRowKey(event, index)}>
-              <OutlineRowAppearance node={node} />
-              <span className="mr-2 shrink-0 self-center text-xs text-slate-500">階層{row.depth}</span>
-              <span
-                className="min-w-0 self-center"
-                style={{
-                  ...getOutlineLabelTextStyle(node),
-                  ...(displayLabel !== realLabelForWidth
-                    ? { display: "inline-block", minWidth: `${Array.from(realLabelForWidth).length}ch` }
-                    : {}),
-                }}
-              >
-                {displayLabel}
-                {progress && <span className="block text-xs text-slate-600">{progress.percent}%・残り{progress.remaining}件</span>}
-              </span>
-            </button>
-            {draft?.nodeId === row.nodeId && <textarea aria-label="ラベル編集" ref={textareaRef} value={draft.text}
-              className="mt-1 block min-h-24 w-full min-w-0 rounded border border-blue-500 p-2"
-              onChange={event => { if (interactive) actions.setDraftText(event.target.value); }}
-              onKeyDown={handleDraftKey} onBlur={() => { if (interactive) actions.finishEdit(false); }} />}
-          </li>;
+    {interactive && entryId !== undefined && !visible.some(i => model.rows[i].nodeId === entryId) &&
+      <button type="button" className="pointer-events-none sr-only" onFocus={() => focusRow(entryId)}>
+        {entryId === selectedNodeId ? "選択行に戻る" : "先頭行に戻る"}
+      </button>}
+    <div ref={viewport} className="min-h-0 min-w-0 flex-1 overflow-y-auto"
+      onScroll={event => onScroll(event.currentTarget.scrollTop)} tabIndex={-1}>
+      {model.rows.length === 0 ? <p>ノードがありません</p> : <ol className="relative min-w-0" style={{ height: total }}>
+        {visible.map(index => {
+          const { nodeId, depth } = model.rows[index];
+          return <EditorRow key={nodeId} node={model.nodesById.get(nodeId)!} depth={depth}
+            index={index} count={model.rows.length} top={offsets[index]}
+            learningActive={learnDisplay.learningActive} revealed={learnDisplay.revealedNodeIds.has(nodeId)}
+            progress={taskProgress.get(nodeId)} selected={selectedNodeId === nodeId}
+            entry={entryId === nodeId} interactive={interactive} events={events}
+            rowButtons={rowButtons} textareaRef={textareaRef} text={draft?.nodeId === nodeId ? draft.text : undefined} />;
         })}
       </ol>}
     </div>
   </section>;
 }
+
+type RowEvents = {
+  actions: OutlineEditorUiActions;
+  handleRowKey(event: KeyboardEvent<HTMLButtonElement>, index: number): void;
+  handleDraftKey(event: KeyboardEvent<HTMLTextAreaElement>): void;
+};
+
+const emptyReveals = new Set<number>();
+const EditorRow = memo(function EditorRow({
+  node, depth, index, count, top, learningActive, revealed, progress, selected, entry,
+  interactive, events, rowButtons, textareaRef, text,
+}: {
+  node: Node;
+  depth: number;
+  index: number;
+  count: number;
+  top: number;
+  learningActive: boolean;
+  revealed: boolean;
+  progress?: TaskProgress;
+  selected: boolean;
+  entry: boolean;
+  interactive: boolean;
+  events: React.RefObject<RowEvents | null>;
+  rowButtons: React.RefObject<Map<number, HTMLButtonElement>>;
+  textareaRef: React.RefObject<HTMLTextAreaElement | null>;
+  text?: string;
+}) {
+  const { text: displayLabel, realLabelForWidth } = resolveLearnLabelDisplay(node, { learningActive, revealedNodeIds: revealed ? new Set([node.id]) : emptyReveals });
+
+  const progressLabel = progress ? `・完了率${progress.percent}%、残り${progress.remaining}件` : "";
+  return <li data-row-id={node.id} aria-posinset={index+1} aria-setsize={count} className="absolute inset-x-0 min-w-0" style={{ top, paddingInlineStart: `${(Math.min(depth, 12) - 1) * 1.25}rem` }}>
+    <button type="button" aria-label={`階層${depth}・${displayLabel}${progressLabel}`} aria-pressed={selected}
+      tabIndex={interactive && entry ? 0 : -1} disabled={!interactive}
+      ref={element => { if (element) rowButtons.current.set(node.id, element); else rowButtons.current.delete(node.id); }}
+      className="flex w-full min-w-0 items-stretch gap-2 whitespace-pre-wrap break-words rounded border border-slate-200 px-3 py-2 text-left aria-pressed:bg-blue-50"
+      onClick={() => { if (interactive) events.current!.actions.select(node.id); }}
+      onDoubleClick={() => { if (interactive && !learningActive) events.current!.actions.beginEdit(node.id); }}
+      onKeyDown={event => events.current!.handleRowKey(event, index)}>
+      <OutlineRowAppearance node={node} />
+      <span className="mr-2 shrink-0 self-center text-xs text-slate-500">階層{depth}</span>
+      <span
+        className="min-w-0 self-center"
+        style={{
+          ...getOutlineLabelTextStyle(node),
+          ...(displayLabel !== realLabelForWidth
+            ? { display: "inline-block", minWidth: `${Array.from(realLabelForWidth).length}ch` }
+            : {}),
+        }}
+      >
+        {displayLabel}
+        {progress && <span className="block text-xs text-slate-600">{progress.percent}%・残り{progress.remaining}件</span>}
+      </span>
+    </button>
+    {text !== undefined && <textarea aria-label="ラベル編集" ref={textareaRef} value={text}
+      className="mt-1 block min-h-24 w-full min-w-0 rounded border border-blue-500 p-2"
+      onChange={event => { if (interactive) events.current!.actions.setDraftText(event.target.value); }}
+      onKeyDown={event => events.current!.handleDraftKey(event)} onBlur={() => { if (interactive) events.current!.actions.finishEdit(false); }} />}
+  </li>;
+});

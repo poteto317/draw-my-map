@@ -1,7 +1,7 @@
 const inactiveLearnDisplay = { learningActive: false, revealedNodeIds: new Set<number>() };
 import { LEARN_LABEL_PLACEHOLDER } from "@/domain/map/mapLearnMode";
 import { useState } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { OutlineEditor, type OutlineEditorProps } from "../OutlineEditor";
 import { buildOutlineRows } from "@/domain/outline/outlineRows";
@@ -350,4 +350,99 @@ it("学習中のダブルクリックでラベル編集を開始しない", () =
   fireEvent.doubleClick(row(`階層2・${LEARN_LABEL_PLACEHOLDER}`));
   expect(actions.beginEdit).not.toHaveBeenCalled();
   expect(screen.queryByRole("textbox", { name: "ラベル編集" })).not.toBeInTheDocument();
+});
+
+it("5000行を仮想化して画面外への移動、再入、編集中のスクロールを保つ", async () => {
+  const nodes = Array.from({ length: 5000 }, (_, i) => createTestNode({ id: i+1, label: String(i+1) }));
+  render(<Harness nodes={nodes} />);
+  const list = screen.getByRole("list");
+  const viewport = list.parentElement!;
+  expect(list.childElementCount).toBeLessThan(40);
+  fireEvent.keyDown(row("階層1・1"), { key: "End" });
+  expect(row("階層1・5000")).toHaveFocus();
+  expect(list.childElementCount).toBeLessThan(40);
+  fireEvent.scroll(viewport, { target: { scrollTop: parseFloat(list.style.height)/2 } });
+  expect(row("階層1・2501")).toBeInTheDocument();
+  expect(list.childElementCount).toBeLessThan(40);
+  fireEvent.pointerDown(list);
+  fireEvent.focus(viewport);
+  fireEvent.pointerUp(list);
+  expect(row("階層1・2501")).toBeInTheDocument();
+  const entry = screen.getByRole("button", { name: "選択行に戻る" });
+  expect(entry.tabIndex).toBe(0);
+  await userEvent.tab({ shift: true });
+  expect(row("階層1・5000")).toHaveFocus();
+  fireEvent.doubleClick(row("階層1・5000"));
+  const input = screen.getByRole("textbox");
+  fireEvent.change(input, {target:{value:"未確定"}});
+  fireEvent.scroll(viewport, { target: { scrollTop: 0 } });
+  expect(row("階層1・1")).toBeInTheDocument();
+  expect(list.childElementCount).toBeLessThan(40);
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue("未確定");
+});
+
+it("1文字の入力で編集行だけラベルを再描画する", () => {
+  const read = jest.fn();
+  const nodes = initial.map(node => ({ ...node, get label(){ read(node.id); return node.label; } }));
+  render(<Harness nodes={nodes} />);
+  fireEvent.doubleClick(row("階層1・根"));
+  read.mockClear();
+  fireEvent.change(screen.getByRole("textbox"), {target:{value:"根a"}});
+  expect(read.mock.calls).toEqual([[1]]);
+});
+
+it("複数行の高さが変わると次の行の位置も変わる", () => {
+  const original = global.ResizeObserver;
+  let measure: ResizeObserverCallback;
+  global.ResizeObserver = class {
+    constructor(callback: ResizeObserverCallback) { measure = callback; }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  try {
+    render(<Harness nodes={[createTestNode({ id: 1, label: "根\n行" }), initial[1]]} />);
+    const [first, second] = screen.getAllByRole("listitem");
+    for (const height of [120, 240]) {
+      jest.spyOn(first, "getBoundingClientRect").mockReturnValue({ height } as DOMRect);
+      act(() => measure([{ target: first, contentRect: first.getBoundingClientRect(), borderBoxSize: [], contentBoxSize: [], devicePixelContentBoxSize: [] }], {} as ResizeObserver));
+      expect(second.style.top).toBe(`${height + 4}px`);
+    }
+  } finally {
+    global.ResizeObserver = original;
+  }
+});
+
+it("End 後に複数行の実測値が届いても末尾のフォーカスを保持し、手動スクロールで補正を解除する", () => {
+  const original = global.ResizeObserver;
+  let measure: ResizeObserverCallback;
+  global.ResizeObserver = class {
+    constructor(callback: ResizeObserverCallback) { measure = callback; }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  try {
+    const nodes = Array.from({ length: 200 }, (_, i) => createTestNode({ id: i+1, label: String(i+1) }));
+    render(<Harness nodes={nodes} />);
+    const list = screen.getByRole("list");
+    const viewport = list.parentElement!;
+    fireEvent.keyDown(row("階層1・1"), { key: "End" });
+    const last = row("階層1・200");
+    fireEvent.scroll(viewport);
+    const entries = screen.getAllByRole("listitem").map(target => {
+      const contentRect = { height: 200 } as DOMRect;
+      jest.spyOn(target, "getBoundingClientRect").mockReturnValue(contentRect);
+      return { target, contentRect, borderBoxSize: [], contentBoxSize: [], devicePixelContentBoxSize: [] };
+    });
+    act(() => measure(entries, {} as ResizeObserver));
+    expect(last).toHaveFocus();
+    expect(viewport.scrollTop + 640).toBe(parseFloat(list.style.height));
+    fireEvent.scroll(viewport, { target: { scrollTop: 0 } });
+    expect(last).not.toBeInTheDocument();
+    expect(row("階層1・1")).toBeInTheDocument();
+  } finally {
+    global.ResizeObserver = original;
+  }
 });
