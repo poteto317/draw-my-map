@@ -240,13 +240,21 @@ export async function handleGetCollabSession(
 }
 
 export async function handleReissueCollabTicket(
-  _request: Request,
+  request: Request,
   sessionId: string,
   deps: CollabApiDeps,
 ): Promise<Response> {
   const session = await deps.getSession();
   return withRateLimit(deps, session, async () => {
-    const result = await resolveService(deps).reissueTicket(session, sessionId);
+    const body = await readJsonBody(request, deps.maxBodyBytes ?? SHARE_MAX_BODY_BYTES);
+    if (!body.ok) {
+      body.response.headers.set("Cache-Control", "private, no-store");
+      return body.response;
+    }
+    if (!isRecord(body.value) || (body.value.token !== undefined && typeof body.value.token !== "string")) {
+      return collabResultResponse({ ok: false, reason: "not-found" });
+    }
+    const result = await resolveService(deps).reissueTicket(session, sessionId, body.value.token);
     return collabResultResponse(result);
   });
 }

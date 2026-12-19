@@ -1003,21 +1003,32 @@ describe("Collab API 契約", () => {
     expect(newOwnerClaims).toEqual({
       sessionId: "id-1",
       userId: OWNER!.userId,
+      linkId: null,
       exp: Math.floor(nowMs / 1000) + COLLAB_TICKET_TTL_SECONDS,
     });
 
-    const editorReissue = await handleReissueCollabTicket(
-      jsonRequest("http://localhost/api/collab/sessions/id-1/ticket", "POST"),
+    const refresh = (token: unknown, d = editorDeps) => handleReissueCollabTicket(
+      jsonRequest("http://localhost/api/collab/sessions/id-1/ticket", "POST", { token }),
       "id-1",
-      editorDeps,
+      d,
     );
+    expect((await refresh(undefined)).status).toBe(404);
+    expect((await refresh(null, ownerDeps)).status).toBe(404);
+    expect((await refresh("unknown", ownerDeps)).status).toBe(404);
+    const viaLink = await refresh("edit-token-1", ownerDeps);
+    expect(verifyCollabTicket((await viaLink.json()).value.ticket, TICKET_SECRET, nowMs)?.linkId).toBe("link-1");
+    const editorReissue = await refresh("edit-token-1");
     expect(editorReissue.status).toBe(200);
     const editorBody = await editorReissue.json();
     expect(verifyCollabTicket(editorBody.value.ticket, TICKET_SECRET, nowMs)).toEqual({
       sessionId: "id-1",
       userId: EDITOR!.userId,
+      linkId: "link-1",
       exp: Math.floor(nowMs / 1000) + COLLAB_TICKET_TTL_SECONDS,
     });
+
+    await shareStore.revokeLink("link-1", new Date(nowMs).toISOString());
+    expect((await refresh("edit-token-1")).status).toBe(404);
 
     const stranger = await handleReissueCollabTicket(
       jsonRequest("http://localhost/api/collab/sessions/id-1/ticket", "POST"),

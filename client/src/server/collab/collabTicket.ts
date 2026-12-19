@@ -36,6 +36,7 @@ export function issueCollabTicket(
   const full: CollabTicketClaims = {
     sessionId: claims.sessionId,
     userId: claims.userId,
+    linkId: claims.linkId,
     exp: claims.exp ?? Math.floor(nowMs / 1000) + ttlSeconds,
   };
   const payloadB64 = toBase64Url(Buffer.from(JSON.stringify(full), "utf8"));
@@ -80,6 +81,7 @@ export function verifyCollabTicket(
     return null;
   }
   const claims = parsed as CollabTicketClaims;
+  if (claims.linkId !== null && (typeof claims.linkId !== "string" || !claims.linkId.trim())) return null;
   if (claims.sessionId.length === 0 || claims.userId.length === 0) return null;
   // exp == now も期限切れ（残り 0 秒は拒否）
   if (claims.exp <= Math.floor(nowMs / 1000)) return null;

@@ -64,7 +64,7 @@ class TestSocket extends EventTarget {
     options: { sessionId?: string; binary?: boolean; failSend?: boolean; secret?: string } = {},
   ) {
     const ticket = await issueCollabTicket(
-      { sessionId: options.sessionId ?? "map", userId },
+      { sessionId: options.sessionId ?? "map", userId, linkId: null },
       options.secret ?? TICKET_SECRET,
     );
     if (options.failSend) {
@@ -319,7 +319,7 @@ describe("CollabRoom の WebSocket", () => {
     expect(wrongSession.close).toHaveBeenCalledWith(4401, "unauthorized");
     expect(wrongSession.send).not.toHaveBeenCalled();
 
-    const claims = { sessionId: "map", userId: "editor" };
+    const claims = { sessionId: "map", userId: "editor", linkId: null };
     const rejectedTickets = [
       await issueCollabTicket(claims, "wrong-signing-key"),
       await issueCollabTicket({ ...claims, exp: 1 }, TICKET_SECRET),
@@ -619,7 +619,7 @@ describe("CollabRoom の秘密が使えないとき", () => {
     const { open } = createRoom({ TICKET_SECRET: secret });
     // 空白だけの秘密は同じ値で署名したチケットでも通さない（他は別の秘密で署名）
     const signingSecret = secret === "   " ? secret : "other-secret";
-    const ticket = await issueCollabTicket({ sessionId: "map", userId: "editor" }, signingSecret);
+    const ticket = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, signingSecret);
     const socket = await open();
     const rejected = new Promise<void>((resolve) => {
       socket.close.mockImplementationOnce(() => resolve());
@@ -1287,7 +1287,7 @@ describe("CollabRoom の 1 通の上限", () => {
     interrupt: (socket: TestSocket) => void,
   ) {
     const { open, admin } = createRoom();
-    const ticket = await issueCollabTicket({ sessionId: "map", userId: "editor" }, TICKET_SECRET);
+    const ticket = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, TICKET_SECRET);
     const paused = pauseNextTicketVerification();
     const socket = await open();
 
@@ -1339,8 +1339,8 @@ describe("CollabRoom の 1 通の上限", () => {
 
   it("同じ接続で正当なチケットを 2 通続けて送っても 1 回だけ登録し、切断後の猶予で枠が空く", async () => {
     const { room, open, admin } = createRoom();
-    const first = await issueCollabTicket({ sessionId: "map", userId: "editor" }, TICKET_SECRET);
-    const second = await issueCollabTicket({ sessionId: "map", userId: "editor" }, TICKET_SECRET);
+    const first = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, TICKET_SECRET);
+    const second = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, TICKET_SECRET);
     const paused = pauseNextTicketVerification();
     const socket = await open();
     const secondAuthed = new Promise<void>((resolve) => {

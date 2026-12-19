@@ -3,6 +3,7 @@ import { isUsableSecret } from "./secret.js";
 export type CollabTicketClaims = {
   sessionId: string;
   userId: string;
+  linkId: string | null;
   exp: number;
 };
 
@@ -87,6 +88,7 @@ export async function verifyCollabTicket(
     return null;
   }
   const claims = parsed as CollabTicketClaims;
+  if (claims.linkId !== null && (typeof claims.linkId !== "string" || !claims.linkId.trim())) return null;
   if (claims.sessionId.length === 0 || claims.userId.length === 0) return null;
   if (claims.exp <= Math.floor(nowMs / 1000)) return null;
   return claims;
@@ -102,6 +104,7 @@ export async function issueCollabTicket(
   const full: CollabTicketClaims = {
     sessionId: claims.sessionId,
     userId: claims.userId,
+    linkId: claims.linkId,
     exp: claims.exp ?? Math.floor(nowMs / 1000) + ttlSeconds,
   };
   const payloadB64 = toBase64Url(new TextEncoder().encode(JSON.stringify(full)));

@@ -79,13 +79,12 @@ function toGetValue(row: {
 
 /**
  * edit 共有トークンのみ解決する。view/comment・失効・不明は not-found（存在非漏洩）。
- * permission=edit の発行 API 拡張は Task 6。ここでは行の permission 文字列を見る。
  */
 async function resolveEditLink(
   shareStore: ShareStore,
   token: string,
   tokenSecret: string,
-): Promise<ShareResult<{ sharedMapId: string }>> {
+): Promise<ShareResult<{ sharedMapId: string; linkId: string }>> {
   if (typeof token !== "string" || token.length === 0) {
     return { ok: false, reason: "not-found" };
   }
@@ -101,7 +100,7 @@ async function resolveEditLink(
     if (!map) {
       return { ok: false, reason: "not-found" };
     }
-    return { ok: true, value: { sharedMapId: map.id } };
+    return { ok: true, value: { sharedMapId: map.id, linkId: link.id } };
   } catch {
     return { ok: false, reason: "storage-error" };
   }
@@ -211,7 +210,7 @@ export function createCollabService(deps: CollabServiceDeps) {
         });
 
         const ticket = issueCollabTicket(
-          { sessionId, userId: owner.value.userId },
+          { sessionId, userId: owner.value.userId, linkId: null },
           ticketSecret,
           nowMs(),
         );
@@ -262,7 +261,7 @@ export function createCollabService(deps: CollabServiceDeps) {
         }
 
         const ticket = issueCollabTicket(
-          { sessionId: active.id, userId: owner.value.userId },
+          { sessionId: active.id, userId: owner.value.userId, linkId: resolved.value.linkId },
           ticketSecret,
           nowMs(),
         );
@@ -465,6 +464,7 @@ export function createCollabService(deps: CollabServiceDeps) {
     async reissueTicket(
       session: ShareSession,
       sessionId: string,
+      token?: string,
     ): Promise<ShareResult<CollabSessionStartValue>> {
       const owner = requireOwner(session);
       if (!owner.ok) return owner;
@@ -476,12 +476,21 @@ export function createCollabService(deps: CollabServiceDeps) {
         }
         const isOwner = row.ownerUserId === owner.value.userId;
         const isParticipant = await store.hasParticipant(sessionId, owner.value.userId);
-        if (!isOwner && !isParticipant) {
+        if (!isOwner && (!isParticipant || token === undefined)) {
           return { ok: false, reason: "not-found" };
+        }
+        let linkId: string | null = null;
+        if (token !== undefined) {
+          const resolved = await resolveEditLink(shareStore, token, tokenSecret);
+          if (!resolved.ok) return resolved;
+          if (resolved.value.sharedMapId !== row.sharedMapId) {
+            return { ok: false, reason: "not-found" };
+          }
+          linkId = resolved.value.linkId;
         }
 
         const ticket = issueCollabTicket(
-          { sessionId: row.id, userId: owner.value.userId },
+          { sessionId: row.id, userId: owner.value.userId, linkId },
           ticketSecret,
           nowMs(),
         );
