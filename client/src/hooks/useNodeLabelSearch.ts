@@ -2,6 +2,10 @@ import { useMemo, useState } from "react";
 import * as nodeLabelSearch from "@/domain/search/nodeLabelSearch";
 import type { Node } from "@/types/node";
 import type { NodeSearchListItem } from "@/types/nodeSearch";
+import { useNodeProjection, sameSearchInput } from "@/hooks/useNodeProjection";
+
+const emptyIndex = () => [] as const;
+const emptyNodes = [] as const;
 
 type UseNodeLabelSearchOptions = {
   nodes: readonly Node[];
@@ -13,9 +17,11 @@ export function useNodeLabelSearch({
   visibleNodeIds,
 }: UseNodeLabelSearchOptions) {
   const [query, setQuery] = useState("");
-  const index = useMemo(
-    () => nodeLabelSearch.createNodeSearchIndex(nodes),
-    [nodes],
+  const hasQuery = nodeLabelSearch.normalizeNodeSearchQuery(query) !== "";
+  const index = useNodeProjection(
+    hasQuery ? nodes : emptyNodes,
+    sameSearchInput,
+    hasQuery ? nodeLabelSearch.createNodeSearchIndex : emptyIndex,
   );
   const result = useMemo(
     () => nodeLabelSearch.searchNodeLabels(index, query),
@@ -32,7 +38,7 @@ export function useNodeLabelSearch({
   return {
     query,
     setQuery,
-    hasQuery: nodeLabelSearch.normalizeNodeSearchQuery(query) !== "",
+    hasQuery,
     matches,
     total: result.total,
   };

@@ -134,11 +134,31 @@ describe("useNodeLabelSearch", () => {
     const { result } = renderHook(() =>
       useNodeLabelSearch({ nodes, visibleNodeIds: new Set([1]) }),
     );
-    const callsAfterMount = createIndex.mock.calls.length;
+    act(() => result.current.setQuery("　"));
+    expect(createIndex).not.toHaveBeenCalled();
 
     act(() => result.current.setQuery("alpha"));
     act(() => result.current.setQuery("beta"));
 
-    expect(createIndex).toHaveBeenCalledTimes(callsAfterMount);
+    expect(createIndex).toHaveBeenCalledTimes(1);
   });
+});
+
+it("移動中の索引を再利用し、リンクと親の変更を反映する", () => {
+  const root = createTestNode({ id: 1, label: "親" });
+  const child = createTestNode({ id: 2, label: "子" });
+  const { result, rerender } = renderHook(
+    (nodes) => useNodeLabelSearch({ nodes, visibleNodeIds: new Set([2]) }),
+    { initialProps: [root, child] },
+  );
+  act(() => result.current.setQuery("target"));
+  const spy = jest.mocked(nodeLabelSearch.createNodeSearchIndex);
+  spy.mockClear();
+  for (const x of [100, 200, 300]) rerender([root, { ...child, x }]);
+  expect(spy).not.toHaveBeenCalled();
+  const linked = { ...child, links: ["https://example.com/target"] };
+  rerender([root, linked]);
+  expect(result.current.matches[0].parentLabel).toBeNull();
+  rerender([root, { ...linked, parentId: 1 }]);
+  expect(result.current.matches[0].parentLabel).toBe("親");
 });
