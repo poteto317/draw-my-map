@@ -3,6 +3,7 @@
  */
 
 export type CollabSessionStartValue = {
+  omittedNodeCount?: number;
   sessionId: string;
   ticket: string;
   wsUrl: string;
@@ -14,6 +15,7 @@ export type CollabSessionJoinValue = CollabSessionStartValue & {
 };
 
 export type CollabSessionEndValue = {
+  omittedNodeCount?: number;
   documentJson: string;
 };
 

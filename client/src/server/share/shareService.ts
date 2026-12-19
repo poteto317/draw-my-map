@@ -419,15 +419,16 @@ export function createShareService(deps: ShareServiceDeps) {
     async deleteShare(
       session: ShareSession,
       mapId: string,
-    ): Promise<ShareResult<{ sharedMapId: string }>> {
+    ): Promise<ShareResult<{ sharedMapId: string; omittedNodeCount?: number }>> {
       const owned = await requireOwnedMap(store, session, mapId);
       if (!owned.ok) return owned;
       const revokedAt = nowIso();
 
       try {
-        if (deps.collab) {
-          await closeSharedRooms(deps.collab, mapId, owned.value.ownerUserId, nowIso);
-        }
+        const closed = deps.collab
+          ? await closeSharedRooms(deps.collab, mapId, owned.value.ownerUserId, nowIso)
+          : undefined;
+        if (closed && !closed.ok) return closed;
         // 順序固定: 全リンク失効 → current null → 全 R2 削除 → DB 削除（リンク・リビジョン・コメント・スレッド・マップ）
         await store.revokeAllLinksByMap(mapId, revokedAt);
         await store.setCurrentRevision(mapId, null, revokedAt);
@@ -441,7 +442,7 @@ export function createShareService(deps: ShareServiceDeps) {
         await ignoreMissingOptionalShareTables(() => commentStore.deleteThreadsByMap(mapId));
         await ignoreMissingOptionalShareTables(() => notificationStore.deleteBySharedMapId(mapId));
         await store.deleteMap(mapId);
-        return { ok: true, value: { sharedMapId: mapId } };
+        return { ok: true, value: { sharedMapId: mapId, ...closed?.value } };
       } catch {
         return { ok: false, reason: "storage-error" };
       }

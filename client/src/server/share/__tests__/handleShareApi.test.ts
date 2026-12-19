@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import * as Y from "yjs";
 
 import { createMemoryCollabStore } from "@/server/collab/testing/memoryCollabStore";
 import { createMemoryCollabRoomClient } from "@/server/collab/testing/memoryCollabRoomClient";
@@ -1332,4 +1333,20 @@ it("共有100件で新規共有APIが409を返す", async () => {
   );
   expect(response.status).toBe(409);
   expect(await response.json()).toEqual({ ok: false, reason: "quota-exceeded" });
+});
+
+it.each([true, false])("共有解除時に除外件数を返し、全件不正なら保留する (全件不正=%s)", async (all) => {
+  const { room, remove, d, sharedMapId } = await sharedRooms();
+  const snapshot = await room.exportYjsUpdate("a");
+  if (!snapshot.ok) throw new Error("export");
+  const doc = new Y.Doc();
+  Y.applyUpdate(doc, snapshot.value);
+  if (all) doc.getMap("nodes").clear();
+  doc.getMap("nodes").set("bad", false);
+  await room.seed("a", Y.encodeStateAsUpdate(doc));
+  const response = await remove();
+  expect(await response.json()).toMatchObject(all
+    ? { ok: false, reason: "invalid-document", omittedNodeCount: 1 }
+    : { ok: true, value: { omittedNodeCount: 1 } });
+  if (all) expect(await d.store!.getMap(sharedMapId)).not.toBeNull();
 });

@@ -5,7 +5,7 @@ import { requireOwner, type ShareSession } from "@/domain/share/shareSession";
 import { tokenHash } from "@/domain/share/tokenHash";
 import {
   encodeDocumentJson,
-  recompactYjsUpdate,
+  recoverArtifactUpdate,
 } from "@/server/collab/collabDocumentCodec";
 import {
   COLLAB_MAX_CONNECTIONS,
@@ -152,6 +152,7 @@ export function createCollabService(deps: CollabServiceDeps) {
         }
 
         let yjsUpdate: Uint8Array;
+        let omittedNodeCount = 0;
         if (input.seedFromArtifact) {
           const previous = await store.findLatestEndedWithArtifact(
             owner.value.userId,
@@ -166,7 +167,10 @@ export function createCollabService(deps: CollabServiceDeps) {
             return { ok: false, reason: "export-empty" };
           }
           // 過去の全書き直しで膨らんだ成果物を、JSON を通して作り直してから seed にする（#120）
-          const recompacted = recompactYjsUpdate(artifact);
+          const recovered = recoverArtifactUpdate(artifact);
+          if (!recovered.ok) return recovered;
+          omittedNodeCount = recovered.value.omittedNodeCount;
+          const recompacted = encodeDocumentJson(recovered.value.documentJson);
           if (!recompacted.ok) return recompacted;
           yjsUpdate = recompacted.value;
         } else {
@@ -210,7 +214,8 @@ export function createCollabService(deps: CollabServiceDeps) {
           ticketSecret,
           nowMs(),
         );
-        return { ok: true, value: toStartValue(sessionId, ticket, wsOrigin) };
+        const value = toStartValue(sessionId, ticket, wsOrigin);
+        return { ok: true, value: omittedNodeCount ? { ...value, omittedNodeCount } : value };
       } catch {
         return { ok: false, reason: "storage-error" };
       }

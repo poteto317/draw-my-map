@@ -1,5 +1,5 @@
 import type { ShareResult } from "@/domain/share/shareResult";
-import { decodeYjsUpdate, includesYjsUpdate } from "@/server/collab/collabDocumentCodec";
+import { recoverArtifactUpdate, includesYjsUpdate } from "@/server/collab/collabDocumentCodec";
 import type { CollabRoomClient } from "@/server/collab/collabRoomClient";
 import type { CollabStore } from "@/server/collab/collabStore";
 import type { CollabSessionRow } from "@/server/collab/collabTypes";
@@ -16,7 +16,7 @@ export async function closeSession(
   row: CollabSessionRow,
   nowIso: () => string,
   { update, evacuation }: { update?: Uint8Array; evacuation?: Uint8Array } = {},
-): Promise<ShareResult<{ documentJson: string }>> {
+): Promise<ShareResult<{ documentJson: string; omittedNodeCount?: number }>> {
   const { id } = row;
   let key = row.artifactR2Key;
   let needsSave = !row.disconnectPending;
@@ -46,8 +46,13 @@ export async function closeSession(
     return { ok: false, reason: "not-found" };
   }
 
-  const decoded = decodeYjsUpdate(snapshot);
-  if (!decoded.ok) return decoded;
+  const decoded = recoverArtifactUpdate(snapshot);
+  if (!decoded.ok) {
+    if (decoded.omittedNodeCount) {
+      await store.putArtifact(`collab/${id}/invalid.ydoc`, snapshot);
+    }
+    return decoded;
+  }
   if (needsSave) {
     if (row.disconnectPending && key) {
       // 競合する終了確認や再保存で参照が変わっていたら、その結果を上書きしない。
@@ -72,7 +77,8 @@ export async function closeSession(
     return { ok: false, reason: "destroy-failed" };
   }
   if (!(await store.confirmDisconnect(id, key))) return { ok: false, reason: "storage-error" };
-  return { ok: true, value: { documentJson: decoded.value } };
+  const { documentJson, omittedNodeCount } = decoded.value;
+  return { ok: true, value: omittedNodeCount ? decoded.value : { documentJson } };
 }
 
 async function listRooms(store: CollabStore, mapId: string) {
@@ -96,12 +102,18 @@ export async function disconnectLink(deps: CollabClosureDeps, mapId: string, lin
 export async function closeSharedRooms(
   deps: CollabClosureDeps, mapId: string, ownerId: string, nowIso: () => string,
 ) {
-  if (!(await listRooms(deps.store, mapId))) return;
+  let omittedNodeCount = 0;
+  if (!(await listRooms(deps.store, mapId))) return { ok: true, value: {} } as const;
   if (!(await deps.store.blockStarts(mapId, ownerId))) throw new Error("start-in-progress");
   // 開始禁止の直前に active に変わったセッションも含める。
   for (const row of await deps.store.listUnclosed(mapId)) {
     if (row.ownerUserId !== ownerId) throw new Error("owner-mismatch");
     const result = await closeSession(deps, row, nowIso);
-    if (!result.ok) throw new Error("close-failed");
+    if (!result.ok) {
+      if (result.omittedNodeCount) return result;
+      throw new Error("close-failed");
+    }
+    omittedNodeCount += result.value.omittedNodeCount ?? 0;
   }
+  return { ok: true, value: omittedNodeCount ? { omittedNodeCount } : {} } as const;
 }
