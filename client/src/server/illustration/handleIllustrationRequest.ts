@@ -12,6 +12,7 @@ import {
   type ImageGenerator,
 } from "@/server/illustration/cloudflareImageGenerator";
 import type { Translator } from "@/server/illustration/cloudflareTranslator";
+import { checkRequestOrigin, readAllowedHosts } from "@/server/requestOrigin";
 
 export type IllustrationRouteDeps = {
   env: Record<string, string | undefined>;
@@ -49,6 +50,10 @@ export async function handleIllustrationRequest(
   request: Request,
   { env, createGenerator, createTranslator }: IllustrationRouteDeps,
 ): Promise<Response> {
+  if (!checkRequestOrigin(request, "POST", readAllowedHosts(env.ILLUSTRATION_ALLOWED_HOSTS))) {
+    return errorResponse("forbidden", 403);
+  }
+
   const rawLabel = await readLabel(request);
   if (rawLabel === null) return errorResponse("invalid-request", 400);
 

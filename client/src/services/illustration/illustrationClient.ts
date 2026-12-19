@@ -1,6 +1,7 @@
 import { readProperty } from "@/domain/shared/unknownRecord";
 
 export type IllustrationErrorKind =
+  | "forbidden"
   | "invalid-label"
   | "not-configured"
   | "quota-exceeded"
@@ -22,6 +23,7 @@ export class IllustrationRequestError extends Error {
 }
 
 const ERROR_MESSAGES: Record<IllustrationErrorKind, string> = {
+  forbidden: "イラスト生成の送信元が許可されていません。アプリを開いたアドレスを確認してください。",
   "invalid-label": "ノードのテキストが空、または長すぎるため、イラストを生成できません。",
   "not-configured": "イラスト生成の設定（Cloudflareの認証情報）が見つかりません。README の手順で設定してください。",
   "quota-exceeded": "無料の利用上限に達しました（1日の無料枠を使い切ったか、一時的な制限です）。時間をおいて（無料枠は毎日 0:00 UTC にリセット）、再度お試しください。",
@@ -36,6 +38,7 @@ export function describeIllustrationError(kind: IllustrationErrorKind): string {
 }
 
 function kindFromStatus(status: number): IllustrationErrorKind {
+  if (status === 403) return "forbidden";
   if (status === 400) return "invalid-label";
   if (status === 503) return "not-configured";
   if (status === 429) return "quota-exceeded";

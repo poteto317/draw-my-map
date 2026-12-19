@@ -14,6 +14,7 @@ describe("POST /api/illustrations", () => {
 
     const response = await POST(new Request("http://localhost/api/illustrations", {
       method: "POST",
+      headers: { host: "localhost", "content-type": "application/json" },
       body: JSON.stringify({ label: "目標" }),
     }));
 
@@ -24,6 +25,7 @@ describe("POST /api/illustrations", () => {
   it("不正なラベルは 400 を返す", async () => {
     const response = await POST(new Request("http://localhost/api/illustrations", {
       method: "POST",
+      headers: { host: "localhost", "content-type": "application/json" },
       body: JSON.stringify({ label: "" }),
     }));
 
@@ -34,6 +36,7 @@ describe("POST /api/illustrations", () => {
     function illustrationRequest(label: string): Request {
       return new Request("http://localhost/api/illustrations", {
         method: "POST",
+        headers: { host: "localhost", "content-type": "application/json" },
         body: JSON.stringify({ label }),
       });
     }
@@ -56,6 +59,17 @@ describe("POST /api/illustrations", () => {
 
     afterEach(() => {
       jest.restoreAllMocks();
+    });
+
+    it("別の Origin からの要求は外部に送らず拒否する", async () => {
+      const fetchSpy = jest.spyOn(globalThis, "fetch").mockRejectedValue(new Error());
+      const request = illustrationRequest("目標");
+      request.headers.set("origin", "https://other.test");
+      const response = await POST(request);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: "forbidden" });
+      expect(request.bodyUsed).toBe(false);
+      expect(fetchSpy).not.toHaveBeenCalled();
     });
 
     it("英語のラベルは翻訳せず、画像生成モデルだけを呼んで画像を返す", async () => {
