@@ -318,3 +318,18 @@ describe("memoryCollabRoomClient（Task 3 契約）", () => {
     expect(logs.join("\n")).not.toContain(t);
   });
 });
+
+it("対象リンクの接続だけを失効させ、保存状態の一致後に終了する", async () => {
+  const room = createMemoryCollabRoomClient({ ticketSecret: SECRET });
+  const update = yUpdate();
+  await room.seed(SESSION, update);
+  const old = issueCollabTicket({ sessionId: SESSION, userId: "u", linkId: "old" }, SECRET, Date.now(), 60);
+  await room.connect(SESSION, old);
+  await room.connect(SESSION, ticketFor("u", Date.now()));
+  await room.revokeLink(SESSION, "old");
+  expect((await room.connect(SESSION, old)).ok).toBe(false);
+  expect(room.isActiveParticipant(SESSION, "u")).toBe(true);
+  expect(await room.destroyIfUnchanged(SESSION, yUpdate("other"))).toEqual({ ok: false, reason: "room-changed" });
+  expect(await room.destroyIfUnchanged(SESSION, update)).toEqual({ ok: true });
+  expect(room.isActiveParticipant(SESSION, "u")).toBe(false);
+});

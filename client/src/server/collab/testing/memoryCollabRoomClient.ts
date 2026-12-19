@@ -24,7 +24,7 @@ export type MemoryCollabRateResult =
 type Participant = {
   userId: string;
   /** 同一 userId のライブ接続数（参照カウント） */
-  liveSockets: number;
+  links: (string | null)[];
   disconnectedAt: number | null;
   droppedForGrace: boolean;
   docHits: number[];
@@ -36,6 +36,7 @@ type RoomState = {
   participants: Map<string, Participant>;
   emptySince: number | null;
   evacuated: Uint8Array | null;
+  revoked: Set<string>;
   destroyed: boolean;
 };
 
@@ -96,6 +97,7 @@ export function createMemoryCollabRoomClient(
         participants: new Map(),
         emptySince: null,
         evacuated: null,
+        revoked: new Set(),
         destroyed: false,
       };
       rooms.set(sessionId, room);
@@ -106,7 +108,7 @@ export function createMemoryCollabRoomClient(
   function activeCount(room: RoomState): number {
     let n = 0;
     for (const p of room.participants.values()) {
-      if (p.liveSockets > 0) n++;
+      if (p.links.length > 0) n++;
     }
     return n;
   }
@@ -115,7 +117,7 @@ export function createMemoryCollabRoomClient(
   function occupiedSlots(room: RoomState, now: number): number {
     let n = 0;
     for (const p of room.participants.values()) {
-      if (p.liveSockets > 0) {
+      if (p.links.length > 0) {
         n++;
         continue;
       }
@@ -134,7 +136,7 @@ export function createMemoryCollabRoomClient(
     const dropped: string[] = [];
     for (const p of room.participants.values()) {
       if (
-        p.liveSockets === 0 &&
+        p.links.length === 0 &&
         p.disconnectedAt !== null &&
         !p.droppedForGrace &&
         now - p.disconnectedAt >= COLLAB_RECONNECT_GRACE_MS
@@ -218,6 +220,29 @@ export function createMemoryCollabRoomClient(
       return { ok: true, value: occupiedSlots(room, nowMs()) };
     },
 
+    async revokeLink(sessionId, linkId) {
+      const room = getOrCreate(sessionId);
+      room.revoked.add(linkId);
+      for (const participant of room.participants.values()) {
+        if (!participant.links.includes(linkId)) continue;
+        participant.links = participant.links.filter((id) => id !== linkId);
+        if (!participant.links.length) participant.disconnectedAt = nowMs();
+      }
+      if (!activeCount(room)) room.emptySince ??= nowMs();
+      return { ok: true };
+    },
+
+    async destroyIfUnchanged(sessionId, update) {
+      const room = rooms.get(sessionId);
+      if (!room?.update) return { ok: false, reason: "destroy-failed" };
+      if (room.update.length !== update.length || room.update.some((b, i) => b !== update[i])) {
+        return { ok: false, reason: "room-changed" };
+      }
+      room.destroyed = true;
+      room.participants.clear();
+      return { ok: true };
+    },
+
     async destroy(sessionId) {
       const room = rooms.get(sessionId);
       if (!room || room.destroyed) return { ok: true };
@@ -241,16 +266,20 @@ export function createMemoryCollabRoomClient(
       }
       await flushGraceDrops(sessionId, room);
 
+      if (room.destroyed) return { ok: false, reason: "room-gone" };
+      if (claims.linkId && room.revoked.has(claims.linkId)) {
+        return { ok: false, reason: "invalid-ticket" };
+      }
       let participant = room.participants.get(claims.userId);
-      if (participant && participant.liveSockets > 0) {
-        participant.liveSockets += 1;
-        log?.(`connect-ok user=${claims.userId} ref=${participant.liveSockets}`);
+      if (participant && participant.links.length > 0) {
+        participant.links.push(claims.linkId);
+        log?.(`connect-ok user=${claims.userId} ref=${participant.links.length}`);
         return { ok: true, userId: claims.userId };
       }
 
       const reconnecting =
         participant !== undefined &&
-        participant.liveSockets === 0 &&
+        participant.links.length === 0 &&
         participant.disconnectedAt !== null &&
         !participant.droppedForGrace &&
         now - participant.disconnectedAt < COLLAB_RECONNECT_GRACE_MS;
@@ -263,7 +292,7 @@ export function createMemoryCollabRoomClient(
       if (!participant) {
         participant = {
           userId: claims.userId,
-          liveSockets: 1,
+          links: [claims.linkId],
           disconnectedAt: null,
           droppedForGrace: false,
           docHits: [],
@@ -271,7 +300,7 @@ export function createMemoryCollabRoomClient(
         };
         room.participants.set(claims.userId, participant);
       } else {
-        participant.liveSockets = 1;
+        participant.links = [claims.linkId];
         participant.disconnectedAt = null;
         participant.droppedForGrace = false;
       }
@@ -286,10 +315,10 @@ export function createMemoryCollabRoomClient(
       const room = rooms.get(sessionId);
       if (!room) return;
       const participant = room.participants.get(userId);
-      if (!participant || participant.liveSockets <= 0) return;
-      participant.liveSockets -= 1;
-      if (participant.liveSockets > 0) {
-        log?.(`disconnect user=${userId} ref=${participant.liveSockets}`);
+      if (!participant || participant.links.length <= 0) return;
+      participant.links.pop();
+      if (participant.links.length > 0) {
+        log?.(`disconnect user=${userId} ref=${participant.links.length}`);
         return;
       }
       participant.disconnectedAt = nowMs();
@@ -301,7 +330,7 @@ export function createMemoryCollabRoomClient(
 
     isActiveParticipant(sessionId, userId) {
       const room = rooms.get(sessionId);
-      return (room?.participants.get(userId)?.liveSockets ?? 0) > 0;
+      return (room?.participants.get(userId)?.links.length ?? 0) > 0;
     },
 
     wasDroppedForGrace(sessionId, userId) {
@@ -320,7 +349,7 @@ export function createMemoryCollabRoomClient(
     acceptDocUpdate(sessionId, userId) {
       const room = rooms.get(sessionId);
       const participant = room?.participants.get(userId);
-      if (!room || !participant || participant.liveSockets <= 0) {
+      if (!room || !participant || participant.links.length <= 0) {
         return { ok: false, reason: "not-connected" };
       }
       const now = nowMs();
@@ -337,7 +366,7 @@ export function createMemoryCollabRoomClient(
     acceptAwarenessUpdate(sessionId, userId) {
       const room = rooms.get(sessionId);
       const participant = room?.participants.get(userId);
-      if (!room || !participant || participant.liveSockets <= 0) {
+      if (!room || !participant || participant.links.length <= 0) {
         return { ok: false, reason: "not-connected" };
       }
       const now = nowMs();

@@ -5,7 +5,7 @@ export { CollabRoom };
 /**
  * Worker エントリ。
  * `/collab/:sessionId` → DO WebSocket
- * `/rooms/:sessionId/{seed,export,connections,destroy}` → DO 管理 HTTP（SERVICE_SECRET）
+ * `/rooms/:sessionId/{seed,export,connections,destroy,revoke-link,destroy-if-unchanged}` → DO 管理 HTTP（SERVICE_SECRET）
  */
 export default {
   async fetch(request: Request, env: CollabEnv): Promise<Response> {

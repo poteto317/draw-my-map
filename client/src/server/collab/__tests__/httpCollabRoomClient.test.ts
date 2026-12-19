@@ -409,3 +409,30 @@ describe("httpCollabRoomClient の fetch タイムアウト（#115）", () => {
     expect(postInit?.signal).toBe(timeouts.controllers[1]!.signal);
   });
 });
+
+it("認証付きで切断を依頼し、保存後の差異と通信障害を区別する", async () => {
+  const calls: Request[] = [];
+  const statuses = [204, 409, 503, 204];
+  const client = createHttpCollabRoomClient({
+    origin: "wss://example.test",
+    serviceSecret: "svc",
+    fetchImpl: async (input, init) => {
+      calls.push(new Request(input, init));
+      return new Response(null, { status: statuses.shift() });
+    },
+  });
+  expect(await client.revokeLink("s", "old")).toEqual({ ok: true });
+  expect(calls[0].url).toBe("https://example.test/rooms/s/revoke-link");
+  expect(await calls[0].text()).toBe("old");
+  const update = new Uint8Array([1, 2]);
+  for (const reason of ["room-changed", "destroy-failed"]) {
+    expect(await client.destroyIfUnchanged("s", update)).toEqual({ ok: false, reason });
+  }
+  expect(await client.destroyIfUnchanged("s", update)).toEqual({ ok: true });
+  expect(calls[1].url).toBe("https://example.test/rooms/s/destroy-if-unchanged");
+  expect(new Uint8Array(await calls[1].arrayBuffer())).toEqual(update);
+  for (const call of calls) {
+    expect(call.method).toBe("POST");
+    expect(call.headers.get("Authorization")).toBe("Bearer svc");
+  }
+});

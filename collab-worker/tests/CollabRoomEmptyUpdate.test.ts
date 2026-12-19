@@ -28,6 +28,7 @@ afterEach(() => {
 function createRoom() {
   jest.useFakeTimers({ now: 0 });
   const storage = {
+    get: async () => undefined,
     setAlarm: jest.fn<(deadline: number) => Promise<void>>().mockResolvedValue(),
     put: jest.fn<() => Promise<void>>().mockResolvedValue(),
   };

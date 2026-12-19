@@ -61,10 +61,10 @@ class TestSocket extends EventTarget {
 
   async authenticate(
     userId: string,
-    options: { sessionId?: string; binary?: boolean; failSend?: boolean; secret?: string } = {},
+    options: { linkId?: string; sessionId?: string; binary?: boolean; failSend?: boolean; secret?: string } = {},
   ) {
     const ticket = await issueCollabTicket(
-      { sessionId: options.sessionId ?? "map", userId, linkId: null },
+      { sessionId: options.sessionId ?? "map", userId, linkId: options.linkId ?? null },
       options.secret ?? TICKET_SECRET,
     );
     if (options.failSend) {
@@ -107,11 +107,13 @@ class UpgradeResponse extends NativeResponse {
   }
 }
 
-function createRoom(options: Partial<CollabEnv> = {}) {
+function createRoom(options: Partial<CollabEnv> = {}, data = new Map<string, unknown>()) {
   const storage = {
+    get: async (key: string) => data.get(key),
     setAlarm: jest.fn<(deadline: number) => Promise<void>>().mockResolvedValue(),
     deleteAlarm: jest.fn<() => Promise<void>>().mockResolvedValue(),
-    put: jest.fn<(key: string, update: Uint8Array) => Promise<void>>().mockResolvedValue(),
+    put: jest.fn<(key: string, update: Uint8Array) => Promise<void>>()
+      .mockImplementation(async (key, value) => { data.set(key, value); }),
   };
   const room = new CollabRoom({ storage } as unknown as DurableObjectState, {
     COLLAB_ROOM: {} as DurableObjectNamespace,
@@ -291,7 +293,7 @@ describe("CollabRoom の管理リクエスト", () => {
     await expect(request("/collab/map", { headers: { Upgrade: "websocket" } }))
       .resolves.toMatchObject({ status: 410 });
     await expect((await admin("connections")).json()).resolves.toEqual({ count: 0 });
-    expect(storage.put).not.toHaveBeenCalled();
+    expect(storage.put).not.toHaveBeenCalledWith("evacuatedUpdate", expect.anything());
   });
 
   it("既に開いていたソケットの認証を破棄後に拒否する", async () => {
@@ -496,7 +498,7 @@ describe("CollabRoom の alarm", () => {
   });
 
   it.each(["ok", "http-failure", "network-failure", "local", "local-failure"])(
-    "空室 TTL に達した文書を退避してルームを破棄する（%s）",
+    "空室 TTL の退避成功後だけルームを破棄する（%s）",
     async (outcome) => {
       const local = outcome.startsWith("local");
       const fetchMock = jest.spyOn(globalThis, "fetch");
@@ -508,32 +510,42 @@ describe("CollabRoom の alarm", () => {
       const { room, open, admin, storage } = createRoom({
         ARTIFACT_EVACUATE_URL: local ? undefined : EVACUATE_URL,
       });
-      if (outcome === "local-failure") {
-        storage.put.mockRejectedValue(new Error("storage down"));
-      }
       const editor = await open();
       await editor.authenticate("editor");
       await admin("seed", "POST", makeUpdate("Archived"));
+      storage.put.mockClear();
+      if (outcome === "local-failure") {
+        storage.put.mockRejectedValueOnce(new Error("storage down"));
+      }
       editor.dispatchEvent(new Event("error"));
       jest.setSystemTime(NOW + COLLAB_RECONNECT_GRACE_MS);
       await room.alarm();
       expect(console.log).toHaveBeenCalledWith("participant-drop-misconfigured");
       expect(storage.setAlarm).toHaveBeenLastCalledWith(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(storage.put).not.toHaveBeenCalled();
+      expect(storage.put).not.toHaveBeenCalledWith("evacuatedUpdate", expect.anything());
 
       jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
       const pending = await open();
       await room.alarm();
+      if (outcome.endsWith("-failure")) {
+        expect(pending.close).not.toHaveBeenCalled();
+        expect(readName(new Uint8Array(await (await admin("export")).arrayBuffer()))).toBe("Archived");
+        expect(storage.setAlarm).toHaveBeenLastCalledWith(Date.now() + 60_000);
+        fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+        jest.setSystemTime(Date.now() + 60_000);
+        await room.alarm();
+      }
       expect(pending.close).toHaveBeenCalledWith(1000, "room-ttl");
       await expect(admin("export")).resolves.toMatchObject({ status: 404 });
       if (local) {
         expect(fetchMock).not.toHaveBeenCalled();
-        expect(storage.put.mock.calls[0][0]).toBe("evacuatedUpdate");
+        expect(storage.put).toHaveBeenCalledWith("evacuatedUpdate", expect.any(Uint8Array));
         expect(readName(storage.put.mock.calls[0][1])).toBe("Archived");
         expect(console.log).toHaveBeenCalledWith(outcome === "local" ? "evacuate-stored" : "evacuate-store-failed");
       } else {
-        expect(storage.put).not.toHaveBeenCalled();
+        expect(storage.put).not.toHaveBeenCalledWith("evacuatedUpdate", expect.anything());
         expect(fetchMock).toHaveBeenCalledWith(EVACUATE_URL, {
           method: "POST",
           headers: {
@@ -657,7 +669,7 @@ describe("CollabRoom の秘密が使えないとき", () => {
         SERVICE_SECRET: secret,
       });
       if (!stored) {
-        storage.put.mockRejectedValue(new Error("storage down"));
+        storage.put.mockRejectedValueOnce(new Error("storage down"));
       }
       await room.alarm();
 
@@ -665,7 +677,7 @@ describe("CollabRoom の秘密が使えないとき", () => {
       jest.mocked(console.log).mockClear();
       await room.alarm();
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(storage.put.mock.calls[0][0]).toBe("evacuatedUpdate");
+      expect(storage.put).toHaveBeenCalledWith("evacuatedUpdate", expect.any(Uint8Array));
       expect(console.log).toHaveBeenCalledWith("service-secret-missing");
       expect(console.log).toHaveBeenCalledWith(stored ? "evacuate-stored" : "evacuate-store-failed");
     },
@@ -683,7 +695,7 @@ describe("CollabRoom の秘密が使えないとき", () => {
     jest.mocked(console.log).mockClear();
     await room.alarm();
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(storage.put.mock.calls[0][0]).toBe("evacuatedUpdate");
+    expect(storage.put).toHaveBeenCalledWith("evacuatedUpdate", expect.any(Uint8Array));
     expect(console.log).toHaveBeenCalledWith("evacuate-stored");
     expect(console.log).not.toHaveBeenCalledWith("service-secret-missing");
   });
@@ -825,12 +837,12 @@ describe("CollabRoom の秘密が短いとき（最小長 32 文字）", () => {
       expect(fetchMock.mock.calls[0][1]).toMatchObject({
         headers: expect.objectContaining({ Authorization: `Bearer ${secret}` }),
       });
-      expect(storage.put).not.toHaveBeenCalled();
+      expect(storage.put).not.toHaveBeenCalledWith("evacuatedUpdate", expect.anything());
       expect(console.log).toHaveBeenCalledWith("evacuate-ok");
       expect(console.log).not.toHaveBeenCalledWith("service-secret-too-short");
     } else {
       expect(fetchMock).not.toHaveBeenCalled();
-      expect(storage.put.mock.calls[0][0]).toBe("evacuatedUpdate");
+      expect(storage.put).toHaveBeenCalledWith("evacuatedUpdate", expect.any(Uint8Array));
       expect(console.log).toHaveBeenCalledWith("service-secret-too-short");
       expect(console.log).toHaveBeenCalledWith("evacuate-stored");
       expect(console.log).not.toHaveBeenCalledWith("service-secret-missing");
@@ -847,7 +859,7 @@ describe("CollabRoom の秘密が短いとき（最小長 32 文字）", () => {
     jest.mocked(console.log).mockClear();
     await room.alarm();
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(storage.put.mock.calls[0][0]).toBe("evacuatedUpdate");
+    expect(storage.put).toHaveBeenCalledWith("evacuatedUpdate", expect.any(Uint8Array));
     expect(console.log).toHaveBeenCalledWith("evacuate-stored");
     expect(console.log).not.toHaveBeenCalledWith("service-secret-too-short");
   });
@@ -1998,4 +2010,92 @@ describe("client が step1 を送って受け取ってから書く契約", () =>
       exported.destroy();
     },
   );
+});
+
+it("同一ユーザーの対象リンクだけを停止し、認証中と再生成後も旧券を拒否する", async () => {
+  const data = new Map<string, unknown>();
+  const { open, admin, request } = createRoom({}, data);
+  const owner = await open();
+  const old = await open();
+  const other = await open();
+  await owner.authenticate("u");
+  await old.authenticate("u", { linkId: "old" });
+  await other.authenticate("u", { linkId: "other" });
+  expect((await request("/rooms/map/revoke-link", { method: "POST" })).status).toBe(401);
+  expect((await admin("revoke-link", "POST", new Uint8Array([32]))).status).toBe(400);
+  const pending = await open();
+  const auth = pending.authenticate("u", { linkId: "old" });
+  for (let i = 0; i < 2; i++) {
+    expect((await admin("revoke-link", "POST", new TextEncoder().encode("old"))).status).toBe(204);
+  }
+  await auth;
+  const retry = await createRoom({}, data).open();
+  await retry.authenticate("u", { linkId: "old" });
+  for (const socket of [old, pending, retry]) expect(socket.close).toHaveBeenCalledWith(4403, "link-revoked");
+  old.message(encodeSyncUpdate(makeUpdate("ignored")));
+  expect(owner.send).toHaveBeenCalledTimes(1);
+  owner.message(encodeSyncUpdate(makeUpdate("allowed")));
+  expect(other.send).toHaveBeenCalledTimes(2);
+  expect(old.send).toHaveBeenCalledTimes(1);
+  expect(owner.close).not.toHaveBeenCalled();
+  expect(other.close).not.toHaveBeenCalled();
+});
+
+it("保存後の変更時は切断せず、一致時だけ終了して再生成後も再試行できる", async () => {
+  const data = new Map<string, unknown>();
+  const { open, admin } = createRoom({}, data);
+  const owner = await open();
+  await owner.authenticate("u");
+  const snapshot = async () => new Uint8Array(await (await admin("export")).arrayBuffer());
+  const before = await snapshot();
+  owner.message(encodeSyncUpdate(makeUpdate("new")));
+  expect((await admin("destroy-if-unchanged", "POST", before)).status).toBe(409);
+  expect(owner.close).not.toHaveBeenCalled();
+  const saved = await snapshot();
+  expect((await admin("destroy-if-unchanged", "POST", saved)).status).toBe(204);
+  expect(owner.close).toHaveBeenCalledWith(4410, "room-ended");
+  const retry = createRoom({}, data);
+  expect((await retry.admin("destroy-if-unchanged", "POST", saved)).status).toBe(204);
+  expect((await retry.request("/collab/map", { headers: { Upgrade: "websocket" } })).status).toBe(410);
+});
+
+it.each(["pending", "lost"])("TTL 退避が未確認なら文書を保持し、明示的に終了できる（%s）", async (status) => {
+  const fetchMock = jest.spyOn(globalThis, "fetch");
+  if (status === "lost") fetchMock.mockRejectedValue(new Error("response lost"));
+  else fetchMock.mockResolvedValue(new Response(null, { status: 409 }));
+  const { room, admin, open } = createRoom({ ARTIFACT_EVACUATE_URL: EVACUATE_URL });
+  const editor = await open();
+  await editor.authenticate("editor");
+  const saved = makeUpdate("saved");
+  await admin("seed", "POST", saved);
+  editor.dispatchEvent(new Event("close"));
+  jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
+  await room.alarm();
+  expect((await admin("export")).status).toBe(200);
+  expect((await admin("destroy-if-unchanged", "POST", saved)).status).toBe(204);
+});
+
+it("保存後の再起動では空の文書を公開せず、保存済みの内容だけで終了できる", async () => {
+  const data = new Map<string, unknown>();
+  const live = createRoom({}, data);
+  await live.admin("seed", "POST", makeUpdate("saved"));
+  expect((await createRoom({}, data).admin("export")).status).toBe(503);
+  const saved = new Uint8Array(await (await live.admin("export")).arrayBuffer());
+  const restart = createRoom({}, data);
+  expect((await restart.admin("export")).status).toBe(503);
+  expect((await restart.request("/collab/map", { headers: { Upgrade: "websocket" } })).status).toBe(503);
+  expect((await restart.admin("destroy-if-unchanged", "POST", makeUpdate("wrong"))).status).toBe(412);
+  expect((await restart.admin("destroy-if-unchanged", "POST", saved)).status).toBe(204);
+});
+
+it("保存後に編集して再起動した場合は古い成果物で終了せず再保存指示も出さない", async () => {
+  const data = new Map<string, unknown>();
+  const live = createRoom({}, data);
+  await live.admin("seed", "POST", makeUpdate("saved"));
+  const saved = new Uint8Array(await (await live.admin("export")).arrayBuffer());
+  const editor = await live.open();
+  await editor.authenticate("u");
+  editor.message(encodeSyncUpdate(makeUpdate("changed")));
+  const restart = createRoom({}, data);
+  expect((await restart.admin("destroy-if-unchanged", "POST", saved)).status).toBe(412);
 });

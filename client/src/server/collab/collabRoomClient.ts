@@ -24,6 +24,12 @@ export type CollabRoomClient = {
    * Worker／ネットワーク失敗は ok:false（fail-closed。0 に倒さない）。
    */
   getConnectionCount(sessionId: string): Promise<CollabConnectionCountResult>;
+  revokeLink(sessionId: string, linkId: string): Promise<
+    { ok: true } | { ok: false; reason: "revoke-failed" }
+  >;
+  destroyIfUnchanged(sessionId: string, update: Uint8Array): Promise<
+    { ok: true } | { ok: false; reason: "destroy-failed" | "room-changed" }
+  >;
   /** end 後に全 WS 切断 + ルーム破棄（再接続拒否）。非2xx／例外は destroy-failed */
   destroy(sessionId: string): Promise<CollabRoomDestroyResult>;
 };
@@ -45,6 +51,12 @@ export function createUnimplementedCollabRoomClient(): CollabRoomClient {
     },
     async getConnectionCount() {
       return { ok: false, reason: "connection-count-failed" };
+    },
+    async revokeLink() {
+      return { ok: false, reason: "revoke-failed" };
+    },
+    async destroyIfUnchanged() {
+      return { ok: false, reason: "destroy-failed" };
     },
     async destroy() {
       return { ok: false, reason: "destroy-failed" };
