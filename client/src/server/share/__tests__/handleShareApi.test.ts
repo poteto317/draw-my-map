@@ -670,80 +670,25 @@ describe("Share API 部分失敗", () => {
     expect(await store.getMap("id-1")).toBeNull();
   });
 
-  it("初回共有ロールバックは current null を先に行う", async () => {
+  it.each([true,false])("初回共有の確定応答が失われてもR2を保護する（確定=%s）", async committed => {
     const store = createMemoryShareStore();
-    const order: string[] = [];
     const flaky: typeof store = {
       ...store,
-      async setCurrentRevision(id, rev, at) {
-        order.push(`current:${rev}`);
-        return store.setCurrentRevision(id, rev, at);
-      },
-      async insertLink() {
-        throw new Error("link-fail");
-      },
-      async deleteLinksByMap(id) {
-        order.push("delete-links");
-        return store.deleteLinksByMap(id);
-      },
-      async deleteRevisionsByMap(id) {
-        order.push("delete-revisions");
-        return store.deleteRevisionsByMap(id);
-      },
-      async deleteDocument(key) {
-        order.push(`delete-r2:${key}`);
-        return store.deleteDocument(key);
-      },
-      async deleteMap(id) {
-        order.push("delete-map");
-        return store.deleteMap(id);
-      },
-    };
-    const response = await handleCreateShareMap(
-      jsonRequest("http://localhost/api/share/maps", "POST", {
-        localMapId: "l",
-        title: "t",
-        documentJson: validDocumentJson(),
-      }),
-      deps({ store: flaky }),
-    );
-    expect(response.status).toBe(502);
-    const nullAt = order.indexOf("current:null");
-    expect(nullAt).toBeGreaterThanOrEqual(0);
-    expect(nullAt).toBeLessThan(order.indexOf("delete-links"));
-    expect(nullAt).toBeLessThan(order.indexOf("delete-revisions"));
-    expect(nullAt).toBeLessThan(order.indexOf("delete-map"));
-  });
-
-  it("初回共有で R2 put 成功後に D1 が時間切れになると 502 storage-error。補償の削除も時間切れでも結果は変わらずマップ行を残さない", async () => {
-    const store = createMemoryShareStore();
-    const deletedKeys: string[] = [];
-    const flaky: typeof store = {
-      ...store,
-      // D1 の時間切れ（d1Client は D1QueryError("failed") にする）
-      async insertRevision() {
+      async commitShare(change) {
+        if (committed) await store.commitShare(change);
         throw new D1QueryError("failed");
       },
-      // 補償の R2 削除も時間切れ（r2Client は Error("r2-request-failed") にする）
-      async deleteDocument(key) {
-        deletedKeys.push(key);
-        throw new Error("r2-request-failed");
-      },
     };
-
     const response = await handleCreateShareMap(
       jsonRequest("http://localhost/api/share/maps", "POST", {
-        localMapId: "l",
-        title: "t",
-        documentJson: validDocumentJson(),
+        localMapId: "l", title: "t", documentJson: validDocumentJson(),
       }),
       deps({ store: flaky }),
     );
-
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ ok: false, reason: "storage-error" });
-    expect(deletedKeys).toHaveLength(1);
-    expect(await store.getMap("id-1")).toBeNull();
+    expect(await store.getDocument("shares/id-1/id-2.json")).toBeTruthy();
+    expect(Boolean(await store.getMap("id-1"))).toBe(committed);
   });
 
   it("publish 途中失敗でも旧 current_revision_id を維持する", async () => {
@@ -781,7 +726,7 @@ describe("Share API 再発行の失敗隔離", () => {
 
     const flaky: ReturnType<typeof createMemoryShareStore> = {
       ...base,
-      async insertLink() {
+      async commitShare() {
         throw new Error("boom");
       },
     };
@@ -800,7 +745,7 @@ describe("Share API 再発行の失敗隔離", () => {
     expect(view.status).toBe(200);
   });
 
-  it("旧 revoke 失敗時は新リンクを削除して二重有効を防ぐ", async () => {
+  it("差し替え拒否時は旧リンクだけを残す", async () => {
     const base = createMemoryShareStore();
     const createId = (() => {
       let n = 0;
@@ -816,8 +761,8 @@ describe("Share API 再発行の失敗隔離", () => {
 
     const flaky: ReturnType<typeof createMemoryShareStore> = {
       ...base,
-      async revokeLink() {
-        throw new Error("revoke-fail");
+      async commitShare() {
+        return "storage-error";
       },
       async deleteLink(id) {
         deletedIds.push(id);
@@ -831,7 +776,7 @@ describe("Share API 再発行の失敗隔離", () => {
       deps({ store: flaky, createId, createToken }),
     );
     expect(fail.status).toBe(502);
-    expect(deletedIds).toEqual(["id-4"]); // create で id-1..3、reissue 新リンク id-4
+    expect(deletedIds).toEqual([]);
 
     const oldView = await handleViewShare(
       jsonRequest(`http://localhost/api/share/view/${oldToken}`, "GET"),
@@ -1339,7 +1284,7 @@ describe("共有作成の上限", () => {
       documentJson: validDocumentJson(),
     };
     const store = createMemoryShareStore();
-    const writes = (["insertMap", "putDocument", "insertRevision", "insertLink"] as const)
+    const writes = (["commitShare", "putDocument"] as const)
       .map((method) => jest.spyOn(store, method));
     const response = await handleCreateShareMap(
       jsonRequest("http://localhost/api/share/maps", "POST", input),
@@ -1368,4 +1313,23 @@ describe("共有作成の上限", () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual(failure);
   });
+});
+
+
+it("共有100件で新規共有APIが409を返す", async () => {
+  const store = createMemoryShareStore();
+  for (let i = 0; i < 100; i++) {
+    await store.insertMap({
+      id: String(i), ownerUserId: "user-1", localMapId: String(i), title: "x",
+      currentRevisionId: null, createdAt: "now", updatedAt: "now",
+    });
+  }
+  const response = await handleCreateShareMap(
+    jsonRequest("http://localhost/api/share/maps", "POST", {
+      localMapId: "new", title: "t", documentJson: validDocumentJson(),
+    }),
+    deps({ store }),
+  );
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ ok: false, reason: "quota-exceeded" });
 });
