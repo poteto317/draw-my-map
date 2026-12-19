@@ -506,6 +506,12 @@ CREATE も `--command` で 1 文ずつ。`collab-worker/wrangler.toml` は共有
 - イラスト用の `CLOUDFLARE_*` を `CF_SHARE_*` / `CF_COLLAB_*` にコピーして済ませないでください（役割の分離）。
 - 平文の edit トークン・参加チケットをログや分析に出さないでください。
 
+### 変更操作の送信元と本文形式
+
+リバースプロキシ経由では、ブラウザで開く公開 URL（例 `https://map.example.com`）を Next の `AUTH_URL` に設定し、`Origin` と `Sec-Fetch-Site` を書き換えずに転送する。共有・共同編集の変更操作では `AUTH_URL` → `NEXT_PUBLIC_APP_URL` の順に最初の空でない設定を使い、両方未設定なら `request.url` の origin を使う。選ばれた URL が解析不能または HTTP(S) 以外なら 403 になる。`Host` や転送ヘッダーを直接参照せず、共有リンク発行用の `CF_SHARE_PUBLIC_ORIGIN` も使わない。
+
+手動実行では認証情報に加え、ローカルでも `curl` に `-H 'Origin: http://localhost:3000'` のように画面の origin を指定する（末尾のスラッシュなし）。省略時は `Sec-Fetch-Site: same-origin` が必要。403 ならスキーム・ホスト・ポートを、415 なら `Content-Type` を確認する。JSON 本文には `-H 'Content-Type: application/json'`、`end-with-update` には `-H 'Content-Type: application/octet-stream'` を指定する。本文が空なら省略できる。
+
 ## 6. 動作確認の目安
 
 1. アプリを開き、ヘッダー「共有」から「Google でログイン」できる。
