@@ -38,23 +38,24 @@ export function formatShareLocalMetaSummary(localMeta: ShareLocalMetaRead): stri
 }
 
 /**
- * このマップの有効リンクだけを返す。
+ * このマップの有効リンクと切断を再試行できる失効済み編集リンクを返す。
  * localMeta が present でない・一覧に無いときは空（未共有導線に倒さない）。
  */
-export function listActiveShareLinksForMap(
+export function listShareDialogLinksForMap(
   shareList: readonly ShareDialogListItemRef[],
   mapId: string,
   localMeta: ShareLocalMetaRead,
-): Array<{ id: string; createdAt: string; permission: ShareLinkPermission | null }> {
+): Array<{ id: string; createdAt: string; permission: ShareLinkPermission | null; revoked: boolean }> {
   if (localMeta.status !== "present") return [];
   const shared = shareList.find(
     (item) => item.id === localMeta.value.sharedMapId || item.localMapId === mapId,
   );
   if (!shared) return [];
   return shared.links
-    .filter((link) => link.revokedAt === null)
+    .filter((link) => link.revokedAt === null || link.permission === "edit")
     .map((link) => ({
       id: link.id,
+      revoked: link.revokedAt !== null,
       createdAt: link.createdAt,
       permission: parseShareLinkPermission(link.permission),
     }));

@@ -1,7 +1,7 @@
 import {
   formatShareLinkPermissionLabel,
   formatShareLocalMetaSummary,
-  listActiveShareLinksForMap,
+  listShareDialogLinksForMap,
 } from "@/domain/share/shareDialogModel";
 import { SHARE_MESSAGES } from "@/domain/share/shareMessages";
 
@@ -30,7 +30,7 @@ describe("formatShareLocalMetaSummary", () => {
   });
 });
 
-describe("listActiveShareLinksForMap", () => {
+describe("listShareDialogLinksForMap", () => {
   const list = [
     {
       id: "sm-1",
@@ -51,23 +51,23 @@ describe("listActiveShareLinksForMap", () => {
   ];
 
   it("present でない・一覧に無いときは空", () => {
-    expect(listActiveShareLinksForMap(list, "map-1", { status: "missing" })).toEqual([]);
-    expect(listActiveShareLinksForMap(list, "map-1", { status: "read-error", error: "e" })).toEqual([]);
-    expect(listActiveShareLinksForMap(list, "map-other", {
+    expect(listShareDialogLinksForMap(list, "map-1", { status: "missing" })).toEqual([]);
+    expect(listShareDialogLinksForMap(list, "map-1", { status: "read-error", error: "e" })).toEqual([]);
+    expect(listShareDialogLinksForMap(list, "map-other", {
       status: "present",
       value: { sharedMapId: "sm-other", lastPublishedAt: null, linkActive: true },
     })).toEqual([]);
   });
 
-  it("有効リンクだけ返し、permission を解釈する（revoked 除外・未知の値は null）", () => {
-    expect(listActiveShareLinksForMap(list, "map-1", {
+  it("失効した閲覧リンクを除き、permission を解釈する（revoked 除外・未知の値は null）", () => {
+    expect(listShareDialogLinksForMap(list, "map-1", {
       status: "present",
       value: { sharedMapId: "sm-1", lastPublishedAt: null, linkActive: true },
     })).toEqual([
-      { id: "l1", createdAt: "2026-11-01T00:00:00.000Z", permission: "view" },
-      { id: "lc", createdAt: "2026-11-02T00:00:00.000Z", permission: "comment" },
-      { id: "le", createdAt: "2026-11-02T12:00:00.000Z", permission: "edit" },
-      { id: "lx", createdAt: "2026-11-03T00:00:00.000Z", permission: null },
+      { revoked: false, id: "l1", createdAt: "2026-11-01T00:00:00.000Z", permission: "view" },
+      { revoked: false, id: "lc", createdAt: "2026-11-02T00:00:00.000Z", permission: "comment" },
+      { revoked: false, id: "le", createdAt: "2026-11-02T12:00:00.000Z", permission: "edit" },
+      { revoked: false, id: "lx", createdAt: "2026-11-03T00:00:00.000Z", permission: null },
     ]);
   });
 });

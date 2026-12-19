@@ -606,14 +606,24 @@ export function useMapEditorCollab(
         ? api.reissueTicket(sessionId)
         : api.reissueTicket(sessionId, runtime.token))
         .catch(() => ({ ok: false, reason: "connection-error" } as const));
-      if (cancelled) return;
+      if (cancelled || runtimeRef.current !== runtime) return;
       if (!result.ok) {
+        if (result.reason === "not-found") {
+          // 失効した接続だけを終了する。参加者行は同一利用者の別タブと共有している。
+          applyUiReset({
+            ...planCollabUiResetToIdle(),
+            nextSession: { status: "error", error: "connection-error" },
+          });
+          setNoticeState((prev) =>
+            publishShareError(prev, collabOperationFailureMessage("not-found")),
+          );
+          return;
+        }
         retryTimer = window.setTimeout(() => {
           void attempt();
         }, 2000);
         return;
       }
-      if (runtimeRef.current !== runtime) return;
       runtime.ws.connect(result.value.ticket);
     };
 
@@ -622,7 +632,7 @@ export function useMapEditorCollab(
       cancelled = true;
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
-  }, [reconnectingSessionId, reconnectFailures, resolveApi]);
+  }, [applyUiReset, reconnectingSessionId, reconnectFailures, resolveApi]);
 
   const prevStatusRef = useRef(collabSession.status);
   /* eslint-disable react-hooks/set-state-in-effect -- セッション状態変化での通知クリア（L-166） */

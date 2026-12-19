@@ -246,6 +246,7 @@ export function useMapEditorShare({
       operation: () => Promise<ShareResult<T>>,
       onOk: (value: T) => { notice: "success" } | { notice: "error"; message: string },
       successMessage: string,
+      failureHint = "",
     ): Promise<ShareResult<T>> => {
       if (shareSession === null) {
         const failed = { ok: false as const, reason: "unauthenticated" };
@@ -257,7 +258,7 @@ export function useMapEditorShare({
       try {
         const result = await operation();
         if (!result.ok) {
-          setNoticeState((prev) => publishShareError(prev, shareOperationFailureMessage(result.reason)));
+          setNoticeState((prev) => publishShareError(prev, shareOperationFailureMessage(result.reason) + failureHint));
           return result;
         }
         const applied = onOk(result.value);
@@ -432,6 +433,7 @@ export function useMapEditorShare({
         return { notice: "error" as const, message: plan.message };
       },
       SHARE_MESSAGES.deleteSuccess,
+      SHARE_MESSAGES.deleteRetry,
     );
   }, [mapId, resolveApi, runOperation, sharedMapId]);
 
