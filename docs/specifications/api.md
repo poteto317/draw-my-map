@@ -1277,6 +1277,10 @@ Phase 38（候補096・097・098・メール配信 #89・ミュート #90）。P
 
 どちらの拒否も `{"ok":false,"reason":"invalid-request"}` に `Cache-Control: private, no-store` と `Referrer-Policy: no-referrer` を付けます。通過後も各操作の必須入力・JSON 構文の検証（400）とサイズ制限は有効です。[送信元の設定と手動実行](../setup/share-setup.md#変更操作の送信元と本文形式)も参照してください。
 
+### 共同編集の成果物の除外件数（#134）
+
+所有者の終了（更新付きも含む）、成果物からの再開、共有解除で一部のノードを除外した場合、成功応答の `value.omittedNodeCount` に除外件数を返します。除外がなければこのフィールドはありません。全件を除外した場合は `{"ok":false,"reason":"invalid-document","omittedNodeCount":3}` のように件数を応答直下に返します。元から空の文書は従来どおり `export-empty` または `decode-error` となります。
+
 ### 22.1 既存の共有 API の変更
 
 | メソッド | パス | 変更 |
