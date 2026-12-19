@@ -1385,6 +1385,17 @@ describe("useMapEditorCollab（L-166）", () => {
       expect(api.reissueTicket).not.toHaveBeenCalled();
     });
 
+    it.each([
+      [4403, "link-revoked", "編集リンクが失効"],
+      [4410, "room-ended", "共同編集が終了"],
+    ] as const)("%i は理由を表示して再接続しない", async (code, reason, message) => {
+      const { api, transport, result } = await renderActiveCollab();
+      await act(async () => transport.handlers.onClose?.({ code, reason }));
+      expect(result.current.collabSession.status).toBe("error");
+      expect(result.current.notice?.message).toContain(message);
+      expect(api.reissueTicket).not.toHaveBeenCalled();
+    });
+
     it("4413 でも理由が知らないものなら接続失敗の文言を出し、再接続しない", async () => {
       const { api, transport, result } = await renderActiveCollab();
 
@@ -2627,6 +2638,27 @@ describe("useMapEditorCollab の初回同期", () => {
     t.open();
     await flush();
     expect(t.api.reissueTicket).toHaveBeenCalledTimes(1);
+  });
+
+  it("回線断中に失効しても同じ利用者の別タブの参加者行を消さない", async () => {
+    const api = createApi();
+    const revoked = await setup({ joinToken: "old", api, nowMs: Date.now });
+    const other = await setup({ joinToken: "other", api, nowMs: Date.now });
+    mockSyncStatus.mockReturnValue("ready");
+    revoked.open();
+    other.open();
+    jest.mocked(api.reissueTicket).mockResolvedValueOnce({ ok: false, reason: "not-found" });
+    revoked.close();
+    await flush();
+    expect(revoked.result.current.collabSession.status).toBe("error");
+    revoked.advance(121_000);
+    await flush();
+    expect(api.leaveSession).not.toHaveBeenCalled();
+    expect(api.reissueTicket).toHaveBeenCalledTimes(1);
+    expect(other.result.current.collabSession.status).toBe("active");
+    other.close();
+    await flush();
+    expect(api.reissueTicket).toHaveBeenLastCalledWith("s1", "other");
   });
 
   it("リンク参加の再接続に参加時のトークンを渡す", async () => {

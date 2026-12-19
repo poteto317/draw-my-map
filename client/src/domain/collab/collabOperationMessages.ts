@@ -26,6 +26,11 @@ export function collabOperationFailureMessage(reason: string): string {
     case "export-failed":
     case "export-empty":
       return "共同編集の結果を取得できませんでした。セッションは継続中です。";
+    case "link-revoked":
+      return "編集リンクが失効したため、接続を終了しました。";
+    case "room-ended":
+    case "room-gone":
+      return "共同編集が終了しました。";
     case "connection-error":
       return "共同編集の接続に失敗しました。";
     case "session-left-open":

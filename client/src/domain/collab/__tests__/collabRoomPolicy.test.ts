@@ -12,7 +12,7 @@ describe("isTerminalCollabCloseCode", () => {
     expect(isTerminalCollabCloseCode(4413)).toBe(true);
   });
 
-  it.each([undefined, 1000, 1006, 4401, 4410, 4429, 4400])("%p は再接続しないコードではない", (code) => {
+  it.each([undefined, 1000, 1006, 4401, 4429, 4400])("%p は再接続しないコードではない", (code) => {
     expect(isTerminalCollabCloseCode(code)).toBe(false);
   });
 });

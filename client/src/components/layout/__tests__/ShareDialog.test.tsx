@@ -80,7 +80,7 @@ const SHARED_META: ShareLocalMetaRead = {
 };
 
 function sharedListWith(
-  links: ReadonlyArray<{ id: string; permission: string }>,
+  links: ReadonlyArray<{ id: string; permission: string; revokedAt?: string }>,
 ): ShareDialogProps["shareList"] {
   return [
     {
@@ -89,7 +89,7 @@ function sharedListWith(
       links: links.map((link) => ({
         id: link.id,
         createdAt: "2026-11-20T12:00:00.000Z",
-        revokedAt: null,
+        revokedAt: link.revokedAt ?? null,
         permission: link.permission,
       })),
     },
@@ -344,6 +344,22 @@ describe("ShareDialog", () => {
       expect(
         screen.queryByRole("button", { name: SHARE_MESSAGES.createEditLink }),
       ).not.toBeInTheDocument();
+    });
+
+    it("失効済みの編集リンクだけ切断を再試行でき、共有解除の影響を示す", async () => {
+      const props = createProps({
+        localMeta: SHARED_META,
+        shareList: sharedListWith(["edit", "view", "comment"].map((permission) => ({
+          id: permission, permission, revokedAt: "2026-12-19T00:00:00Z",
+        }))),
+      });
+      render(<ShareDialog {...props} />);
+      const list = within(screen.getByTestId("share-link-list"));
+      expect(list.getAllByRole("listitem")).toHaveLength(1);
+      expect(list.queryByRole("button", { name: /再発行/ })).toBeNull();
+      await userEvent.setup().click(list.getByRole("button", { name: /切断を再試行/ }));
+      expect(props.onRevokeLink).toHaveBeenCalledWith("edit");
+      expect(screen.getByText(/未送信/)).toHaveTextContent("全員");
     });
 
     it("リンク行に権限ラベルを出し、未知の permission は「不明」で失効だけ押せる", () => {

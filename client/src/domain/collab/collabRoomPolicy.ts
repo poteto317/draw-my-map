@@ -58,12 +58,15 @@ export const COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE = "message-too-large";
 
 /** client が専用の文言を出す、再接続しない close の理由 */
 export type KnownTerminalCloseReason =
+  | "link-revoked"
+  | "room-ended"
+  | "room-gone"
   | typeof COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE
   | typeof COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE;
 
 /** 再接続しない close コードか */
 export function isTerminalCollabCloseCode(code: number | undefined): boolean {
-  return code === COLLAB_CLOSE_TOO_LARGE;
+  return code === 4403 || code === 4410 || code === COLLAB_CLOSE_TOO_LARGE;
 }
 
 /**
@@ -71,6 +74,7 @@ export function isTerminalCollabCloseCode(code: number | undefined): boolean {
  * null のときは呼び出し側が汎用の "connection-error" の文言に倒す。
  */
 export function knownTerminalCloseReason(reason: string): KnownTerminalCloseReason | null {
+  if (reason === "link-revoked" || reason === "room-ended" || reason === "room-gone") return reason;
   if (reason === COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE) return COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE;
   if (reason === COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE) return COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE;
   return null;

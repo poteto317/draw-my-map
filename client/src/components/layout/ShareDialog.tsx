@@ -10,7 +10,7 @@ import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import {
   formatShareLinkPermissionLabel,
   formatShareLocalMetaSummary,
-  listActiveShareLinksForMap,
+  listShareDialogLinksForMap,
   type ShareDialogListItemRef,
 } from "@/domain/share/shareDialogModel";
 import type { CreateShareValue, ShareLinkIssued } from "@/domain/share/shareLink";
@@ -93,7 +93,7 @@ export function ShareDialog({
   /** 読取失敗時は共有開始・更新・リンク操作・解除を止める（未共有導線に倒さない） */
   const mutationsBlocked = metaReadError;
   const links = listState === "ready"
-    ? listActiveShareLinksForMap(shareList, mapId, localMeta)
+    ? listShareDialogLinksForMap(shareList, mapId, localMeta)
     : [];
 
   return (
@@ -236,6 +236,7 @@ export function ShareDialog({
                 >
                   {SHARE_MESSAGES.createEditLink}
                 </button>
+                <p className="text-sm">{SHARE_MESSAGES.editImpact}</p>
                 <ul className="space-y-2" data-testid="share-link-list">
                   {links.map((link) => (
                     <li
@@ -253,28 +254,31 @@ export function ShareDialog({
                         type="button"
                         className="rounded bg-zinc-100 px-2 py-1 text-xs disabled:opacity-60 dark:bg-zinc-700"
                         disabled={busy || mutationsBlocked}
-                        aria-label={`${SHARE_MESSAGES.revokeLink}（${formatShareLinkPermissionLabel(link.permission)} / ${link.createdAt} / ${link.id}）`}
+                        aria-label={`${link.revoked ? SHARE_MESSAGES.retryDisconnect : SHARE_MESSAGES.revokeLink}（${formatShareLinkPermissionLabel(link.permission)} / ${link.createdAt} / ${link.id}）`}
                         onClick={() => {
                           void onRevokeLink(link.id);
                         }}
                       >
-                        {SHARE_MESSAGES.revokeLink}
+                        {link.revoked ? SHARE_MESSAGES.retryDisconnect : SHARE_MESSAGES.revokeLink}
                       </button>
-                      <button
-                        type="button"
-                        className="rounded bg-zinc-100 px-2 py-1 text-xs disabled:opacity-60 dark:bg-zinc-700"
-                        // 権限を解釈できないリンクは再発行させない（失効だけ押せる）
-                        disabled={busy || mutationsBlocked || link.permission === null}
-                        aria-label={`${SHARE_MESSAGES.reissueLink}（${formatShareLinkPermissionLabel(link.permission)} / ${link.createdAt} / ${link.id}）`}
-                        onClick={() => {
-                          void onReissueLink(link.id);
-                        }}
-                      >
-                        {SHARE_MESSAGES.reissueLink}
-                      </button>
+                      {!link.revoked && (
+                        <button
+                          type="button"
+                          className="rounded bg-zinc-100 px-2 py-1 text-xs disabled:opacity-60 dark:bg-zinc-700"
+                          // 権限を解釈できないリンクは再発行させない（失効だけ押せる）
+                          disabled={busy || mutationsBlocked || link.permission === null}
+                          aria-label={`${SHARE_MESSAGES.reissueLink}（${formatShareLinkPermissionLabel(link.permission)} / ${link.createdAt} / ${link.id}）`}
+                          onClick={() => {
+                            void onReissueLink(link.id);
+                          }}
+                        >
+                          {SHARE_MESSAGES.reissueLink}
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
+                <p className="text-sm">{SHARE_MESSAGES.deleteImpact}</p>
                 <p
                   className="text-sm text-zinc-600 dark:text-zinc-300"
                   data-testid="share-delete-comments-warning"
