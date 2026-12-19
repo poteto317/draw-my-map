@@ -1,6 +1,6 @@
 import {
   applyMapDocumentToYDoc,
-  yDocToMapDocument,
+  createMapDocumentProjection,
 } from "@/domain/collab/mapDocumentYjs";
 import {
   collabParticipantsFromAwarenessStates,
@@ -57,8 +57,8 @@ export type CollabDocumentSession = {
   syncStatus: () => CollabSyncStatus;
   /** ローカル MapDocument を Yjs 正本へ。空の文書を作る書き込みは Undo 対象外、それ以外は自操作 Undo 対象 */
   pushLocalDocument: (document: MapDocumentV3) => boolean;
-  /** Yjs → MapDocument。失敗時 null（空成功に倒さない） */
-  readDocument: () => MapDocumentV3 | null;
+  /** 初回投影として読む場合のみ、予約中の通知を消費して表示基準を更新する。失敗時は null。 */
+  readDocument: (options?: { initialProjection: boolean }) => MapDocumentV3 | null;
   setLocalAwareness: (input: CollabLocalAwarenessInput) => void;
   readParticipants: () => readonly CollabParticipant[];
   /** 他者 presence Maps。excludeUserId で自分を除外（L-002: 欠落は載せない） */
@@ -102,19 +102,40 @@ export function createCollabDocumentSession(
     scheduler: options.scheduler,
   });
 
+  const projection = createMapDocumentProjection(doc);
+  let displayed: MapDocumentV3 | undefined;
+  let unseenRemote = false;
+  let cancelFrame: (() => void) | undefined;
+
   const notifyProjection = () => {
+    cancelFrame?.();
     if (pushingLocal || destroyed) return;
-    const projected = yDocToMapDocument(doc);
+    const projected = projection.read();
     if (!projected.ok) return;
+    displayed = projected.value;
+    unseenRemote = false;
     for (const listener of remoteListeners) {
       listener(projected.value);
     }
   };
 
+  const scheduleProjection = () => {
+    unseenRemote = true;
+    if (cancelFrame) return;
+    const frame = globalThis.requestAnimationFrame?.(notifyProjection);
+    // 背景タブではフレームが止まるため、タイマーでも投影する。
+    const timer = setTimeout(notifyProjection, frame === undefined ? 16 : 100);
+    cancelFrame = () => {
+      if (frame !== undefined) globalThis.cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      cancelFrame = undefined;
+    };
+  };
+
   const onDocUpdate = (update: Uint8Array, origin: unknown) => {
     if (destroyed) return;
     if (origin === COLLAB_REMOTE_WS_ORIGIN) {
-      if (received) notifyProjection();
+      if (received) scheduleProjection();
       return;
     }
     // ローカル編集・Undo/Redo → 他者へ配信（間隔内はまとめて送る）
@@ -164,6 +185,7 @@ export function createCollabDocumentSession(
 
     requestSync(send) {
       if (destroyed) return;
+      cancelFrame?.();
       received = false;
       send(encodeSyncStep1(doc));
     },
@@ -171,7 +193,7 @@ export function createCollabDocumentSession(
     syncStatus() {
       if (!received) return "pending";
       if (doc.getMap("meta").size === 0 && doc.getMap("nodes").size === 0) return "empty";
-      return yDocToMapDocument(doc).ok ? "ready" : "pending";
+      return projection.read().ok ? "ready" : "pending";
     },
 
     pushLocalDocument(document) {
@@ -181,15 +203,25 @@ export function createCollabDocumentSession(
         const origin = doc.getMap("meta").has("version")
           ? COLLAB_LOCAL_ORIGIN
           : COLLAB_INITIAL_LOCAL_ORIGIN;
-        return applyMapDocumentToYDoc(doc, document, origin).ok;
+        const result = applyMapDocumentToYDoc(
+          doc, document, origin, unseenRemote ? displayed : undefined,
+        );
+        if (result.ok) displayed = document;
+        return result.ok;
       } finally {
         pushingLocal = false;
       }
     },
 
-    readDocument() {
-      const result = yDocToMapDocument(doc);
-      return result.ok ? result.value : null;
+    readDocument(options) {
+      const result = projection.read();
+      if (!result.ok) return null;
+      if (options?.initialProjection) {
+        cancelFrame?.();
+        displayed = result.value;
+        unseenRemote = false;
+      }
+      return result.value;
     },
 
     setLocalAwareness(input) {
@@ -249,6 +281,8 @@ export function createCollabDocumentSession(
       }
       batcher.dispose();
       destroyed = true;
+      cancelFrame?.();
+      projection.dispose();
       remoteListeners.clear();
       doc.off("update", onDocUpdate);
       awareness.off("update", onAwarenessUpdate);

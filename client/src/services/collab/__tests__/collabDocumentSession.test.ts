@@ -541,3 +541,73 @@ describe("createCollabDocumentSession の初回同期", () => {
     session.destroy();
   });
 });
+
+it("受信をフレーム単位で投影し、待機中の自操作と統合する。破棄後は通知しない", () => {
+  jest.useFakeTimers();
+  const server = seededServer();
+  const session = sessionFor(server);
+  try {
+    connect(session, server);
+    const initial = session.readDocument({ initialProjection: true })!;
+    const received: MapDocumentV3[] = [];
+    session.onRemoteOrUndoDocument(doc => received.push(doc));
+    const remote = (label: string) => {
+      server.getMap<Y.Map<unknown>>("nodes").get("2")!.set("label", label);
+      session.handleMessage(encodeSyncUpdate(Y.encodeStateAsUpdate(server)), () => {});
+    };
+    remote("A");
+    remote("B");
+    expect(received).toHaveLength(0);
+    jest.advanceTimersByTime(20);
+    expect(received).toHaveLength(1);
+    expect(received[0]!.nodes[0]).toBe(initial.nodes[0]);
+    expect(received[0]!.nodes[1]?.label).toBe("B");
+    remote("C");
+    expect(session.pushLocalDocument(withNode(received[0]!, 2, { x: 999 }))).toBe(true);
+    jest.advanceTimersByTime(20);
+    expect(received).toHaveLength(2);
+    expect(received[1]!.nodes[1]).toMatchObject({ label: "C", x: 999 });
+    remote("D");
+    session.destroy();
+    jest.advanceTimersByTime(200);
+    expect(received).toHaveLength(2);
+  } finally {
+    server.destroy();
+    jest.useRealTimers();
+  }
+});
+
+it("空の同期後に届いた初回文書は即時反映だけで、通常の読み出しは次の通知を消さない", () => {
+  jest.useFakeTimers();
+  const server = new Y.Doc();
+  const session = sessionFor(server);
+  try {
+    connect(session, server);
+    expect(session.syncStatus()).toBe("empty");
+    const listener = jest.fn();
+    session.onRemoteOrUndoDocument(listener);
+    const sendUpdate = () =>
+      session.handleMessage(encodeSyncUpdate(Y.encodeStateAsUpdate(server)), () => {});
+    applyMapDocumentToYDoc(server, baseDoc);
+    sendUpdate();
+    expect(session.syncStatus()).toBe("ready");
+    const initial = session.readDocument({ initialProjection: true })!;
+    expect(initial.nodes[0]?.label).toBe("ルート");
+    jest.advanceTimersByTime(120);
+    expect(listener).not.toHaveBeenCalled();
+
+    server.getMap<Y.Map<unknown>>("nodes").get("1")!.set("label", "受信");
+    sendUpdate();
+    expect(session.readDocument()?.nodes[0]?.label).toBe("受信");
+    session.pushLocalDocument(withNode(initial, 1, { x: 99 }));
+    jest.advanceTimersByTime(120);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(expect.objectContaining({
+      nodes: [expect.objectContaining({ label: "受信", x: 99 })],
+    }));
+  } finally {
+    session.destroy();
+    server.destroy();
+    jest.useRealTimers();
+  }
+});

@@ -480,7 +480,7 @@ export function useMapEditorCollab(
           }
           // 初回の awareness は、active 中の部品の初回 request() に一本化している
           // 同期直後の投影（サーバー seed 反映）。手元と同じなら省く（投影は Undo 履歴と画面の状態を消す）
-          const initial = document.readDocument();
+          const initial = document.readDocument({ initialProjection: true });
           if (initial && !isSameCollabDocument(getDocumentJsonRef.current(), initial)) {
             onYjsDocumentRef.current?.(initial);
           }
