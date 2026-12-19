@@ -1,4 +1,4 @@
-import { checkAiAssistRequestOrigin } from "@/server/aiAssist/aiAssistRequestOrigin";
+import { checkRequestOrigin } from "@/server/requestOrigin";
 import { clientIpFromRequest, readTrustedClientIpConfig } from "@/server/clientIp/trustedClientIp";
 import type { ShareRateLimiter } from "@/server/share/shareRateLimit";
 import { parseSttMultipartAudio, readSttBodyWithinLimit } from "@/server/stt/sttRequestBody";
@@ -19,14 +19,14 @@ function errorResponse(code: string, status: number): Response {
 }
 
 export function handleSttStatusRequest(request: Request, { env }: Pick<SttRouteDeps, "env">): Response {
-  if (!checkAiAssistRequestOrigin(request, "GET", readSttAllowedHosts(env))) return errorResponse("forbidden", 403);
+  if (!checkRequestOrigin(request, "GET", readSttAllowedHosts(env))) return errorResponse("forbidden", 403);
   const config = readSttConfig(env);
   if (config === null) return Response.json({ available: false });
   return Response.json({ available: true });
 }
 
 export async function handleSttTranscribeRequest(request: Request, deps: SttRouteDeps): Promise<Response> {
-  if (!checkAiAssistRequestOrigin(request, "POST", readSttAllowedHosts(deps.env), STT_POST_ORIGIN)) {
+  if (!checkRequestOrigin(request, "POST", readSttAllowedHosts(deps.env), STT_POST_ORIGIN)) {
     return errorResponse("forbidden", 403);
   }
 

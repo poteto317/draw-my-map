@@ -1,4 +1,4 @@
-import { aiAssistHostName } from "@/server/aiAssist/aiAssistRequestOrigin";
+import { DEFAULT_ALLOWED_HOSTS, readAllowedHosts } from "@/server/requestOrigin";
 import type { AiAssistConfig, AiAssistProvider } from "@/server/aiAssist/aiTextGenerator";
 
 export const AI_ASSIST_DEFAULT_MODELS = {
@@ -34,16 +34,10 @@ function readProvider(
 
 // AI 支援の API を受け付ける Host のホスト名（ポートは問わない）。自分の機械からの既定の 3 種に、
 // AI_ASSIST_ALLOWED_HOSTS（カンマ区切り）で LAN の IP や別名を足せる。読めない項目は黙って捨てる（許可を広げない向き）
-export const AI_ASSIST_DEFAULT_ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"] as const;
+export const AI_ASSIST_DEFAULT_ALLOWED_HOSTS = DEFAULT_ALLOWED_HOSTS;
 
 export function readAiAssistAllowedHosts(env: Record<string, string | undefined>): ReadonlySet<string> {
-  const hosts = new Set<string>(AI_ASSIST_DEFAULT_ALLOWED_HOSTS);
-  for (const item of (readEnv(env, "AI_ASSIST_ALLOWED_HOSTS") ?? "").split(",")) {
-    if (item.trim() === "") continue;
-    const hostName = aiAssistHostName(item);
-    if (hostName !== null) hosts.add(hostName);
-  }
-  return hosts;
+  return readAllowedHosts(env.AI_ASSIST_ALLOWED_HOSTS);
 }
 
 // 明示した提供元のキーが無いときも、もう一方へ黙って切り替えず無効（null）にする
