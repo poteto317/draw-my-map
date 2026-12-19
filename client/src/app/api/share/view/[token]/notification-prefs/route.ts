@@ -1,3 +1,4 @@
+import { checkMutationRequest } from "@/server/checkMutationRequest";
 import {
   createShareApiDepsFromEnv,
   notConfiguredResponse,
@@ -24,9 +25,11 @@ export async function GET(
 }
 
 export async function PATCH(
-  request: Request,
+  incoming: Request,
   context: { params: Promise<{ token: string }> },
 ): Promise<Response> {
+  const request = await checkMutationRequest(incoming);
+  if (request instanceof Response) return request;
   const deps = createShareApiDepsFromEnv(process.env, request);
   if (!deps) return notConfiguredResponse();
   const { token } = await context.params;

@@ -148,7 +148,7 @@ describe.each(routes)("%s %s", (method, path, route, handler, handlerParams) => 
 
   it("returns 503 when required configuration is absent", async () => {
     jest.replaceProperty(process, "env", { NODE_ENV: "test" });
-    const request = new Request(new URL(path, "https://maps.example.test"), { method });
+    const request = new Request(new URL(path, "https://maps.example.test"), { method, headers: method === "GET" ? {} : { origin: "https://maps.example.test" } });
 
     const response = await route(request, context);
 
@@ -161,7 +161,7 @@ describe.each(routes)("%s %s", (method, path, route, handler, handlerParams) => 
     jest.replaceProperty(process, "env", configuredEnv);
     const request = new Request(new URL(path, "https://maps.example.test"), {
       method,
-      headers: { "x-forwarded-host": "untrusted.example.test" },
+      headers: { origin: "https://maps.example.test", "x-forwarded-host": "untrusted.example.test" },
     });
     const expectedResponse = new Response("handler result", { status: 202 });
     jest.mocked(handler).mockResolvedValue(expectedResponse);
@@ -179,7 +179,7 @@ describe.each(routes)("%s %s", (method, path, route, handler, handlerParams) => 
       ...configuredEnv,
       TRUSTED_IP_HEADER: "cf-connecting-ip",
     });
-    const request = new Request(new URL(path, "https://maps.example.test"), { method });
+    const request = new Request(new URL(path, "https://maps.example.test"), { method, headers: method === "GET" ? {} : { origin: "https://maps.example.test" } });
     jest.mocked(handler).mockResolvedValue(new Response("handler result", { status: 202 }));
 
     await route(request, context);
