@@ -1,5 +1,7 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { CollabTicketClaims } from "@/server/collab/collabTypes";
+
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** 短命チケットの既定 TTL（秒） */
 export const COLLAB_TICKET_TTL_SECONDS = 60;
@@ -28,7 +30,7 @@ function signPayload(payloadB64: string, secret: string): string {
 
 /** HMAC 付き短命チケットを発行する。呼び出し側は平文をログに出さない */
 export function issueCollabTicket(
-  claims: Omit<CollabTicketClaims, "exp"> & { exp?: number },
+  claims: Omit<CollabTicketClaims, "exp" | "jti"> & { exp?: number },
   secret: string,
   nowMs: number = Date.now(),
   ttlSeconds: number = COLLAB_TICKET_TTL_SECONDS,
@@ -38,6 +40,7 @@ export function issueCollabTicket(
     userId: claims.userId,
     linkId: claims.linkId,
     exp: claims.exp ?? Math.floor(nowMs / 1000) + ttlSeconds,
+    jti: randomUUID(),
   };
   const payloadB64 = toBase64Url(Buffer.from(JSON.stringify(full), "utf8"));
   const sig = signPayload(payloadB64, secret);
@@ -81,6 +84,7 @@ export function verifyCollabTicket(
     return null;
   }
   const claims = parsed as CollabTicketClaims;
+  if (typeof claims.jti !== "string" || !UUID_V4.test(claims.jti)) return null;
   if (claims.linkId !== null && (typeof claims.linkId !== "string" || !claims.linkId.trim())) return null;
   if (claims.sessionId.length === 0 || claims.userId.length === 0) return null;
   // exp == now も期限切れ（残り 0 秒は拒否）
