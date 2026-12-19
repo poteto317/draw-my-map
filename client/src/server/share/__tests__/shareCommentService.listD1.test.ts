@@ -176,7 +176,6 @@ function createService(store: ShareStore, commentStore: ShareCommentStore) {
     tokenSecret: SECRET,
     getSession: async () => null,
     getCommenter: async () => null,
-    emailLinkOrigin: null,
   });
 }
 

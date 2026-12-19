@@ -17,7 +17,6 @@ import {
 } from "@/server/share/handleShareNotificationsApi";
 import { handleDeleteShareMap, handleListShareMaps } from "@/server/share/handleShareApi";
 import { wrapShareProvidersWithEmailUpsert } from "@/server/share/shareEmailUpsertProviders";
-import { createShareNotificationService } from "@/server/share/shareNotificationService";
 import { createShareRateLimiter, SHARE_COMMENT_WRITE_RATE_LIMIT, SHARE_OWNER_RATE_LIMIT, SHARE_VIEW_RATE_LIMIT } from "@/server/share/shareRateLimit";
 import { createShareService } from "@/server/share/shareService";
 import { createMemoryShareCommentStore } from "@/server/share/testing/memoryShareCommentStore";
@@ -64,7 +63,7 @@ function documentJson(): string {
   );
 }
 
-describe("createShareApiDeps wiring（email・shareUrl）", () => {
+describe("createShareApiDeps wiring（email）", () => {
   async function setup() {
     const store = createMemoryShareStore();
     const commentStore = createMemoryShareCommentStore();
@@ -122,7 +121,6 @@ describe("createShareApiDeps wiring（email・shareUrl）", () => {
         r2: clients.r2,
         tokenSecret: SECRET,
         publicOrigin: "https://app.example",
-        emailLinkOrigin: "https://app.example",
         trustedClientIp: { kind: "none" },
         store,
         commentStore,
@@ -285,81 +283,12 @@ describe("createShareApiDeps wiring（email・shareUrl）", () => {
     }
   });
 
-  it("トークン経路のコメント書込みは notify に shareUrl を渡し、所有者経路は渡さない", async () => {
-    const f = await setup();
-    const notifyCalls: Array<{ shareUrl?: string | null }> = [];
-    const baseNotification = createShareNotificationService({
-      commentStore: f.commentStore,
-      notificationStore: f.notificationStore,
-      emailDirectory: f.emailStore,
-      emailSender: f.emailSender,
-      createId: () => `n-${f.sends.length + 1}`,
-      nowIso: () => "2026-12-01T12:00:00.000Z",
-    });
-    const spyNotification = {
-      ...baseNotification,
-      async notifyForMentions(args: {
-        shareUrl?: string | null;
-        body: string;
-        sharedMapId: string;
-        threadId: string;
-        commentId: string;
-        actorUserId: string;
-        actorName: string;
-      }) {
-        notifyCalls.push({ shareUrl: args.shareUrl });
-        return baseNotification.notifyForMentions(args);
-      },
-    };
-
-    // トークン経路
-    const tokenDeps = f.deps(ALICE_SESSION, ALICE, {
-      notificationService: spyNotification,
-    });
-    // createShareCommentServiceFromApiDeps 経由で emailLinkOrigin が渡ることを確認
-    const tokenService = createShareCommentServiceFromApiDeps(tokenDeps);
-    const tokenAccess = await tokenService.resolveAccess(
-      { kind: "token", token: f.commentToken },
-      { requireActor: true },
-    );
-    if (!tokenAccess.ok) throw new Error(tokenAccess.reason);
-    expect(tokenAccess.value.shareUrl).toBe(
-      `https://app.example/share/${f.commentToken}`,
-    );
-    await tokenService.createThread(tokenAccess.value, {
-      nodeId: 1,
-      body: "token path",
-    });
-    expect(notifyCalls.at(-1)?.shareUrl).toBe(
-      `https://app.example/share/${f.commentToken}`,
-    );
-
-    // 所有者経路
-    notifyCalls.length = 0;
-    const ownerDeps = f.deps(OWNER_SESSION, OWNER_COMMENTER, {
-      notificationService: spyNotification,
-    });
-    const ownerService = createShareCommentServiceFromApiDeps(ownerDeps);
-    const ownerAccess = await ownerService.resolveAccess(
-      { kind: "owner", sharedMapId: f.sharedMapId },
-      { requireActor: true },
-    );
-    if (!ownerAccess.ok) throw new Error(ownerAccess.reason);
-    expect(ownerAccess.value.shareUrl).toBeNull();
-    await ownerService.createThread(ownerAccess.value, {
-      nodeId: 1,
-      body: "owner path",
-    });
-    expect(notifyCalls.at(-1)?.shareUrl ?? null).toBeNull();
-  });
-
-  it("emailLinkOrigin が null なら publicOrigin がリクエスト由来の別ホストでも、メール本文にそのホストもリンクも入らない（#106）", async () => {
+  it("publicOrigin がリクエスト由来の別ホストでも、メール本文にそのホストもリンクも入らない（#106）", async () => {
     const f = await setup();
     await seedOwnerParticipant(f);
     const service = createShareCommentServiceFromApiDeps(
       f.deps(ALICE_SESSION, ALICE, {
         publicOrigin: "https://evil.example",
-        emailLinkOrigin: null,
       }),
     );
     const access = await service.resolveAccess(
@@ -367,7 +296,6 @@ describe("createShareApiDeps wiring（email・shareUrl）", () => {
       { requireActor: true },
     );
     if (!access.ok) throw new Error(access.reason);
-    expect(access.value.shareUrl).toBeNull();
     await service.createThread(access.value, {
       nodeId: 1,
       body: "@所有者 見て",
@@ -377,31 +305,6 @@ describe("createShareApiDeps wiring（email・shareUrl）", () => {
       expect(send.text).not.toContain("evil.example");
       expect(send.text).not.toContain(`/share/${f.commentToken}`);
     }
-  });
-
-  it("emailLinkOrigin があれば、メール本文のリンクはその origin（#106）", async () => {
-    const f = await setup();
-    await seedOwnerParticipant(f);
-    const service = createShareCommentServiceFromApiDeps(
-      f.deps(ALICE_SESSION, ALICE, {
-        publicOrigin: "https://evil.example",
-        emailLinkOrigin: "https://share.example",
-      }),
-    );
-    const access = await service.resolveAccess(
-      { kind: "token", token: f.commentToken },
-      { requireActor: true },
-    );
-    if (!access.ok) throw new Error(access.reason);
-    await service.createThread(access.value, {
-      nodeId: 1,
-      body: "@所有者 見て",
-    });
-    expect(f.sends.length).toBeGreaterThanOrEqual(1);
-    expect(f.sends[0]?.text).toContain(
-      `https://share.example/share/${f.commentToken}`,
-    );
-    expect(f.sends[0]?.text).not.toContain("evil.example");
   });
 
   it("notification service に directory・sender が注入される", async () => {
@@ -444,14 +347,11 @@ describe("createShareApiDeps wiring（email・shareUrl）", () => {
       actorUserId: ALICE_ID,
       actorName: "Alice",
       body: "@所有者 見て",
-      shareUrl: `https://app.example/share/${f.commentToken}`,
     });
     expect(result.ok).toBe(true);
     expect(f.sends.length).toBeGreaterThanOrEqual(1);
     expect(f.sends[0]?.to).toBe(OWNER_EMAIL);
-    expect(f.sends[0]?.text).toContain(
-      `https://app.example/share/${f.commentToken}`,
-    );
+    expect(f.sends[0]?.text).toBe("メンション\nアプリで確認");
   });
 
   it("共有解除は share_notifications を消すが share_user_emails と share_notification_prefs は消さない", async () => {
@@ -554,23 +454,22 @@ describe("createShareApiDepsFromEnv の trustedClientIp（#104・L-060）", () =
   });
 });
 
-describe("createShareApiDepsFromEnv の emailLinkOrigin（#106・L-060）", () => {
+describe("createShareApiDepsFromEnv の publicOrigin（#106・L-060）", () => {
   const evilRequest = () =>
     new Request("https://evil.example/api/share/maps/x/comments");
 
-  it("env の origin が無ければ emailLinkOrigin は null で、publicOrigin はリクエストの origin のまま", () => {
+  it("env の origin が無ければ publicOrigin はリクエストの origin のまま", () => {
     const deps = createShareApiDepsFromEnv(configuredEnv, evilRequest());
     expect(deps).not.toBeNull();
-    expect(deps?.emailLinkOrigin).toBeNull();
     expect(deps?.publicOrigin).toBe("https://evil.example");
   });
 
-  it("CF_SHARE_PUBLIC_ORIGIN があれば emailLinkOrigin はその origin", () => {
+  it("CF_SHARE_PUBLIC_ORIGIN があれば publicOrigin はその origin", () => {
     const deps = createShareApiDepsFromEnv(
       { ...configuredEnv, CF_SHARE_PUBLIC_ORIGIN: "https://share.example/" },
       evilRequest(),
     );
-    expect(deps?.emailLinkOrigin).toBe("https://share.example");
+    expect(deps?.publicOrigin).toBe("https://share.example");
   });
 });
 
