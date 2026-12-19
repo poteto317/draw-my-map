@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import * as Y from "yjs";
 import { tokenHash } from "@/domain/share/tokenHash";
 import { verifyCollabTicket } from "@/server/collab/collabTicket";
 import { createMapDocument, serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
@@ -415,4 +416,65 @@ it("保存済み状態に含まれる差分だけの再送でも終了を再確�
   jest.spyOn(room, "destroyIfUnchanged").mockResolvedValueOnce({ ok: false, reason: "destroy-failed" });
   await expect(service.endSession(OWNER, id)).resolves.toMatchObject({ ok: false });
   await expect(service.endSession(OWNER, id, Uint8Array.of(0, 0))).resolves.toMatchObject({ ok: true });
+});
+
+function damagedSnapshot(all = false) {
+  const doc = new Y.Doc();
+  Y.applyUpdate(doc, encodeArtifact("正常"));
+  if (all) doc.getMap("nodes").clear();
+  doc.getMap("nodes").set("bad", false);
+  return Y.encodeStateAsUpdate(doc);
+}
+
+it.each(["end", "update", "retry", "ttl"])("%s は原本で保存・切断し、再開時には正常なノードだけを渡す", async mode => {
+  const { service, room, store } = setup();
+  const id = await startSessionForEnd(service);
+  const snapshot = damagedSnapshot();
+  await room.seed(id, snapshot);
+  const destroy = jest.spyOn(room, "destroyIfUnchanged");
+  if (mode === "retry") {
+    destroy.mockResolvedValueOnce({ ok: false, reason: "destroy-failed" });
+    await expect(service.endSession(OWNER, id)).resolves.toMatchObject({ reason: "destroy-failed" });
+  }
+  if (mode === "ttl") {
+    await expect(service.ingestEvacuate(id, snapshot)).resolves.toMatchObject({ ok: true });
+  } else {
+    await expect(service.endSession(OWNER, id, mode === "update" ? snapshot : undefined))
+      .resolves.toMatchObject({ ok: true, value: { omittedNodeCount: 1, documentJson: expect.stringContaining("正常") } });
+  }
+  expect(destroy).toHaveBeenCalledWith(id, snapshot);
+  const key = (await store.getSession(id))!.artifactR2Key!;
+  const seed = jest.spyOn(room, "seed");
+  await expect(service.startSession(OWNER, { localMapId: "local-1", seedFromArtifact: true }))
+    .resolves.toMatchObject({ ok: true, value: { omittedNodeCount: 1 } });
+  expect(decodeYjsUpdate(seed.mock.calls[0][1])).toMatchObject({ ok: true, value: expect.stringContaining("正常") });
+  expect(await store.getArtifact(key)).toEqual(snapshot);
+});
+
+it("全件不正は固定キーに退避し前回成果物を保つ。退避失敗でも切断しない", async () => {
+  const { service, room, store } = setup();
+  const previous = encodeArtifact("前回");
+  await insertEndedSessionWithArtifact(store, previous);
+  const id = await startSessionForEnd(service);
+  const snapshot = damagedSnapshot(true);
+  await room.seed(id, snapshot);
+  const put = jest.spyOn(store, "putArtifact").mockRejectedValueOnce(new Error());
+  await expect(service.endSession(OWNER, id)).resolves.toEqual({ ok: false, reason: "storage-error" });
+  for (let i = 0; i < 2; i++) {
+    await expect(service.endSession(OWNER, id)).resolves.toEqual({ ok: false, reason: "invalid-document", omittedNodeCount: 1 });
+  }
+  expect(put.mock.calls.slice(1)).toEqual(Array(2).fill([`collab/${id}/invalid.ydoc`, snapshot]));
+  expect(await store.getSession(id)).toMatchObject({ status: "active", artifactR2Key: null });
+  expect(await store.getArtifact("artifact")).toEqual(previous);
+});
+
+it("全件不正の成果物から再開せず、件数を返して原本を保持する", async () => {
+  const { service, store, room } = setup();
+  const snapshot = damagedSnapshot(true);
+  await insertEndedSessionWithArtifact(store, snapshot);
+  const seed = jest.spyOn(room, "seed");
+  await expect(service.startSession(OWNER, { localMapId: "local-1", seedFromArtifact: true }))
+    .resolves.toEqual({ ok: false, reason: "invalid-document", omittedNodeCount: 1 });
+  expect(seed).not.toHaveBeenCalled();
+  expect(await store.getArtifact("artifact")).toEqual(snapshot);
 });
