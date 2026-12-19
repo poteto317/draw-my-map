@@ -34,6 +34,9 @@ export const COLLAB_LOCAL_UPDATE_SEND_INTERVAL_MS = 56;
  */
 export const COLLAB_LOCAL_UPDATE_BATCH_MAX_BYTES = 256 * 1024;
 
+/** 退避・seed で受け取る文書のバイト上限。 */
+export const COLLAB_MAX_DOC_BYTES = 2 * 1024 * 1024;
+
 /** 終了 API が受け付ける Yjs update の上限。Worker の COLLAB_MAX_MESSAGE_BYTES と揃える。 */
 export const COLLAB_MAX_END_UPDATE_BYTES = (2 * 1024 + 512) * 1024;
 

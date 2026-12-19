@@ -11,6 +11,7 @@ import {
   COLLAB_DOC_UPDATE_LIMIT,
   COLLAB_EMPTY_ROOM_TTL_MS,
   COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS,
+  COLLAB_MAX_DOC_BYTES,
   COLLAB_MAX_END_UPDATE_BYTES,
 } from "@/domain/collab/collabRoomPolicy";
 import { COLLAB_MAX_CONNECTIONS } from "@/server/collab/collabRoomClient";
@@ -35,7 +36,8 @@ describe("collabRoomPolicy sync with collab-worker", () => {
     expect(perTab * 2 + 2 * 2).toBeLessThanOrEqual(COLLAB_AWARENESS_UPDATE_LIMIT.limit);
   });
 
-  it("終了 update のバイト上限が Worker と一致する", () => {
+  it("文書・終了 update のバイト上限が Worker と一致する", () => {
+    expect(COLLAB_MAX_DOC_BYTES).toBe(readCollabWorkerConstant("COLLAB_MAX_DOC_BYTES"));
     expect(COLLAB_MAX_END_UPDATE_BYTES).toBe(readCollabWorkerConstant("COLLAB_MAX_MESSAGE_BYTES"));
   });
 

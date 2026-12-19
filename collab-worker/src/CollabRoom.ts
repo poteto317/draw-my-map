@@ -307,11 +307,10 @@ export class CollabRoom implements DurableObject {
     if (this.connections.isDestroyed()) {
       return new Response("Gone", { status: 410 });
     }
-    const body = new Uint8Array(await request.arrayBuffer());
+    const result = await readEndUpdate(request, COLLAB_MAX_DOC_BYTES);
     if (this.connections.isDestroyed()) return new Response(null, { status: 410 });
-    if (body.byteLength === 0) {
-      return new Response("Empty", { status: 400 });
-    }
+    if (result.status !== 200) return new Response(null, { status: result.status });
+    const body = result.update;
     // 壊れた seed・使わない内容の種類の例外は捕まえない（今までどおり applySeedUpdate と同じ扱い）
     if (judgeUpdateAdmission(this.doc, this.documentBudget, body) !== "admit") {
       logSafe("seed-too-large");
