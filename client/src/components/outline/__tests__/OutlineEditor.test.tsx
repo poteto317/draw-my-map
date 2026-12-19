@@ -446,3 +446,38 @@ it("End 後に複数行の実測値が届いても末尾のフォーカスを保
     global.ResizeObserver = original;
   }
 });
+
+it("低い表示領域で長いラベルを編集すると行末の入力欄を表示し、手動スクロール後は追従しない", () => {
+  const original = global.ResizeObserver;
+  let measure: ResizeObserverCallback;
+  global.ResizeObserver = class {
+    constructor(callback: ResizeObserverCallback) { measure = callback; }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  try {
+    render(<Harness nodes={[createTestNode({ id: 1, label: "長文\n".repeat(20) })]} />);
+    const item = screen.getByRole("listitem");
+    const viewport = screen.getByRole("list").parentElement!;
+    Object.defineProperty(viewport, "clientHeight", { value: 120 });
+    fireEvent.doubleClick(within(item).getByRole("button"));
+    const input = screen.getByRole("textbox");
+    function resize(height: number) {
+      jest.spyOn(item, "getBoundingClientRect").mockReturnValue({ height } as DOMRect);
+      const entries = [viewport, item].map(target => ({
+        target, contentRect: target.getBoundingClientRect(), borderBoxSize: [], contentBoxSize: [], devicePixelContentBoxSize: [],
+      }));
+      act(() => measure(entries, {} as ResizeObserver));
+    }
+    resize(600);
+    expect(input).toHaveFocus();
+    expect(viewport.scrollTop + viewport.clientHeight).toBeGreaterThanOrEqual(600);
+    fireEvent.scroll(viewport, { target: { scrollTop: 40 } });
+    resize(700);
+    expect(viewport.scrollTop).toBe(40);
+    expect(input).toHaveFocus();
+  } finally {
+    global.ResizeObserver = original;
+  }
+});

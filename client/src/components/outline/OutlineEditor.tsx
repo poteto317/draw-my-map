@@ -1,6 +1,6 @@
 import { useOutlineWindow } from "./useOutlineWindow";
 import type { TaskProgress } from "@/domain/nodes/nodeTaskProgress";
-import { memo, useLayoutEffect, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useLayoutEffect, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
 import type { Node } from "@/types/node";
 import type { OutlineRows } from "@/domain/outline/outlineRows";
 import { resolveLabelTextPresentation } from "@/domain/nodes/labelTextStyle";
@@ -119,8 +119,12 @@ export function OutlineEditor({
     }
   });
 
+  const focusDraft = useEffectEvent((id: number) => {
+    reveal(id);
+    textareaRef.current?.focus();
+  });
   useEffect(() => {
-    if (draftNodeId !== undefined) textareaRef.current?.focus();
+    if (draftNodeId !== undefined) focusDraft(draftNodeId);
   }, [draftNodeId, documentRevision]);
 
   useEffect(() => {
