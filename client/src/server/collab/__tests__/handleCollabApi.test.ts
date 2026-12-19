@@ -1006,6 +1006,7 @@ describe("Collab API 契約", () => {
       sessionId: "id-1",
       userId: OWNER!.userId,
       linkId: null,
+      jti: expect.any(String),
       exp: Math.floor(nowMs / 1000) + COLLAB_TICKET_TTL_SECONDS,
     });
 
@@ -1026,6 +1027,7 @@ describe("Collab API 契約", () => {
       sessionId: "id-1",
       userId: EDITOR!.userId,
       linkId: "link-1",
+      jti: expect.any(String),
       exp: Math.floor(nowMs / 1000) + COLLAB_TICKET_TTL_SECONDS,
     });
 

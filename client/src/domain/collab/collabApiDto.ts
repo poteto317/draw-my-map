@@ -30,6 +30,7 @@ export type CollabSessionGetValue = {
 };
 
 export type CollabTicketClaims = {
+  jti: string;
   sessionId: string;
   userId: string;
   linkId: string | null;

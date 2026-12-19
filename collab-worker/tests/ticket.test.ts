@@ -13,6 +13,7 @@ describe("collab-worker ticket", () => {
       60,
     );
     expect(await verifyCollabTicket(ticket, secret, nowMs)).toEqual({
+      jti: expect.any(String),
       sessionId: "s1",
       userId: "u1",
       linkId: null,
@@ -66,20 +67,21 @@ describe("チケットの入力検証", () => {
   it.each([
     null,
     0,
+    { jti: "bad", sessionId: "map", userId: "editor", linkId: null, exp: futureExp },
     { sessionId: 0, userId: "editor", linkId: null, exp: futureExp },
     { sessionId: "map", userId: 0, linkId: null, exp: futureExp },
     { sessionId: "map", userId: "editor", linkId: null, exp: String(futureExp) },
     { sessionId: "", userId: "editor", linkId: null, exp: futureExp },
     { sessionId: "map", userId: "", linkId: null, exp: futureExp },
   ])("正しく署名された不正なクレーム %j を拒否する", async (claims) => {
-    const payload = btoa(JSON.stringify(claims)).replace(/=+$/, "");
+    const payload = btoa(JSON.stringify(claims && typeof claims === "object" ? { jti: crypto.randomUUID(), ...claims } : claims)).replace(/=+$/, "");
     await expect(verifyCollabTicket(await signPayload(payload), secret, now)).resolves.toBeNull();
   });
 
   it("有効期限の 1ms 前は受理し、期限ちょうどで拒否する", async () => {
     const claims = { sessionId: "map", userId: "editor", linkId: null, exp: now / 1000 + 1 };
     const ticket = await issueCollabTicket(claims, secret, now);
-    await expect(verifyCollabTicket(ticket, secret, now + 999)).resolves.toEqual(claims);
+    await expect(verifyCollabTicket(ticket, secret, now + 999)).resolves.toMatchObject(claims);
     await expect(verifyCollabTicket(ticket, secret, now + 1000)).resolves.toBeNull();
   });
 });
@@ -120,6 +122,7 @@ describe("秘密の最小長（チケット検証）", () => {
     const enoughTicket = await issueCollabTicket(claims, enough, now);
     expect(await verifyCollabTicket(shortTicket, short, now)).toBeNull();
     expect(await verifyCollabTicket(enoughTicket, enough, now)).toEqual({
+      jti: expect.any(String),
       ...claims,
       exp: Math.floor(now / 1000) + 60,
     });

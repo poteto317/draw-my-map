@@ -1,6 +1,9 @@
 import { isUsableSecret } from "./secret.js";
 
+export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 export type CollabTicketClaims = {
+  jti: string;
   sessionId: string;
   userId: string;
   linkId: string | null;
@@ -88,6 +91,7 @@ export async function verifyCollabTicket(
     return null;
   }
   const claims = parsed as CollabTicketClaims;
+  if (typeof claims.jti !== "string" || !UUID_V4.test(claims.jti)) return null;
   if (claims.linkId !== null && (typeof claims.linkId !== "string" || !claims.linkId.trim())) return null;
   if (claims.sessionId.length === 0 || claims.userId.length === 0) return null;
   if (claims.exp <= Math.floor(nowMs / 1000)) return null;
@@ -96,7 +100,7 @@ export async function verifyCollabTicket(
 
 /** テスト用発行（Worker 本番では Next が発行する） */
 export async function issueCollabTicket(
-  claims: Omit<CollabTicketClaims, "exp"> & { exp?: number },
+  claims: Omit<CollabTicketClaims, "exp" | "jti"> & { exp?: number },
   secret: string,
   nowMs: number = Date.now(),
   ttlSeconds: number = 60,
@@ -106,6 +110,7 @@ export async function issueCollabTicket(
     userId: claims.userId,
     linkId: claims.linkId,
     exp: claims.exp ?? Math.floor(nowMs / 1000) + ttlSeconds,
+    jti: crypto.randomUUID(),
   };
   const payloadB64 = toBase64Url(new TextEncoder().encode(JSON.stringify(full)));
   const sig = await signPayload(payloadB64, secret);
