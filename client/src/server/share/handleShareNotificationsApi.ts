@@ -79,9 +79,9 @@ async function handleNotificationRequest<T>(
     : respond(scope, outcome);
 }
 
-function isStringArray(value: unknown): value is string[] {
+function isMarkReadIds(value: unknown): value is string[] {
   return (
-    Array.isArray(value) && value.every((item) => typeof item === "string")
+    Array.isArray(value) && value.length <= 50 && value.every((item) => typeof item === "string")
   );
 }
 
@@ -168,7 +168,7 @@ export function handleMarkShareNotificationsRead(
       if (!body.ok) return body.response;
       let ids: readonly string[] | undefined;
       if ("ids" in body.record) {
-        if (!isStringArray(body.record.ids)) {
+        if (!isMarkReadIds(body.record.ids)) {
           return INVALID_REQUEST;
         }
         ids = body.record.ids;

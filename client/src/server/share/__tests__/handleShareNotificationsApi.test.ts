@@ -588,6 +588,24 @@ describe("通知 API: POST notifications/read", () => {
     expect(emptyJson.value.unreadCount).toBe(0);
   });
 
+  it("重複を含む ids は51件なら更新せず400、50件なら既読にする", async () => {
+    const f = await setup();
+    await seedNotification(f, {
+      id: "mine",
+      sharedMapId: f.mapA.sharedMapId,
+      recipientUserId: ALICE_ID,
+    });
+    const mark = (count: number) => handleMarkShareNotificationsRead(
+      jsonRequest("POST", { ids: Array(count).fill("mine") }),
+      tokenScope(f.mapA.commentToken),
+      f.deps(AS_ALICE),
+    );
+    expect((await mark(51)).status).toBe(400);
+    await expect(f.notificationStore.countUnread(f.mapA.sharedMapId, ALICE_ID)).resolves.toBe(1);
+    expect((await mark(50)).status).toBe(200);
+    await expect(f.notificationStore.countUnread(f.mapA.sharedMapId, ALICE_ID)).resolves.toBe(0);
+  });
+
   it("範囲外・他受信者・他マップの ids は無視する", async () => {
     const f = await setup();
     await seedNotification(f, {
