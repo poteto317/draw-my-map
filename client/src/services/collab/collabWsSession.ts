@@ -14,7 +14,7 @@ export type CollabWsTransportHandlers = {
 
 /** ブラウザ WebSocket を差し替え可能にする（Jest 用） */
 export type CollabWsTransport = {
-  connect(url: string, handlers: CollabWsTransportHandlers): void;
+  connect(url: string, handlers: CollabWsTransportHandlers, ticket: string): void;
   send(data: Uint8Array): void;
   close(): void;
 };
@@ -58,9 +58,7 @@ function encodeTicketMessage(ticket: string): Uint8Array {
  */
 export function createCollabWsSession(options: CollabWsSessionOptions): CollabWsSession {
   let state: CollabConnectionState = "closed";
-  let intentionalClose = false;
-  let ticketSent = false;
-  let ticketAccepted = false;
+  let generation = 0;
   /** 一度でも受理済みなら再接続中の一時失敗は reconnecting に戻す（初回 auth 失敗のみ error） */
   let everAccepted = false;
   let ticket = options.ticket;
@@ -79,19 +77,22 @@ export function createCollabWsSession(options: CollabWsSessionOptions): CollabWs
       if (typeof nextTicket === "string" && nextTicket.length > 0) {
         ticket = nextTicket;
       }
-      intentionalClose = false;
-      ticketSent = false;
-      ticketAccepted = false;
+      const current = ++generation;
+      const connectionTicket = ticket;
+      let ticketSent = false;
+      let ticketAccepted = false;
       setState("connecting");
       options.transport.connect(options.wsUrl, {
         onOpen: () => {
+          if (current !== generation) return;
           if (!ticketSent) {
-            options.transport.send(encodeTicketMessage(ticket));
+            options.transport.send(encodeTicketMessage(connectionTicket));
             ticketSent = true;
           }
           // active は ticket 受理（最初のサーバーメッセージ）まで待つ
         },
         onMessage: (data) => {
+          if (current !== generation) return;
           if (!ticketAccepted && state === "connecting") {
             ticketAccepted = true;
             everAccepted = true;
@@ -100,10 +101,7 @@ export function createCollabWsSession(options: CollabWsSessionOptions): CollabWs
           options.onMessage?.(data);
         },
         onClose: (event) => {
-          if (intentionalClose) {
-            setState("closed");
-            return;
-          }
+          if (current !== generation) return;
           if (state === "error" || state === "closed") return;
           // サーバーが再接続しても解消しない理由で閉じた（文書の上限超過など）
           if (event && isTerminalCollabCloseCode(event.code)) {
@@ -119,17 +117,18 @@ export function createCollabWsSession(options: CollabWsSessionOptions): CollabWs
           setState("reconnecting");
         },
         onError: () => {
-          if (everAccepted && !intentionalClose) {
+          if (current !== generation) return;
+          if (everAccepted) {
             setState("reconnecting");
             return;
           }
           setState("error");
         },
-      });
+      }, connectionTicket);
     },
 
     disconnect() {
-      intentionalClose = true;
+      generation++;
       options.transport.close();
       setState("closed");
     },

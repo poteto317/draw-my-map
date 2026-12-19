@@ -5,9 +5,16 @@ export function createBrowserCollabWsTransport(): CollabWsTransport {
   let socket: WebSocket | null = null;
 
   return {
-    connect(url, handlers) {
+    connect(url, handlers, ticket) {
       socket?.close();
-      socket = new WebSocket(url);
+      socket = null;
+      try {
+        socket = new WebSocket(url, ["dmm-v1", `ticket.${ticket}`]);
+      } catch {
+        // ブラウザの例外には候補の文字列が含まれることがある。
+        handlers.onError("ws-error");
+        return;
+      }
       socket.binaryType = "arraybuffer";
       socket.addEventListener("open", () => handlers.onOpen());
       socket.addEventListener("message", (event) => {
