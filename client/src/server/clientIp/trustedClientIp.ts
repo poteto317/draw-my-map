@@ -41,13 +41,31 @@ export function readTrustedClientIpConfig(
   return hops === null ? NONE : { kind: "forwarded-for", hops };
 }
 
-/** IP の形でなければ unknown。IPv6 は小文字にそろえるだけ（IPv4 射影アドレスも IPv4 に直さない） */
-function toClientIp(value: string | undefined): string {
-  const trimmed = value?.trim() ?? "";
-  return isIP(trimmed) === 0 ? UNKNOWN_CLIENT_IP : trimmed.toLowerCase();
+/** 検証済み IPv6 を URL で正規化し、埋め込み IPv4 も含めて 8 語に展開する。 */
+function ipv6RateKey(ip: string): string {
+  const address = ip.split("%")[0];
+  const canonical = new URL(`http://[${address}]/`).hostname.slice(1, -1);
+  const [head, tail] = canonical.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const words = [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right];
+  if (words.slice(0, 6).join(":") === "0:0:0:0:0:ffff") {
+    return words.slice(6).flatMap((word) => {
+      const n = Number.parseInt(word, 16);
+      return [n >> 8, n & 255];
+    }).join(".");
+  }
+  return words.slice(0, 4).join(":") + "::/64";
 }
 
-/** config で許したヘッダーだけを読む。取れなければ UNKNOWN_CLIENT_IP */
+function toClientIp(value: string | undefined): string {
+  const trimmed = value?.trim() ?? "";
+  const family = isIP(trimmed);
+  if (!family) return UNKNOWN_CLIENT_IP;
+  return family === 6 ? ipv6RateKey(trimmed) : trimmed;
+}
+
+/** 許可したヘッダーからレート制限キー（IPv4、IPv6 /64、unknown）を返す。 */
 export function clientIpFromRequest(
   request: Request,
   config: TrustedClientIpConfig,

@@ -81,8 +81,12 @@ describe("clientIpFromRequest", () => {
     ["cf: 角かっこ付きは unknown", CF, [["cf-connecting-ip", "[2001:db8::1]"]], UNKNOWN_CLIENT_IP],
     ["cf: カンマの列は unknown", CF, [["cf-connecting-ip", "203.0.113.1, 203.0.113.2"]], UNKNOWN_CLIENT_IP],
     ["xff hops 1: 選んだ項目が空なら unknown", XFF_1, [["x-forwarded-for", "203.0.113.1,"]], UNKNOWN_CLIENT_IP],
-    ["cf: IPv6 は小文字にそろえる", CF, [["cf-connecting-ip", "2001:DB8::1"]], "2001:db8::1"],
-    ["cf: IPv4 射影アドレスは IPv4 に直さない", CF, [["cf-connecting-ip", "::FFFF:203.0.113.1"]], "::ffff:203.0.113.1"],
+    ["cf: 2001:DB8::1 を集計する", CF, [["cf-connecting-ip", "2001:DB8::1"]], "2001:db8:0:0::/64"],
+    ["cf: 2001:0db8:0:0:1:0:0:1 を集計する", CF, [["cf-connecting-ip", "2001:0db8:0:0:1:0:0:1"]], "2001:db8:0:0::/64"],
+    ["cf: fe80::1%en0 を集計する", CF, [["cf-connecting-ip", "fe80::1%en0"]], "fe80:0:0:0::/64"],
+    ["cf: ::FFFF:203.0.113.1 を集計する", CF, [["cf-connecting-ip", "::FFFF:203.0.113.1"]], "203.0.113.1"],
+    ["cf: ::ffff:cb00:7101 を集計する", CF, [["cf-connecting-ip", "::ffff:cb00:7101"]], "203.0.113.1"],
+    ["cf: ::203.0.113.1 を集計する", CF, [["cf-connecting-ip", "::203.0.113.1"]], "0:0:0:0::/64"],
   ])("%s", (_name, config, headers, expected) => {
     expect(clientIpFromRequest(requestWith(headers), config)).toBe(expected);
   });

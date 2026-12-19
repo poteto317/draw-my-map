@@ -567,6 +567,23 @@ describe("コメント API: 判定順", () => {
     ]);
   });
 
+  it("別ユーザーでも同じ IPv6 /64 はコメント枠を共有し、別 /64 は独立する", async () => {
+    const f = await setup();
+    const commentWriteRateLimiter = createShareRateLimiter({ limit: 1, windowMs: 60_000 });
+    const post = (actor: Actor, ip: string) => handleCreateCommentThread(
+      new Request(URL_BASE, {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": ip },
+        body: JSON.stringify({ nodeId: 1, body: "x" }),
+      }),
+      tokenScope(f.mapA.commentToken),
+      f.deps(actor, { commentWriteRateLimiter, trustedClientIp: TRUST_CF }),
+    );
+    expect((await post(AS_ALICE, "2001:db8::1")).status).toBe(200);
+    expect((await post(AS_BOB, "2001:DB8::2")).status).toBe(429);
+    expect((await post(AS_OWNER, "2001:db8:0:1::2")).status).toBe(200);
+  });
+
   it("書込みの IP キーは、設定 cf-connecting-ip なら x-forwarded-for を付けても cf-connecting-ip の値のまま", async () => {
     const f = await setup();
     const writeLimiter = recordingLimiter();
