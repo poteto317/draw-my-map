@@ -7,7 +7,7 @@ const env = { CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_API_TOKEN: "token" };
 function post(body: unknown, raw = false): Request {
   return new Request("http://localhost/api/illustrations", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { host: "localhost:3000", "Content-Type": "application/json" },
     body: raw ? (body as string) : JSON.stringify(body),
   });
 }
@@ -28,6 +28,48 @@ function deps(
 }
 
 describe("handleIllustrationRequest", () => {
+  it.each([
+    ["host", null],
+    ["origin", "http://localhost:4000"],
+    ["origin", "http://other.test:3000"],
+    ["content-type", "text/plain"],
+    ["sec-fetch-site", "cross-site"],
+    ["sec-fetch-site", "same-site"],
+    ["host", "other.test"],
+  ] as const)("%s が %s なら本文を読む前に拒否する", async (name, value) => {
+    const request = post({ label: "目標" });
+    if (value === null) request.headers.delete(name);
+    else request.headers.set(name, value);
+    if (name === "host" && value) request.headers.set("origin", "http://other.test");
+    const { deps: d } = deps();
+    const response = await handleIllustrationRequest(request, {
+      ...d,
+      env: { ...env, AI_ASSIST_ALLOWED_HOSTS: "other.test", STT_ALLOWED_HOSTS: "other.test" },
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "forbidden" });
+    expect(request.bodyUsed).toBe(false);
+    expect(d.createTranslator).not.toHaveBeenCalled();
+    expect(d.createGenerator).not.toHaveBeenCalled();
+  });
+
+  it.each(["localhost", "127.0.0.1", "[::1]", "art.test"])(
+    "許可した %s からの同一オリジンの charset 付き JSON を受け付ける",
+    async (host) => {
+      const request = post({ label: "Goal" });
+      request.headers.set("host", host + ":3000");
+      request.headers.set("origin", "http://" + host + ":3000");
+      request.headers.set("sec-fetch-site", "same-origin");
+      request.headers.set("content-type", "application/json; charset=utf-8");
+      const response = await handleIllustrationRequest(request, {
+        ...deps().deps,
+        env: { ...env, ILLUSTRATION_ALLOWED_HOSTS: "example.test, ART.test" },
+      });
+      expect(response.status).toBe(200);
+    },
+  );
+
   it("正常なラベルで画像を返し、プロンプトにラベルを含める", async () => {
     const { deps: d, generate } = deps();
 
