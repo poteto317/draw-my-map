@@ -31,7 +31,7 @@ export function createBrowserCollabWsTransport(): CollabWsTransport {
       socket.addEventListener("error", () => handlers.onError("ws-error"));
     },
     send(data) {
-      socket?.send(data);
+      socket?.send(data as Uint8Array<ArrayBuffer>);
     },
     close() {
       socket?.close();
