@@ -113,7 +113,10 @@ function createRoom(options: Partial<CollabEnv> = {}, data = new Map<string, unk
     setAlarm: jest.fn<(deadline: number) => Promise<void>>().mockResolvedValue(),
     deleteAlarm: jest.fn<() => Promise<void>>().mockResolvedValue(),
     put: jest.fn<(key: string, update: Uint8Array) => Promise<void>>()
-      .mockImplementation(async (key, value) => { data.set(key, value); }),
+      .mockImplementation(async (key, value) => {
+        if (typeof key === "string") data.set(key, value);
+        else for (const [k, v] of Object.entries(key)) data.set(k, v);
+      }),
   };
   const room = new CollabRoom({ storage } as unknown as DurableObjectState, {
     COLLAB_ROOM: {} as DurableObjectNamespace,
@@ -513,11 +516,11 @@ describe("CollabRoom の alarm", () => {
       const editor = await open();
       await editor.authenticate("editor");
       await admin("seed", "POST", makeUpdate("Archived"));
+      editor.dispatchEvent(new Event("error"));
       storage.put.mockClear();
       if (outcome === "local-failure") {
         storage.put.mockRejectedValueOnce(new Error("storage down"));
       }
-      editor.dispatchEvent(new Event("error"));
       jest.setSystemTime(NOW + COLLAB_RECONNECT_GRACE_MS);
       await room.alarm();
       expect(console.log).toHaveBeenCalledWith("participant-drop-misconfigured");
@@ -2075,27 +2078,54 @@ it.each(["pending", "lost"])("TTL 退避が未確認なら文書を保持し、�
   expect((await admin("destroy-if-unchanged", "POST", saved)).status).toBe(204);
 });
 
-it("保存後の再起動では空の文書を公開せず、保存済みの内容だけで終了できる", async () => {
+it("分割保存した seed と編集を再生成後に復元し、最新の書き出しだけで終了する", async () => {
   const data = new Map<string, unknown>();
   const live = createRoom({}, data);
-  await live.admin("seed", "POST", makeUpdate("saved"));
-  expect((await createRoom({}, data).admin("export")).status).toBe(503);
-  const saved = new Uint8Array(await (await live.admin("export")).arrayBuffer());
+  const seed = makeUpdate("s".repeat(180_000));
+  expect((await live.admin("seed", "POST", seed)).status).toBe(204);
+  const editor = await live.open();
+  await editor.authenticate("u");
+  const doc = new Y.Doc();
+  Y.applyUpdate(doc, seed);
+  doc.getMap("map").set("changed", true);
+  editor.message(encodeSyncUpdate(Y.encodeStateAsUpdate(doc)));
+  doc.destroy();
   const restart = createRoom({}, data);
-  expect((await restart.admin("export")).status).toBe(503);
-  expect((await restart.request("/collab/map", { headers: { Upgrade: "websocket" } })).status).toBe(503);
-  expect((await restart.admin("destroy-if-unchanged", "POST", makeUpdate("wrong"))).status).toBe(412);
+  const exported = await restart.admin("export");
+  expect(exported.status).toBe(200);
+  const saved = new Uint8Array(await exported.arrayBuffer());
+  const restored = new Y.Doc();
+  Y.applyUpdate(restored, saved);
+  expect(restored.getMap("map").get("changed")).toBe(true);
+  expect(restored.getMap("map").get("name")).toHaveLength(180_000);
+  restored.destroy();
+  for (const value of data.values()) {
+    if (value instanceof Uint8Array) expect(value.length).toBeLessThan(128 * 1024);
+  }
+  await (await restart.open()).authenticate("u");
+  expect((await restart.admin("destroy-if-unchanged", "POST", seed)).status).toBe(409);
   expect((await restart.admin("destroy-if-unchanged", "POST", saved)).status).toBe(204);
 });
 
-it("保存後に編集して再起動した場合は古い成果物で終了せず再保存指示も出さない", async () => {
+it("再生成後の alarm も元の空室期限とセッション ID で退避する", async () => {
   const data = new Map<string, unknown>();
   const live = createRoom({}, data);
   await live.admin("seed", "POST", makeUpdate("saved"));
-  const saved = new Uint8Array(await (await live.admin("export")).arrayBuffer());
   const editor = await live.open();
   await editor.authenticate("u");
-  editor.message(encodeSyncUpdate(makeUpdate("changed")));
-  const restart = createRoom({}, data);
-  expect((await restart.admin("destroy-if-unchanged", "POST", saved)).status).toBe(412);
+  editor.dispatchEvent(new Event("close"));
+  const post = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+  jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
+  await createRoom({ ARTIFACT_EVACUATE_URL: EVACUATE_URL }, data).room.alarm();
+  expect(post).toHaveBeenCalledWith(EVACUATE_URL, expect.objectContaining({
+    headers: expect.objectContaining({ "x-collab-session-id": "map" }),
+  }));
+  expect(readName(post.mock.calls[0][1]!.body as Uint8Array)).toBe("saved");
+});
+
+it("旧形式の印しかない場合は空文書を公開しない", async () => {
+  const restart = createRoom({}, new Map([["snapshot", new Uint8Array()]]));
+  expect((await restart.admin("export")).status).toBe(503);
+  expect((await restart.request("/collab/map", { headers: { Upgrade: "websocket" } })).status).toBe(503);
+  expect((await restart.admin("destroy-if-unchanged", "POST", makeUpdate("wrong"))).status).toBe(412);
 });

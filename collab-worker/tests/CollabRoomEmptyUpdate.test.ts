@@ -62,7 +62,8 @@ it("空室 TTL 到達時、0 バイトの成果物を退避せずルームを破
   await room.alarm();
 
   expect(fetchMock).not.toHaveBeenCalled();
-  expect(storage.put).not.toHaveBeenCalled();
+  expect(storage.put).toHaveBeenCalledTimes(1);
+  expect(storage.put).toHaveBeenCalledWith("ended", new Uint8Array());
   await expect(room.fetch(new Request("https://worker.example.test/collab/map", {
     headers: { Upgrade: "websocket" },
   }))).resolves.toMatchObject({ status: 410 });
