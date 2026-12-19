@@ -11,7 +11,10 @@ import type { Node } from "@/types/node";
  * 直すものが無ければ渡した配列をそのまま返す。直したノードだけ新しいオブジェクトにし、配列の順序は変えない。
  * id の重複は扱わない（Y.Map のキーで一意。重複は呼び出し側が id-collision として扱う）。
  */
-export function repairMapDocumentGraph(nodes: readonly Node[]): readonly Node[] {
+export function repairMapDocumentGraph(
+  nodes: readonly Node[],
+  detachedCache?: WeakMap<Node, Node>,
+): readonly Node[] {
   const parentById = new Map<number, number | null>();
   for (const current of nodes) parentById.set(current.id, current.parentId);
 
@@ -41,9 +44,15 @@ export function repairMapDocumentGraph(nodes: readonly Node[]): readonly Node[] 
   }
 
   if (detached.size === 0) return nodes;
-  return nodes.map((current) =>
-    detached.has(current.id) ? { ...current, parentId: null } : current,
-  );
+  return nodes.map((current) => {
+    if (!detached.has(current.id)) return current;
+    // 同じ正規化済みノードを再び切り離す場合だけ、前の修復結果を返す。
+    const cached = detachedCache?.get(current);
+    if (cached) return cached;
+    const root = { ...current, parentId: null };
+    detachedCache?.set(current, root);
+    return root;
+  });
 }
 
 function sameParents(left: readonly Node[], right: readonly Node[]): boolean {

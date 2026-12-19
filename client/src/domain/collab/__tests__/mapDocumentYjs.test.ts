@@ -1,7 +1,9 @@
+import * as normalization from "@/domain/persistence/mapDocumentNode";
 import * as Y from "yjs";
 import { createMapDocument } from "@/domain/persistence/mapDocumentEncoder";
 import {
   applyMapDocumentToYDoc,
+  createMapDocumentProjection,
   initialNextId,
   mapDocumentToYDoc,
   yDocToMapDocument,
@@ -11,6 +13,11 @@ import { createTestNode } from "@/testing/createTestNode";
 import { readCollabWorkerConstant } from "@/testing/readCollabWorkerConstant";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 import type { Node } from "@/types/node";
+
+jest.mock("@/domain/persistence/mapDocumentNode", () => ({
+  __esModule: true,
+  ...jest.requireActual("@/domain/persistence/mapDocumentNode"),
+}));
 
 function node(
   id: number,
@@ -931,4 +938,37 @@ describe("補わないもの", () => {
 
     expect(yDocToMapDocument(doc)).toEqual({ ok: false, reason });
   });
+});
+
+it("差分投影では変更分だけを正規化し、親の消失と復元、不正値の解消を反映する", () => {
+  const { a } = seededPair([node(1, null), node(2, 1), node(3, null)]);
+  const projection = createMapDocumentProjection(a);
+  const nodes = a.getMap<Y.Map<unknown>>("nodes");
+  const read = () => {
+    const result = projection.read();
+    if (!result.ok) throw new Error(result.reason);
+    return result.value.nodes;
+  };
+  const initial = read();
+  const spy = jest.spyOn(normalization, "normalizeMapDocumentNode");
+  try {
+    nodes.get("1")!.set("label", "更新");
+    expect(read()[1]).toBe(initial[1]);
+    expect(spy).toHaveBeenCalledTimes(1);
+    nodes.get("1")!.set("label", 0);
+    expect(projection.read().ok).toBe(false);
+    expect(projection.read().ok).toBe(false);
+    nodes.delete("1");
+    const detached = read()[0];
+    expect(detached?.parentId).toBeNull();
+    nodes.get("3")!.set("label", "別の更新");
+    expect(read()[0]).toBe(detached);
+    nodes.set("1", new Y.Map<unknown>(Object.entries(node(1, null))));
+    const restored = read().find(n => n.id === 2);
+    expect(restored).not.toBe(detached);
+    expect(restored?.parentId).toBe(1);
+  } finally {
+    spy.mockRestore();
+    projection.dispose();
+  }
 });
