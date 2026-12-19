@@ -1199,6 +1199,45 @@ describe("Collab API 契約", () => {
     expect(rejoined.status).toBe(200);
   });
 
+  it("evacuate は申告・実測の超過時に保存せず、2 MiB まで受け取る", async () => {
+    const store = createMemoryCollabStore();
+    const room = createMemoryRoom();
+    const d = deps({ store, room });
+    await handleCreateCollabSession(
+      jsonRequest("http://localhost/api/collab/sessions", "POST", {
+        localMapId: "local-1",
+        documentJson: validDocumentJson(),
+      }),
+      d,
+    );
+    const put = jest.spyOn(store, "putArtifact");
+    const limit = 2 * 1024 * 1024;
+    const snapshot = room.seeded.get("id-1")!;
+    const send = (size: number, length?: number) => {
+      const body = new Uint8Array(size);
+      body.set(snapshot);
+      return handleCollabEvacuate(
+        new Request("http://localhost/api/collab/evacuate", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer svc-secret",
+            "x-collab-session-id": "id-1",
+            ...(length === undefined ? {} : { "content-length": String(length) }),
+          },
+          body,
+        }),
+        { ...d, serviceSecret: "svc-secret" },
+      );
+    };
+    expect((await send(snapshot.length, limit + 1)).status).toBe(413);
+    expect((await send(limit + 1)).status).toBe(413);
+    expect((await send(limit + 1, 1)).status).toBe(413);
+    expect(put).not.toHaveBeenCalled();
+    expect((await store.getSession("id-1"))?.status).toBe("active");
+    expect((await send(limit, limit)).status).toBe(200);
+    expect(put).toHaveBeenCalledTimes(1);
+  });
+
   it("evacuate ingest は artifact 保存と ended 更新、空 body は拒否", async () => {
     const store = createMemoryCollabStore();
     const room = createMemoryRoom();

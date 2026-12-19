@@ -1164,6 +1164,31 @@ describe("CollabRoom の文書の上限", () => {
     expect(console.log).not.toHaveBeenCalledWith("ws-message-rejected reason=document-too-large");
   });
 
+  it("seed は申告・実測の超過時に反映せず、文書上限まで受け取る", async () => {
+    const { request, admin, storage } = createRoom();
+    const update = makeUpdate("Seed");
+    const send = (size: number, length?: number) => {
+      const body = new Uint8Array(size);
+      body.set(update);
+      return request("/rooms/map/seed", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${SERVICE_SECRET}`,
+          ...(length === undefined ? {} : { "content-length": String(length) }),
+        },
+        body,
+      });
+    };
+    const limit = COLLAB_MAX_DOC_BYTES;
+    expect((await send(update.length, limit + 1)).status).toBe(413);
+    expect((await send(limit + 1)).status).toBe(413);
+    expect((await send(limit + 1, 1)).status).toBe(413);
+    expect(storage.put).not.toHaveBeenCalled();
+    expect(await exportBytes(admin)).toEqual(Y.encodeStateAsUpdate(new Y.Doc()));
+    expect((await send(limit, limit)).status).toBe(204);
+    expect(readName(await exportBytes(admin))).toBe("Seed");
+  });
+
   it("seed の body が上限を超えると適用せずに 413 を返す", async () => {
     const { admin } = createRoom();
 

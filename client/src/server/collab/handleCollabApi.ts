@@ -1,4 +1,4 @@
-import { COLLAB_MAX_END_UPDATE_BYTES } from "@/domain/collab/collabRoomPolicy";
+import { COLLAB_MAX_DOC_BYTES, COLLAB_MAX_END_UPDATE_BYTES } from "@/domain/collab/collabRoomPolicy";
 import { isRecord } from "@/domain/shared/unknownRecord";
 import { requireOwner, type ShareSession } from "@/domain/share/shareSession";
 import {
@@ -205,8 +205,10 @@ export async function handleCollabEvacuate(
     return collabResultResponse({ ok: false, reason: "unauthenticated" });
   }
   const sessionId = request.headers.get("x-collab-session-id") ?? "";
-  const body = new Uint8Array(await request.arrayBuffer());
-  const result = await resolveService(deps).ingestEvacuate(sessionId, body);
+  const body = await readShareBytesWithinLimit(request, COLLAB_MAX_DOC_BYTES);
+  if (body.kind === "too-large") return collabResultResponse({ ok: false, reason: "too-large" });
+  if (body.kind === "error") return collabResultResponse({ ok: false, reason: "invalid-request" });
+  const result = await resolveService(deps).ingestEvacuate(sessionId, body.bytes);
   return collabResultResponse(result);
 }
 
