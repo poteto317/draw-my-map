@@ -1268,6 +1268,15 @@ export function resolveLearnLabelDisplay(
 
 Phase 38（候補096・097・098・メール配信 #89・ミュート #90）。Phase 37 の共有 API（`/api/share/*`）の上に、ノードコメントとアプリ内通知の Route Handlers を足します。機能仕様は `features.md` の 40 章、設計は `docs/superpowers/specs/2026-11-27-phase38-comments-design.md`（§8）と `docs/superpowers/specs/2026-11-30-phase38-notifications-mentions-design.md`（§5）・`docs/superpowers/specs/2026-12-01-phase38-notification-email-design.md`・`docs/superpowers/specs/2026-12-01-phase38-notification-mute-design.md`、D1 の準備は `docs/setup/share-setup.md` の 4.1・4.1a・4.1b（`share_user_emails`）・4.1c（`share_notification_prefs`・#90）・4.2 節です。メール配信（#89）用の `EMAIL_*` 以外に新しい環境変数はありません。
 
+### 共有・共同編集の変更系 API に共通する検査（#133）
+
+`/api/share` と `/api/collab` 配下の変更操作26件（コメント、通知、トークン経路を含む）は、認証やレート制限に先立ち `checkMutationRequest` で次の順に検査します。GET とサービス秘密で認証する内部 API（`evacuate`、`drop-participant`）は対象外です。
+
+1. **送信元（403）**　`Origin` があればアプリの `URL.origin`（スキーム・ホスト・ポート）との完全一致を求めます。空、`null`、パス付き、複数値などの不一致は本文を読まずに拒否します。`Origin` がない場合に限り `Sec-Fetch-Site: same-origin` を受け付けます。両方ない場合も拒否します。
+2. **本文形式（415）**　`Content-Type` は `application/json`（`charset` などのパラメーター可）、共同編集の `end-with-update` だけは `application/octet-stream` に限定します。空の本文でも指定が不正なら拒否します。省略できるのは本文がないか実際に 0 バイトの場合だけです。`Content-Length` だけでは判断しません。
+
+どちらの拒否も `{"ok":false,"reason":"invalid-request"}` に `Cache-Control: private, no-store` と `Referrer-Policy: no-referrer` を付けます。通過後も各操作の必須入力・JSON 構文の検証（400）とサイズ制限は有効です。[送信元の設定と手動実行](../setup/share-setup.md#変更操作の送信元と本文形式)も参照してください。
+
 ### 22.1 既存の共有 API の変更
 
 | メソッド | パス | 変更 |
@@ -1303,7 +1312,7 @@ Phase 38（候補096・097・098・メール配信 #89・ミュート #90）。P
 - 本文の検証: JSON オブジェクトで、許すキーは作成が `nodeId`・`body`、返信が `body` だけ。余計なキー（`authorName`・`displayName` などの表示名系を含む）は 400 `invalid-request`。表示名はサーバーがセッションから設定する。
 - `nodeId` は数値型の安全な正整数だけ（文字列の数字・0・小数は `invalid-request`）。`body` は文字列で、`normalizeShareCommentBody` を通らなければ 400 `invalid-comment`。
 - スレッド作成は現行の公開スナップショット（`loadCurrentShareDocument`）を読み、`nodes` に `nodeId` が無ければ 400 `invalid-node`。ラベルのスナップショットはここで読んだ `node.label` から作る（クライアントの値は使わない）。所有者経路で未公開なら 400 `not-published`。
-- 本文を持つ書込み（作成・返信）は `Content-Type` が `application/json`（`;` 以降と大文字小文字は無視）でなければ `invalid-request`。解決・再開・DELETE は本文を読まず、`Content-Type` も検査しない。
+- 共通検査通過後のハンドラーでは、作成・返信時に `Content-Type` が `application/json` であることを再確認する（パラメーターと大文字小文字は無視）。解決・再開・DELETE ではハンドラーは本文を読まず、`Content-Type` の再確認も行わない。
 - `threadId` / `commentId` が空なら 404。形式の検査はせず、`shared_map_id` で絞った検索の結果で決める（別のマップのスレッド ID は 404）。
 
 ### 22.3 応答の型（`domain/share/shareComment.ts`）
@@ -1374,7 +1383,7 @@ export type ShareCommentDeleteValue = {
 1. 経路のレート制限（429）
 2. `ShareCommentService.resolveAccess`（404 → 401。一覧は `requireActor: false`、書込みは `true`）
 3. 書込みだけ: 書込みのレート制限（429）
-4. 本文を持つ書込みだけ: `Content-Type`（400）→ 本文サイズ（413）→ JSON・キー・値（400）
+4. 本文を持つ書込みだけ: 共通検査後の `Content-Type` 再確認（400）→ 本文サイズ（413）→ JSON・キー・値（400）
 5. 操作（対象の存在・能力の 404、409、502）
 
 view リンクや未ログインの書込みは 2 で止まるので、書込みの枠を消費しません。
@@ -1383,7 +1392,8 @@ view リンクや未ログインの書込みは 2 で止まるので、書込み
 
 | reason | HTTP | 主な場面 | 画面の文言（`shareCommentOperationFailureMessage`） |
 |---|---|---|---|
-| `invalid-request` | 400 | キー・型・`Content-Type` の違反 | 「コメントの操作に失敗しました。」 |
+| `invalid-request` | 400 | キー・型の違反、作成・返信で本文と `Content-Type` がともにない場合 | 「コメントの操作に失敗しました。」 |
+| `invalid-request` | 403 / 415 | 送信元 / 本文形式の違反 | 「コメントの操作に失敗しました。」 |
 | `invalid-comment` | 400 | 本文が空・長すぎ | 「コメントは 1〜2,000 文字で入力してください。」 |
 | `invalid-node` | 400 | 公開スナップショットに無いノード | 「公開中のマップにこのノードがありません。共有を更新してから投稿してください。」 |
 | `not-published` | 400 | 所有者経路で未公開 | 「コメントの操作に失敗しました。」 |
