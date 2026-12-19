@@ -1,7 +1,7 @@
 import type { CreateShareValue, ShareLinkIssued } from "@/domain/share/shareLink";
 import type { ShareLinkPermission } from "@/domain/share/shareLinkPermission";
 import type { ShareListItem } from "@/domain/share/shareLocalMetaProjection";
-import type { ShareResult } from "@/domain/share/shareResult";
+import type { DeleteShareValue, ShareResult } from "@/domain/share/shareResult";
 
 /** API client 側の別名（正本は domain ShareListItem） */
 export type ShareListItemClient = ShareListItem;
@@ -30,6 +30,8 @@ export async function parseShareResult<T>(response: Response): Promise<ShareResu
   }
   return {
     ok: false,
+    ...(result.reason === "invalid-document" && Number.isSafeInteger(result.omittedNodeCount) && (result.omittedNodeCount ?? 0) > 0
+      ? { omittedNodeCount: result.omittedNodeCount } : {}),
     reason: typeof result.reason === "string" ? result.reason : "unknown",
   };
 }
@@ -51,7 +53,7 @@ export type ShareApiClient = {
   ) => Promise<ShareResult<ShareLinkIssued>>;
   revokeLink: (linkId: string) => Promise<ShareResult<void>>;
   reissueLink: (linkId: string) => Promise<ShareResult<ShareLinkIssued>>;
-  deleteShare: (sharedMapId: string) => Promise<ShareResult<void>>;
+  deleteShare: (sharedMapId: string) => Promise<ShareResult<DeleteShareValue>>;
   /** permission はサーバーの生値（planShareViewLoad で parse する） */
   viewByToken: (
     token: string,
@@ -115,7 +117,7 @@ export function createShareApiClient(fetchImpl?: FetchLike): ShareApiClient {
       const response = await doFetch(`/api/share/maps/${encodeURIComponent(sharedMapId)}`, {
         method: "DELETE",
       });
-      return parseShareResult<void>(response);
+      return parseShareResult<DeleteShareValue>(response);
     },
     async viewByToken(token) {
       try {
