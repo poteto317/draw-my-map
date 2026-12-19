@@ -369,13 +369,39 @@ export class CollabRoom implements DurableObject {
     });
   }
 
-  private handleWebsocket(sessionId: string, request: Request): Response {
+  private consumeTicket(jti: string, exp: number): Promise<boolean> {
+    return this.state.storage.transaction(async txn => {
+      const now = Math.floor(Date.now() / 1000);
+      const used = await txn.list<number>({ prefix: "used:" });
+      const expired = [...used].filter(([, exp]) => exp <= now).map(([key]) => key);
+      for (let i = 0; i < expired.length; i += 128) {
+        await txn.delete(expired.slice(i, i + 128));
+      }
+      const key = `used:${jti}`;
+      if (exp <= now || used.has(key)) return false;
+      await txn.put(key, exp);
+      return true;
+    });
+  }
+
+  private async handleWebsocket(sessionId: string, request: Request): Promise<Response> {
     if (this.connections.isDestroyed()) {
       return new Response("Gone", { status: 410 });
     }
 
     const expectedTicket = handshakeTicket(request);
     if (!expectedTicket) return new Response(null, { status: 401 });
+    const claims = await verifyCollabTicket(expectedTicket, this.env.TICKET_SECRET);
+    if (!claims || claims.sessionId !== sessionId) return new Response(null, { status: 401 });
+    try {
+      const consumed = await this.consumeTicket(claims.jti, claims.exp);
+      if (!consumed || claims.exp <= Math.floor(Date.now() / 1000)) {
+        return new Response(null, { status: 401 });
+      }
+    } catch {
+      return new Response(null, { status: 503 });
+    }
+    if (this.connections.isDestroyed()) return new Response("Gone", { status: 410 });
     let pending = 0;
     for (const socket of this.sockets.values()) {
       if (!socket.authed && ++pending >= 8) return new Response(null, { status: 429 });
