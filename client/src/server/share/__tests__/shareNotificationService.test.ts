@@ -128,6 +128,7 @@ function createNotificationService(args: {
     nowIso: args.nowIso ?? (() => "2026-11-30T12:00:00.000Z"),
     emailDirectory: args.emailDirectory,
     emailSender: args.emailSender,
+    reserveEmail: async () => true,
     prefsStore: args.prefsStore,
   });
 }
@@ -1225,11 +1226,53 @@ describe("ShareNotificationService prefs ゲート", () => {
     ]);
   });
 
+  it.each([
+    ["未注入", undefined],
+    ["障害", async (): Promise<boolean> => { throw new Error("storage-error"); }],
+    ["超過", async (): Promise<boolean> => false],
+  ] as const)("予約%sでもアプリ内通知は残す", async (_, reserveEmail) => {
+    const fx = await setupReplyWithEmail();
+    const service = createShareNotificationService({ ...fx, emailSender: fx.sender, reserveEmail });
+    await service.notifyForResolve({
+      sharedMapId: fx.sharedMapId, threadId: fx.threadId,
+      actorUserId: CAROL_ID, actorName: "Carol", didTransition: true,
+    });
+    expect(fx.notificationStore.rows).toHaveLength(2);
+    expect(fx.sender.calls).toEqual([]);
+  });
+
+  it("異なるユーザー、マップ、通知種別でも同じ宛先の枠を共有する", async () => {
+    const fx = await setupReplyWithEmail();
+    const second = createMemoryShareCommentStore();
+    await seedReplyRecipients(second);
+    for (const comment of second.comments) {
+      fx.commentStore.comments.push({ ...comment, sharedMapId: "m2", threadId: "t2" });
+    }
+    let remaining = 3;
+    const reserveEmail = jest.fn(async () => remaining-- > 0);
+    const service = createShareNotificationService({
+      ...fx, emailSender: fx.sender, reserveEmail,
+      emailDirectory: { getEmail: async () => "shared@example.com" },
+    });
+    const actor = { actorUserId: CAROL_ID, actorName: "Carol", didTransition: true };
+    await service.notifyForResolve({ ...actor, sharedMapId: "m1", threadId: "t1" });
+    await service.notifyForReopen({ ...actor, sharedMapId: "m2", threadId: "t2" });
+    expect(reserveEmail.mock.calls).toEqual(Array(4).fill(["shared@example.com"]));
+    expect(fx.notificationStore.rows).toHaveLength(4);
+    expect(fx.sender.calls.map(({ text }) => text)).toEqual([
+      "解決\nアプリで確認", "解決\nアプリで確認", "再開\nアプリで確認",
+    ]);
+  });
+
   it("email_enabled=0 → INSERT あり・send 無し", async () => {
     const fx = await setupReplyWithEmail();
     await seedPrefs(fx.prefsStore, ALICE_ID, { emailEnabled: false });
     await seedPrefs(fx.prefsStore, BOB_ID, { emailEnabled: false });
-    const service = createNotificationService({
+    let id = 0;
+    const reserveEmail = jest.fn(async () => true);
+    const service = createShareNotificationService({
+      reserveEmail,
+      createId: () => `n-${++id}`,
       commentStore: fx.commentStore,
       notificationStore: fx.notificationStore,
       emailDirectory: fx.emailDirectory,
@@ -1252,6 +1295,7 @@ describe("ShareNotificationService prefs ゲート", () => {
     });
     expect(fx.notificationStore.rows).toHaveLength(2);
     expect(fx.sender.calls).toEqual([]);
+    expect(reserveEmail).not.toHaveBeenCalled();
   });
 
   it("INSERT 後・send 前に prefs を再取得し、muted／kind off なら send しない", async () => {
@@ -1466,6 +1510,7 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
           commentStore,
           notificationStore: nStore,
           emailSender: options.emailSender,
+          reserveEmail: async () => true,
           emailDirectory: {
             getEmail: async (id) => id === ALICE_ID ? "alice@example.com" : null,
           },

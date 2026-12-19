@@ -1,3 +1,4 @@
+import { createEmailReservation } from "@/server/share/emailLimit";
 import { createCloudflareCollabStore } from "@/server/collab/collabStore";
 import { readCollabEnvConfig } from "@/server/collab/collabConfig";
 import { createUnimplementedCollabRoomClient } from "@/server/collab/collabRoomClient";
@@ -72,6 +73,7 @@ export function createShareNotificationServiceFromApiDeps(
     createId: deps.createId,
     emailDirectory: emailStore,
     emailSender: deps.emailSender,
+    reserveEmail: createEmailReservation(deps.d1),
     // フル型（get+upsert）。ゲートは getPrefs のみ。無ければゲート no-op
     prefsStore: deps.prefsStore,
   });
