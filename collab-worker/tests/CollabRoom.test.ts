@@ -137,9 +137,14 @@ function createRoom(options: Partial<CollabEnv> = {}, data = new Map<string, unk
     });
   }
 
-  async function open() {
-    const response = await request("/collab/map", { headers: { Upgrade: "websocket" } });
+  async function open(userId = "editor", opts: NonNullable<Parameters<TestSocket["authenticate"]>[1]> & { ticket?: string } = {}) {
+    const ticket = opts.ticket ?? await issueCollabTicket(
+      { sessionId: opts.sessionId ?? "map", userId, linkId: opts.linkId ?? null },
+      opts.secret ?? TICKET_SECRET,
+    );
+    const response = await request("/collab/map", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": `dmm-v1, ticket.${ticket}` } });
     expect(response.status).toBe(101);
+    expect(response.headers.get("Sec-WebSocket-Protocol")).toBe("dmm-v1");
     expect(response.webSocket).toBeInstanceOf(TestSocket);
     const server = sockets.at(-1)!;
     expect(server.accept).toHaveBeenCalledTimes(1);
@@ -236,7 +241,7 @@ describe("CollabRoom の管理リクエスト", () => {
       const seed = Y.encodeStateAsUpdate(owner);
       await admin("seed", "POST", seed);
       Y.applyUpdate(participant, seed);
-      const socket = await open();
+      const socket = await open("participant");
       await socket.authenticate("participant");
       participant.getMap("map").set("participant-edit", "already sent");
       const participantUpdate = Y.encodeStateAsUpdate(participant);
@@ -281,7 +286,7 @@ describe("CollabRoom の管理リクエスト", () => {
 
   it("手動破棄で接続を閉じて seed/export/再接続を拒否する", async () => {
     const { admin, open, request, storage } = createRoom();
-    const editor = await open();
+    const editor = await open("editor", { binary: true });
     await editor.authenticate("editor", { binary: true });
     const broken = await open();
     broken.close.mockImplementationOnce(() => { throw new Error("close failed"); });
@@ -301,7 +306,7 @@ describe("CollabRoom の管理リクエスト", () => {
 
   it("既に開いていたソケットの認証を破棄後に拒否する", async () => {
     const { admin, open } = createRoom();
-    const pending = await open();
+    const pending = await open("late");
     await admin("destroy", "POST");
     await pending.authenticate("late");
     expect(pending.close).toHaveBeenLastCalledWith(4410, "room-gone");
@@ -319,7 +324,7 @@ describe("CollabRoom の WebSocket", () => {
     expect(invalid.close).toHaveBeenCalledWith(4401, "unauthorized");
     invalid.dispatchEvent(new Event("error"));
 
-    const wrongSession = await open();
+    const wrongSession = await open("editor", { sessionId: "other" });
     await wrongSession.authenticate("editor", { sessionId: "other" });
     expect(wrongSession.close).toHaveBeenCalledWith(4401, "unauthorized");
     expect(wrongSession.send).not.toHaveBeenCalled();
@@ -330,7 +335,7 @@ describe("CollabRoom の WebSocket", () => {
       await issueCollabTicket({ ...claims, exp: 1 }, TICKET_SECRET),
     ];
     for (const ticket of rejectedTickets) {
-      const socket = await open();
+      const socket = await open("", { ticket });
       const rejected = new Promise<void>((resolve) => {
         socket.close.mockImplementationOnce(() => resolve());
       });
@@ -348,11 +353,11 @@ describe("CollabRoom の WebSocket", () => {
     const { open, admin } = createRoom();
     const active = [];
     for (let index = 0; index < COLLAB_MAX_CONNECTIONS; index++) {
-      const socket = await open();
+      const socket = await open(`editor-${index}`);
       await socket.authenticate(`editor-${index}`);
       active.push(socket);
     }
-    const extra = await open();
+    const extra = await open("extra");
     await extra.authenticate("extra");
     expect(extra.close).toHaveBeenCalledWith(4429, "too-many-connections");
     const pending = await open();
@@ -368,10 +373,10 @@ describe("CollabRoom の WebSocket", () => {
 
   it("文書と awareness を配信し、未認証ソケットと seed を配信対象から外す", async () => {
     const { open, admin } = createRoom();
-    const sender = await open();
-    const receiver = await open();
+    const sender = await open("sender");
+    const receiver = await open("receiver");
     const pending = await open();
-    const broken = await open();
+    const broken = await open("broken", { failSend: true });
     await sender.authenticate("sender");
     await broken.authenticate("broken", { failSend: true });
     await receiver.authenticate("receiver");
@@ -426,8 +431,8 @@ describe("CollabRoom の WebSocket", () => {
 
   it("ユーザー単位の更新制限を適用し、窓が過ぎると再開する", async () => {
     const { open } = createRoom();
-    const sender = await open();
-    const receiver = await open();
+    const sender = await open("sender");
+    const receiver = await open("receiver");
     await sender.authenticate("sender");
     await receiver.authenticate("receiver");
     sender.send.mockClear();
@@ -475,9 +480,9 @@ describe("CollabRoom の alarm", () => {
   it.each([true, false])("再接続猶予を消化し、脱落通知を一度だけ送る（成功=%s）", async (ok) => {
     const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: ok ? 204 : 500 }));
     const { room, open, admin, storage } = createRoom({ PARTICIPANT_DROP_URL: DROP_URL });
-    const owner = await open();
+    const owner = await open("owner");
     await owner.authenticate("owner");
-    const editor = await open();
+    const editor = await open("editor");
     await editor.authenticate("editor");
     owner.dispatchEvent(new Event("close"));
     expect(storage.setAlarm).toHaveBeenLastCalledWith(NOW + COLLAB_RECONNECT_GRACE_MS);
@@ -513,7 +518,7 @@ describe("CollabRoom の alarm", () => {
       const { room, open, admin, storage } = createRoom({
         ARTIFACT_EVACUATE_URL: local ? undefined : EVACUATE_URL,
       });
-      const editor = await open();
+      const editor = await open("editor");
       await editor.authenticate("editor");
       await admin("seed", "POST", makeUpdate("Archived"));
       editor.dispatchEvent(new Event("error"));
@@ -593,7 +598,7 @@ describe("CollabRoom の alarm", () => {
     const { room, open, storage } = createRoom();
     storage.deleteAlarm.mockRejectedValueOnce(new Error("delete failed"));
     storage.setAlarm.mockRejectedValueOnce(new Error("set failed"));
-    const socket = await open();
+    const socket = await open("editor");
     await socket.authenticate("editor");
     expect(storage.deleteAlarm).toHaveBeenCalledTimes(1);
     socket.dispatchEvent(new Event("close"));
@@ -635,7 +640,7 @@ describe("CollabRoom の秘密が使えないとき", () => {
     // 空白だけの秘密は同じ値で署名したチケットでも通さない（他は別の秘密で署名）
     const signingSecret = secret === "   " ? secret : "other-secret";
     const ticket = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, signingSecret);
-    const socket = await open();
+    const socket = await open("", { ticket });
     const rejected = new Promise<void>((resolve) => {
       socket.close.mockImplementationOnce(() => resolve());
     });
@@ -650,9 +655,9 @@ describe("CollabRoom の秘密が使えないとき", () => {
   it.each(unusableSecrets)("SERVICE_SECRET=%p では参加者削除を送らない", async (secret) => {
     const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
     const { room, open } = createRoom({ PARTICIPANT_DROP_URL: DROP_URL, SERVICE_SECRET: secret });
-    const owner = await open();
+    const owner = await open("owner");
     await owner.authenticate("owner");
-    const editor = await open();
+    const editor = await open("editor");
     await editor.authenticate("editor");
     owner.dispatchEvent(new Event("close"));
 
@@ -770,7 +775,7 @@ describe("CollabRoom の秘密が短いとき（最小長 32 文字）", () => {
 
   it("TICKET_SECRET が 31 文字なら同じ値で署名したチケットでも 4401（32 文字なら認証できる）", async () => {
     const short = createRoom({ TICKET_SECRET: SHORT });
-    const shortSocket = await short.open();
+    const shortSocket = await short.open("editor", { secret: SHORT });
     jest.mocked(console.log).mockClear();
     await shortSocket.authenticate("editor", { secret: SHORT });
     expect(shortSocket.close).toHaveBeenCalledWith(4401, "unauthorized");
@@ -781,7 +786,7 @@ describe("CollabRoom の秘密が短いとき（最小長 32 文字）", () => {
     expectNoSecretInLogs(SHORT);
 
     const enough = createRoom({ TICKET_SECRET: ENOUGH });
-    const enoughSocket = await enough.open();
+    const enoughSocket = await enough.open("editor", { secret: ENOUGH });
     await enoughSocket.authenticate("editor", { secret: ENOUGH });
     expect(enoughSocket.close).not.toHaveBeenCalled();
     expect(enoughSocket.send).toHaveBeenCalled();
@@ -793,9 +798,9 @@ describe("CollabRoom の秘密が短いとき（最小長 32 文字）", () => {
   ])("SERVICE_SECRET=%p のとき参加者削除の送信は行われる=%s", async (secret, sent) => {
     const fetchMock = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
     const { room, open } = createRoom({ PARTICIPANT_DROP_URL: DROP_URL, SERVICE_SECRET: secret });
-    const owner = await open();
+    const owner = await open("owner");
     await owner.authenticate("owner");
-    const editor = await open();
+    const editor = await open("editor");
     await editor.authenticate("editor");
     owner.dispatchEvent(new Event("close"));
 
@@ -939,8 +944,8 @@ function readSize(update: Uint8Array, name: string): number {
 }
 
 /** 開いて userId で認証した接続（認証時の送信は消しておく） */
-async function openAs(open: () => Promise<TestSocket>, userId: string): Promise<TestSocket> {
-  const socket = await open();
+async function openAs(open: (userId: string) => Promise<TestSocket>, userId: string): Promise<TestSocket> {
+  const socket = await open(userId);
   await socket.authenticate(userId);
   socket.send.mockClear();
   return socket;
@@ -1224,7 +1229,7 @@ describe("CollabRoom の 1 通の上限", () => {
 
   it("文字列のメッセージは length で先に拒否し、UTF-8 の byte 数でも拒否する", async () => {
     const { open } = createRoom();
-    const ascii = await open();
+    const ascii = await open("ascii");
     await ascii.authenticate("ascii");
     const encode = jest.spyOn(TextEncoder.prototype, "encode");
 
@@ -1235,7 +1240,7 @@ describe("CollabRoom の 1 通の上限", () => {
     encode.mockRestore();
     jest.mocked(console.log).mockClear();
 
-    const multibyte = await open();
+    const multibyte = await open("multibyte");
     await multibyte.authenticate("multibyte");
     const text = "あ".repeat(Math.floor(COLLAB_MAX_MESSAGE_BYTES / 3) + 1);
     expect(text.length).toBeLessThanOrEqual(COLLAB_MAX_MESSAGE_BYTES);
@@ -1304,7 +1309,7 @@ describe("CollabRoom の 1 通の上限", () => {
     const { open, admin } = createRoom();
     const ticket = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, TICKET_SECRET);
     const paused = pauseNextTicketVerification();
-    const socket = await open();
+    const socket = await open("", { ticket });
 
     socket.message(`ticket:${ticket}`);
     await paused.signed;
@@ -1357,7 +1362,7 @@ describe("CollabRoom の 1 通の上限", () => {
     const first = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, TICKET_SECRET);
     const second = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, TICKET_SECRET);
     const paused = pauseNextTicketVerification();
-    const socket = await open();
+    const socket = await open("", { ticket: first });
     const secondAuthed = new Promise<void>((resolve) => {
       socket.send.mockImplementationOnce(() => resolve());
     });
@@ -2018,21 +2023,21 @@ describe("client が step1 を送って受け取ってから書く契約", () =>
 it("同一ユーザーの対象リンクだけを停止し、認証中と再生成後も旧券を拒否する", async () => {
   const data = new Map<string, unknown>();
   const { open, admin, request } = createRoom({}, data);
-  const owner = await open();
-  const old = await open();
-  const other = await open();
+  const owner = await open("u");
+  const old = await open("u", { linkId: "old" });
+  const other = await open("u", { linkId: "other" });
   await owner.authenticate("u");
   await old.authenticate("u", { linkId: "old" });
   await other.authenticate("u", { linkId: "other" });
   expect((await request("/rooms/map/revoke-link", { method: "POST" })).status).toBe(401);
   expect((await admin("revoke-link", "POST", new Uint8Array([32]))).status).toBe(400);
-  const pending = await open();
+  const pending = await open("u", { linkId: "old" });
   const auth = pending.authenticate("u", { linkId: "old" });
   for (let i = 0; i < 2; i++) {
     expect((await admin("revoke-link", "POST", new TextEncoder().encode("old"))).status).toBe(204);
   }
   await auth;
-  const retry = await createRoom({}, data).open();
+  const retry = await createRoom({}, data).open("u", { linkId: "old" });
   await retry.authenticate("u", { linkId: "old" });
   for (const socket of [old, pending, retry]) expect(socket.close).toHaveBeenCalledWith(4403, "link-revoked");
   old.message(encodeSyncUpdate(makeUpdate("ignored")));
@@ -2047,7 +2052,7 @@ it("同一ユーザーの対象リンクだけを停止し、認証中と再生�
 it("保存後の変更時は切断せず、一致時だけ終了して再生成後も再試行できる", async () => {
   const data = new Map<string, unknown>();
   const { open, admin } = createRoom({}, data);
-  const owner = await open();
+  const owner = await open("u");
   await owner.authenticate("u");
   const snapshot = async () => new Uint8Array(await (await admin("export")).arrayBuffer());
   const before = await snapshot();
@@ -2067,7 +2072,7 @@ it.each(["pending", "lost"])("TTL 退避が未確認なら文書を保持し、�
   if (status === "lost") fetchMock.mockRejectedValue(new Error("response lost"));
   else fetchMock.mockResolvedValue(new Response(null, { status: 409 }));
   const { room, admin, open } = createRoom({ ARTIFACT_EVACUATE_URL: EVACUATE_URL });
-  const editor = await open();
+  const editor = await open("editor");
   await editor.authenticate("editor");
   const saved = makeUpdate("saved");
   await admin("seed", "POST", saved);
@@ -2083,7 +2088,7 @@ it("分割保存した seed と編集を再生成後に復元し、最新の書�
   const live = createRoom({}, data);
   const seed = makeUpdate("s".repeat(180_000));
   expect((await live.admin("seed", "POST", seed)).status).toBe(204);
-  const editor = await live.open();
+  const editor = await live.open("u");
   await editor.authenticate("u");
   const doc = new Y.Doc();
   Y.applyUpdate(doc, seed);
@@ -2102,7 +2107,7 @@ it("分割保存した seed と編集を再生成後に復元し、最新の書�
   for (const value of data.values()) {
     if (value instanceof Uint8Array) expect(value.length).toBeLessThan(128 * 1024);
   }
-  await (await restart.open()).authenticate("u");
+  await (await restart.open("u")).authenticate("u");
   expect((await restart.admin("destroy-if-unchanged", "POST", seed)).status).toBe(409);
   expect((await restart.admin("destroy-if-unchanged", "POST", saved)).status).toBe(204);
 });
@@ -2111,7 +2116,7 @@ it("再生成後の alarm も元の空室期限とセッション ID で退避�
   const data = new Map<string, unknown>();
   const live = createRoom({}, data);
   await live.admin("seed", "POST", makeUpdate("saved"));
-  const editor = await live.open();
+  const editor = await live.open("u");
   await editor.authenticate("u");
   editor.dispatchEvent(new Event("close"));
   const post = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
@@ -2128,4 +2133,36 @@ it("旧形式の印しかない場合は空文書を公開しない", async () =
   expect((await restart.admin("export")).status).toBe(503);
   expect((await restart.request("/collab/map", { headers: { Upgrade: "websocket" } })).status).toBe(503);
   expect((await restart.admin("destroy-if-unchanged", "POST", makeUpdate("wrong"))).status).toBe(412);
+});
+
+it("別の有効なチケットへの差し替えを拒否する", async () => {
+  const socket = await createRoom().open("one");
+  await socket.authenticate("two");
+  expect(socket.close).toHaveBeenCalledWith(4401, "unauthorized");
+  expect(socket.send).not.toHaveBeenCalled();
+});
+
+it("認証待ち8本まで許し、認証・切断・期限切れで枠を一度だけ戻す", async () => {
+  const { open, request } = createRoom();
+  const pending = [];
+  for (let i = 0; i < 8; i++) pending.push(await open());
+  async function full() {
+    const count = sockets.length;
+    const response = await request("/collab/map", {
+      headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "dmm-v1, ticket.a.b" },
+    });
+    expect(response.status).toBe(429);
+    expect(sockets.length).toBe(count);
+  }
+  await full();
+  await pending[0].authenticate("editor");
+  await open();
+  await full();
+  pending[1].dispatchEvent(new Event("close"));
+  pending[1].dispatchEvent(new Event("error"));
+  await open();
+  await full();
+  jest.advanceTimersByTime(COLLAB_WS_AUTH_TIMEOUT_MS);
+  for (let i = 0; i < 8; i++) await open();
+  await full();
 });
