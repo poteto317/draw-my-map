@@ -1,3 +1,4 @@
+import type { CollabClosureDeps } from "@/server/collab/collabClosure";
 import { isRecord } from "@/domain/shared/unknownRecord";
 import type { ShareCommenter, ShareSession } from "@/domain/share/shareSession";
 import {
@@ -38,6 +39,7 @@ import type { D1Client } from "@/services/share/d1Client";
 import type { R2Client } from "@/services/share/r2Client";
 
 export type ShareApiDeps = {
+  collab?: CollabClosureDeps;
   getSession: () => Promise<ShareSession>;
   /** コメント投稿者（Google sub と名前）。表示名はクライアントから受け取らない */
   getCommenter: () => Promise<ShareCommenter | null>;
@@ -87,6 +89,7 @@ function resolveService(deps: ShareApiDeps): ShareService {
   if (deps.service) return deps.service;
   const store = deps.store ?? createCloudflareShareStore(deps.d1, deps.r2);
   return createShareService({
+    collab: deps.collab,
     store,
     commentStore: deps.commentStore ?? createCloudflareShareCommentStore(deps.d1),
     notificationStore:

@@ -7,6 +7,9 @@ import type { D1Client } from "@/services/share/d1Client";
 import type { R2Client } from "@/services/share/r2Client";
 
 export type CollabStore = {
+  listUnclosed(mapId: string): Promise<CollabSessionRow[]>;
+  blockStarts(mapId: string, ownerId: string): Promise<boolean>;
+  confirmDisconnect(id: string, key: string): Promise<boolean>;
   insertSession(row: CollabSessionRow): Promise<void>;
   getSession(id: string): Promise<CollabSessionRow | null>;
   findActiveBySharedMapId(sharedMapId: string): Promise<CollabSessionRow | null>;
@@ -46,6 +49,7 @@ type SessionRow = {
   owner_user_id: string;
   local_map_id: string;
   shared_map_id: string | null;
+  disconnect_pending: number;
   status: string;
   artifact_r2_key: string | null;
   created_at: string;
@@ -76,6 +80,7 @@ function sessionFromRow(row: SessionRow): CollabSessionRow {
     ownerUserId: row.owner_user_id,
     localMapId: row.local_map_id,
     sharedMapId: row.shared_map_id,
+    disconnectPending: row.disconnect_pending === 1,
     status: row.status,
     artifactR2Key: row.artifact_r2_key,
     createdAt: row.created_at,
@@ -94,11 +99,43 @@ function participantFromRow(row: ParticipantRow): CollabParticipantRow {
 /** D1 + R2。DDL は docs/setup で別途（Task 7） */
 export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabStore {
   return {
+    async listUnclosed(mapId) {
+      const result = await d1.exec(
+        `SELECT * FROM collab_sessions WHERE shared_map_id = ?
+         AND (status IN ('creating','active') OR disconnect_pending = 1)`,
+        [mapId],
+      );
+      return (result.results as SessionRow[]).map(sessionFromRow);
+    },
+
+    async blockStarts(mapId, ownerId) {
+      const result = await d1.exec(
+        `UPDATE shared_maps SET collab_closing = 1
+         WHERE id = ? AND owner_user_id = ?
+           AND NOT EXISTS (SELECT 1 FROM collab_sessions WHERE shared_map_id = ? AND status = 'creating')
+         RETURNING id`,
+        [mapId, ownerId, mapId],
+      );
+      return result.results.length > 0;
+    },
+
+    async confirmDisconnect(id, key) {
+      const result = await d1.exec(
+        `UPDATE collab_sessions SET disconnect_pending = 0
+         WHERE id = ? AND status = 'ended' AND artifact_r2_key = ? RETURNING id`,
+        [id, key],
+      );
+      return result.results.length > 0;
+    },
+
     async insertSession(row) {
-      await d1.exec(
+      const result = await d1.exec(
         `INSERT INTO collab_sessions
           (id, owner_user_id, local_map_id, shared_map_id, status, artifact_r2_key, created_at, ended_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE ? IS NULL OR EXISTS (SELECT 1 FROM shared_maps
+           WHERE id = ? AND owner_user_id = ? AND local_map_id = ? AND collab_closing = 0)
+         RETURNING id`,
         [
           row.id,
           row.ownerUserId,
@@ -108,13 +145,18 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
           row.artifactR2Key,
           row.createdAt,
           row.endedAt,
+          row.sharedMapId,
+          row.sharedMapId,
+          row.ownerUserId,
+          row.localMapId,
         ],
       );
+      if (!result.results.length) throw new Error("collab-start-blocked");
     },
 
     async getSession(id) {
       const result = await d1.exec(
-        `SELECT id, owner_user_id, local_map_id, shared_map_id, status, artifact_r2_key, created_at, ended_at
+        `SELECT disconnect_pending, id, owner_user_id, local_map_id, shared_map_id, status, artifact_r2_key, created_at, ended_at
          FROM collab_sessions WHERE id = ? LIMIT 1`,
         [id],
       );
@@ -124,7 +166,7 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
 
     async findActiveBySharedMapId(sharedMapId) {
       const result = await d1.exec(
-        `SELECT id, owner_user_id, local_map_id, shared_map_id, status, artifact_r2_key, created_at, ended_at
+        `SELECT disconnect_pending, id, owner_user_id, local_map_id, shared_map_id, status, artifact_r2_key, created_at, ended_at
          FROM collab_sessions
          WHERE shared_map_id = ? AND status = 'active'
          ORDER BY created_at DESC LIMIT 1`,
@@ -136,10 +178,10 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
 
     async findOpenByOwnerAndLocalMapId(ownerUserId, localMapId) {
       const result = await d1.exec(
-        `SELECT id, owner_user_id, local_map_id, shared_map_id, status, artifact_r2_key, created_at, ended_at
+        `SELECT disconnect_pending, id, owner_user_id, local_map_id, shared_map_id, status, artifact_r2_key, created_at, ended_at
          FROM collab_sessions
          WHERE owner_user_id = ? AND local_map_id = ?
-           AND status IN ('creating', 'active')
+           AND (status IN ('creating', 'active') OR disconnect_pending = 1)
          ORDER BY created_at DESC LIMIT 1`,
         [ownerUserId, localMapId],
       );
@@ -149,10 +191,10 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
 
     async findLatestEndedWithArtifact(ownerUserId, localMapId) {
       const result = await d1.exec(
-        `SELECT id, owner_user_id, local_map_id, shared_map_id, status, artifact_r2_key, created_at, ended_at
+        `SELECT disconnect_pending, id, owner_user_id, local_map_id, shared_map_id, status, artifact_r2_key, created_at, ended_at
          FROM collab_sessions
          WHERE owner_user_id = ? AND local_map_id = ? AND status = 'ended'
-           AND artifact_r2_key IS NOT NULL
+           AND disconnect_pending = 0 AND artifact_r2_key IS NOT NULL
          ORDER BY ended_at DESC LIMIT 1`,
         [ownerUserId, localMapId],
       );
@@ -195,7 +237,7 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
         ? "(status = 'active' OR (status = 'ended' AND artifact_r2_key IS NULL))"
         : "status = 'active'";
       const result = await d1.exec(
-        `UPDATE collab_sessions SET status = 'ended', ended_at = ?, artifact_r2_key = ?
+        `UPDATE collab_sessions SET status = 'ended', disconnect_pending = 1, ended_at = ?, artifact_r2_key = ?
          WHERE id = ? AND ${condition} RETURNING id`,
         [endedAt, artifactR2Key, id],
       );
@@ -204,8 +246,8 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
 
     async reopenEndedSession(id, artifactR2Key) {
       const result = await d1.exec(
-        `UPDATE collab_sessions SET status = 'active', ended_at = NULL, artifact_r2_key = NULL
-         WHERE id = ? AND status = 'ended' AND artifact_r2_key = ? RETURNING id`,
+        `UPDATE collab_sessions SET status = 'active', disconnect_pending = 0, ended_at = NULL, artifact_r2_key = NULL
+         WHERE disconnect_pending = 1 AND id = ? AND status = 'ended' AND artifact_r2_key = ? RETURNING id`,
         [id, artifactR2Key],
       );
       return result.results.length > 0;

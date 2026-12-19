@@ -25,7 +25,7 @@ import {
   processCollabRateLimiter,
 } from "@/server/collab/collabRateLimit";
 import { COLLAB_PRIVATE_NO_STORE } from "@/server/collab/collabResponses";
-import type { CollabRoomClient } from "@/server/collab/collabRoomClient";
+import { createUnimplementedCollabRoomClient, type CollabRoomClient } from "@/server/collab/collabRoomClient";
 import {
   COLLAB_TICKET_TTL_SECONDS,
   verifyCollabTicket,
@@ -85,6 +85,7 @@ function createMemoryRoom(options?: {
   let connectionCountFail = false;
   let destroyFail = options?.destroyFail ?? false;
   return {
+    ...createUnimplementedCollabRoomClient(),
     seeded,
     destroyed,
     setConnectionCount(n) {
@@ -120,6 +121,7 @@ function createMemoryRoom(options?: {
       }
       return { ok: true, value: connectionCount };
     },
+    async destroyIfUnchanged(sessionId) { return this.destroy(sessionId); },
     async destroy(sessionId) {
       if (destroyFail) {
         return { ok: false, reason: "destroy-failed" };
@@ -1080,7 +1082,7 @@ describe("Collab API 契約", () => {
     });
   });
 
-  it("destroy 失敗時は end 全体が失敗し status は active に戻る", async () => {
+  it("destroy 失敗時は end 全体が失敗し 切断確認まで TTL を拒む", async () => {
     const room = createMemoryRoom({ destroyFail: true });
     const store = createMemoryCollabStore();
     const d = deps({ store, room });
@@ -1104,7 +1106,12 @@ describe("Collab API 契約", () => {
     expect(ended.status).toBe(502);
     expect(await ended.json()).toEqual({ ok: false, reason: "destroy-failed" });
     expect(room.destroyed.has("id-1")).toBe(false);
-    expect((await store.getSession("id-1"))?.status).toBe("active");
+    expect((await store.getSession("id-1"))?.disconnectPending).toBe(true);
+    const ttl = await handleCollabEvacuate(new Request("http://localhost/", {
+      method: "POST", headers: { Authorization: "Bearer secret", "x-collab-session-id": "id-1" },
+      body: "changed",
+    }), { ...d, serviceSecret: "secret" });
+    expect(ttl.status).toBe(409);
 
     // destroy 成功に切り替えれば end を再試行できる
     room.setDestroyFail(false);

@@ -216,6 +216,8 @@ Phase 37 には DDL の正本が無かったため、`share_links.permission` �
 - FOREIGN KEY は付けません。削除の順番はアプリが守ります。
 
 ```sql
+ALTER TABLE shared_maps ADD COLUMN collab_closing INTEGER NOT NULL DEFAULT 0;
+
 CREATE TABLE collab_sessions (
   id TEXT PRIMARY KEY,
   owner_user_id TEXT NOT NULL,
@@ -223,6 +225,7 @@ CREATE TABLE collab_sessions (
   shared_map_id TEXT,
   status TEXT NOT NULL CHECK (status IN ('creating', 'active', 'ended', 'failed')),
   artifact_r2_key TEXT,
+  disconnect_pending INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   ended_at TEXT
 );
@@ -240,6 +243,19 @@ CREATE TABLE collab_participants (
 CREATE INDEX idx_collab_participants_session
   ON collab_participants (session_id, joined_at);
 ```
+
+#### 既存の共同編集環境の移行（#127）
+
+新規構築で上の SQL を実行済みの場合は不要です。旧環境では参加・開始・再接続を停止し、稼働中の全セッションを保存して終了します。作成中の行や未保存の編集が残っていないことを確認し、最後の旧チケット発行から有効期限（60 秒）が過ぎてから、次の SQL を一度だけ実行してください。
+
+```sql
+ALTER TABLE shared_maps ADD COLUMN collab_closing INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE collab_sessions ADD COLUMN disconnect_pending INTEGER NOT NULL DEFAULT 0;
+```
+
+Worker、Next の順で更新し、両方の更新後に利用を再開します。共同編集を導入していない環境では移行不要です。
+
+共有解除を開始すると `collab_closing = 1` となり、新規開始を止めます。途中で失敗した場合もこの制限を保持するため、所有者が同じ共有解除を再実行してください。`disconnect_pending = 1` は保存済みで切断未確認です。成果物や行を手動で削除せず、通常終了なら同じセッションの終了、共有解除なら共有解除を再試行してください。
 
 ### 4.4 Phase 39: Durable Object（`collab-worker/`）と鍵の共有
 
@@ -314,7 +330,7 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 4. **食い違いの間に起きること**。
    - チケット: Next が発行した参加チケットを Worker が拒否し、新しい接続・再接続が 4401 で閉じる（チケットの有効期限は 60 秒）。すでに認証済みの接続には影響しない。両側が揃った後は、クライアントの再接続で回復する。
    - 管理 API: Next → Worker の seed・export・connections・destroy が 401 で失敗する（共同編集の開始・終了が失敗する）。Worker → Next の参加者削除も 401 で失敗する。
-   - **TTL 退避は、食い違いの間は編集が失われる**。Worker の `SERVICE_SECRET` が使える（32 文字以上）ときは、Worker が Next へ送る。Next は、Bearer が食い違えば 401 を、Next 側の `CF_COLLAB_SERVICE_SECRET` が使えない（未設定・32 文字未満）ときは 503 を返す。どちらの失敗でも、Worker は `evacuate-failed` をログに出すだけで、何も保存せず、再試行もせずにルームを破棄する。退避は、最後の接続が閉じてから 5 分後に、操作と関係なく自動で動く。
+   - **TTL 退避は、秘密が食い違う間は完了しません。** 最後の切断から 5 分後に Worker が Next に退避を依頼します。Bearer が一致しなければ 401、Next の鍵が未設定・32 文字未満なら 503 となります。退避できなかった Worker はルームを保持し、60 秒後に再試行します。Next は保存後に Worker へ比較付き切断を依頼し、その確認後に退避成功を返します。退避再送時は切断を再確認し、未確認のままなら 409 を返します。所有者が同じセッションの終了または共有解除で切断を再確認してください。
    - 緩和: 管理 API の秘密は参加者がいない時間帯に更新し、食い違いの時間を最短にする。参加者がいないことを確実に保証する手段は無い（事前の周知、利用の少ない時間帯、`wrangler tail` での接続の確認）。
 5. **新しいコードのデプロイは、両側が 32 文字以上になってから**行う。(a) 両側の秘密を更新して反映、(b) 共同編集が動くことを確認（セッションの作成・参加・退避）、(c) Worker を `npm run deploy`、Next をホスティング先の手順でデプロイ、(d) もう一度確認。先に新しいコードを出すと、短い秘密のままの側で共同編集が止まる。Worker が短い `SERVICE_SECRET` のまま新しいコードになると、TTL 退避は Durable Object の storage にしか保存されず（取り出す API は無い）、編集が失われる。
 6. **確認**。Worker の WebSocket が 4401 になっていない、Next の `/api/collab/*` が 503 になっていない、Worker のログに `service-secret-too-short`・`ticket-secret-too-short` が出ていない。Next のログに `collab-secret-too-short <変数名>` が出ていない。これらが確認できたら、運用者が下書きの Pull Request を解除してマージし、かんばんのカードの完了を判断する。

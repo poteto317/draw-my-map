@@ -52,3 +52,19 @@ export function recompactYjsUpdate(update: Uint8Array): ShareResult<Uint8Array> 
   if (!documentJson.ok) return documentJson;
   return encodeDocumentJson(documentJson.value);
 }
+
+/** 送信された差分が、既に保存済みの Yjs 状態にすべて含まれているか確認する。 */
+export function includesYjsUpdate(snapshot: Uint8Array, update: Uint8Array): boolean {
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc, snapshot);
+    const before = Y.encodeStateAsUpdate(doc);
+    Y.applyUpdate(doc, update);
+    const after = Y.encodeStateAsUpdate(doc);
+    return before.length === after.length && before.every((byte, i) => byte === after[i]);
+  } catch {
+    return false;
+  } finally {
+    doc.destroy();
+  }
+}

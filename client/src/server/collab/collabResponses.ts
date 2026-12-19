@@ -10,6 +10,7 @@ const STATUS_BY_REASON: Readonly<Record<string, number>> = {
   "id-collision": 400,
   "encode-error": 400,
   "decode-error": 502,
+  "disconnect-pending": 409,
   "already-exists": 409,
   "too-large": 413,
   "rate-limited": 429,

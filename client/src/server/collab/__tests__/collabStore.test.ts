@@ -13,7 +13,7 @@ const row = {
 };
 const session: CollabSessionRow = {
   id: "session", ownerUserId: "owner", localMapId: "local", sharedMapId: "shared",
-  status: "ended", artifactR2Key: "artifact", createdAt, endedAt,
+  disconnectPending: false, status: "ended", artifactR2Key: "artifact", createdAt, endedAt,
 };
 
 function setup() {
@@ -30,18 +30,19 @@ function setup() {
 describe("Cloudflare CollabStore", () => {
   it("セッション作成時は所有者・ローカルマップ・共有先と未確定フィールドを保存する", async () => {
     const { store, exec } = setup();
+    exec.mockResolvedValueOnce({ results: [{ id: "session" }], meta: {} });
     await store.insertSession({ ...session, status: "creating", artifactR2Key: null, endedAt: null });
     expect(exec).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO collab_sessions"),
-      ["session", "owner", "local", "shared", "creating", null, createdAt, null],
+      ["session", "owner", "local", "shared", "creating", null, createdAt, null, "shared", "shared", "owner", "local"],
     );
   });
 
   it.each<[string, (store: CollabStore) => Promise<CollabSessionRow | null>, unknown[], RegExp, CollabSessionStatus]>([
     ["ID", (store) => store.getSession("session"), ["session"], /WHERE id = \? LIMIT 1/, "failed"],
     ["共有マップ", (store) => store.findActiveBySharedMapId("shared"), ["shared"], /WHERE shared_map_id = \? AND status = 'active'\s+ORDER BY created_at DESC LIMIT 1/, "active"],
-    ["所有者とローカルマップ", (store) => store.findOpenByOwnerAndLocalMapId("owner", "local"), ["owner", "local"], /WHERE owner_user_id = \? AND local_map_id = \?\s+AND status IN \('creating', 'active'\)\s+ORDER BY created_at DESC LIMIT 1/, "creating"],
-    ["終了済み成果物", (store) => store.findLatestEndedWithArtifact("owner", "local"), ["owner", "local"], /WHERE owner_user_id = \? AND local_map_id = \? AND status = 'ended'\s+AND artifact_r2_key IS NOT NULL\s+ORDER BY ended_at DESC LIMIT 1/, "ended"],
+    ["所有者とローカルマップ", (store) => store.findOpenByOwnerAndLocalMapId("owner", "local"), ["owner", "local"], /WHERE owner_user_id = \? AND local_map_id = \?\s+AND \(status IN \('creating', 'active'\) OR disconnect_pending = 1\)\s+ORDER BY created_at DESC LIMIT 1/, "creating"],
+    ["終了済み成果物", (store) => store.findLatestEndedWithArtifact("owner", "local"), ["owner", "local"], /WHERE owner_user_id = \? AND local_map_id = \? AND status = 'ended'\s+AND disconnect_pending = 0 AND artifact_r2_key IS NOT NULL\s+ORDER BY ended_at DESC LIMIT 1/, "ended"],
   ])("%s で検索し、行を変換して欠落時は null を返す", async (_name, read, params, query, status) => {
     const { store, exec } = setup();
     exec.mockResolvedValueOnce({ results: [{ ...row, status }], meta: {} });
@@ -92,7 +93,7 @@ describe("Cloudflare CollabStore", () => {
     const { store, exec } = setup();
     await expect(store.reopenEndedSession("session", "artifact")).resolves.toBe(false);
     expect(exec).toHaveBeenLastCalledWith(
-      expect.stringContaining("WHERE id = ? AND status = 'ended' AND artifact_r2_key = ? RETURNING id"),
+      expect.stringContaining("WHERE disconnect_pending = 1 AND id = ? AND status = 'ended' AND artifact_r2_key = ? RETURNING id"),
       ["session", "artifact"],
     );
   });
@@ -125,4 +126,19 @@ describe("Cloudflare CollabStore", () => {
     await expect(store.getArtifact("missing")).resolves.toBeNull();
     expect(r2.getObject.mock.calls).toEqual([["artifact"], ["missing"]]);
   });
+});
+
+it("D1 で作成中の解除と解除中の作成を排除し、未確認の終了を再取得する", async () => {
+  const { store, exec } = setup();
+  expect(await store.blockStarts("shared", "owner")).toBe(false);
+  expect(exec).toHaveBeenLastCalledWith(
+    expect.stringContaining("NOT EXISTS (SELECT 1 FROM collab_sessions WHERE shared_map_id = ? AND status = 'creating')"),
+    ["shared", "owner", "shared"],
+  );
+  await expect(store.insertSession({ ...session, status: "creating" })).rejects.toThrow("collab-start-blocked");
+  expect(exec.mock.calls[1][0]).toContain("collab_closing = 0");
+  exec.mockResolvedValueOnce({ results: [{ ...row, disconnect_pending: 1 }], meta: {} });
+  expect(await store.listUnclosed("shared")).toEqual([{ ...session, disconnectPending: true }]);
+  expect(await store.confirmDisconnect("session", "other")).toBe(false);
+  expect(exec).toHaveBeenLastCalledWith(expect.stringContaining("artifact_r2_key = ? RETURNING id"), ["session", "other"]);
 });
