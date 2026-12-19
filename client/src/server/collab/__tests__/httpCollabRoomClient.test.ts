@@ -346,6 +346,7 @@ describe("httpCollabRoomClient の fetch タイムアウト（#115）", () => {
       expect(timeouts.spy).toHaveBeenCalledTimes(2);
       expect(timeouts.spy).toHaveBeenNthCalledWith(1, COLLAB_ROOM_FETCH_TIMEOUT_MS);
       expect(timeouts.spy).toHaveBeenNthCalledWith(2, COLLAB_ROOM_FETCH_TIMEOUT_MS);
+      expect(fetchImpl.mock.calls[0]![1]?.redirect).toBe("error");
       const first = fetchImpl.mock.calls[0]![1]?.signal;
       const second = fetchImpl.mock.calls[1]![1]?.signal;
       expect(first).toBe(timeouts.controllers[0]!.signal);
@@ -432,7 +433,22 @@ it("認証付きで切断を依頼し、保存後の差異と通信障害を区�
   expect(calls[1].url).toBe("https://example.test/rooms/s/destroy-if-unchanged");
   expect(new Uint8Array(await calls[1].arrayBuffer())).toEqual(update);
   for (const call of calls) {
+    expect(call.redirect).toBe("error");
     expect(call.method).toBe("POST");
     expect(call.headers.get("Authorization")).toBe("Bearer svc");
   }
 });
+
+it.each(["ws://room.test", "http://room.test", "https://user@room.test", "invalid"])(
+  "本番で直接生成しても %s へ送らない", async (origin) => {
+    const replacement = jest.replaceProperty(process, "env", { NODE_ENV: "production" });
+    try {
+      const fetchImpl = jest.fn();
+      const room = createHttpCollabRoomClient({ origin, serviceSecret: "svc", fetchImpl });
+      await room.destroy("s");
+      expect(fetchImpl).not.toHaveBeenCalled();
+    } finally {
+      replacement.restore();
+    }
+  },
+);

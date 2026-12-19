@@ -1,3 +1,5 @@
+import { parseCollabOrigin } from "./collabOrigin";
+import { createUnimplementedCollabRoomClient } from "./collabRoomClient";
 import type {
   CollabConnectionCountResult,
   CollabRoomClient,
@@ -13,13 +15,6 @@ export type HttpCollabRoomClientOptions = {
   fetchImpl?: typeof fetch;
 };
 
-function toHttpOrigin(origin: string): string {
-  const trimmed = origin.replace(/\/$/, "");
-  if (trimmed.startsWith("wss://")) return `https://${trimmed.slice("wss://".length)}`;
-  if (trimmed.startsWith("ws://")) return `http://${trimmed.slice("ws://".length)}`;
-  return trimmed;
-}
-
 function authHeaders(serviceSecret: string): Record<string, string> {
   return { Authorization: `Bearer ${serviceSecret}` };
 }
@@ -33,7 +28,11 @@ function authHeaders(serviceSecret: string): Record<string, string> {
 export function createHttpCollabRoomClient(
   options: HttpCollabRoomClientOptions,
 ): CollabRoomClient {
-  const base = toHttpOrigin(options.origin);
+  const url = parseCollabOrigin(options.origin, process.env.NODE_ENV);
+  if (!url) return createUnimplementedCollabRoomClient();
+  if (url.protocol === "wss:") url.protocol = "https:";
+  if (url.protocol === "ws:") url.protocol = "http:";
+  const base = url.origin;
   const fetchImpl = options.fetchImpl ?? fetch;
 
   async function postControl(sessionId: string, action: string, body: string | Uint8Array) {
@@ -42,8 +41,8 @@ export function createHttpCollabRoomClient(
         method: "POST",
         headers: authHeaders(options.serviceSecret),
         body: typeof body === "string" ? body : Buffer.from(body),
-        signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
         redirect: "error",
+        signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
       });
       return response.status;
     } catch {
@@ -72,6 +71,7 @@ export function createHttpCollabRoomClient(
             "content-type": "application/octet-stream",
           },
           body: Buffer.from(yjsUpdate),
+          redirect: "error",
           signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
         });
         if (!response.ok) return { ok: false, reason: "seed-failed" };
@@ -89,6 +89,7 @@ export function createHttpCollabRoomClient(
             ? {
                 method: "GET",
                 headers: authHeaders(options.serviceSecret),
+                redirect: "error",
                 signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
               }
             : {
@@ -98,6 +99,7 @@ export function createHttpCollabRoomClient(
                   "content-type": "application/octet-stream",
                 },
                 body: Buffer.from(update),
+                redirect: "error",
                 signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
               },
         );
@@ -124,6 +126,7 @@ export function createHttpCollabRoomClient(
           {
             method: "GET",
             headers: authHeaders(options.serviceSecret),
+            redirect: "error",
             signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
           },
         );
@@ -152,6 +155,7 @@ export function createHttpCollabRoomClient(
           {
             method: "POST",
             headers: authHeaders(options.serviceSecret),
+            redirect: "error",
             signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
           },
         );
