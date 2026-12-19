@@ -19,6 +19,8 @@ Phase 39 共同編集用 Cloudflare Worker + Durable Object。
 | `ARTIFACT_EVACUATE_URL` | 任意。全員切断 TTL（5 分）後の成果物 POST 先 |
 | `PARTICIPANT_DROP_URL` | 任意。grace 脱落時の参加者削除 POST 先（`/api/collab/drop-participant`） |
 
+両 POST 先は全環境でユーザー名・パスワードを含まない HTTPS URL にする。localhost も例外なく HTTPS が必要。リダイレクトには追従しないため、最終 URL を指定する。未設定または不正な宛先には送信しない。退避先が無効なら成果物は Durable Object の storage に残り、取り出す API はない。参加者削除先が無効なら D1 への削除通知を省略し、ルームの参加枠は解放する。
+
 秘密は 32 文字以上（前後の空白を除いた長さ）にし、`openssl rand -base64 32`（44 文字）で作ることを推奨する。2 つの秘密は別の値にする。`TICKET_SECRET` または `SERVICE_SECRET` が未設定・空・空白だけ、または 32 文字未満のとき、Worker は fail-closed で動く（短い場合の応答は未設定と同じ。値と長さはログに出さない）。本番の秘密の確認・更新の手順は `docs/setup/share-setup.md` の 4.4 節「共同編集の秘密の最小長と更新手順」を見る。
 
 - 管理 API（`/rooms/...`）は 401 を返し、ログに `service-secret-missing`（未設定・空）または `service-secret-too-short`（32 文字未満）を出す。

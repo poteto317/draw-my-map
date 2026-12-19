@@ -291,6 +291,8 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
    | `ARTIFACT_EVACUATE_URL` | `https://<app>/api/collab/evacuate` | TTL 退避 POST 先。`Authorization: Bearer SERVICE_SECRET` と `x-collab-session-id`。空 body は拒否（空文書で上書きしない） |
    | `PARTICIPANT_DROP_URL` | `https://<app>/api/collab/drop-participant` | 再接続猶予（120 秒）脱落時の D1 参加者削除。`Authorization: Bearer SERVICE_SECRET` と `x-collab-session-id` / `x-collab-user-id`。クライアント `leave` に依存しない |
 
+   両 POST 先は全環境でユーザー名・パスワードを含まない HTTPS URL にする。localhost も例外なく HTTPS が必要。リダイレクトには追従しないため、最終 URL を指定する。未設定または不正な宛先には送信しない。退避先が無効なら成果物は Durable Object の storage に残り、取り出す API はない。参加者削除先が無効なら D1 への削除通知を省略し、ルームの参加枠は解放する。
+
    `CF_COLLAB_TICKET_SECRET`・`CF_SHARE_TOKEN_SECRET` が空のときに `AUTH_SECRET` を使うのは、`NODE_ENV` が `development` か `test` のとき（ローカル開発とテスト）だけ。本番では両方を必ず設定し、本番のホストで `NODE_ENV` を `development`・`test` にしない（フォールバックが効いてしまう）。未設定なら共有 API・共同編集 API は 503（`not-configured`）になる。Worker の `TICKET_SECRET` は `CF_COLLAB_TICKET_SECRET` と同一値にし、`AUTH_SECRET` と同じ値にしない。`AUTH_SECRET` へフォールバックした値にも、共同編集では 32 文字以上の最小長を課す（`NODE_ENV` で緩めない）。開発で `AUTH_SECRET` が 32 文字未満だと共同編集 API は 503 になり、Next のログに `collab-secret-too-short AUTH_SECRET` が 1 回出る。`CF_COLLAB_TICKET_SECRET` が短いまま設定されているときは `AUTH_SECRET` へは倒れず、ログの名前は `CF_COLLAB_TICKET_SECRET`。
 
    **移行の注意**（本番でフォールバックに頼っていた場合）
@@ -490,6 +492,8 @@ CREATE も `--command` で 1 文ずつ。`collab-worker/wrangler.toml` は共有
    | `CF_COLLAB_WS_ORIGIN` | 発行する `wsUrl` の origin 正本（`x-forwarded-host` は使わない）。画面の CSP（Report-Only）の `connect-src` にもこの origin を使う。ホストが IPv6 リテラルや `_` を含む場合は `connect-src` に足されず、違反が報告される（強制の CSP へ切り替えた後は接続できなくなる） |
    | `CF_COLLAB_DO_BINDING` | Durable Object バインディング名（Worker の `COLLAB_ROOM` と揃える） |
    | `CF_COLLAB_SERVICE_SECRET` | Next → collab-worker 管理 API 用。Worker の `SERVICE_SECRET` と同一。**32 文字以上**（短いと未設定と同じ。詳細は 4.4 節） |
+
+   `CF_COLLAB_WS_ORIGIN` には `wss://` または `https://` を使う。`ws://` と `http://` は `NODE_ENV` が `development`・`test` の場合か、解析後の hostname が `localhost` と完全一致する場合だけ許可する。本番や環境不明時の `127.0.0.1` は例外に含まれない。資格情報付きや解析できない URL など、不正な設定では共同編集 API が 503 を返し、共有側の切断要求も送信しない。管理 API は検証済みの origin から送信先を組み立て、リダイレクトに追従しない。
 
 6. 公開するときは、`TRUSTED_IP_HEADER`（`x-forwarded-for` にするときは必要に応じて `TRUSTED_PROXY_HOPS` も）を入れます（名前の見本は `client/.env.example`）。ローカルでは空のままでかまいません（全員が 1 つのレート制限の枠を共有します）。値は経路によって違うので、`docs/specifications/api.md` の 7.3 節の表を見て決めます。
 
