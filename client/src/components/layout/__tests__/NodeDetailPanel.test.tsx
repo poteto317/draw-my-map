@@ -100,6 +100,8 @@ function renderPanel(overrides: Partial<Props> = {}) {
     viewMode: "map",
     currentMapId: "map-a",
     maps: DEFAULT_MAPS,
+    mapLinks: { expanded: true, toggle: jest.fn() },
+    backlinks: { expanded: true, toggle: jest.fn() },
     corpus: DEFAULT_CORPUS,
     storageMode: "persistent",
     onPreviewNote: jest.fn(() => true),

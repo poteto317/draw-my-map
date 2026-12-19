@@ -4,6 +4,7 @@ import type { CommitCustomAttribute, CommitTask } from "@/hooks/useNodeTaskAttri
 import { AiAssistSection, type AiAssistSectionProps } from "@/components/layout/AiAssistSection";
 import { IllustrationPanel } from "@/components/layout/IllustrationPanel";
 import { NodeAppearanceSection } from "@/components/layout/NodeAppearanceSection";
+import type { MapLinkDisclosureState } from "./MapLinkDisclosure";
 import { NodeBacklinksSection } from "@/components/layout/NodeBacklinksSection";
 import { NodeCommentsSection } from "@/components/layout/NodeCommentsSection";
 import { NodeLinksSection } from "@/components/layout/NodeLinksSection";
@@ -63,6 +64,8 @@ type NodeDetailPanelProps = {
   viewMode: EditorViewMode;
   currentMapId: string;
   maps: readonly MapIndexEntry[];
+  mapLinks: MapLinkDisclosureState;
+  backlinks: MapLinkDisclosureState;
   corpus: CrossMapCorpus;
   storageMode: "persistent" | "protected";
   onPreviewNote: (id: number, note: string) => boolean;
@@ -120,6 +123,8 @@ export function NodeDetailPanel({
   viewMode,
   currentMapId,
   maps,
+  mapLinks,
+  backlinks,
   corpus,
   storageMode,
   onPreviewNote,
@@ -282,6 +287,7 @@ export function NodeDetailPanel({
             onRemoveSource={onRemoveSource}
           />
           <NodeMapLinksSection
+            disclosure={mapLinks}
             key={selectedNode === null ? "mapLinks:none" : `mapLinks:${selectedNode.id}`}
             selectedNode={selectedNode}
             documentRevision={documentRevision}
@@ -294,6 +300,7 @@ export function NodeDetailPanel({
             onNavigateToMapTarget={onNavigateToMapTarget}
           />
           <NodeBacklinksSection
+            disclosure={backlinks}
             selectedNodeId={selectedNode?.id ?? null}
             currentMapId={currentMapId}
             corpus={corpus}

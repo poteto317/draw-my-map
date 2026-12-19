@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { resolveNodeMapLinkDraftTargets } from "@/components/layout/nodeMapLinkDraftTargets";
+import { MapLinkDisclosure, type MapLinkDisclosureState } from "./MapLinkDisclosure";
 import type { CrossMapCorpus } from "@/domain/mapLibrary/crossMapCorpus";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import {
@@ -21,6 +22,7 @@ import {
 } from "@/domain/nodes/nodeMapLink";
 
 export type NodeMapLinksSectionProps = {
+  disclosure?: MapLinkDisclosureState;
   selectedNode: { readonly id: number; readonly mapLinks?: readonly NodeMapLink[] } | null;
   documentRevision: number;
   currentMapId: string;
@@ -150,7 +152,15 @@ function NodeMapLinkItem({
 }
 
 // 右パネルの「マップ間リンク」節。documentRevision では作り直さず、レンダー中に下書きとエラーだけをリセットしてフォーカスを守る（L-397）
-export function NodeMapLinksSection({
+export function NodeMapLinksSection({ disclosure, ...props }: NodeMapLinksSectionProps) {
+  return (
+    <MapLinkDisclosure title="マップ間リンク" state={disclosure}>
+      <NodeMapLinksSectionContent {...props} />
+    </MapLinkDisclosure>
+  );
+}
+
+function NodeMapLinksSectionContent({
   selectedNode,
   documentRevision,
   currentMapId,
@@ -161,7 +171,6 @@ export function NodeMapLinksSection({
   onRemoveMapLink,
   onNavigateToMapTarget,
 }: NodeMapLinksSectionProps) {
-  const headingId = useId();
   const mapSelectId = useId();
   const nodeSelectId = useId();
   const countId = useId();
@@ -264,10 +273,7 @@ export function NodeMapLinksSection({
   };
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 id={headingId} className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-        マップ間リンク
-      </h2>
+    <>
       {selectedNode === null ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">ノードを選択してください</p>
       ) : (
@@ -376,6 +382,6 @@ export function NodeMapLinksSection({
           </form>
         </>
       )}
-    </section>
+    </>
   );
 }

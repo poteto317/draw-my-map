@@ -1,10 +1,12 @@
 "use client";
 
-import { useId } from "react";
+import { useMemo } from "react";
+import { MapLinkDisclosure, type MapLinkDisclosureState } from "./MapLinkDisclosure";
 import type { CrossMapCorpus } from "@/domain/mapLibrary/crossMapCorpus";
 import { collectBacklinks } from "@/domain/mapLibrary/mapLinkGraph";
 
 export type NodeBacklinksSectionProps = {
+  disclosure?: MapLinkDisclosureState;
   selectedNodeId: number | null;
   currentMapId: string;
   corpus: CrossMapCorpus;
@@ -13,24 +15,30 @@ export type NodeBacklinksSectionProps = {
 };
 
 // 右パネルの「被リンク」節。他マップおよび現在マップから対象ノード・対象マップ全体を指すリンク一覧を表示する
-export function NodeBacklinksSection({
+export function NodeBacklinksSection({ disclosure, ...props }: NodeBacklinksSectionProps) {
+  return (
+    <MapLinkDisclosure title="被リンク" state={disclosure}>
+      <NodeBacklinksSectionContent {...props} />
+    </MapLinkDisclosure>
+  );
+}
+
+function NodeBacklinksSectionContent({
   selectedNodeId,
   currentMapId,
   corpus,
   storageMode,
   onNavigateToMapTarget,
 }: NodeBacklinksSectionProps) {
-  const headingId = useId();
-  const result =
-    selectedNodeId === null
+  const result = useMemo(
+    () => selectedNodeId === null
       ? null
-      : collectBacklinks(corpus, currentMapId, selectedNodeId);
+      : collectBacklinks(corpus, currentMapId, selectedNodeId),
+    [corpus, currentMapId, selectedNodeId],
+  );
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 id={headingId} className="text-sm font-semibold text-zinc-800 dark:text-zinc-100">
-        被リンク
-      </h2>
+    <>
       {result === null ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">ノードを選択してください</p>
       ) : (
@@ -78,6 +86,6 @@ export function NodeBacklinksSection({
           )}
         </>
       )}
-    </section>
+    </>
   );
 }

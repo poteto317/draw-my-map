@@ -1,3 +1,8 @@
+import * as graph from "@/domain/mapLibrary/mapLinkGraph";
+jest.mock("@/domain/mapLibrary/mapLinkGraph", () => {
+  const actual = jest.requireActual("@/domain/mapLibrary/mapLinkGraph");
+  return { ...actual, collectBacklinks: jest.fn(actual.collectBacklinks) };
+});
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NodeBacklinksSection } from "@/components/layout/NodeBacklinksSection";
@@ -200,4 +205,15 @@ describe("NodeBacklinksSection", () => {
     ).toBeInTheDocument();
     expect(within(section()).getByText("このノードへの被リンクはありません")).toBeInTheDocument();
   });
+});
+
+it("移動コールバックだけが変わっても被リンクを再計算しない", () => {
+  const props = {
+    corpus: createCorpus(), selectedNodeId: 1, currentMapId: CURRENT_MAP_ID,
+    storageMode: "persistent" as const,
+  };
+  jest.mocked(graph.collectBacklinks).mockClear();
+  const view = render(<NodeBacklinksSection {...props} onNavigateToMapTarget={jest.fn()} />);
+  view.rerender(<NodeBacklinksSection {...props} onNavigateToMapTarget={jest.fn()} />);
+  expect(graph.collectBacklinks).toHaveBeenCalledTimes(1);
 });
