@@ -10,6 +10,14 @@ export type OutlineRows = {
   duplicateIds: boolean;
 };
 
+export const EMPTY_OUTLINE_ROWS: OutlineRows = {
+  rows: [],
+  nodesById: new Map(),
+  allNodeIds: new Set(),
+  invalidStructure: false,
+  duplicateIds: false,
+};
+
 export function buildOutlineRows(nodes: readonly Node[]): OutlineRows {
   const nodesById = new Map<number, Node>();
   const childrenById = new Map<number, number[]>();

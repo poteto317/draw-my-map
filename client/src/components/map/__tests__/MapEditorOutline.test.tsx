@@ -1,3 +1,4 @@
+import { buildOutlineRows } from "@/domain/outline/outlineRows";
 import "@/components/map/testing/mockExchangeTextDownload";
 import { mockDownloadExchangeText } from "@/components/map/testing/mockExchangeTextDownload";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -440,4 +441,21 @@ it("respectsEditorInert: 取込みと枝移動のダイアログ中は根が ine
   expect(root).toHaveAttribute("inert");
   await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "キャンセル" }));
   expect(root).not.toHaveAttribute("inert");
+});
+
+jest.mock("@/domain/outline/outlineRows", () => {
+  const actual = jest.requireActual<typeof import("@/domain/outline/outlineRows")>("@/domain/outline/outlineRows");
+  return { ...actual, buildOutlineRows: jest.fn(actual.buildOutlineRows) };
+});
+
+it("マップの更新中は行を作らず、書き出し時に最新の表示範囲だけを使う", async () => {
+  jest.mocked(buildOutlineRows).mockClear();
+  await renderOutlineEditor();
+  searchFor("親A");
+  await userEvent.click(screen.getByRole("button", { name: "枝を折りたたむ" }));
+  await userEvent.click(screen.getByRole("button", { name: "表示中" }));
+  expect(buildOutlineRows).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Markdown書き出し" }));
+  expect(buildOutlineRows).toHaveBeenCalledTimes(1);
+  expect(mockDownloadOutlineText).toHaveBeenCalledWith("- 親A\n", "テストのマップ", "md");
 });
