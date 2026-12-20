@@ -1,3 +1,5 @@
+import { createD1Admission, type CollabAdmission } from "./collabAdmission";
+import type { ShareStore } from "../share/shareStore";
 import type {
   CollabParticipantRow,
   CollabSessionRow,
@@ -7,6 +9,7 @@ import type { D1Client } from "@/services/share/d1Client";
 import type { R2Client } from "@/services/share/r2Client";
 
 export type CollabStore = {
+  admission(share: ShareStore): CollabAdmission;
   listUnclosed(mapId: string): Promise<CollabSessionRow[]>;
   blockStarts(mapId: string, ownerId: string): Promise<boolean>;
   confirmDisconnect(id: string, key: string): Promise<boolean>;
@@ -99,6 +102,7 @@ function participantFromRow(row: ParticipantRow): CollabParticipantRow {
 /** D1 + R2。DDL は docs/setup で別途（Task 7） */
 export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabStore {
   return {
+    admission: () => createD1Admission(d1),
     async listUnclosed(mapId) {
       const result = await d1.exec(
         `SELECT * FROM collab_sessions WHERE shared_map_id = ?
