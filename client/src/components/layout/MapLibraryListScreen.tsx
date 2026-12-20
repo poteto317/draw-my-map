@@ -1,5 +1,6 @@
 "use client";
 
+import { preloadBrokenMapLinks } from "@/components/layout/preloadDialogs";
 import { useRef, useState } from "react";
 import { mapLibraryListButtonAttributes } from "@/components/layout/mapLibraryListButtons";
 import { MapLibraryListFilters } from "@/components/layout/MapLibraryListFilters";
@@ -195,6 +196,8 @@ export function MapLibraryListScreen({
         <button
           type="button"
           className={buttonClassName}
+          onPointerEnter={preloadBrokenMapLinks}
+          onFocus={preloadBrokenMapLinks}
           data-map-library-action="brokenLinks"
           onKeyDown={suppressBackupRestoreActionKey}
           onClick={(event) => {

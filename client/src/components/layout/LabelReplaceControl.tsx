@@ -1,3 +1,4 @@
+import { preloadLabelReplace } from "./preloadDialogs";
 import type { Ref } from "react";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 
@@ -20,6 +21,8 @@ export function LabelReplaceControl({ expanded, disabled, onOpen, buttonRef }: L
       aria-haspopup="dialog"
       aria-expanded={expanded}
       disabled={disabled}
+      onPointerEnter={preloadLabelReplace}
+      onFocus={preloadLabelReplace}
       onClick={onOpen}
       onKeyDown={preventRepeatedActivationClick}
     >

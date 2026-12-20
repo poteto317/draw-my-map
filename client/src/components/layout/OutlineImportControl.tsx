@@ -1,3 +1,4 @@
+import { preloadOutlineImport } from "@/components/layout/preloadDialogs";
 import type { KeyboardEvent, Ref } from "react";
 
 type OutlineImportControlProps = {
@@ -30,6 +31,8 @@ export function OutlineImportControl({
       aria-haspopup="dialog"
       aria-expanded={expanded}
       disabled={disabled}
+      onPointerEnter={preloadOutlineImport}
+      onFocus={preloadOutlineImport}
       onClick={onOpen}
       onKeyDown={handleKeyDown}
     >

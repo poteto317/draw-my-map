@@ -1,5 +1,6 @@
 "use client";
 
+import { preloadDockCustomize } from "@/components/layout/preloadDialogs";
 import {
   useEffect,
   useRef,
@@ -135,6 +136,8 @@ export function EditorDock({
         type="button"
         className="editor-dock__customize"
         onKeyDown={preventRepeatedActivationClick}
+        onPointerEnter={preloadDockCustomize}
+        onFocus={preloadDockCustomize}
         onClick={guardSingleClick(onCustomize)}
       >
         カスタマイズ
