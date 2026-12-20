@@ -1,11 +1,32 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useState, useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { retryableDynamic } from "./retryableDynamic";
+import dynamic from "next/dynamic";
+import { DynamicChunkFailure, dynamicChunkLoading } from "./dynamicChunkLoading";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import type { FilteredCommand } from "@/domain/commands/commandTypes";
+
+const CommandPaletteResults = retryableDynamic<
+  React.ComponentProps<typeof import("./CommandPaletteResults").CommandPaletteResults>
+>(
+  (onFailure) =>
+    dynamic(
+      () =>
+        import("./CommandPaletteResults")
+          .then((module) => module.CommandPaletteResults)
+          .catch(onFailure),
+      { ssr: false, loading: dynamicChunkLoading },
+    ),
+  DynamicChunkFailure,
+);
+
+export function preloadCommandPaletteResults() {
+  return import("./CommandPaletteResults").catch(() => undefined);
+}
 
 export type CommandPaletteDialogProps = {
   open: boolean;
@@ -41,6 +62,7 @@ function CommandPaletteDialogModal({
   onDismiss,
   onMouseClick,
 }: CommandPaletteDialogModalProps) {
+  const [ready, setReady] = useState(false);
   const idPrefix = useId();
   const headingId = `${idPrefix}-heading`;
   const inputId = `${idPrefix}-input`;
@@ -56,7 +78,7 @@ function CommandPaletteDialogModal({
   }, []);
 
   const effectiveActiveIndex =
-    items.length === 0
+    !ready || items.length === 0
       ? -1
       : activeIndex >= 0 && activeIndex < items.length
         ? activeIndex
@@ -81,6 +103,8 @@ function CommandPaletteDialogModal({
       return;
     }
 
+    if (!ready && event.key !== "Enter") return;
+
     if (event.key === "ArrowDown") {
       event.preventDefault();
       onMoveHighlight("down");
@@ -103,7 +127,7 @@ function CommandPaletteDialogModal({
     }
     if (event.key === "Enter") {
       event.preventDefault();
-      if (event.repeat) return;
+      if (!ready || event.repeat) return;
       onExecuteActive();
     }
   };
@@ -167,7 +191,7 @@ function CommandPaletteDialogModal({
             aria-label="コマンドを検索"
             aria-autocomplete="list"
             aria-controls={listboxId}
-            aria-expanded={items.length > 0}
+            aria-expanded={ready && items.length > 0}
             aria-activedescendant={activeDescendant}
             placeholder="コマンド名で検索"
             autoComplete="off"
@@ -184,36 +208,12 @@ function CommandPaletteDialogModal({
           aria-label="コマンド候補"
           className="flex max-h-80 shrink-0 flex-col gap-1 overflow-y-auto"
         >
-          {items.map((item, index) => {
-            const isActive = index === effectiveActiveIndex;
-            const disabled = !item.availability.enabled;
-            return (
-              <div
-                key={item.definition.id}
-                id={optionId(index)}
-                role="option"
-                aria-selected={isActive}
-                aria-disabled={disabled || undefined}
-                className={`rounded-md border px-3 py-2 text-left text-sm ${
-                  isActive
-                    ? "border-blue-500 bg-blue-50 dark:border-blue-400 dark:bg-blue-950/60"
-                    : "border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900/50"
-                } ${disabled ? "opacity-70" : ""}`}
-              >
-                <span className="block font-medium text-zinc-900 dark:text-zinc-100">
-                  {item.displayLabel}
-                </span>
-                <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-                  {item.definition.categoryLabel}
-                </span>
-                {disabled && item.availability.disabledReason !== null && (
-                  <span className="mt-0.5 block text-xs text-red-700 dark:text-red-300">
-                    {item.availability.disabledReason}
-                  </span>
-                )}
-              </div>
-            );
-          })}
+          <CommandPaletteResults
+            items={items}
+            effectiveActiveIndex={effectiveActiveIndex}
+            optionId={optionId}
+            onReady={setReady}
+           />
         </div>
 
         <p role="status" className="min-h-[1.25rem] text-sm text-zinc-600 dark:text-zinc-400">

@@ -2,6 +2,9 @@
 
 import { useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
+import { retryableDynamic } from "./retryableDynamic";
+import dynamic from "next/dynamic";
+import { DynamicChunkFailure, dynamicChunkLoading } from "./dynamicChunkLoading";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
@@ -9,9 +12,26 @@ import type { CrossMapCorpus } from "@/domain/mapLibrary/crossMapCorpus";
 import {
   MAX_CROSS_MAP_SEARCH_RESULTS,
   searchCrossMapCorpus,
-  type CrossMapSearchMatchField,
 } from "@/domain/search/crossMapSearch";
 import { normalizeNodeSearchQuery } from "@/domain/search/nodeLabelSearch";
+
+const CrossMapSearchResults = retryableDynamic<
+  React.ComponentProps<typeof import("./CrossMapSearchResults").CrossMapSearchResults>
+>(
+  (onFailure) =>
+    dynamic(
+      () =>
+        import("./CrossMapSearchResults")
+          .then((module) => module.CrossMapSearchResults)
+          .catch(onFailure),
+      { ssr: false, loading: dynamicChunkLoading },
+    ),
+  DynamicChunkFailure,
+);
+
+export function preloadCrossMapSearchResults() {
+  return import("./CrossMapSearchResults").catch(() => undefined);
+}
 
 export type CrossMapSearchDialogProps = {
   corpus: CrossMapCorpus;
@@ -23,25 +43,6 @@ export type CrossMapSearchDialogProps = {
 
 function isComposingKey(event: KeyboardEvent<HTMLInputElement>): boolean {
   return event.nativeEvent.isComposing || event.keyCode === 229;
-}
-
-function matchFieldBadgeLabel(field: CrossMapSearchMatchField): string {
-  switch (field) {
-    case "label":
-      return "ラベル";
-    case "note":
-      return "メモ";
-    case "tag":
-      return "タグ";
-    case "link":
-      return "リンク";
-    case "source":
-      return "出典";
-    default: {
-      const unreachable: never = field;
-      return unreachable;
-    }
-  }
 }
 
 function buildStatusMessage(
@@ -70,6 +71,7 @@ export function CrossMapSearchDialog({
   onClose,
   onMouseClick,
 }: CrossMapSearchDialogProps) {
+  const [ready, setReady] = useState(false);
   const idPrefix = useId();
   const headingId = `${idPrefix}-heading`;
   const inputId = `${idPrefix}-input`;
@@ -97,7 +99,7 @@ export function CrossMapSearchDialog({
   const hasQuery = normalizeNodeSearchQuery(query) !== "";
 
   const effectiveActiveIndex =
-    isSearching || result.matches.length === 0
+    !ready || isSearching || result.matches.length === 0
       ? -1
       : activeIndex >= 0 && activeIndex < result.matches.length
         ? activeIndex
@@ -205,8 +207,8 @@ export function CrossMapSearchDialog({
             role="combobox"
             value={query}
             aria-autocomplete="list"
-            aria-controls={listboxId}
-            aria-expanded={result.matches.length > 0}
+            aria-controls={result.matches.length > 0 ? listboxId : undefined}
+            aria-expanded={ready && result.matches.length > 0}
             aria-activedescendant={activeDescendant}
             placeholder="キーワードを入力（ラベル・メモ・タグ・リンク・出典）"
             autoComplete="off"
@@ -235,60 +237,15 @@ export function CrossMapSearchDialog({
             aria-busy={isSearching}
             className="flex max-h-80 shrink-0 flex-col gap-1.5 overflow-y-auto aria-busy:pointer-events-none aria-busy:opacity-50"
           >
-            {result.matches.map((match, index) => {
-              const isActive = index === effectiveActiveIndex;
-              return (
-                <button
-                  key={`${match.mapId}:${match.nodeId}`}
-                  id={optionId(index)}
-                  type="button"
-                  role="option"
-                  disabled={isSearching}
-                  aria-selected={isSearching ? undefined : isActive}
-                  tabIndex={-1}
-                  onClick={() => onSelectMatch(match.mapId, match.nodeId)}
-                  onMouseEnter={isSearching ? undefined : () => setActiveIndex(index)}
-                  onKeyDown={preventRepeatedActivationClick}
-                  className={`flex w-full flex-col gap-1 rounded-md border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-                    isActive
-                      ? "border-blue-500 bg-blue-50 dark:border-blue-400 dark:bg-blue-950/60"
-                      : "border-zinc-200 bg-zinc-50 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900/50 dark:hover:bg-zinc-700/60"
-                  }`}
-                >
-                  <span className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="font-medium text-zinc-600 dark:text-zinc-300">
-                      {match.mapName}
-                    </span>
-                    {match.isCurrentMap && (
-                      <span className="rounded bg-blue-100 px-1.5 py-0.5 font-medium text-blue-800 dark:bg-blue-900/70 dark:text-blue-200">
-                        現在
-                      </span>
-                    )}
-                    {match.isMapArchived && (
-                      <span className="rounded bg-zinc-200 px-1.5 py-0.5 font-medium text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">
-                        アーカイブ
-                      </span>
-                    )}
-                    <span className="rounded bg-zinc-200 px-1.5 py-0.5 font-medium text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">
-                      {matchFieldBadgeLabel(match.matchedBy)}
-                    </span>
-                  </span>
-                  <span className="break-words [overflow-wrap:anywhere] text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                    {match.label}
-                  </span>
-                  {match.parentLabel !== null && (
-                    <span className="break-words [overflow-wrap:anywhere] text-xs text-zinc-500 dark:text-zinc-400">
-                      {`親: ${match.parentLabel}`}
-                    </span>
-                  )}
-                  {match.snippet !== undefined && (
-                    <span className="break-words [overflow-wrap:anywhere] text-xs text-zinc-600 dark:text-zinc-300">
-                      {match.snippet}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+            <CrossMapSearchResults
+              matches={result.matches}
+              isSearching={isSearching}
+              onSelectMatch={onSelectMatch}
+              setActiveIndex={setActiveIndex}
+              effectiveActiveIndex={effectiveActiveIndex}
+              optionId={optionId}
+              onReady={setReady}
+             />
           </div>
         )}
 
