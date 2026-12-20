@@ -2824,6 +2824,20 @@ describe("useMapEditorCollab の初回同期", () => {
     expect(reissue).toHaveBeenCalledTimes(5);
   });
 
+  it("猶予切れ直後の not-found でも別タブと共有する参加者行を削除しない", async () => {
+    let now = 0;
+    const t = await setup({ nowMs: () => now });
+    mockSyncStatus.mockReturnValue("ready");
+    t.open();
+    jest.mocked(t.api.reissueTicket).mockResolvedValueOnce({ ok: false, reason: "not-found" });
+    t.close();
+    now = COLLAB_RECONNECT_GRACE_MS;
+    await flush();
+    t.advance(1_000);
+    expect(t.api.leaveSession).not.toHaveBeenCalled();
+    expect(t.result.current.collabSession).toEqual({ status: "error", error: "connection-error" });
+  });
+
   it("再発行の応答時に猶予が切れていたら接続しない", async () => {
     let now = 0;
     const t = await setup({ nowMs: () => now });
