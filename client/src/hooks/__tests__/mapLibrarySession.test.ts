@@ -384,3 +384,59 @@ describe("flushRegisteredSession", () => {
     expect(flush).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("セッションごとの一覧更新間隔", () => {
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); });
+
+  it("本体は毎回読み書きし、一覧は初回と前回成功から5秒以上経過したときだけ更新する", () => {
+    const { session, storage, context, commitIndex } = setup();
+    const reads = jest.spyOn(storage, "getItem");
+    const writes = jest.spyOn(storage, "setItem");
+    const now = jest.spyOn(context, "now");
+    function save(bodyCount: number, indexCount: number) {
+      expect(session.writeBody(String(bodyCount))).toEqual({ status: "saved" });
+      expect(reads.mock.calls.filter(([key]) => key === mapBodyKey("a"))).toHaveLength(bodyCount);
+      expect(writes.mock.calls.filter(([key]) => key === mapBodyKey("a"))).toHaveLength(bodyCount);
+      expect(writes.mock.calls.filter(([key]) => key === MAP_INDEX_STORAGE_KEY)).toHaveLength(indexCount);
+      expect(now).toHaveBeenCalledTimes(indexCount);
+      expect(commitIndex).toHaveBeenCalledTimes(indexCount);
+    }
+
+    save(1, 1);
+    jest.advanceTimersByTime(4999);
+    save(2, 1);
+    jest.advanceTimersByTime(1);
+    save(3, 2);
+    save(4, 2);
+  });
+
+  it("一覧更新の抑制中も外部変更を検出する", () => {
+    const { session, storage, entries } = setup();
+    expect(session.writeBody("first")).toEqual({ status: "saved" });
+    storage.setItem(mapBodyKey("a"), "external");
+    expect(session.writeBody("local")).toEqual({ status: "conflict" });
+    expect(entries()[mapBodyKey("a")]).toBe("external");
+  });
+
+  it("一覧の保存失敗直後も次の保存で再試行する", () => {
+    let fail = true;
+    const { session, commitIndex } = setup({
+      failSetItem: (key) => fail && key === MAP_INDEX_STORAGE_KEY,
+    });
+    expect(session.writeBody("first")).toEqual({ status: "saved" });
+    expect(commitIndex).not.toHaveBeenCalled();
+    fail = false;
+    expect(session.writeBody("second")).toEqual({ status: "saved" });
+    expect(commitIndex).toHaveBeenCalledTimes(1);
+  });
+
+  it("同じマップの新セッションでも初回はすぐに一覧を更新する", () => {
+    const { session, context, state, commitIndex } = setup();
+    expect(session.writeBody("first")).toEqual({ status: "saved" });
+    state.activeSessionNumber = 1;
+    const next = createPersistentMapSession({ ...context, sessionNumber: 1 });
+    expect(next.writeBody("second")).toEqual({ status: "saved" });
+    expect(commitIndex).toHaveBeenCalledTimes(2);
+  });
+});
