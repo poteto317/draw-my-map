@@ -1,4 +1,5 @@
 import {
+  collabReconnectDelayMs,
   COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
   COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE,
   COLLAB_CLOSE_TOO_LARGE,
@@ -29,4 +30,18 @@ describe("knownTerminalCloseReason", () => {
   it.each(["", "unknown", "Document-Too-Large", "Message-Too-Large", "connection-error"])("%p は知らない理由として null を返す", (reason) => {
     expect(knownTerminalCloseReason(reason)).toBeNull();
   });
+});
+
+it.each([
+  [0, 0, 0],
+  [1, 1000, 1200],
+  [2, 1600, 2400],
+  [3, 3200, 4800],
+  [4, 6400, 9600],
+  [5, 12000, 15000],
+  [100, 12000, 15000],
+])("失敗 %i 回の再試行は範囲内に一様に分散する", (failures, min, max) => {
+  expect(collabReconnectDelayMs(failures, 0)).toBe(min);
+  expect(collabReconnectDelayMs(failures, 0.5)).toBe((min + max) / 2);
+  expect(collabReconnectDelayMs(failures, 0.999999)).toBe(max);
 });
