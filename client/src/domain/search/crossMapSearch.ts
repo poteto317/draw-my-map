@@ -52,60 +52,97 @@ function decodeUrlSafely(url: string): string | null {
   }
 }
 
-function matchesUrl(url: string, normalizedQuery: string): boolean {
-  if (normalizeNodeSearchText(url).includes(normalizedQuery)) {
-    return true;
-  }
+function indexUrl(url: string): string[] {
   const decoded = decodeUrlSafely(url);
-  return decoded !== null && normalizeNodeSearchText(decoded).includes(normalizedQuery);
+  return decoded === null || decoded === url
+    ? [normalizeNodeSearchText(url)]
+    : [normalizeNodeSearchText(url), normalizeNodeSearchText(decoded)];
 }
 
-function findMatchCodePointRange(
-  codePoints: readonly string[],
-  normalizedQuery: string,
-  normStart: number,
-): { start: number; end: number } {
-  // normalizeNodeSearchText(codePoints[0..mid]).length <= normStart を満たす最大 mid
-  let lo = 0;
-  let hi = codePoints.length;
-  while (lo < hi) {
-    const mid = Math.floor((lo + hi + 1) / 2);
-    const prefixLength = normalizeNodeSearchText(
-      codePoints.slice(0, mid).join(""),
-    ).length;
-    if (prefixLength <= normStart) {
-      lo = mid;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  const start = lo;
+type OffsetChange = {
+  normalizedStart: number;
+  normalizedEnd: number;
+  originalStart: number;
+  originalEnd: number;
+};
 
-  // codePoints[start..mid] の正規化結果が normalizedQuery を含む最小 mid
-  let endLo = Math.min(start + 1, codePoints.length);
-  let endHi = codePoints.length;
-  while (endLo < endHi) {
-    const mid = Math.floor((endLo + endHi) / 2);
-    if (
-      normalizeNodeSearchText(codePoints.slice(start, mid).join("")).includes(
-        normalizedQuery,
-      )
-    ) {
-      endHi = mid;
-    } else {
-      endLo = mid + 1;
-    }
+const combiningMark = new RegExp("^\\p{M}", "u");
+
+function indexNote(note: string) {
+  const normalized = normalizeNodeSearchText(note);
+  const changes: OffsetChange[] = [];
+  if (note.length <= MAX_NOTE_SNIPPET_LENGTH ||
+      (note.toLowerCase() === normalized && note.length === normalized.length)) {
+    return { note, normalized, changes };
   }
 
-  return { start, end: endLo };
+  // 互換分解後の結合文字、ハングルの中声・終声は直前の文字とまとめる。
+  // 書記素単位で分けると、互換字母「ㄱㅏ」などの合成を見落とす。
+  let originalStart = 0;
+  let normalizedStart = 0;
+  function record(originalEnd: number) {
+    const part = note.slice(originalStart, originalEnd);
+    const length = normalizeNodeSearchText(part).length;
+    const normalizedEnd = normalizedStart + length;
+    if (part.length !== length) {
+      changes.push({ originalStart, originalEnd, normalizedStart, normalizedEnd });
+    }
+    originalStart = originalEnd;
+    normalizedStart = normalizedEnd;
+  }
+
+  let offset = 0;
+  let previous = "";
+  for (const character of note) {
+    const decomposed = character.normalize("NFKD");
+    const joinsHangul =
+      (/[\u1100-\u1112]$/.test(previous) && /^[\u1161-\u1175]/.test(decomposed)) ||
+      (/[\u1161-\u1175]$/.test(previous) && /^[\u11a8-\u11c2]/.test(decomposed));
+    if (offset > 0 && !combiningMark.test(decomposed) && !joinsHangul) {
+      record(offset);
+    }
+    previous = decomposed;
+    offset += character.length;
+  }
+  record(offset);
+  return { note, normalized, changes };
 }
+
+function originalOffset(changes: OffsetChange[], position: number, isEnd: boolean) {
+  let delta = 0;
+  for (const change of changes) {
+    if (position <= change.normalizedStart) break;
+    if (position < change.normalizedEnd) {
+      return isEnd ? change.originalEnd : change.originalStart;
+    }
+    delta = change.originalEnd - change.normalizedEnd;
+  }
+  return position + delta;
+}
+
+function indexNode(node: Node) {
+  return {
+    label: normalizeNodeSearchText(node.label),
+    note: node.note ? indexNote(node.note) : undefined,
+    tags: node.tags?.map(normalizeNodeSearchText),
+    links: node.links?.map(indexUrl),
+    sources: node.sources?.map(({ title, page, url }) => [
+      normalizeNodeSearchText(title),
+      ...(page ? [normalizeNodeSearchText(page)] : []),
+      ...(url ? indexUrl(url) : []),
+    ]),
+  };
+}
+
+// ノード編集では新しいオブジェクトが生成される。古い索引はノードとともに解放する。
+const indexes = new WeakMap<Node, ReturnType<typeof indexNode>>();
 
 function formatSnippetText(text: string): string {
   return text.replace(/\r\n|\r|\n/g, " ");
 }
 
 function extractNoteSnippet(
-  note: string,
+  { note, changes }: ReturnType<typeof indexNote>,
   normalizedQuery: string,
   normStart: number,
 ): string {
@@ -115,10 +152,11 @@ function extractNoteSnippet(
     return formatSnippetText(note);
   }
 
-  const { start: matchStart, end: matchEnd } =
-    normStart < 0
-      ? { start: 0, end: 0 }
-      : findMatchCodePointRange(codePoints, normalizedQuery, normStart);
+  const normEnd = normStart + normalizedQuery.length;
+  const start = originalOffset(changes, normStart, false);
+  const end = originalOffset(changes, normEnd, true);
+  const matchStart = Array.from(note.slice(0, start)).length;
+  const matchEnd = matchStart + Array.from(note.slice(start, end)).length;
 
   const matchLength = matchEnd - matchStart;
   const bothEllipsisBudget = MAX_NOTE_SNIPPET_LENGTH - 2;
@@ -152,65 +190,45 @@ function matchNodeFields(
   normalizedQuery: string,
   includeSnippet: boolean,
 ): NodeFieldMatch | null {
-  // 1. ラベル（空ラベルの代替表示文言は照合しない）
-  if (
-    node.label !== "" &&
-    normalizeNodeSearchText(node.label).includes(normalizedQuery)
-  ) {
+  let index = indexes.get(node);
+  if (!index) {
+    index = indexNode(node);
+    indexes.set(node, index);
+  }
+  if (index.label.includes(normalizedQuery)) {
     return { matchedBy: "label" };
   }
 
-  // 2. 詳細メモ（正規化は 1 回のみ行い、上限超過後はスニペット生成を省略する）
-  if (node.note !== undefined && node.note !== "") {
-    const normStart = normalizeNodeSearchText(node.note).indexOf(
-      normalizedQuery,
-    );
+  if (index.note) {
+    const normStart = index.note.normalized.indexOf(normalizedQuery);
     if (normStart >= 0) {
       return includeSnippet
         ? {
             matchedBy: "note",
-            snippet: extractNoteSnippet(node.note, normalizedQuery, normStart),
+            snippet: extractNoteSnippet(index.note, normalizedQuery, normStart),
           }
         : { matchedBy: "note" };
     }
   }
 
-  // 3. タグ
-  if (node.tags !== undefined) {
-    for (const tag of node.tags) {
-      if (normalizeNodeSearchText(tag).includes(normalizedQuery)) {
-        return includeSnippet
-          ? { matchedBy: "tag", snippet: tag }
-          : { matchedBy: "tag" };
-      }
-    }
+  const includesQuery = (text: string) => text.includes(normalizedQuery);
+  const tag = index.tags?.findIndex(includesQuery) ?? -1;
+  if (tag >= 0) {
+    return includeSnippet
+      ? { matchedBy: "tag", snippet: node.tags?.[tag] }
+      : { matchedBy: "tag" };
   }
-
-  // 4. 添付リンク（元 URL と decodeURI の両方）
-  if (node.links !== undefined) {
-    for (const href of node.links) {
-      if (matchesUrl(href, normalizedQuery)) {
-        return includeSnippet
-          ? { matchedBy: "link", snippet: href }
-          : { matchedBy: "link" };
-      }
-    }
+  const link = index.links?.findIndex(fields => fields.some(includesQuery)) ?? -1;
+  if (link >= 0) {
+    return includeSnippet
+      ? { matchedBy: "link", snippet: node.links?.[link] }
+      : { matchedBy: "link" };
   }
-
-  // 5. 出典（title / page / url）
-  if (node.sources !== undefined) {
-    for (const source of node.sources) {
-      const matched =
-        normalizeNodeSearchText(source.title).includes(normalizedQuery) ||
-        (source.page !== undefined &&
-          normalizeNodeSearchText(source.page).includes(normalizedQuery)) ||
-        (source.url !== undefined && matchesUrl(source.url, normalizedQuery));
-      if (matched) {
-        return includeSnippet
-          ? { matchedBy: "source", snippet: source.title }
-          : { matchedBy: "source" };
-      }
-    }
+  const source = index.sources?.findIndex(fields => fields.some(includesQuery)) ?? -1;
+  if (source >= 0) {
+    return includeSnippet
+      ? { matchedBy: "source", snippet: node.sources?.[source].title }
+      : { matchedBy: "source" };
   }
 
   return null;
