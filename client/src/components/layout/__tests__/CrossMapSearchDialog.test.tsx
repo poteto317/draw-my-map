@@ -69,6 +69,26 @@ function renderDialog(overrides: Partial<Props> = {}) {
   return { props, ...render(<CrossMapSearchDialog {...props} />) };
 }
 
+it("候補の読込中も入力と Escape が使え、表示後だけ Enter で確定できる", async () => {
+  const { props } = renderDialog();
+  const input = screen.getByRole("combobox");
+  expect(input).toHaveFocus();
+  fireEvent.change(input, { target: { value: "T" } });
+  expect(screen.queryAllByRole("option")).toHaveLength(0);
+  expect(input).not.toHaveAttribute("aria-activedescendant");
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(props.onSelectMatch).not.toHaveBeenCalled();
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(props.onClose).toHaveBeenCalledTimes(1);
+
+  const options = await screen.findAllByRole("option");
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue("T");
+  expect(input).toHaveAttribute("aria-activedescendant", options[0].id);
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(props.onSelectMatch).toHaveBeenCalledTimes(1);
+});
+
 describe("CrossMapSearchDialog", () => {
   it("モーダルダイアログとして見出し・検索入力欄を表示し、入力欄に自動フォーカスし、空クエリ案内を role=status に出す", () => {
     renderDialog();

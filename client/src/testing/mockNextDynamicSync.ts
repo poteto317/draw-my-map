@@ -24,6 +24,8 @@ const KNOWN_MODULES: readonly DialogModule[] = [
   { modulePath: "@/components/layout/ShareDialog", exportName: "ShareDialog" },
   { modulePath: "@/components/layout/MapCommentsDialog", exportName: "MapCommentsDialog" },
   { modulePath: "@/components/layout/ExchangeImportDialog", exportName: "ExchangeImportDialog" },
+  { modulePath: "@/components/layout/CommandPaletteResults", exportName: "CommandPaletteResults" },
+  { modulePath: "@/components/layout/CrossMapSearchResults", exportName: "CrossMapSearchResults" },
   { modulePath: "@/components/layout/NodeNoteMarkdown", exportName: "NodeNoteMarkdown" },
 ];
 

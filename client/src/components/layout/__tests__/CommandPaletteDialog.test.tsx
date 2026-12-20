@@ -67,6 +67,28 @@ function renderDialog(overrides: Partial<Props> = {}) {
   return { props, ...render(<CommandPaletteDialog {...props} />) };
 }
 
+it("候補の読込中も入力と Escape が使え、表示後だけ Enter で確定できる", async () => {
+  const { props, rerender } = renderDialog();
+  const input = screen.getByRole("combobox");
+  expect(input).toHaveFocus();
+  fireEvent.change(input, { target: { value: "T" } });
+  expect(props.onQueryChange).toHaveBeenCalledWith("T");
+  rerender(<CommandPaletteDialog {...props} query="T" activeIndex={2} />);
+  expect(screen.queryAllByRole("option")).toHaveLength(0);
+  expect(input).not.toHaveAttribute("aria-activedescendant");
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(props.onExecuteActive).not.toHaveBeenCalled();
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(props.onDismiss).toHaveBeenCalledTimes(1);
+
+  const options = await screen.findAllByRole("option");
+  expect(input).toHaveFocus();
+  expect(input).toHaveValue("T");
+  expect(input).toHaveAttribute("aria-activedescendant", options[2].id);
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(props.onExecuteActive).toHaveBeenCalledTimes(1);
+});
+
 describe("CommandPaletteDialog", () => {
   it("open=false のときは描画しない", () => {
     renderDialog({ open: false });
