@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isSameCollabDocument } from "@/domain/collab/isSameCollabDocument";
 import { collabOperationFailureMessage } from "@/domain/collab/collabOperationMessages";
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
-import { knownTerminalCloseReason } from "@/domain/collab/collabRoomPolicy";
+import { collabReconnectDelayMs, knownTerminalCloseReason } from "@/domain/collab/collabRoomPolicy";
 import type { ViewportFrameStore } from "@/components/map/viewportFrameStore";
 import {
   collabStartBlockedMessage,
@@ -136,6 +136,7 @@ type SessionRuntime = {
   role: "owner" | "editor";
   ws: CollabWsSession;
   document: CollabDocumentSession;
+  nowMs: () => number;
   reconnectingSince: number | null;
 };
 
@@ -446,6 +447,7 @@ export function useMapEditorCollab(
           reconnectingSince,
           nowMs: nowMs(),
         });
+        if (plan.enterActive) setReconnectFailures(0);
         reconnectingSince = plan.nextReconnectingSince;
         if (runtimeRef.current) {
           runtimeRef.current.reconnectingSince = plan.nextReconnectingSince;
@@ -527,7 +529,7 @@ export function useMapEditorCollab(
         }
         if (state === "error") syncGate.cancelTimeout();
         // error → close の順の通知でも、1 回の試行の失敗は 1 回と数える
-        if (state === "reconnecting" && previous !== "reconnecting") {
+        if (state === "reconnecting" && previous !== "reconnecting" && reconnectingSince !== null) {
           setReconnectFailures((count) => count + 1);
         }
         applyTransition(state);
@@ -563,7 +565,8 @@ export function useMapEditorCollab(
         return finish(false, false);
       }
       // runtimeRef.current は status を active にするより先に代入する。詳細は useCollabAwarenessThrottle のコメント。
-      runtimeRef.current = { sessionId, role, token, ws, document, reconnectingSince: null };
+      setReconnectFailures(0);
+      runtimeRef.current = { sessionId, role, token, ws, document, nowMs, reconnectingSince: null };
       setCollabSession({ status: "connecting" });
       setParticipants([]);
       setParticipantsState("loading");
@@ -607,19 +610,24 @@ export function useMapEditorCollab(
   useEffect(() => {
     if (reconnectingSessionId === null) return;
     const sessionId = reconnectingSessionId;
+    const runtime = runtimeRef.current;
+    if (!runtime || runtime.sessionId !== sessionId) return;
     let cancelled = false;
-    let retryTimer: number | undefined;
+    const canRetry = () =>
+      !cancelled && runtimeRef.current === runtime &&
+      runtime.ws.getState() === "reconnecting" &&
+      runtime.reconnectingSince !== null &&
+      runtime.nowMs() - runtime.reconnectingSince < COLLAB_RECONNECT_GRACE_MS;
 
     const attempt = async () => {
       // オフラインでは fetch が例外になる。失敗と同じく再試行する
-      const runtime = runtimeRef.current;
-      if (!runtime || runtime.sessionId !== sessionId) return;
+      if (!canRetry()) return;
       const api = resolveApi();
       const result = await (runtime.token === undefined
         ? api.reissueTicket(sessionId)
         : api.reissueTicket(sessionId, runtime.token))
         .catch(() => ({ ok: false, reason: "connection-error" } as const));
-      if (cancelled || runtimeRef.current !== runtime) return;
+      if (!canRetry()) return;
       if (!result.ok) {
         if (result.reason === "not-found") {
           // 失効した接続だけを終了する。参加者行は同一利用者の別タブと共有している。
@@ -632,15 +640,15 @@ export function useMapEditorCollab(
           );
           return;
         }
-        retryTimer = window.setTimeout(() => {
-          void attempt();
-        }, 2000);
+        setReconnectFailures((count) => count + 1);
         return;
       }
       runtime.ws.connect(result.value.ticket);
     };
 
-    void attempt();
+    const delay = collabReconnectDelayMs(reconnectFailures, Math.random());
+    const retryTimer = delay ? window.setTimeout(attempt, delay) : undefined;
+    if (!delay) void attempt();
     return () => {
       cancelled = true;
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);

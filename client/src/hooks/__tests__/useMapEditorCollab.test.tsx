@@ -2153,7 +2153,7 @@ describe("useMapEditorCollab のセッション操作", () => {
     expect(result.current.pushLocalDocumentJson(documentJson)).toBe(false);
   });
 
-  it("ticket 再取得失敗は 2 秒後に再試行し、切替で再試行を取り消す", async () => {
+  it("ticket 再取得失敗は 1〜1.2 秒後に再試行し、切替で再試行を取り消す", async () => {
     jest.useFakeTimers();
     const reissueTicket = jest.fn(async () => ({ ok: false as const, reason: "storage-error" }));
     const { result, start, transport, rerender } = setup({ api: createApi({ reissueTicket }) });
@@ -2161,9 +2161,9 @@ describe("useMapEditorCollab のセッション操作", () => {
     await act(async () => transport.handlers.onClose?.());
     expect(result.current.collabSession.status).toBe("reconnecting");
     expect(reissueTicket.mock.calls).toHaveLength(1);
-    await act(async () => jest.advanceTimersByTimeAsync(1999));
+    await act(async () => jest.advanceTimersByTimeAsync(999));
     expect(reissueTicket.mock.calls).toHaveLength(1);
-    await act(async () => jest.advanceTimersByTimeAsync(1));
+    await act(async () => jest.advanceTimersByTimeAsync(201));
     expect(reissueTicket.mock.calls).toHaveLength(2);
 
     rerender({ mapId: "next" });
@@ -2461,6 +2461,7 @@ describe("useMapEditorCollab の初回同期", () => {
 
   afterEach(() => {
     mockSyncStatus.mockReset().mockReturnValue("ready");
+    jest.restoreAllMocks();
     jest.useRealTimers();
   });
 
@@ -2783,21 +2784,71 @@ describe("useMapEditorCollab の初回同期", () => {
     await flush();
     expect(t.api.reissueTicket).toHaveBeenCalledTimes(1);
 
+    jest.spyOn(Math, "random").mockReturnValue(0);
     t.close();
+    await flush();
+    t.advance(999);
+    expect(t.api.reissueTicket).toHaveBeenCalledTimes(1);
+    t.advance(1);
     await flush();
     expect(t.api.reissueTicket).toHaveBeenCalledTimes(2);
   });
 
-  it("再発行が通信エラーで例外になっても 2 秒後にやり直す", async () => {
+  it.each([0, 0.5])("再発行と同期前の失敗を通算し、同期後は即時に戻す（乱数 %f）", async (random) => {
     const t = await setup();
     mockSyncStatus.mockReturnValue("ready");
     t.open();
-    jest.mocked(t.api.reissueTicket).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    jest.spyOn(Math, "random").mockReturnValue(random);
+    const reissue = jest.mocked(t.api.reissueTicket);
+    reissue.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({ ok: false, reason: "connection-error" });
     t.close();
     await flush();
-    t.advance(2_000);
+    const retry = async (delay: number, count: number) => {
+      t.advance(delay - 1);
+      expect(reissue).toHaveBeenCalledTimes(count);
+      t.advance(1);
+      await flush();
+      expect(reissue).toHaveBeenCalledTimes(count + 1);
+    };
+    await retry(1000 + random * 200, 1);
+    await retry(1600 + random * 800, 2);
+    mockSyncStatus.mockReturnValue("pending");
+    t.open();
+    t.close();
+    await retry(3200 + random * 1600, 3);
+    mockSyncStatus.mockReturnValue("ready");
+    t.open();
+    t.close();
     await flush();
-    expect(t.api.reissueTicket).toHaveBeenCalledTimes(2);
+    expect(reissue).toHaveBeenCalledTimes(5);
+  });
+
+  it("再発行の応答時に猶予が切れていたら接続しない", async () => {
+    let now = 0;
+    const t = await setup({ nowMs: () => now });
+    mockSyncStatus.mockReturnValue("ready");
+    t.open();
+    const connect = jest.spyOn(t.transport, "connect");
+    t.close();
+    now = COLLAB_RECONNECT_GRACE_MS;
+    await flush();
+    expect(t.api.reissueTicket).toHaveBeenCalledTimes(1);
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it("再発行待ちに猶予が切れたら再試行しない", async () => {
+    let now = 0;
+    const t = await setup({ nowMs: () => now });
+    mockSyncStatus.mockReturnValue("ready");
+    t.open();
+    jest.mocked(t.api.reissueTicket).mockRejectedValueOnce(new Error());
+    t.close();
+    await flush();
+    now = COLLAB_RECONNECT_GRACE_MS;
+    t.advance(1500);
+    await flush();
+    expect(t.api.reissueTicket).toHaveBeenCalledTimes(1);
   });
 
   it("退出の API が例外なら、失敗を返して退出せず通知する", async () => {
