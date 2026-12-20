@@ -68,74 +68,6 @@ function centerOf(node: Node, point: LayoutPoint): { x: number; y: number } {
   return { x: point.x + node.width / 2, y: point.y + node.height / 2 };
 }
 
-function mirrorPositions(
-  ids: readonly number[],
-  nodesById: ReadonlyMap<number, Node>,
-  positions: Map<number, LayoutPoint>,
-  anchor: { x: number; y: number },
-  axis: MirrorAxis,
-): void {
-  for (const id of ids) {
-    const node = nodesById.get(id)!;
-    if (isPinned(node)) continue;
-    const point = positions.get(id)!;
-    const cx = point.x + node.width / 2;
-    const cy = point.y + node.height / 2;
-    if (axis === "x") {
-      const nextCx = 2 * anchor.x - cx;
-      positions.set(id, { x: nextCx - node.width / 2, y: point.y });
-    } else {
-      const nextCy = 2 * anchor.y - cy;
-      positions.set(id, { x: point.x, y: nextCy - node.height / 2 });
-    }
-  }
-}
-
-function collectDescendantIds(rootId: number, forest: IndexedNodeForest): number[] {
-  const ids: number[] = [];
-  const stack = [...(forest.childrenByParent.get(rootId) ?? [])].map((n) => n.id);
-  while (stack.length > 0) {
-    const id = stack.pop()!;
-    ids.push(id);
-    for (const child of forest.childrenByParent.get(id) ?? []) {
-      stack.push(child.id);
-    }
-  }
-  return ids;
-}
-
-/** ピン配下はピンを局所原点とするため、祖先鏡映の対象から外す。 */
-function collectMirrorIds(rootId: number, forest: IndexedNodeForest): number[] {
-  const ids: number[] = [];
-  const stack = [...(forest.childrenByParent.get(rootId) ?? [])];
-  while (stack.length > 0) {
-    const node = stack.pop()!;
-    if (isPinned(node)) continue;
-    ids.push(node.id);
-    for (const child of forest.childrenByParent.get(node.id) ?? []) {
-      stack.push(child);
-    }
-  }
-  return ids;
-}
-
-function aabbOfIds(
-  ids: readonly number[],
-  includeRoot: Node,
-  rootPoint: LayoutPoint,
-  nodesById: ReadonlyMap<number, Node>,
-  positions: ReadonlyMap<number, LayoutPoint>,
-): AABB {
-  let aabb = nodeAABB(includeRoot, rootPoint);
-  for (const id of ids) {
-    const node = nodesById.get(id)!;
-    aabb = mergeAABB(aabb, nodeAABB(node, positions.get(id)!));
-  }
-  return aabb;
-}
-
-type MeasureCache = Map<number, AABB>;
-
 /**
  * ノード単位の方向空間:
  * 祖先が同軸を後で鏡映するなら、実効逆転は XOR（反対方向は局所鏡映で打ち消す）。
@@ -152,38 +84,6 @@ function resolveLocalMirror(
     willLocalMirror,
     childSkipAxis: willLocalMirror ? axis : skipMirrorAxis,
   };
-}
-
-function measureSubtreeAABB(
-  root: Node,
-  forest: IndexedNodeForest,
-  dirById: ReadonlyMap<number, BranchLayoutDirection>,
-  nodesById: ReadonlyMap<number, Node>,
-  spacing: LayoutSpacing,
-  cache: MeasureCache,
-): AABB | null {
-  const cached = cache.get(root.id);
-  if (cached !== undefined) return cached;
-
-  const positions = new Map<number, LayoutPoint>();
-  positions.set(root.id, { x: 0, y: 0 });
-  // 計測空間は root を (0,0) に置く。ピンは root ワールド原点からの相対オフセットで書く。
-  if (!placeDescendants(
-    root,
-    forest,
-    dirById,
-    nodesById,
-    spacing,
-    positions,
-    cache,
-    null,
-    { x: root.x, y: root.y },
-  )) return null;
-
-  const descendantIds = collectDescendantIds(root.id, forest);
-  const aabb = aabbOfIds(descendantIds, root, positions.get(root.id)!, nodesById, positions);
-  cache.set(root.id, aabb);
-  return aabb;
 }
 
 function placeChildAlongForward(
@@ -204,223 +104,68 @@ function placeChildAlongForward(
   return { x: crossPos, y };
 }
 
-function placeDescendants(
-  parent: Node,
-  forest: IndexedNodeForest,
-  dirById: ReadonlyMap<number, BranchLayoutDirection>,
-  nodesById: ReadonlyMap<number, Node>,
-  spacing: LayoutSpacing,
-  positions: Map<number, LayoutPoint>,
-  cache: MeasureCache,
-  skipMirrorAxis: MirrorAxis | null,
-  measureOrigin: LayoutPoint | null,
-): boolean {
-  const children = forest.childrenByParent.get(parent.id) ?? [];
-  if (children.length === 0) return true;
-
-  if (children.some(isPinned)) {
-    return placeMixedChildren(
-      parent,
-      children,
-      forest,
-      dirById,
-      nodesById,
-      spacing,
-      positions,
-      cache,
-      skipMirrorAxis,
-      measureOrigin,
-    );
-  }
-
-  return placeUnpinnedChildren(
-    parent,
-    children,
-    forest,
-    dirById,
-    nodesById,
-    spacing,
-    positions,
-    cache,
-    skipMirrorAxis,
-    measureOrigin,
-  );
-}
-
-function placeUnpinnedChildren(
-  parent: Node,
-  children: readonly Node[],
-  forest: IndexedNodeForest,
-  dirById: ReadonlyMap<number, BranchLayoutDirection>,
-  nodesById: ReadonlyMap<number, Node>,
-  spacing: LayoutSpacing,
-  positions: Map<number, LayoutPoint>,
-  cache: MeasureCache,
-  skipMirrorAxis: MirrorAxis | null,
-  measureOrigin: LayoutPoint | null,
-): boolean {
-  const parentDirection = dirById.get(parent.id)!;
-  const forward = baseDirection(parentDirection);
-  const parentPos = positions.get(parent.id)!;
-  const { childGap, siblingGap } = spacing;
-
-  const childSpans: { child: Node; span: number; relativeMin: number }[] = [];
-  for (const child of children) {
-    const measured = measureSubtreeAABB(child, forest, dirById, nodesById, spacing, cache);
-    if (measured === null) return false;
-    childSpans.push({
-      child,
-      span: crossSize(measured, forward),
-      relativeMin: crossMin(measured, forward),
-    });
-  }
-
-  let childrenCross = 0;
-  for (const [index, entry] of childSpans.entries()) {
-    const next = checkedAdd(childrenCross, entry.span);
-    if (next === null) return false;
-    childrenCross = next;
-    if (index + 1 < childSpans.length) {
-      const withGap = checkedAdd(childrenCross, siblingGap);
-      if (withGap === null) return false;
-      childrenCross = withGap;
-    }
-  }
-
-  const parentCenter = centerOf(parent, parentPos);
-  const half = checkedMultiply(childrenCross, 0.5);
-  if (half === null) return false;
-  const crossStart = checkedSubtract(
-    isHorizontal(forward) ? parentCenter.y : parentCenter.x,
-    half,
-  );
-  if (crossStart === null) return false;
-
-  const { axis, willLocalMirror, childSkipAxis } = resolveLocalMirror(
-    parentDirection,
-    skipMirrorAxis,
-  );
-
-  let cursor = crossStart;
-  for (const [index, entry] of childSpans.entries()) {
-    const { child, span, relativeMin } = entry;
-    const crossPos = checkedSubtract(cursor, relativeMin);
-    if (crossPos === null) return false;
-
-    const point = placeChildAlongForward(parent, parentPos, child, forward, crossPos, childGap);
-    if (point === null) return false;
-    positions.set(child.id, point);
-
-    if (!placeDescendants(
-      child,
-      forest,
-      dirById,
-      nodesById,
-      spacing,
-      positions,
-      cache,
-      childSkipAxis,
-      measureOrigin,
-    )) return false;
-
-    if (index + 1 < childSpans.length) {
-      const after = checkedAdd(cursor, span);
-      if (after === null) return false;
-      const next = checkedAdd(after, siblingGap);
-      if (next === null) return false;
-      cursor = next;
-    }
-  }
-
-  if (willLocalMirror) {
-    const ids = collectMirrorIds(parent.id, forest);
-    mirrorPositions(ids, nodesById, positions, parentCenter, axis);
-  }
-
-  return true;
-}
-
 type CrossSegment =
   | { kind: "pinned"; child: Node; min: number; max: number }
   | { kind: "run"; nodes: Node[] };
 
-function placePinnedSubtree(
-  pinned: Node,
-  forest: IndexedNodeForest,
-  dirById: ReadonlyMap<number, BranchLayoutDirection>,
-  nodesById: ReadonlyMap<number, Node>,
-  spacing: LayoutSpacing,
-  positions: Map<number, LayoutPoint>,
-  cache: MeasureCache,
-  measureOrigin: LayoutPoint | null,
-): AABB | null {
-  // 計測中は相対オフセット。本番配置はワールド絶対座標。
-  const point = measureOrigin === null
-    ? { x: pinned.x, y: pinned.y }
-    : { x: pinned.x - measureOrigin.x, y: pinned.y - measureOrigin.y };
-  positions.set(pinned.id, point);
-  // ピンは局所原点: 祖先の skipMirrorAxis をリセットし、ピン実効方向どおり鏡映する。
-  if (!placeDescendants(
-    pinned,
-    forest,
-    dirById,
-    nodesById,
-    spacing,
-    positions,
-    cache,
-    null,
-    measureOrigin,
-  )) return null;
-  const descendantIds = collectDescendantIds(pinned.id, forest);
-  return aabbOfIds(
-    descendantIds,
-    pinned,
-    positions.get(pinned.id)!,
-    nodesById,
-    positions,
-  );
+// 各軸の端点は「係数 × 根の座標 + 定数」。親に追従する辺は1、
+// ピンに揃えた辺は0、後者を親中心で鏡映した辺は2。鏡映で係数は2−係数に変わる。
+// ピン自身と配下の辺は祖先の鏡映を受けないので別に保持する。
+type Range = { min: number; max: number };
+type Bounds = { moving: Map<number, Range>; pinned?: Range };
+type Summary = Record<MirrorAxis, Bounds>;
+type Cache = Map<number, Map<MirrorAxis | null, Summary>>;
+
+function union(a: Range | undefined, b: Range): Range {
+  return a ? { min: Math.min(a.min, b.min), max: Math.max(a.max, b.max) } : b;
 }
 
-function placeMixedChildren(
-  parent: Node,
-  children: readonly Node[],
-  forest: IndexedNodeForest,
-  dirById: ReadonlyMap<number, BranchLayoutDirection>,
-  nodesById: ReadonlyMap<number, Node>,
-  spacing: LayoutSpacing,
+function evaluate(bounds: Bounds, position: number, origin = 0): Range {
+  let result = bounds.pinned && {
+    min: bounds.pinned.min - origin,
+    max: bounds.pinned.max - origin,
+  };
+  for (const [factor, range] of bounds.moving) {
+    const offset = (factor - 1) * position + (position - origin);
+    result = union(result, { min: offset + range.min, max: offset + range.max });
+  }
+  return result!;
+}
+
+function box(summary: Summary, node: Node, origin: LayoutPoint): AABB {
+  const x = evaluate(summary.x, node.x, origin.x);
+  const y = evaluate(summary.y, node.y, origin.y);
+  return { minX: x.min, maxX: x.max, minY: y.min, maxY: y.max };
+}
+
+function includeChild(
+  target: Bounds, source: Bounds, child: Node, axis: MirrorAxis,
+  offset: number, fixed: boolean, mirrorSize: number | null,
+): void {
+  if (isPinned(child)) {
+    target.pinned = union(target.pinned, evaluate(source, child[axis]));
+    return;
+  }
+  if (source.pinned) target.pinned = union(target.pinned, source.pinned);
+  for (const [factor, range] of source.moving) {
+    const shift = factor * offset;
+    const slope = fixed ? 0 : factor;
+    const key = mirrorSize === null ? slope : 2 - slope;
+    const edges = mirrorSize === null
+      ? { min: shift + range.min, max: shift + range.max }
+      : { min: mirrorSize - (shift + range.max), max: mirrorSize - (shift + range.min) };
+    target.moving.set(key, union(target.moving.get(key), edges));
+  }
+}
+
+// 同じ兄弟配置を、計測時は親原点、本配置時はワールド座標で使う。
+function placeChildren(
+  children: readonly Node[], parent: Node, parentPos: LayoutPoint,
+  forward: "lr" | "tb", spacing: LayoutSpacing, boundsOf: (node: Node) => AABB,
   positions: Map<number, LayoutPoint>,
-  cache: MeasureCache,
-  skipMirrorAxis: MirrorAxis | null,
-  measureOrigin: LayoutPoint | null,
 ): boolean {
-  const parentDirection = dirById.get(parent.id)!;
-  const forward = baseDirection(parentDirection);
-  const parentPos = positions.get(parent.id)!;
   const { childGap, siblingGap } = spacing;
   const parentCenter = centerOf(parent, parentPos);
-
-  const { axis, willLocalMirror, childSkipAxis } = resolveLocalMirror(
-    parentDirection,
-    skipMirrorAxis,
-  );
-
-  const pinnedAABB = new Map<number, AABB>();
-  for (const child of children) {
-    if (!isPinned(child)) continue;
-    const aabb = placePinnedSubtree(
-      child,
-      forest,
-      dirById,
-      nodesById,
-      spacing,
-      positions,
-      cache,
-      measureOrigin,
-    );
-    if (aabb === null) return false;
-    pinnedAABB.set(child.id, aabb);
-  }
-
   const segments: CrossSegment[] = [];
   let run: Node[] = [];
   const flushRun = () => {
@@ -431,7 +176,7 @@ function placeMixedChildren(
   for (const child of children) {
     if (isPinned(child)) {
       flushRun();
-      const aabb = pinnedAABB.get(child.id)!;
+      const aabb = boundsOf(child);
       segments.push({
         kind: "pinned",
         child,
@@ -451,8 +196,7 @@ function placeMixedChildren(
     const runSpans: { child: Node; span: number; relativeMin: number }[] = [];
     let runCross = 0;
     for (const [runIndex, child] of segment.nodes.entries()) {
-      const measured = measureSubtreeAABB(child, forest, dirById, nodesById, spacing, cache);
-      if (measured === null) return false;
+      const measured = boundsOf(child);
       const span = crossSize(measured, forward);
       runSpans.push({ child, span, relativeMin: crossMin(measured, forward) });
       const next = checkedAdd(runCross, span);
@@ -511,18 +255,6 @@ function placeMixedChildren(
       );
       if (point === null) return false;
       positions.set(entry.child.id, point);
-      if (!placeDescendants(
-        entry.child,
-        forest,
-        dirById,
-        nodesById,
-        spacing,
-        positions,
-        cache,
-        childSkipAxis,
-        measureOrigin,
-      )) return false;
-
       if (runIndex + 1 < runSpans.length) {
         const after = checkedAdd(cursor, entry.span);
         if (after === null) return false;
@@ -533,24 +265,204 @@ function placeMixedChildren(
     }
   }
 
-  if (willLocalMirror) {
-    const ids = collectMirrorIds(parent.id, forest);
-    mirrorPositions(ids, nodesById, positions, parentCenter, axis);
-  }
-
   return true;
+}
+
+const zero = { x: 0, y: 0 };
+
+function boundsAt(cache: Cache, origin: LayoutPoint) {
+  return (child: Node) => box(cache.get(child.id)!.get(null)!, child, isPinned(child) ? origin : child);
+}
+
+function measure(
+  forest: IndexedNodeForest, directions: ReadonlyMap<number, BranchLayoutDirection>,
+  spacing: LayoutSpacing,
+): Cache | null {
+  const cache: Cache = new Map();
+  for (const parent of forest.postOrder) {
+    // 先頭根と固定根には外接矩形を参照する親がいない。
+    if (parent.parentId === null && (parent === forest.roots[0] || isPinned(parent))) continue;
+    const children = forest.childrenByParent.get(parent.id) ?? [];
+    const direction = directions.get(parent.id)!;
+    const forward = baseDirection(direction);
+    const mixed = children.some(isPinned);
+    const points = new Map<number, LayoutPoint>();
+    // ピン配下は本配置と同じ絶対座標で計算し、不要な原点移動による桁落ちを避ける。
+    const base = isPinned(parent) ? parent : zero;
+    const origin = isPinned(parent) ? zero : parent;
+    if (!placeChildren(children, parent, base, forward, spacing, boundsAt(cache, origin), points)) return null;
+    const variants = new Map<MirrorAxis | null, Summary>();
+    cache.set(parent.id, variants);
+    for (const skip of [null, "x", "y"] as const) {
+      const { axis, willLocalMirror, childSkipAxis } = resolveLocalMirror(direction, skip);
+      const summary: Summary = {
+        x: { moving: new Map([[1, { min: 0, max: parent.width }]]) },
+        y: { moving: new Map([[1, { min: 0, max: parent.height }]]) },
+      };
+      for (const child of children) {
+        const source = cache.get(child.id)!.get(isPinned(child) ? null : childSkipAxis)!;
+        for (const key of ["x", "y"] as const) {
+          const fixed = mixed && key !== axis;
+          const offset = (points.get(child.id)?.[key] ?? 0) + (fixed ? origin[key] : -base[key]);
+          const size = key === "x" ? parent.width : parent.height;
+          includeChild(summary[key], source[key], child, key, offset, fixed,
+            willLocalMirror && axis === key ? size : null);
+        }
+      }
+      variants.set(skip, summary);
+    }
+  }
+  return cache;
+}
+
+type Transform = { sign: number; offset: number };
+const identity = { sign: 1, offset: 0 };
+
+function reflect(transform: Transform, center: number): Transform {
+  return { sign: -transform.sign, offset: transform.offset + transform.sign * 2 * center };
+}
+
+function apply(transform: Transform, point: number, size: number): number {
+  return transform.sign === 1 ? transform.offset + point : transform.offset - (point + size / 2) - size / 2;
+}
+
+function placeTree(
+  root: Node, forest: IndexedNodeForest, directions: ReadonlyMap<number, BranchLayoutDirection>,
+  spacing: LayoutSpacing, cache: Cache, positions: Map<number, LayoutPoint>,
+): AABB | null {
+  let bounds = nodeAABB(root, positions.get(root.id)!);
+  const stack: { node: Node; skip: MirrorAxis | null; x: Transform; y: Transform }[] =
+    [{ node: root, skip: null, x: identity, y: identity }];
+  while (stack.length) {
+    const { node, skip, x, y } = stack.pop()!;
+    const children = forest.childrenByParent.get(node.id) ?? [];
+    const direction = directions.get(node.id)!;
+    const point = positions.get(node.id)!;
+    if (!placeChildren(children, node, point, baseDirection(direction), spacing, boundsAt(cache, zero), positions)) return null;
+    const center = centerOf(node, point);
+    const { axis, willLocalMirror, childSkipAxis } = resolveLocalMirror(direction, skip);
+    const childX = willLocalMirror && axis === "x" ? reflect(x, center.x) : x;
+    const childY = willLocalMirror && axis === "y" ? reflect(y, center.y) : y;
+    for (const child of children) {
+      if (isPinned(child)) {
+        positions.set(child.id, { x: child.x, y: child.y });
+        stack.push({ node: child, skip: null, x: identity, y: identity });
+      } else {
+        stack.push({ node: child, skip: childSkipAxis, x: childX, y: childY });
+      }
+    }
+    const final = { x: apply(x, point.x, node.width), y: apply(y, point.y, node.height) };
+    positions.set(node.id, final);
+    bounds = mergeAABB(bounds, nodeAABB(node, final));
+  }
+  return bounds;
+}
+
+// 桁落ちで checkedAdd 等の成否まで変わり得る入力では、平行移動や
+// 鏡映を合成せず、計測原点ごとに元の順序で演算する。
+function precisionMode(forest: IndexedNodeForest, spacing: LayoutSpacing) {
+  // 小数部16ビットと、中心計算・鏡映・累積のための上位ビットを確保する。
+  const safe = (value: number) => Number.isSafeInteger(value * 2 ** 16)
+    && Math.abs(value) < 2 ** 32 / forest.nodes.length;
+  if (!safe(spacing.childGap) || !safe(spacing.siblingGap)) return "measure";
+  const containsPin = new Set<number>();
+  let orderedFinal = false;
+  for (const node of forest.postOrder) {
+    if (!safe(node.width) || !safe(node.height)) return "measure";
+    const fixed = isPinned(node) || containsPin.has(node.id);
+    if (fixed && node.parentId !== null) containsPin.add(node.parentId);
+    // ピンのない部分木は計測原点に元の座標を使わない。
+    if (!safe(node.x) || !safe(node.y)) {
+      if (fixed && node !== forest.roots[0]) return "measure";
+      if (node.parentId === null) orderedFinal = true;
+    }
+  }
+  return orderedFinal ? "final" : "fast";
+}
+
+function orderedPlacement(
+  forest: IndexedNodeForest, directions: ReadonlyMap<number, BranchLayoutDirection>,
+  spacing: LayoutSpacing, cached?: (node: Node) => AABB,
+) {
+  const measured = new Map<number, AABB>();
+  const boundsOf = cached ?? ((node: Node) => measured.get(node.id)!);
+  function place(root: Node, origin: LayoutPoint, points: Map<number, LayoutPoint>): AABB | null {
+    const pinned = new Map<number, AABB>();
+    const childBounds = (node: Node) => isPinned(node) ? pinned.get(node.id)! : boundsOf(node);
+    function visit(node: Node, skip: MirrorAxis | null, movable: Node[]): boolean {
+      const children = forest.childrenByParent.get(node.id) ?? [];
+      for (const child of children) {
+        if (!isPinned(child)) continue;
+        points.set(child.id, { x: child.x - origin.x, y: child.y - origin.y });
+        const bounds = place(child, origin, points);
+        if (!bounds) return false;
+        pinned.set(child.id, bounds);
+      }
+      const point = points.get(node.id)!;
+      const direction = directions.get(node.id)!;
+      if (!placeChildren(children, node, point, baseDirection(direction), spacing, childBounds, points)) return false;
+      const { axis, willLocalMirror, childSkipAxis } = resolveLocalMirror(direction, skip);
+      const start = movable.length;
+      for (const child of children) {
+        if (isPinned(child)) continue;
+        movable.push(child);
+        if (!visit(child, childSkipAxis, movable)) return false;
+      }
+      if (willLocalMirror) {
+        const center = centerOf(node, point)[axis];
+        for (let i = start; i < movable.length; i++) {
+          const child = movable[i]!;
+          const pos = points.get(child.id)!;
+          const half = (axis === "x" ? child.width : child.height) / 2;
+          points.set(child.id, { ...pos, [axis]: 2 * center - (pos[axis] + half) - half });
+        }
+      }
+      return true;
+    }
+    const movable: Node[] = [];
+    if (!visit(root, null, movable)) return null;
+    let bounds = nodeAABB(root, points.get(root.id)!);
+    for (const child of movable) bounds = mergeAABB(bounds, nodeAABB(child, points.get(child.id)!));
+    for (const fixed of pinned.values()) bounds = mergeAABB(bounds, fixed);
+    return bounds;
+  }
+  if (cached) return { boundsOf, place };
+  for (const node of forest.postOrder) {
+    if (isPinned(node) || node === forest.roots[0]) continue;
+    const bounds = place(node, node, new Map([[node.id, zero]]));
+    if (!bounds) return null;
+    measured.set(node.id, bounds);
+  }
+  return { boundsOf, place };
+}
+
+function preparePlacement(
+  forest: IndexedNodeForest, directions: ReadonlyMap<number, BranchLayoutDirection>,
+  spacing: LayoutSpacing,
+) {
+  const mode = precisionMode(forest, spacing);
+  if (mode === "measure") return orderedPlacement(forest, directions, spacing);
+  const cache = measure(forest, directions, spacing);
+  if (!cache) return null;
+  const boundsOf = boundsAt(cache, zero);
+  if (mode === "final") return orderedPlacement(forest, directions, spacing, boundsOf);
+  return {
+    boundsOf,
+    place: (root: Node, _origin: LayoutPoint, points: Map<number, LayoutPoint>) =>
+      placeTree(root, forest, directions, spacing, cache, points),
+  };
 }
 
 function stackRoots(
   roots: readonly Node[],
   forest: IndexedNodeForest,
   dirById: ReadonlyMap<number, BranchLayoutDirection>,
-  nodesById: ReadonlyMap<number, Node>,
   documentDirection: TreeDirection,
   spacing: LayoutSpacing,
   positions: Map<number, LayoutPoint>,
 ): boolean {
-  const cache: MeasureCache = new Map();
+  const placement = preparePlacement(forest, dirById, spacing);
+  if (!placement) return false;
   const treeGap = spacing.siblingGap * 2;
   const stackHorizontal = documentDirection === "tb";
 
@@ -562,8 +474,8 @@ function stackRoots(
     } else if (rootIndex === 0) {
       positions.set(root.id, { x: root.x, y: root.y });
     } else {
-      const measured = measureSubtreeAABB(root, forest, dirById, nodesById, spacing, cache);
-      if (measured === null || nextTop === null) return false;
+      const measured = placement.boundsOf(root);
+      if (nextTop === null) return false;
       if (stackHorizontal) {
         positions.set(root.id, {
           x: nextTop - measured.minX,
@@ -577,27 +489,9 @@ function stackRoots(
       }
     }
 
-    if (!placeDescendants(
-      root,
-      forest,
-      dirById,
-      nodesById,
-      spacing,
-      positions,
-      cache,
-      null,
-      null,
-    )) return false;
-
+    const aabb = placement.place(root, zero, positions);
+    if (!aabb) return false;
     if (rootIndex + 1 < roots.length) {
-      const descendantIds = collectDescendantIds(root.id, forest);
-      const aabb = aabbOfIds(
-        descendantIds,
-        root,
-        positions.get(root.id)!,
-        nodesById,
-        positions,
-      );
       const edge = stackHorizontal ? aabb.maxX : aabb.maxY;
       const next = checkedAdd(edge, treeGap);
       if (next === null) return false;
@@ -655,14 +549,12 @@ export function layoutForestWithBranchLayouts(
   documentDirection: TreeDirection,
   branchLayouts: readonly BranchLayout[],
 ): ReadonlyMap<number, LayoutPoint> | null {
-  const nodesById = new Map(forest.nodes.map((node) => [node.id, node]));
   const dirById = buildDirectionById(forest.nodes, branchLayouts, documentDirection);
   const positions = new Map<number, LayoutPoint>();
   if (!stackRoots(
     forest.roots,
     forest,
     dirById,
-    nodesById,
     documentDirection,
     spacing,
     positions,
