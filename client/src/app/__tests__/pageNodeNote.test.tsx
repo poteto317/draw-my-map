@@ -192,6 +192,7 @@ describe("詳細メモ", () => {
     selectNode(APPLE, NODE_COUNT);
     toggleSelectNode(APPLE_KANA, NODE_COUNT);
     fireEvent.click(headerButton("ノードを統合"));
+    await screen.findByRole("dialog");
 
     // "りんごのメモ"（6）+ "\n\n"（2）+ "リンゴのメモ"（6）= 14
     expect(dialog().getByText("メモ").nextElementSibling).toHaveTextContent("2 件のメモを連結（14 文字）");

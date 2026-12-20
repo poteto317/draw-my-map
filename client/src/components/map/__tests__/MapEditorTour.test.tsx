@@ -223,7 +223,7 @@ describe("MapEditor ツアー編集（Task 3 / inventory N1）", () => {
     expect(exportedMap().nodes).toHaveLength(1);
 
     fireEvent.click(tourButton());
-    expect(tourDialog()).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "ツアー" })).toBeInTheDocument();
     expect(editorRoot()).toHaveAttribute("inert");
     expect(editorRoot().contains(tourDialog())).toBe(false);
 
@@ -244,7 +244,7 @@ describe("MapEditor ツアー編集（Task 3 / inventory N1）", () => {
     act(() => relationHandler?.(pointer(150, 80)));
     expect(tourButton()).toBeEnabled();
     fireEvent.click(tourButton());
-    expect(tourDialog()).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "ツアー" })).toBeInTheDocument();
   });
 
   it("関連線選択中でもツアーを作成しステップを追加できる", async () => {
@@ -273,7 +273,7 @@ describe("MapEditor ツアー編集（Task 3 / inventory N1）", () => {
     act(() => groupHandler?.(pointer(120, 40)));
     expect(tourButton()).toBeEnabled();
     fireEvent.click(tourButton());
-    expect(tourDialog()).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "ツアー" })).toBeInTheDocument();
   });
 
   it("ツアーを作成しステップを追加して JSON に tour が含まれる", async () => {

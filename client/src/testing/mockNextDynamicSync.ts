@@ -20,6 +20,18 @@ type DialogModule = {
 
 // MapEditor が next/dynamic する Dialog と、同じモックを通る既存のプレビュー
 const KNOWN_MODULES: readonly DialogModule[] = [
+  { modulePath: "@/components/layout/BrokenMapLinksDialog", exportName: "BrokenMapLinksDialog" },
+  { modulePath: "@/components/layout/RelationPartnerPickerDialog", exportName: "RelationPartnerPickerDialog" },
+  { modulePath: "@/components/layout/BranchMoveDialog", exportName: "BranchMoveDialog" },
+  { modulePath: "@/components/layout/BranchExtractDialog", exportName: "BranchExtractDialog" },
+  { modulePath: "@/components/layout/LabelReplaceDialog", exportName: "LabelReplaceDialog" },
+  { modulePath: "@/components/layout/NodeMergeDialog", exportName: "NodeMergeDialog" },
+  { modulePath: "@/components/layout/NodeSplitDialog", exportName: "NodeSplitDialog" },
+  { modulePath: "@/components/layout/PartsLibraryDialog", exportName: "PartsLibraryDialog" },
+  { modulePath: "@/components/layout/AppSettingsDialog", exportName: "AppSettingsDialog" },
+  { modulePath: "@/components/layout/DockCustomizeDialog", exportName: "DockCustomizeDialog" },
+  { modulePath: "@/components/layout/OutlineImportDialog", exportName: "OutlineImportDialog" },
+  { modulePath: "@/components/layout/TourEditorDialog", exportName: "TourEditorDialog" },
   { modulePath: "@/components/layout/AiAssistDialog", exportName: "AiAssistDialog" },
   { modulePath: "@/components/layout/ShareDialog", exportName: "ShareDialog" },
   { modulePath: "@/components/layout/MapCommentsDialog", exportName: "MapCommentsDialog" },

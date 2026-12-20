@@ -254,6 +254,7 @@ describe("出典情報", () => {
     selectNode(APPLE, NODE_COUNT);
     toggleSelectNode(APPLE_KANA, NODE_COUNT);
     fireEvent.click(headerButton("ノードを統合"));
+    await screen.findByRole("dialog");
 
     expect(dialog().getByText("出典").nextElementSibling).toHaveTextContent("2 件（重複 1 件を除く）");
     fireEvent.click(dialog().getByRole("button", { name: "統合する" }));
