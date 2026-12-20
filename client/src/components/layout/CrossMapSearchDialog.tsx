@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
@@ -87,12 +87,17 @@ export function CrossMapSearchDialog({
     inputRef.current?.focus();
   }, []);
 
-  const result = useMemo(() => searchCrossMapCorpus(corpus, query), [corpus, query]);
+  const deferredQuery = useDeferredValue(query);
+  const isSearching = query !== deferredQuery;
+  const result = useMemo(
+    () => searchCrossMapCorpus(corpus, deferredQuery),
+    [corpus, deferredQuery],
+  );
   const trimmedQuery = query.trim();
   const hasQuery = normalizeNodeSearchQuery(query) !== "";
 
   const effectiveActiveIndex =
-    result.matches.length === 0
+    isSearching || result.matches.length === 0
       ? -1
       : activeIndex >= 0 && activeIndex < result.matches.length
         ? activeIndex
@@ -117,14 +122,14 @@ export function CrossMapSearchDialog({
     }
 
     if (event.key === "ArrowDown") {
-      if (result.matches.length === 0) return;
+      if (effectiveActiveIndex < 0) return;
       event.preventDefault();
       setActiveIndex((effectiveActiveIndex + 1) % result.matches.length);
       return;
     }
 
     if (event.key === "ArrowUp") {
-      if (result.matches.length === 0) return;
+      if (effectiveActiveIndex < 0) return;
       event.preventDefault();
       setActiveIndex(
         (effectiveActiveIndex - 1 + result.matches.length) % result.matches.length,
@@ -217,7 +222,7 @@ export function CrossMapSearchDialog({
 
         {/* ライブリージョンは常に描画し、中身だけを替える */}
         <p role="status" className="text-sm text-zinc-600 dark:text-zinc-400">
-          {statusText}
+          {isSearching ? "検索中" : statusText}
         </p>
 
         {/* NodeSearchBox と同じく、入力欄（combobox）にフォーカスを残したまま aria-activedescendant で候補を伝える。
@@ -227,7 +232,8 @@ export function CrossMapSearchDialog({
             id={listboxId}
             role="listbox"
             aria-label="検索結果"
-            className="flex max-h-80 shrink-0 flex-col gap-1.5 overflow-y-auto"
+            aria-busy={isSearching}
+            className="flex max-h-80 shrink-0 flex-col gap-1.5 overflow-y-auto aria-busy:pointer-events-none aria-busy:opacity-50"
           >
             {result.matches.map((match, index) => {
               const isActive = index === effectiveActiveIndex;
@@ -237,10 +243,11 @@ export function CrossMapSearchDialog({
                   id={optionId(index)}
                   type="button"
                   role="option"
-                  aria-selected={isActive}
+                  disabled={isSearching}
+                  aria-selected={isSearching ? undefined : isActive}
                   tabIndex={-1}
                   onClick={() => onSelectMatch(match.mapId, match.nodeId)}
-                  onMouseEnter={() => setActiveIndex(index)}
+                  onMouseEnter={isSearching ? undefined : () => setActiveIndex(index)}
                   onKeyDown={preventRepeatedActivationClick}
                   className={`flex w-full flex-col gap-1 rounded-md border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
                     isActive

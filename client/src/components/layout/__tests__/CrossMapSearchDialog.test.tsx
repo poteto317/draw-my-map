@@ -374,3 +374,41 @@ describe("CrossMapSearchDialog", () => {
     expect(props.onMouseClick).toHaveBeenCalledTimes(2);
   });
 });
+
+it("検索中は前回の結果を選択できず、更新後は最新の先頭候補へ移動できる", () => {
+  const react = jest.requireActual<typeof import("react")>("react");
+  const deferred = jest.spyOn(react, "useDeferredValue").mockReturnValue("TypeScript");
+  try {
+    const { props, rerender } = renderDialog();
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "TypeScript" } });
+    fireEvent.change(input, { target: { value: "参考" } });
+    expect(input).toHaveValue("参考");
+    expect(screen.getByRole("status")).toHaveTextContent("検索中");
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+    const oldOptions = screen.getAllByRole("option");
+    expect(oldOptions).toHaveLength(3);
+    for (const option of oldOptions) {
+      expect(option).toBeDisabled();
+      expect(option).not.toHaveAttribute("aria-selected", "true");
+    }
+    fireEvent.mouseEnter(oldOptions[1]);
+    fireEvent.click(oldOptions[1]);
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(props.onSelectMatch).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Escape", isComposing: true });
+    expect(props.onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+
+    deferred.mockReturnValue("参考");
+    rerender(<CrossMapSearchDialog {...props} />);
+    expect(screen.getByRole("status")).toHaveTextContent("2 件一致");
+    expect(input).toHaveAttribute("aria-activedescendant", screen.getAllByRole("option")[0].id);
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(props.onSelectMatch).toHaveBeenCalledWith("map-other", 10);
+  } finally {
+    deferred.mockRestore();
+  }
+});
