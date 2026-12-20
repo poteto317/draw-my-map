@@ -78,8 +78,9 @@ function seed() {
   ], { currentMapId: "a" });
 }
 
-function openDialog() {
+async function openDialog() {
   fireEvent.click(headerButton("一括置換"));
+  await screen.findByRole("dialog");
 }
 
 // selectNode と同じ手順で、Shift を押しながらノードを押して範囲に加える（index は 0 始まり）
@@ -117,7 +118,7 @@ describe("一括置換", () => {
     fireEvent.click(screen.getByRole("button", { name: "表示 高のみ" }));
     const visibleBefore = renderedNodeContainers().map((node) => node.eventMode === "static");
     expect(visibleBefore).toEqual([true, true, false, true, false]);
-    openDialog();
+    await openDialog();
     typeInto("検索語", "apple");
     typeInto("置換語", "pear");
     expect(dialog().getByText("5件を置換します。")).toBeInTheDocument();
@@ -133,7 +134,7 @@ describe("一括置換", () => {
     seed();
     await renderPage();
 
-    openDialog();
+    await openDialog();
     typeInto("検索語", "apple");
     typeInto("置換語", "Orange");
     expect(dialog().getByText("3件を置換します。")).toBeInTheDocument();
@@ -147,7 +148,7 @@ describe("一括置換", () => {
   it("確定全体を 1 回の Undo で戻し、1 回の Redo でやり直せる", async () => {
     seed();
     await renderPage();
-    openDialog();
+    await openDialog();
     typeInto("検索語", "apple");
     typeInto("置換語", "Orange");
     fireEvent.click(dialog().getByRole("button", { name: "3件を置換" }));
@@ -164,7 +165,7 @@ describe("一括置換", () => {
     await renderPage();
     selectNode(0, 5);
 
-    openDialog();
+    await openDialog();
     fireEvent.click(dialog().getByRole("checkbox", { name: "選択中のノードだけを対象にする（1件）" }));
     typeInto("検索語", "apple");
     typeInto("置換語", "Orange");
@@ -177,7 +178,7 @@ describe("一括置換", () => {
   it("置換後に空になるノードは置換せず、警告を出す", async () => {
     seed();
     await renderPage();
-    openDialog();
+    await openDialog();
 
     typeInto("検索語", "旧");
     typeInto("置換語", "");
@@ -190,7 +191,7 @@ describe("一括置換", () => {
   it("検索語が空のあいだは確定できず、理由を文言で示す", async () => {
     seed();
     await renderPage();
-    openDialog();
+    await openDialog();
 
     expect(dialog().getByText("検索語を入力してください。")).toBeInTheDocument();
     expect(dialog().getByRole("button", { name: "0件を置換" })).toBeDisabled();
@@ -199,7 +200,7 @@ describe("一括置換", () => {
   it("キャンセルでラベルを変えずに閉じ、ヘッダーのボタンへフォーカスを戻す", async () => {
     seed();
     await renderPage();
-    openDialog();
+    await openDialog();
     typeInto("検索語", "apple");
     typeInto("置換語", "Orange");
 
@@ -213,7 +214,7 @@ describe("一括置換", () => {
   it("ダイアログが開いている間は、履歴ショートカットが働かない（開く前は同じ操作で Undo される）", async () => {
     seed();
     await renderPage();
-    openDialog();
+    await openDialog();
     typeInto("検索語", "apple");
     typeInto("置換語", "Orange");
     fireEvent.click(dialog().getByRole("button", { name: "3件を置換" }));
@@ -225,7 +226,7 @@ describe("一括置換", () => {
     fireEvent.click(redoButton());
     expect(labelsOf()).toEqual(["Orange pie", "Orange", "banana", "旧", "Orange"]);
 
-    openDialog();
+    await openDialog();
     fireEvent.keyDown(window, { key: "z", ctrlKey: true });
 
     expect(labelsOf()).toEqual(["Orange pie", "Orange", "banana", "旧", "Orange"]);
@@ -245,7 +246,7 @@ describe("一括置換", () => {
     fireEvent.click(undoButton());
     expect(labelsOf()).toEqual(["Apple pie", "apple", "banana", "旧", "ＡＰＰＬＥ"]);
 
-    openDialog();
+    await openDialog();
     fireEvent.keyDown(window, { key: "Delete" });
     fireEvent.click(dialog().getByRole("button", { name: "キャンセル" }));
 
@@ -262,7 +263,7 @@ describe("一括置換", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "マップ" }));
     });
-    openDialog();
+    await openDialog();
 
     expect(dialog().getByRole("checkbox", { name: "選択中のノードだけを対象にする（2件）" })).toBeChecked();
   });
@@ -270,7 +271,7 @@ describe("一括置換", () => {
   it("押し続けた Enter・Space がヘッダーのボタンへ届いても既定動作を止める（確定後に戻ったフォーカス先でダイアログが開き直さない）", async () => {
     seed();
     await renderPage();
-    openDialog();
+    await openDialog();
     typeInto("検索語", "apple");
     typeInto("置換語", "Orange");
     fireEvent.click(dialog().getByRole("button", { name: "3件を置換" }), { detail: 1 });

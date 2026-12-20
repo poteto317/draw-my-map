@@ -79,8 +79,9 @@ function seed() {
 
 const NODE_COUNT = 4;
 
-function openDialog() {
+async function openDialog() {
   fireEvent.click(headerButton("ノードを分割"));
+  await screen.findByRole("dialog");
 }
 
 function nodesOf() {
@@ -108,7 +109,7 @@ describe("ノードの分割", () => {
     await renderPage();
     selectNode(0, NODE_COUNT);
 
-    openDialog();
+    await openDialog();
     expect(dialog().getByText("3件に分割します（2件を追加）")).toBeInTheDocument();
     fireEvent.click(dialog().getByRole("button", { name: "分割する" }));
 
@@ -127,7 +128,7 @@ describe("ノードの分割", () => {
     seed();
     await renderPage();
     selectNode(0, NODE_COUNT);
-    openDialog();
+    await openDialog();
     fireEvent.click(dialog().getByRole("button", { name: "分割する" }));
     const splitLabels = labelsOf();
 
@@ -142,7 +143,7 @@ describe("ノードの分割", () => {
     seed();
     await renderPage();
     selectNode(0, NODE_COUNT);
-    openDialog();
+    await openDialog();
 
     fireEvent.click(dialog().getByRole("button", { name: "分割する" }), { detail: 1 });
 
@@ -158,7 +159,7 @@ describe("ノードの分割", () => {
     await renderPage();
     selectNode(2, NODE_COUNT);
 
-    openDialog();
+    await openDialog();
     expect(dialog().getByText("区切り文字で 2 つ以上に分けられません。")).toBeInTheDocument();
     expect(dialog().getByRole("button", { name: "分割する" })).toBeDisabled();
 
@@ -173,7 +174,7 @@ describe("ノードの分割", () => {
     seed();
     await renderPage();
     selectNode(2, NODE_COUNT);
-    openDialog();
+    await openDialog();
 
     fireEvent.change(dialog().getByLabelText("区切り文字"), { target: { value: "custom" } });
     expect(dialog().getByText("区切り文字を入力してください。")).toBeInTheDocument();
@@ -191,7 +192,7 @@ describe("ノードの分割", () => {
     await renderPage();
     selectNode(3, NODE_COUNT);
 
-    openDialog();
+    await openDialog();
     expect(dialog().getByText("区切り文字で 2 つ以上に分けられません。")).toBeInTheDocument();
     expect(dialog().getByRole("button", { name: "分割する" })).toBeDisabled();
     fireEvent.click(dialog().getByRole("button", { name: "キャンセル" }));
@@ -205,7 +206,7 @@ describe("ノードの分割", () => {
     seed();
     await renderPage();
     selectNode(0, NODE_COUNT);
-    openDialog();
+    await openDialog();
     fireEvent.click(dialog().getByRole("button", { name: "分割する" }));
     const splitLabels = labelsOf();
 
@@ -216,7 +217,7 @@ describe("ノードの分割", () => {
     expect(labelsOf()).toEqual(splitLabels);
 
     selectNode(0, NODE_COUNT + 2);
-    openDialog();
+    await openDialog();
     expect(document.querySelector("[data-map-id]")).toHaveAttribute("inert");
     fireEvent.keyDown(window, { key: "z", ctrlKey: true });
     fireEvent.keyDown(window, { key: "Delete" });
@@ -228,7 +229,7 @@ describe("ノードの分割", () => {
     seed();
     await renderPage();
     selectNode(0, NODE_COUNT);
-    openDialog();
+    await openDialog();
 
     fireEvent.click(screen.getByRole("button", { name: "アウトライン" }));
     fireEvent.click(dialog().getByRole("button", { name: "キャンセル" }));
@@ -241,7 +242,7 @@ describe("ノードの分割", () => {
     seed();
     await renderPage();
     selectNode(0, NODE_COUNT);
-    openDialog();
+    await openDialog();
 
     // 開いた時刻と区別できるよう、時刻をずらしてから押す（確定のクリックが時刻を記録したことを確かめる）
     now.mockReturnValue(10_200);
@@ -280,7 +281,7 @@ describe("ノードの分割", () => {
     seed();
     await renderPage();
     selectNode(2, NODE_COUNT);
-    openDialog();
+    await openDialog();
     fireEvent.change(dialog().getByLabelText("区切り文字"), { target: { value: "slash" } });
     expect(dialog().getByRole("button", { name: "分割する" })).toBeEnabled();
 

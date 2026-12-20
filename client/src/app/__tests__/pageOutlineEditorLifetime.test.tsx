@@ -114,7 +114,7 @@ it.each(["マップ一覧", "箇条書きから追加"])("外側の%sが先行�
   expect(document.querySelector("[data-map-id]")).toHaveAttribute("inert");
   expect(row("A")).toBeDisabled(); expect(button("ルート追加")).toBeDisabled();
   fireEvent.blur(input); fireEvent.click(row("A"));
-  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: name === "マップ一覧" ? "閉じる" : "キャンセル" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: name === "マップ一覧" ? "閉じる" : "キャンセル" }));
   expect(exported()).toEqual(JSON.parse(INITIAL)); expect(undoButton()).toBeDisabled();
 });
 it("別mapへの切替でeditor寿命を終え、古いイベントは同IDの新mapを上書きしない", async () => {
@@ -171,7 +171,7 @@ it("枝移動dialog中はinert、復元失敗の保護modeでeditorを再生成�
   selectNode(0, 2);
   await user.click(headerButton("枝を移動"));
   expect(document.querySelector("[data-map-id]")).toHaveAttribute("inert");
-  fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("移動先マップ"), { target: { value: "b" } });
+  fireEvent.change(within(await screen.findByRole("dialog")).getByLabelText("移動先マップ"), { target: { value: "b" } });
   const setItem = Storage.prototype.setItem;
   const removeItem = Storage.prototype.removeItem;
   let failed = false;

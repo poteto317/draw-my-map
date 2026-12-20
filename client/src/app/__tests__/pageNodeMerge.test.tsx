@@ -100,8 +100,9 @@ function selectAppleAndApple() {
   toggleSelectNode(2, NODE_COUNT);
 }
 
-function openDialog() {
+async function openDialog() {
   fireEvent.click(headerButton("ノードを統合"));
+  await screen.findByRole("dialog");
 }
 
 // 空きキャンバスを押す。mousedown の既定の動作（フォーカスの移動）が許されるなら true を返す
@@ -127,7 +128,7 @@ describe("ノードの統合", () => {
     await renderPage();
     selectAppleAndApple();
 
-    openDialog();
+    await openDialog();
     expect(dialog().getByText("2件を1件に統合します")).toBeInTheDocument();
     fireEvent.click(dialog().getByRole("button", { name: "統合する" }));
 
@@ -143,7 +144,7 @@ describe("ノードの統合", () => {
     seed();
     await renderPage();
     selectAppleAndApple();
-    openDialog();
+    await openDialog();
     fireEvent.click(dialog().getByRole("button", { name: "統合する" }));
 
     fireEvent.click(undoButton());
@@ -159,7 +160,7 @@ describe("ノードの統合", () => {
     seed();
     await renderPage();
     selectAppleAndApple();
-    openDialog();
+    await openDialog();
 
     fireEvent.click(dialog().getByRole("button", { name: "統合する" }), { detail: 1 });
 
@@ -173,7 +174,7 @@ describe("ノードの統合", () => {
     seed();
     await renderPage();
     selectAppleAndApple();
-    openDialog();
+    await openDialog();
 
     // 1 回目の Enter で確定する（Enter はボタンの click になる）
     fireEvent.keyDown(dialog().getByRole("button", { name: "統合する" }), { key: "Enter" });
@@ -191,7 +192,7 @@ describe("ノードの統合", () => {
     seed();
     await renderPage();
     selectAppleAndApple();
-    openDialog();
+    await openDialog();
     expect(dialog().getByText("統合後のラベル").nextElementSibling).toHaveTextContent("りんご リンゴ");
     // 最後に選んだ「リンゴ」が残るノード（主選択）
     expect(dialog().getByText("残すノード").nextElementSibling).toHaveTextContent("リンゴ");
@@ -210,7 +211,7 @@ describe("ノードの統合", () => {
     await renderPage();
     selectAppleAndApple();
 
-    openDialog();
+    await openDialog();
 
     expect(dialog().getByText("重要度").nextElementSibling).toHaveTextContent("高");
     expect(dialog().getByText("イラスト").nextElementSibling).toHaveTextContent("イラストなし");
@@ -224,7 +225,7 @@ describe("ノードの統合", () => {
     selectNode(1, NODE_COUNT);
     toggleSelectNode(6, NODE_COUNT);
 
-    openDialog();
+    await openDialog();
     expect(dialog().getByText("同じ親の兄弟のノードだけを統合できます。")).toBeInTheDocument();
     expect(dialog().getByRole("button", { name: "統合する" })).toBeDisabled();
     fireEvent.click(dialog().getByRole("button", { name: "キャンセル" }));
@@ -252,7 +253,7 @@ describe("ノードの統合", () => {
     seed();
     await renderPage();
     selectAppleAndApple();
-    openDialog();
+    await openDialog();
     fireEvent.click(dialog().getByRole("button", { name: "統合する" }));
     const mergedIds = idsOf();
 
@@ -265,7 +266,7 @@ describe("ノードの統合", () => {
     // 統合し直せるよう、元に戻してから複数選択して開く
     fireEvent.click(undoButton());
     selectAppleAndApple();
-    openDialog();
+    await openDialog();
     expect(document.querySelector("[data-map-id]")).toHaveAttribute("inert");
     fireEvent.keyDown(window, { key: "z", ctrlKey: true });
     fireEvent.keyDown(window, { key: "Delete" });
@@ -278,7 +279,7 @@ describe("ノードの統合", () => {
     seed();
     await renderPage();
     selectAppleAndApple();
-    openDialog();
+    await openDialog();
 
     fireEvent.click(screen.getByRole("button", { name: "アウトライン" }));
     fireEvent.click(dialog().getByRole("button", { name: "キャンセル" }));
@@ -291,7 +292,7 @@ describe("ノードの統合", () => {
     seed();
     await renderPage();
     selectAppleAndApple();
-    openDialog();
+    await openDialog();
 
     // 開いた時刻と区別できるよう、時刻をずらしてから押す（確定のクリックが時刻を記録したことを確かめる）
     now.mockReturnValue(10_200);

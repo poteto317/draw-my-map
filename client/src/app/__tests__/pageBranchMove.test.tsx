@@ -83,9 +83,10 @@ function seed() {
   ], { currentMapId: "a" });
 }
 
-function openMove() {
+async function openMove() {
   selectNode(1, 4);
   fireEvent.click(headerButton("枝を移動"));
+  await screen.findByRole("dialog");
 }
 
 function submit() {
@@ -138,7 +139,7 @@ it("未選択では無効、親・自分・子孫を除外し、同一マップ�
   expect(headerButton("枝を移動")).toBeDisabled();
   const original = exportedMap(mockDownloadMapJson);
 
-  openMove();
+  await openMove();
   for (const name of ["元親", "移動する枝", "子孫"]) {
     expect(dialog().queryByRole("option", { name })).not.toBeInTheDocument();
   }
@@ -162,7 +163,7 @@ it("未選択では無効、親・自分・子孫を除外し、同一マップ�
 it.each([["新しいルート", "root"], ["別の親", "4"]])("同一マップの%sへの移動の通知を操作通知バーに出し、移動した根を選択したままにする", async (_name, parent) => {
   seed();
   await renderPage();
-  openMove();
+  await openMove();
   chooseParent(parent);
 
   await act(async () => {
@@ -180,12 +181,12 @@ it("ルートへの移動とキャンセルに対応する", async () => {
   await renderPage();
   const original = exportedMap(mockDownloadMapJson);
 
-  openMove();
+  await openMove();
   chooseParent("root");
   fireEvent.click(dialog().getByRole("button", { name: "キャンセル" }));
   expect(exportedMap(mockDownloadMapJson)).toEqual(original);
 
-  openMove();
+  await openMove();
   chooseParent("root");
   submit();
   expect(exportedMap(mockDownloadMapJson).nodes.find(n => n.id === 2)?.parentId).toBeNull();
@@ -195,7 +196,7 @@ it("移動先の選択肢で現在のマップに印を付ける", async () => {
   seed();
   await renderPage();
 
-  openMove();
+  await openMove();
 
   expect(dialog().getByRole("option", { name: "元マップ（現在のマップ）" })).toHaveValue("a");
   expect(dialog().getByRole("option", { name: "別マップ" })).toHaveValue("b");
@@ -207,6 +208,7 @@ it("保存待ちの編集を含む枝を別マップへ移し、移動先を開�
   selectNode(1, 4);
   fireEvent.click(screen.getByRole("button", { name: "重要度 高" }));
   fireEvent.click(headerButton("枝を移動"));
+  await screen.findByRole("dialog");
   chooseTargetMap("b");
   expect(dialog().queryByLabelText("移動先の親")).not.toBeInTheDocument();
   expect(dialog().getByText(/別マップへの移動は元に戻せません/)).toBeInTheDocument();
@@ -234,7 +236,7 @@ it("保存待ちの編集を含む枝を別マップへ移し、移動先を開�
 it("別マップへの移動の成功をシェルの通知に出し、フォーカスを「マップ一覧」へ戻す", async () => {
   seed();
   await renderPage();
-  openMove();
+  await openMove();
   chooseTargetMap("b");
 
   await act(async () => {
@@ -253,7 +255,7 @@ it("保存失敗はダイアログを残し、元の枝・表示を維持する"
   seed();
   await renderPage();
   const original = exportedMap(mockDownloadMapJson);
-  openMove();
+  await openMove();
   chooseTargetMap("b");
   const setItem = Storage.prototype.setItem;
   let failed = false;
@@ -279,7 +281,7 @@ it("inert・ショートカット停止・Escapeのフォーカス復帰・閉�
   await renderPage();
   const original = exportedMap(mockDownloadMapJson);
 
-  openMove();
+  await openMove();
   expect(document.querySelector("[data-map-id]")).toHaveAttribute("inert");
   expect(dialog().getByLabelText("移動先マップ")).toHaveFocus();
   fireEvent.keyDown(window, { key: "Delete" });
@@ -289,7 +291,7 @@ it("inert・ショートカット停止・Escapeのフォーカス復帰・閉�
   expect(document.querySelector("[data-map-id]")).not.toHaveAttribute("inert");
   expect(exportedMap(mockDownloadMapJson)).toEqual(original);
 
-  openMove();
+  await openMove();
   fireEvent.click(dialog().getByRole("button", { name: "キャンセル" }), { detail: 1 });
   fireEvent.doubleClick(stageContainer(), { clientX: 600, clientY: 400 });
   expect(exportedMap(mockDownloadMapJson)).toEqual(original);
@@ -300,7 +302,7 @@ describe("ダイアログのボタンのダブルクリックの2回目がキャ
     const now = jest.spyOn(Date, "now").mockReturnValue(10_000);
     seed();
     await renderPage();
-    openMove();
+    await openMove();
 
     fireEvent.click(dialog().getByRole("button", { name: "キャンセル" }), { detail: 1 });
     now.mockReturnValue(10_499);
@@ -315,7 +317,7 @@ describe("ダイアログのボタンのダブルクリックの2回目がキャ
     const now = jest.spyOn(Date, "now").mockReturnValue(10_000);
     seed();
     await renderPage();
-    openMove();
+    await openMove();
     chooseParent("4");
 
     await act(async () => {
@@ -334,7 +336,7 @@ describe("ダイアログのボタンのダブルクリックの2回目がキャ
     const now = jest.spyOn(Date, "now").mockReturnValue(10_000);
     seed();
     await renderPage();
-    openMove();
+    await openMove();
 
     fireEvent.click(dialog().getByRole("button", { name: "キャンセル" }), { detail: 1 });
     now.mockReturnValue(10_500);
@@ -348,7 +350,7 @@ describe("ダイアログのボタンのダブルクリックの2回目がキャ
     jest.spyOn(Date, "now").mockReturnValue(10_000);
     seed();
     await renderPage();
-    openMove();
+    await openMove();
 
     fireEvent.click(dialog().getByRole("button", { name: "キャンセル" }), { detail: 0 });
     const allowsFocusMove = pressBlankCanvas();
@@ -361,7 +363,7 @@ describe("ダイアログのボタンのダブルクリックの2回目がキャ
 it("開いている間にマップの読み込みで選択が外れたら、閉じた後のフォーカスを「JSON書き出し」へ送る", async () => {
   seed();
   const { container } = await renderPage();
-  openMove();
+  await openMove();
   const input = container.querySelector<HTMLInputElement>('input[type="file"][accept="application/json,.json"]')!;
   const file = new File([v3Json([{ id: 1, label: "読み込み済み" }])], "map.json", { type: "application/json" });
   Object.defineProperty(file, "text", { value: () => Promise.resolve(v3Json([{ id: 1, label: "読み込み済み" }])) });
@@ -437,7 +439,7 @@ it("復元失敗で同じmapIdの保護モードへ移っても原本を再読�
   selectNode(1, 4);
   fireEvent.click(screen.getByRole("button", { name: "重要度 高" }));
   expect(undoButton()).toBeEnabled();
-  openMove();
+  await openMove();
   chooseTargetMap("b");
   failJournalRemovalAndRestore();
 
@@ -451,14 +453,14 @@ it("復元失敗で同じmapIdの保護モードへ移っても原本を再読�
   expect(headerButton("マップ一覧")).toBeDisabled();
   expect(undoButton()).toBeDisabled();
   expect(window.localStorage.getItem(JOURNAL_KEY)).not.toBeNull();
-  openMove();
+  await openMove();
   expect(dialog().getAllByRole("option").map(option => option.getAttribute("value"))).not.toContain("b");
 });
 
 it("保護モードへ移ると書き出しを案内し、フォーカスを「JSON書き出し」へ移す", async () => {
   seed();
   await renderPage();
-  openMove();
+  await openMove();
   chooseTargetMap("b");
   failJournalRemovalAndRestore();
 
@@ -478,7 +480,7 @@ it("起動の通知を出したセッションでも、保護モードへ移る�
   await renderPage();
   await waitFor(() => expect(within(shellNotices()).getByRole("alert")).not.toBeEmptyDOMElement());
   const startupMessage = within(shellNotices()).getByRole("alert").textContent;
-  openMove();
+  await openMove();
   chooseTargetMap("b");
   failJournalRemovalAndRestore();
 
@@ -508,6 +510,7 @@ it("移動先の折りたたみ全祖先を展開し、見えている枝を隠�
   fireEvent.click(screen.getByRole("button", { name: "表示 高のみ" }));
   selectNode(3, 4);
   fireEvent.click(headerButton("枝を移動"));
+  await screen.findByRole("dialog");
   chooseParent("2");
 
   submit();
@@ -523,6 +526,7 @@ it("移動元自身が表示レベルで隠れていたら全表示にする", a
   await renderPage();
   selectNode(2, 4);
   fireEvent.click(headerButton("枝を移動"));
+  await screen.findByRole("dialog");
   chooseParent("root");
   // ダイアログの間に表示レベルが変わった状態を作る（実際は倍率で自動の表示レベルが変わる場合）。
   // jsdom は inert を強制しないので、ヘッダーのボタンから切り替えられる

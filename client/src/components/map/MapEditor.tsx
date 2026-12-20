@@ -1,5 +1,7 @@
 "use client";
 
+import { preloadCrossMapSearchResults } from "@/components/layout/CrossMapSearchDialog";
+import { preloadAppSettings } from "@/components/layout/preloadDialogs";
 import { useNodeProjection, collectNodeIds, sameId, sameLabel, sameTaskInput } from "@/hooks/useNodeProjection";
 import { buildCommentNodeLabels } from "@/domain/nodes/commentNodeLabels";
 import { collectTaskProgress } from "@/domain/nodes/nodeTaskProgress";
@@ -17,13 +19,25 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import {
+  BrokenMapLinksDialog,
+  RelationPartnerPickerDialog,
+  BranchMoveDialog,
+  BranchExtractDialog,
+  LabelReplaceDialog,
+  NodeMergeDialog,
+  NodeSplitDialog,
+  PartsLibraryDialog,
+  AppSettingsDialog,
+  DockCustomizeDialog,
+  OutlineImportDialog,
+  TourEditorDialog,
+} from "./LazyEditorDialogs";
 import dynamic from "next/dynamic";
 import { dynamicChunkLoading } from "@/components/layout/dynamicChunkLoading";
 import { CollabEditLock } from "@/components/map/CollabEditLock";
 import { CollabLockStatus } from "@/components/map/CollabLockStatus";
-import { BrokenMapLinksDialog } from "@/components/layout/BrokenMapLinksDialog";
 import { CrossMapSearchDialog } from "@/components/layout/CrossMapSearchDialog";
-import { RelationPartnerPickerDialog } from "@/components/layout/RelationPartnerPickerDialog";
 import { isNodeTargetOperationBlocked } from "@/domain/map/mapCanvasSelectionGuards";
 import { resolveGroupLabelEditAvailability } from "@/domain/map/mapGroupAvailability";
 import { resolveLayoutPinnedDetailPanel } from "@/domain/map/mapLayoutPinnedAvailability";
@@ -63,16 +77,10 @@ import { BranchNavigationControls } from "@/components/layout/BranchNavigationCo
 import { CommandPaletteControl } from "@/components/layout/CommandPaletteControl";
 import { CommandPaletteDialog } from "@/components/layout/CommandPaletteDialog";
 import { MapViewBookmarkControls } from "@/components/layout/MapViewBookmarkControls";
-import { BranchMoveDialog } from "@/components/layout/BranchMoveDialog";
-import { BranchExtractDialog } from "@/components/layout/BranchExtractDialog";
 import { LabelReplaceControl } from "@/components/layout/LabelReplaceControl";
-import { LabelReplaceDialog } from "@/components/layout/LabelReplaceDialog";
 import { NodeMergeControl } from "@/components/layout/NodeMergeControl";
-import { NodeMergeDialog } from "@/components/layout/NodeMergeDialog";
 import { NodeSplitControl } from "@/components/layout/NodeSplitControl";
-import { NodeSplitDialog } from "@/components/layout/NodeSplitDialog";
 import {
-  PartsLibraryDialog,
   type PartsLibraryDialogMode,
 } from "@/components/layout/PartsLibraryDialog";
 import { useBranchMoveDialog } from "@/hooks/useBranchMoveDialog";
@@ -90,10 +98,8 @@ import { useNodes } from "@/hooks/useNodes";
 import { useNodePins } from "@/hooks/useNodePins";
 import { usePartsLibrary } from "@/hooks/usePartsLibrary";
 import { AppHeader } from "@/components/layout/AppHeader";
-import { AppSettingsDialog } from "@/components/layout/AppSettingsDialog";
 import { AppWorkspace } from "@/components/layout/AppWorkspace";
 import { EditorDock } from "@/components/layout/EditorDock";
-import { DockCustomizeDialog } from "@/components/layout/DockCustomizeDialog";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { buildEditorDockSlots } from "@/components/map/buildEditorDockSlots";
 import { useAppSettingsSession } from "@/hooks/useAppSettingsSession";
@@ -127,7 +133,6 @@ import {
 import { MapConflictNotice } from "@/components/layout/MapConflictNotice";
 import { MapConflictConfirmDialog } from "@/components/layout/MapConflictConfirmDialog";
 import { OutlineImportControl } from "@/components/layout/OutlineImportControl";
-import { OutlineImportDialog } from "@/components/layout/OutlineImportDialog";
 import { CommentsControl } from "@/components/layout/CommentsControl";
 import { CollabControl } from "@/components/layout/CollabControl";
 import { CollabPublishConfirmDialog } from "@/components/layout/CollabPublishConfirmDialog";
@@ -135,7 +140,6 @@ import type { MapCommentsDialogFilter } from "@/components/layout/MapCommentsDia
 import { ShareNotificationsInbox } from "@/components/share/ShareNotificationsInbox";
 import { ShareControl } from "@/components/layout/ShareControl";
 import { TourEditorControl } from "@/components/layout/TourEditorControl";
-import { TourEditorDialog } from "@/components/layout/TourEditorDialog";
 import { PresentationStartControl } from "@/components/layout/PresentationStartControl";
 import { PresentationPlaybackBar } from "@/components/layout/PresentationPlaybackBar";
 import { LearnModeControl } from "@/components/layout/LearnModeControl";
@@ -2528,6 +2532,8 @@ export function MapEditor({
                 />
               )}
               <button
+                onPointerEnter={preloadCrossMapSearchResults}
+                onFocus={preloadCrossMapSearchResults}
                 ref={crossMapSearchButtonRef}
                 type="button"
                 aria-haspopup="dialog"
@@ -2547,6 +2553,8 @@ export function MapEditor({
           settingsControl={
             collabJoinToken ? null : (
               <button
+                onPointerEnter={preloadAppSettings}
+                onFocus={preloadAppSettings}
                 ref={settingsButtonRef}
                 type="button"
                 aria-haspopup="dialog"
