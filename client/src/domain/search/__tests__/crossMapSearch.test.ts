@@ -557,3 +557,64 @@ describe("crossMapSearch", () => {
     expect(result.matches[0]?.isMapArchived).toBe(true);
   });
 });
+
+it("初回がラベル一致でも長文と全フィールドを索引化し、以降は検索語だけを正規化する", () => {
+  const node = createTestNode({
+    id: 1,
+    label: "表題",
+    note: "㍿😀".repeat(90) + "ｶﾞ目印\r\n終" + "あ".repeat(100),
+    tags: ["分類"],
+    links: [JAPANESE_URL],
+    sources: [{ title: "文献", page: "p.32", url: encodeURI("https://example.org/原本") }],
+  });
+  const map = { mapId: "1", mapName: "図", isCurrent: true, isArchived: false, nodes: [node] };
+  const corpus = makeCorpus({ readableMaps: [map] });
+  searchCrossMapCorpus(corpus, "表題");
+  const spy = jest.spyOn(String.prototype, "normalize");
+  const queries = ["ガ目印", "分類", "日本語", "文献", "p.32", "原本", "なし"];
+  try {
+    const results = queries.map(query => searchCrossMapCorpus(corpus, query).matches[0]);
+    expect(spy.mock.contexts.map(String)).toEqual(queries);
+    expect(results.map(result => result?.matchedBy)).toEqual([
+      "note", "tag", "link", "source", "source", "source", undefined,
+    ]);
+    expect(results[0].snippet).toContain("😀ｶﾞ目印 終");
+  } finally {
+    spy.mockRestore();
+  }
+  const updated = makeCorpus({ readableMaps: [{ ...map, nodes: [{ ...node, label: "改題" }] }] });
+  expect(searchCrossMapCorpus(updated, "表題").total).toBe(0);
+  expect(searchCrossMapCorpus(updated, "改題").total).toBe(1);
+});
+
+it("Intl.Segmenter がなくても書記素をまたぐ互換ハングルの合成後に抜粋できる", () => {
+  const descriptor = Object.getOwnPropertyDescriptor(Intl, "Segmenter");
+  try {
+    Object.defineProperty(Intl, "Segmenter", { configurable: true, value: undefined });
+    jest.isolateModules(() => {
+      const search = jest.requireActual<typeof import("../crossMapSearch")>("../crossMapSearch");
+      const node = createTestNode({ id: 1, label: "", note: "ㄱㅏ".repeat(100) + "目印" });
+      const corpus = makeCorpus({
+        readableMaps: [{ mapId: "1", mapName: "図", isCurrent: true, isArchived: false, nodes: [node] }],
+      });
+      expect(search.searchCrossMapCorpus(corpus, "目印").matches[0].snippet).toContain("目印");
+    });
+  } finally {
+    if (descriptor) Object.defineProperty(Intl, "Segmenter", descriptor);
+    else Reflect.deleteProperty(Intl, "Segmenter");
+  }
+});
+
+it("英大文字の長文を文字単位で正規化しない", () => {
+  const node = createTestNode({ id: 1, label: "表題", note: "A".repeat(10000) });
+  const corpus = makeCorpus({
+    readableMaps: [{ mapId: "1", mapName: "図", isCurrent: true, isArchived: false, nodes: [node] }],
+  });
+  const spy = jest.spyOn(String.prototype, "normalize");
+  try {
+    searchCrossMapCorpus(corpus, "表題");
+    expect(spy).toHaveBeenCalledTimes(3);
+  } finally {
+    spy.mockRestore();
+  }
+});
