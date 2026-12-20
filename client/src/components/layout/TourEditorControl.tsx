@@ -1,3 +1,4 @@
+import { preloadTourEditor } from "@/components/layout/preloadDialogs";
 import type { Ref } from "react";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 
@@ -24,6 +25,8 @@ export function TourEditorControl({
       aria-haspopup="dialog"
       aria-expanded={expanded}
       disabled={disabled}
+      onPointerEnter={preloadTourEditor}
+      onFocus={preloadTourEditor}
       onClick={onOpen}
       onKeyDown={preventRepeatedActivationClick}
     >

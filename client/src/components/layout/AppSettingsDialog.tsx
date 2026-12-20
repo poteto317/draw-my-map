@@ -1,5 +1,6 @@
 "use client";
 
+import { preloadDockCustomize } from "@/components/layout/preloadDialogs";
 import {
   useId,
   useLayoutEffect,
@@ -126,6 +127,8 @@ function AppSettingsDialogModal({
             type="button"
             className="rounded-md bg-zinc-100 px-3 py-2 text-left text-sm text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100"
             onKeyDown={preventRepeatedActivationClick}
+            onPointerEnter={preloadDockCustomize}
+            onFocus={preloadDockCustomize}
             onClick={(event) => {
               // detail>1 は無視（guardSingleClick と同型）。ref 更新はイベント内のみ（render 時に通さない）
               if (event.detail > 1) return;

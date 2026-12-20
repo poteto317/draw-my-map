@@ -1,3 +1,4 @@
+import { preloadCommandPaletteResults } from "@/components/layout/CommandPaletteDialog";
 import type { RefObject } from "react";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 
@@ -23,6 +24,8 @@ export function CommandPaletteControl({
       aria-haspopup="dialog"
       aria-expanded={expanded}
       aria-keyshortcuts="Control+K Meta+K"
+      onPointerEnter={preloadCommandPaletteResults}
+      onFocus={preloadCommandPaletteResults}
       onClick={onOpen}
       onKeyDown={preventRepeatedActivationClick}
     >

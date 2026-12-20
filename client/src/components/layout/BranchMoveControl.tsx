@@ -1,3 +1,4 @@
+import { preloadBranchMove } from "./preloadDialogs";
 import type { Ref } from "react";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 
@@ -20,6 +21,8 @@ export function BranchMoveControl({ expanded, disabled, onOpen, buttonRef }: Bra
       aria-haspopup="dialog"
       aria-expanded={expanded}
       disabled={disabled}
+      onPointerEnter={preloadBranchMove}
+      onFocus={preloadBranchMove}
       onClick={onOpen}
       onKeyDown={preventRepeatedActivationClick}
     >

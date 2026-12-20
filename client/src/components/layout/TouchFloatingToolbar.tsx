@@ -1,3 +1,4 @@
+import { preloadCommandPaletteResults } from "./CommandPaletteDialog";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 
 export type TouchFloatingToolbarProps = {
@@ -78,6 +79,8 @@ export function TouchFloatingToolbar({
         type="button"
         className={buttonClassName}
         disabled={structureDisabled}
+        onPointerEnter={preloadCommandPaletteResults}
+        onFocus={preloadCommandPaletteResults}
         onClick={onMore}
         onKeyDown={preventRepeatedActivationClick}
       >

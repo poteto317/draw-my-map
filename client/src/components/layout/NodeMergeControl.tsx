@@ -1,3 +1,4 @@
+import { preloadNodeMerge } from "./preloadDialogs";
 import { useId, type Ref } from "react";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 
@@ -27,6 +28,8 @@ export function NodeMergeControl({ expanded, disabled, disabledReason, onOpen, b
         aria-describedby={disabled ? reasonId : undefined}
         title={disabled ? disabledReason : undefined}
         disabled={disabled}
+        onPointerEnter={preloadNodeMerge}
+        onFocus={preloadNodeMerge}
         onClick={onOpen}
         onKeyDown={preventRepeatedActivationClick}
       >

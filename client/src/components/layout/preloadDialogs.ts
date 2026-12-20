@@ -1,0 +1,11 @@
+export const preloadBrokenMapLinks = () => import("./BrokenMapLinksDialog").catch(() => undefined);
+export const preloadRelationPartnerPicker = () => import("./RelationPartnerPickerDialog").catch(() => undefined);
+export const preloadBranchExtract = () => import("./BranchExtractDialog").catch(() => undefined);
+export const preloadAppSettings = () => import("./AppSettingsDialog").catch(() => undefined);
+export const preloadDockCustomize = () => import("./DockCustomizeDialog").catch(() => undefined);
+export const preloadOutlineImport = () => import("./OutlineImportDialog").catch(() => undefined);
+export const preloadTourEditor = () => import("./TourEditorDialog").catch(() => undefined);
+export const preloadBranchMove = () => import("./BranchMoveDialog").catch(() => undefined);
+export const preloadLabelReplace = () => import("./LabelReplaceDialog").catch(() => undefined);
+export const preloadNodeMerge = () => import("./NodeMergeDialog").catch(() => undefined);
+export const preloadNodeSplit = () => import("./NodeSplitDialog").catch(() => undefined);

@@ -1,5 +1,7 @@
 "use client";
 
+import { preloadRelationPartnerPicker } from "@/components/layout/preloadDialogs";
+import { preloadBranchExtract } from "@/components/layout/preloadDialogs";
 import { getIllustrationActionLabel } from "@/domain/illustration/illustrationActionLabel";
 import type { Point } from "@/components/map/mapGeometry";
 import { NODE_CONTEXT_MENU_ATTRIBUTE } from "@/components/map/nodeContextMenuDom";
@@ -128,6 +130,8 @@ export function NodeContextMenu({
           role="menuitem"
           autoFocus={autoFocusTarget === "extract"}
           disabled={extractDisabled}
+          onPointerEnter={preloadBranchExtract}
+          onFocus={preloadBranchExtract}
           onClick={onBeginBranchExtract}
           className={itemClassName}
           onMouseDown={(event) => event.preventDefault()}
@@ -141,6 +145,8 @@ export function NodeContextMenu({
           role="menuitem"
           autoFocus={autoFocusTarget === "relationAdd"}
           disabled={relationAddDisabled}
+          onPointerEnter={preloadRelationPartnerPicker}
+          onFocus={preloadRelationPartnerPicker}
           onClick={onBeginRelationAdd}
           className={itemClassName}
           onMouseDown={(event) => event.preventDefault()}
