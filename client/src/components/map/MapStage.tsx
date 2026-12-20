@@ -87,6 +87,7 @@ export type MapStageViewportHandle = {
 };
 
 type MapStageProps = {
+  mapId?: string;
   learnDisplay: LearnLabelDisplayContext;
   taskProgress: ReadonlyMap<number, TaskProgress>;
   nodes: readonly Node[];
@@ -189,6 +190,7 @@ type MapStageProps = {
 };
 
 export function MapStage({
+  mapId,
   learnDisplay,
   taskProgress,
   nodes,
@@ -408,6 +410,7 @@ export function MapStage({
   }, [cancelEditing, onSelectGroup]);
 
   const scene = useRenderedMapScene({
+    mapId,
     runtime,
     options: {
       learnDisplay,

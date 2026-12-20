@@ -2599,6 +2599,7 @@ export function MapEditor({
                 viewportFrameStore={viewportFrameStore}
               />
               <MapStage
+                mapId={mapId}
                 learnDisplay={learnDisplay}
                 taskProgress={taskProgress}
                 canvasContainerRef={canvasContainerRef}

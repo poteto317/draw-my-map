@@ -503,7 +503,7 @@ export function createRetainedMapNodes(layer: Container, constructors: PixiConst
     drawing: ReturnType<typeof nodeDrawingInputs>;
     x: number;
     y: number;
-  }>(layer);
+  }>(layer, 128);
   let onNodePointerDown: RenderMapNodesOptions["onNodePointerDown"];
   let onResizeHandlePointerDown: RenderMapNodesOptions["onResizeHandlePointerDown"];
   const handlers: NodePointerHandlers = {
@@ -512,7 +512,8 @@ export function createRetainedMapNodes(layer: Container, constructors: PixiConst
   };
 
   return {
-    update(options: RenderMapNodesOptions): Map<string, MapVisibilityTarget> {
+    clearWaiting: retained.clearWaiting,
+    update(options: RenderMapNodesOptions, existingKeys?: ReadonlySet<string>): Map<string, MapVisibilityTarget> {
       onNodePointerDown = options.onNodePointerDown;
       onResizeHandlePointerDown = options.onResizeHandlePointerDown;
       const selectedIds = new Set(options.selectedNodeIds);
@@ -521,6 +522,12 @@ export function createRetainedMapNodes(layer: Container, constructors: PixiConst
         const state = resolveNodeRenderState(node, options, selectedIds);
         const drawing = nodeDrawingInputs(node, options, state);
         if (previous?.inputs.drawing.every((value, index) => value === drawing[index])) {
+          // レイヤーから外れていた間に変わった可視性を復帰時だけ同期する。
+          if (!previous.display.parent) {
+            previous.target.setOpacity(state.isVisible ? 1 : 0);
+            previous.target.setInteractive(state.isVisible);
+            previous.target.setRendered(state.isVisible);
+          }
           if (previous.inputs.x !== node.x || previous.inputs.y !== node.y) {
             previous.display.position.set(node.x, node.y);
             previous.inputs.x = node.x;
@@ -537,7 +544,7 @@ export function createRetainedMapNodes(layer: Container, constructors: PixiConst
           display: container,
           target: createNodeVisibilityTarget(key, container),
         };
-      }, (node) => nodeVisibilityKey(node.id));
+      }, (node) => nodeVisibilityKey(node.id), existingKeys);
     },
   };
 }

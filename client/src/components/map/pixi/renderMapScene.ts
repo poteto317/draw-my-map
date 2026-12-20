@@ -18,6 +18,7 @@ import type { Node } from "@/types/node";
 import type { Application, Container, FederatedPointerEvent } from "pixi.js";
 
 export type RenderMapSceneOptions = Omit<RenderMapNodesOptions, "visibleKeys"> & {
+  existingNodeKeys?: ReadonlySet<string>;
   viewport: Viewport;
   visibleNodeIds?: ReadonlySet<number>;
   siblingReorderIndicator: SiblingReorderIndicator | null;
@@ -148,7 +149,7 @@ export function createMapSceneRenderer(app: Application, constructors: PixiConst
       }
 
       const newEdgeTargets = retainedEdges.update(current.nodes, visibleKeys, current.highlightNodeIds);
-      const newNodeTargets = retainedNodes.update({ ...current, visibleKeys });
+      const newNodeTargets = retainedNodes.update({ ...current, visibleKeys }, current.existingNodeKeys);
       if (newEdgeTargets !== edgeTargets || newNodeTargets !== nodeTargets) {
         edgeTargets = newEdgeTargets;
         nodeTargets = newNodeTargets;
@@ -169,6 +170,7 @@ export function createMapSceneRenderer(app: Application, constructors: PixiConst
       if (isDrawableMarquee(rect)) drawMarquee(marquee, rect);
     },
     destroy(): void {
+      retainedNodes.clearWaiting();
       if (worldContainer.destroyed) return;
       // スナップグリッドなど、外部で所有する子の破棄は所有者に任せる。
       for (const child of [...worldContainer.children]) {

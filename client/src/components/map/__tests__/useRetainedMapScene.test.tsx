@@ -110,3 +110,76 @@ it("ズームで presence の半径と線幅だけを更新する", () => {
   expect(marker.circle).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), 6);
   expect(harness.Graphics).toHaveBeenCalledTimes(graphicsCount + 2);
 });
+
+function setupPan(count = 1) {
+  const { initial, harness } = setup();
+  const nodes = Array.from({ length: count + 1 }, (_, i) =>
+    createTestNode({ id: i + 1, x: i === count ? 5000 : 10, y: 10 }));
+  initial.options.nodes = nodes;
+  initial.screenSize = { width: 500, height: 500 };
+  const hook = renderHook(useRenderedMapScene, { initialProps: initial });
+  const layer = hook.result.current!.worldContainer.children[4]!;
+  function pan(offsetX: number, options = initial.options) {
+    const viewport = { ...INITIAL_VIEWPORT, offsetX };
+    initial.viewportRef.current = viewport;
+    hook.rerender({ ...initial, viewport, options });
+  }
+  return { ...hook, harness, initial, nodes, layer, pan };
+}
+
+it("パン往復2周目は Text を生成せず、待機ノードを描画・入力対象から外す", () => {
+  const { harness, result, layer, pan } = setupPan();
+  const first = layer.children[0]!;
+  pan(-5000);
+  expect(layer.children).not.toContain(first);
+  expect(result.current!.visibilityTargets.has("node:1")).toBe(false);
+  pan(0);
+  harness.Text.mockClear();
+  pan(-5000);
+  pan(0);
+  expect(harness.Text).not.toHaveBeenCalled();
+  expect(layer.children[0]).toBe(first);
+  expect(first.eventMode).toBe("static");
+});
+
+it("待機128件を超えた古い順に解放し、復帰対象を先に確保する", () => {
+  const { layer, pan } = setupPan(129);
+  const originals = [...layer.children];
+  pan(-5000);
+  expect(originals.filter(node => node.destroyed)).toEqual([originals[0]]);
+  pan(0);
+  expect(layer.children[0]).not.toBe(originals[0]);
+  originals.slice(1).forEach((node, i) => expect(layer.children[i + 1]).toBe(node));
+});
+
+it("待機中の削除で解放し、変更したラベルは復帰時に差し替える", () => {
+  const { layer, pan, initial, nodes, harness } = setupPan(2);
+  const [removed, changed] = layer.children;
+  pan(-5000);
+  const options = { ...initial.options, nodes: [{ ...nodes[1]!, label: "更新" }, nodes[2]!] };
+  pan(-5000, options);
+  expect(removed!.destroyed).toBe(true);
+  expect(changed!.destroyed).toBe(false);
+  pan(0, options);
+  expect(changed!.destroyed).toBe(true);
+  expect(harness.Text).toHaveBeenLastCalledWith(expect.objectContaining({ text: "更新" }));
+});
+
+it("親が先に破棄されても待機分を解放する", () => {
+  const { result, layer, pan, unmount } = setupPan();
+  const first = layer.children[0]!;
+  pan(-5000);
+  expect(first.destroyed).toBe(false);
+  result.current!.worldContainer.destroy({ children: true });
+  unmount();
+  expect(first.destroy).toHaveBeenCalledTimes(1);
+});
+
+it("同じ runtime でもマップ切替で待機ノードを解放する", () => {
+  const { initial, layer, pan, rerender } = setupPan();
+  const first = layer.children[0]!;
+  pan(-5000);
+  expect(first.destroyed).toBe(false);
+  rerender({ ...initial, mapId: "next" });
+  expect(first.destroy).toHaveBeenCalledTimes(1);
+});

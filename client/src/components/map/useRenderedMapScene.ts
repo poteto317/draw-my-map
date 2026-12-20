@@ -13,14 +13,23 @@ import {
 import type { MarqueeRect } from "@/components/map/pixi/marqueeSelectGesture";
 import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
 import { useMapPresenceRenderOptions } from "@/components/map/useMapPresenceRenderOptions";
+import { sameId, useNodeProjection } from "@/hooks/useNodeProjection";
+import type { Node } from "@/types/node";
+import { nodeVisibilityKey } from "@/components/map/pixi/mapVisibilityKeys";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import { useViewportCulledRenderNodes } from "@/hooks/useViewportCulledRenderNodes";
 import type { PresenceVisibilityInput } from "@/domain/nodes/mapPresenceVisibility";
 
+function collectNodeKeys(nodes: readonly Node[]) {
+  return new Set(nodes.map((node) => nodeVisibilityKey(node.id)));
+}
+
 export type UseRenderedMapSceneOptions = {
+  mapId?: string;
   runtime: PixiRuntime | null;
   options: Omit<
     RenderMapSceneOptions,
+    | "existingNodeKeys"
     | "viewport"
     | "onNodePointerDown"
     | "onResizeHandlePointerDown"
@@ -43,6 +52,7 @@ export type UseRenderedMapSceneOptions = {
 };
 
 export function useRenderedMapScene({
+  mapId,
   runtime,
   options,
   presenceVisibility = null,
@@ -105,6 +115,7 @@ export function useRenderedMapScene({
     groups,
   ]);
 
+  const existingNodeKeys = useNodeProjection(nodes, sameId, collectNodeKeys);
   const renderNodes = useViewportCulledRenderNodes(
     nodes,
     viewport,
@@ -132,7 +143,7 @@ export function useRenderedMapScene({
       rendererRef.current = null;
       renderer.destroy();
     };
-  }, [runtime]);
+  }, [runtime, mapId]);
 
   useEffect(() => {
     const renderer = rendererRef.current;
@@ -141,6 +152,7 @@ export function useRenderedMapScene({
     const scene = renderer.update({
       learnDisplay,
       nodes: renderNodes,
+      existingNodeKeys,
       taskProgress,
       commentNodeCounts,
       selectedNodeIds,
@@ -171,6 +183,8 @@ export function useRenderedMapScene({
     setPublished((previous) => previous?.scene === scene ? previous : { runtime, scene });
   }, [
     runtime,
+    mapId,
+    existingNodeKeys,
     learnDisplay,
     renderNodes,
     viewportRef,
@@ -199,7 +213,7 @@ export function useRenderedMapScene({
 
   useEffect(() => {
     rendererRef.current?.updateMarquee(marqueeRect);
-  }, [runtime, marqueeRect]);
+  }, [runtime, mapId, marqueeRect]);
 
   useEffect(() => {
     rendererRef.current?.updateViewport(viewport);
