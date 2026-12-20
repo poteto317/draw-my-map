@@ -82,3 +82,16 @@ export function knownTerminalCloseReason(reason: string): KnownTerminalCloseReas
   if (reason === COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE) return COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE;
   return null;
 }
+
+/** クライアントの再接続。上限到達後も再試行が集中しないよう、分散範囲を先に絞る。 */
+const RECONNECT_MIN_MS = 1_000;
+const RECONNECT_MAX_MS = 15_000;
+const RECONNECT_JITTER = 0.2;
+
+export function collabReconnectDelayMs(failures: number, random: number): number {
+  if (failures === 0) return 0;
+  const base = Math.min(RECONNECT_MAX_MS, RECONNECT_MIN_MS * 2 ** (failures - 1));
+  const min = Math.max(RECONNECT_MIN_MS, base * (1 - RECONNECT_JITTER));
+  const max = Math.min(RECONNECT_MAX_MS, base * (1 + RECONNECT_JITTER));
+  return Math.round(min + random * (max - min));
+}
