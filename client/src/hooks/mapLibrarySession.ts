@@ -12,7 +12,9 @@ import {
 import type { MapBackupSnapshot, MapFlushResult, MapStorageSession } from "@/types/mapStorageSession";
 
 // useMapLibrary が通常のモードのマップごとに渡す保存のセッション。
-// セッション番号で古いエディタからの保存と flush の登録を拒み、保存のたびに更新日時を進める
+// セッション番号で古いエディタからの保存と flush の登録を拒み、一覧の更新日時は初回保存後、5秒以上の間隔で進める
+
+const INDEX_UPDATE_INTERVAL_MS = 5_000;
 
 export type FlushRegistration = { session: number; flush: () => MapFlushResult };
 export type BackupSnapshotRegistration = { session: number; snapshot: () => MapBackupSnapshot };
@@ -39,6 +41,7 @@ export function createPersistentMapSession(
 ): MapStorageSession {
   const { storage, mapId, sessionNumber, flushSlot, backupSnapshotSlot } = context;
   const initialBody = readMapBody(storage, mapId);
+  let lastIndexWriteAt: number | null = null;
   let isSnapshotInitialized = initialBody.ok;
   let lastPersistedSnapshotRef: string | null = initialBody.ok ? initialBody.value : null;
 
@@ -75,9 +78,13 @@ export function createPersistentMapSession(
       if (!written.ok) return { status: "failed", error: written.error };
       lastPersistedSnapshotRef = json;
       isSnapshotInitialized = true;
+      if (lastIndexWriteAt !== null && performance.now() - lastIndexWriteAt < INDEX_UPDATE_INTERVAL_MS) {
+        return { status: "saved" };
+      }
       // 更新日時の書き込みに失敗しても本体は保存済み。次の保存で書き直す
       const touched = touchMapEntry(index, mapId, context.now().toISOString());
       if (touched !== null && writeMapIndex(storage, touched).ok) {
+        lastIndexWriteAt = performance.now();
         context.commitIndex(touched);
       }
       return { status: "saved" };
