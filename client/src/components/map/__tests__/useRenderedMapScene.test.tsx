@@ -106,6 +106,25 @@ describe("useRenderedMapScene", () => {
     }) as never);
   });
 
+  it("座標変更では全ノードキーを再利用し、追加・削除で更新する", () => {
+    const viewportRef = { current: INITIAL_VIEWPORT };
+    const { rerender } = renderHook(
+      (options) => useRenderedMapScene({
+        runtime, options, viewport: INITIAL_VIEWPORT, viewportRef, screenSize: null,
+      }),
+      { initialProps: createOptions() },
+    );
+    const keys = () => mockedUpdate.mock.calls.at(-1)![0].existingNodeKeys;
+    const initialKeys = keys();
+    rerender(createOptions([{ ...node, x: node.x + 1 }]));
+    expect(keys()).toBe(initialKeys);
+    const added = createTestNode({ id: 2 });
+    rerender(createOptions([node, added]));
+    expect(keys()).toEqual(new Set(["node:1", "node:2"]));
+    rerender(createOptions([added]));
+    expect(keys()).toEqual(new Set(["node:2"]));
+  });
+
   it("runtime到着時に最新viewportでsceneを生成する", () => {
     const viewportRef = { current: INITIAL_VIEWPORT };
     const options = createOptions();
@@ -126,6 +145,7 @@ describe("useRenderedMapScene", () => {
     expect(mockedUpdate).toHaveBeenCalledTimes(1);
     expect(mockedUpdate).toHaveBeenCalledWith(
       {
+        existingNodeKeys: new Set(["node:1"]),
         nodes: options.nodes,
         selectedNodeIds: options.selectedNodeIds,
         editingNodeId: options.editingNodeId,
