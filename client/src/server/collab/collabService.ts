@@ -73,40 +73,13 @@ function toGetValue(row: {
   };
 }
 
-/**
- * edit 共有トークンのみ解決する。view/comment・失効・不明は not-found（存在非漏洩）。
- */
-async function resolveEditLink(
-  shareStore: ShareStore,
-  token: string,
-  tokenSecret: string,
-): Promise<ShareResult<{ sharedMapId: string; linkId: string }>> {
-  if (typeof token !== "string" || token.length === 0) {
-    return { ok: false, reason: "not-found" };
-  }
-  try {
-    const link = await shareStore.findLinkByTokenHash(tokenHash(token, tokenSecret));
-    if (!link || link.revokedAt !== null) {
-      return { ok: false, reason: "not-found" };
-    }
-    if (link.permission !== "edit") {
-      return { ok: false, reason: "not-found" };
-    }
-    const map = await shareStore.getMap(link.sharedMapId);
-    if (!map) {
-      return { ok: false, reason: "not-found" };
-    }
-    return { ok: true, value: { sharedMapId: map.id, linkId: link.id } };
-  } catch {
-    return { ok: false, reason: "storage-error" };
-  }
-}
-
 export function createCollabService(deps: CollabServiceDeps) {
   const nowIso = deps.nowIso ?? (() => new Date().toISOString());
   const nowMs = deps.nowMs ?? Date.now;
   const createId = deps.createId ?? defaultId;
   const { store, shareStore, room, tokenSecret, ticketSecret, wsOrigin } = deps;
+
+  const admission = store.admission(shareStore);
 
   return {
     async startSession(
@@ -228,57 +201,56 @@ export function createCollabService(deps: CollabServiceDeps) {
       const owner = requireOwner(session);
       if (!owner.ok) return owner;
 
-      const resolved = await resolveEditLink(shareStore, input.token, tokenSecret);
-      if (!resolved.ok) return resolved;
+      if (typeof input.token !== "string" || !input.token) return { ok: false, reason: "not-found" };
 
       try {
-        const active = await store.findActiveBySharedMapId(resolved.value.sharedMapId);
-        if (!active) {
-          return { ok: false, reason: "no-active-session" };
-        }
+        const hash = tokenHash(input.token, tokenSecret);
+        const { userId } = owner.value;
+        const target = await admission.lookup(hash, userId);
+        if (!target) return { ok: false, reason: "not-found" };
+        const { sessionId, linkId, participantCount } = target;
+        if (!sessionId) return { ok: false, reason: "no-active-session" };
 
-        // 最初の解決とルーム作成の間に失効したリンクは、新しい Worker に通知されていない。
-        const current = await resolveEditLink(shareStore, input.token, tokenSecret);
-        if (!current.ok) return current;
-        if (current.value.linkId !== resolved.value.linkId || current.value.sharedMapId !== active.sharedMapId) {
-          return { ok: false, reason: "not-found" };
-        }
-
-        const already = await store.hasParticipant(active.id, owner.value.userId);
-        if (!already) {
-          const countResult = await room.getConnectionCount(active.id);
+        let participantAdded = false;
+        if (!target.participating) {
+          const countResult = await room.getConnectionCount(sessionId);
           if (!countResult.ok) {
             // Worker 障害時は上限を迂回しない（fail-closed）
             return { ok: false, reason: "connection-limit" };
           }
-          const participants = await store.listParticipants(active.id);
           if (
             isCollabJoinAtCapacity({
               connectionCount: countResult.value,
-              participantCount: participants.length,
+              participantCount,
               maxConnections: COLLAB_MAX_CONNECTIONS,
             })
           ) {
             return { ok: false, reason: "connection-limit" };
           }
-          await store.addParticipant({
-            sessionId: active.id,
-            userId: owner.value.userId,
-            joinedAt: nowIso(),
-          });
+          participantAdded = await admission.register(
+            hash, linkId, { sessionId, userId, joinedAt: nowIso() }, COLLAB_MAX_CONNECTIONS,
+          );
+        }
+
+        // 既存参加者と同時参加の競合では、発行前に現在の資格を確認する。
+        if (!participantAdded) {
+          const current = await admission.lookup(hash, userId);
+          if (current?.linkId !== linkId) return { ok: false, reason: "not-found" };
+          if (current.sessionId !== sessionId) return { ok: false, reason: "no-active-session" };
+          if (!current.participating) return { ok: false, reason: "connection-limit" };
         }
 
         const ticket = issueCollabTicket(
-          { sessionId: active.id, userId: owner.value.userId, linkId: resolved.value.linkId },
+          { sessionId, userId, linkId },
           ticketSecret,
           nowMs(),
         );
         return {
           ok: true,
           value: {
-            ...toStartValue(active.id, ticket, wsOrigin),
+            ...toStartValue(sessionId, ticket, wsOrigin),
             // この join が参加者行を挿入したときだけ true
-            participantAdded: !already,
+            participantAdded,
           },
         };
       } catch {
@@ -443,31 +415,19 @@ export function createCollabService(deps: CollabServiceDeps) {
       if (!owner.ok) return owner;
 
       try {
-        const row = await store.getSession(sessionId);
-        if (!row || row.status !== "active") {
+        if (token !== undefined && (typeof token !== "string" || !token)) {
           return { ok: false, reason: "not-found" };
         }
-        const isOwner = row.ownerUserId === owner.value.userId;
-        const isParticipant = await store.hasParticipant(sessionId, owner.value.userId);
-        if (!isOwner && (!isParticipant || token === undefined)) {
-          return { ok: false, reason: "not-found" };
-        }
-        let linkId: string | null = null;
-        if (token !== undefined) {
-          const resolved = await resolveEditLink(shareStore, token, tokenSecret);
-          if (!resolved.ok) return resolved;
-          if (resolved.value.sharedMapId !== row.sharedMapId) {
-            return { ok: false, reason: "not-found" };
-          }
-          linkId = resolved.value.linkId;
-        }
+        const hash = token === undefined ? null : tokenHash(token, tokenSecret);
+        const access = await admission.reissue(sessionId, owner.value.userId, hash);
+        if (!access) return { ok: false, reason: "not-found" };
 
         const ticket = issueCollabTicket(
-          { sessionId: row.id, userId: owner.value.userId, linkId },
+          { sessionId, userId: owner.value.userId, linkId: access.linkId },
           ticketSecret,
           nowMs(),
         );
-        return { ok: true, value: toStartValue(row.id, ticket, wsOrigin) };
+        return { ok: true, value: toStartValue(sessionId, ticket, wsOrigin) };
       } catch {
         return { ok: false, reason: "storage-error" };
       }

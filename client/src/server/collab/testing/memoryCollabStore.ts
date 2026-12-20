@@ -15,7 +15,42 @@ export function createMemoryCollabStore(): CollabStore {
     return `${sessionId}:${userId}`;
   }
 
-  return {
+  const store: CollabStore = {
+    admission(share) {
+      async function editLink(hash: string) {
+        const link = await share.findLinkByTokenHash(hash);
+        if (!link || link.permission !== "edit" || link.revokedAt !== null) return null;
+        return await share.getMap(link.sharedMapId) ? link : null;
+      }
+      return {
+        async lookup(hash, userId) {
+          const link = await editLink(hash);
+          if (!link) return null;
+          const active = await store.findActiveBySharedMapId(link.sharedMapId);
+          return {
+            linkId: link.id,
+            sessionId: active?.id ?? null,
+            participating: !!active && await store.hasParticipant(active.id, userId),
+            participantCount: active ? (await store.listParticipants(active.id)).length : 0,
+          };
+        },
+        async register(hash, linkId, row, limit) {
+          const target = await this.lookup(hash, row.userId);
+          if (target?.linkId !== linkId || target.sessionId !== row.sessionId ||
+              target.participating || target.participantCount >= limit) return false;
+          await store.addParticipant(row);
+          return true;
+        },
+        async reissue(sessionId, userId, hash) {
+          const row = await store.getSession(sessionId);
+          if (row?.status !== "active") return null;
+          if (row.ownerUserId !== userId && (!hash || !await store.hasParticipant(sessionId, userId))) return null;
+          if (hash === null) return { linkId: null };
+          const link = await editLink(hash);
+          return link && link.sharedMapId === row.sharedMapId ? { linkId: link.id } : null;
+        },
+      };
+    },
     async listUnclosed(mapId) {
       return [...sessions.values()].filter((s) => s.sharedMapId === mapId &&
         (s.status === "creating" || s.status === "active" || s.disconnectPending));
@@ -126,4 +161,5 @@ export function createMemoryCollabStore(): CollabStore {
       return artifacts.get(r2Key) ?? null;
     },
   };
+  return store;
 }
