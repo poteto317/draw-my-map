@@ -613,33 +613,35 @@ export function useMapEditorCollab(
     const runtime = runtimeRef.current;
     if (!runtime || runtime.sessionId !== sessionId) return;
     let cancelled = false;
-    const canRetry = () =>
+    const isCurrent = () =>
       !cancelled && runtimeRef.current === runtime &&
-      runtime.ws.getState() === "reconnecting" &&
+      runtime.ws.getState() === "reconnecting";
+    const withinGrace = () =>
       runtime.reconnectingSince !== null &&
       runtime.nowMs() - runtime.reconnectingSince < COLLAB_RECONNECT_GRACE_MS;
 
     const attempt = async () => {
       // オフラインでは fetch が例外になる。失敗と同じく再試行する
-      if (!canRetry()) return;
+      if (!isCurrent() || !withinGrace()) return;
       const api = resolveApi();
       const result = await (runtime.token === undefined
         ? api.reissueTicket(sessionId)
         : api.reissueTicket(sessionId, runtime.token))
         .catch(() => ({ ok: false, reason: "connection-error" } as const));
-      if (!canRetry()) return;
+      if (!isCurrent()) return;
+      if (!result.ok && result.reason === "not-found") {
+        // 失効した接続だけを終了する。参加者行は同一利用者の別タブと共有している。
+        applyUiReset({
+          ...planCollabUiResetToIdle(),
+          nextSession: { status: "error", error: "connection-error" },
+        });
+        setNoticeState((prev) =>
+          publishShareError(prev, collabOperationFailureMessage("not-found")),
+        );
+        return;
+      }
+      if (!withinGrace()) return;
       if (!result.ok) {
-        if (result.reason === "not-found") {
-          // 失効した接続だけを終了する。参加者行は同一利用者の別タブと共有している。
-          applyUiReset({
-            ...planCollabUiResetToIdle(),
-            nextSession: { status: "error", error: "connection-error" },
-          });
-          setNoticeState((prev) =>
-            publishShareError(prev, collabOperationFailureMessage("not-found")),
-          );
-          return;
-        }
         setReconnectFailures((count) => count + 1);
         return;
       }
