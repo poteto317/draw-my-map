@@ -17,6 +17,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { useMapEditorCollab, type UseMapEditorCollabOptions } from "@/hooks/useMapEditorCollab";
 import type { CollabApiClient } from "@/services/collab/collabApiClient";
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
+import { deferred } from "@/testing/deferred";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 
 describe("useMapEditorCollab のセッション操作", () => {
@@ -379,9 +380,67 @@ describe("useMapEditorCollab のセッション操作", () => {
     expect(result.current.pushLocalDocumentJson(documentJson)).toBe(false);
   });
 
-  it("ticket 再取得失敗は 1〜1.2 秒後に再試行し、切替で再試行を取り消す", async () => {
+  it.each([
+    ["endSession", "onEndCollab", "終了"],
+    ["leaveSession", "onLeaveCollab", "退出"],
+  ] as const)("%s の通信失敗では結果不明を通知し、手動でのみ再試行する", async (method, action, label) => {
     jest.useFakeTimers();
-    const reissueTicket = jest.fn(async () => ({ ok: false as const, reason: "storage-error" }));
+    const api = createApi();
+    const failure = { ok: false, reason: "network-error" } as const;
+    jest.mocked(api[method]).mockResolvedValueOnce(failure);
+    const onApplyEndedDocument = jest.fn();
+    const onAskPublishAfterEnd = jest.fn();
+    const { start, result, close } = setup({
+      api, onApplyEndedDocument, onAskPublishAfterEnd, getSharedMapId: () => "shared",
+    });
+    await start();
+    expect(await act(async () => result.current[action]())).toEqual(failure);
+    await act(async () => jest.advanceTimersByTimeAsync(4000));
+    expect(result.current.notice).toMatchObject({
+      kind: "error", message: `通信エラーのため、共同編集の${label}結果を確認できません。`,
+    });
+    expect(result.current.collabSession.status).toBe("active");
+    expect(close).not.toHaveBeenCalled();
+    expect(onApplyEndedDocument).not.toHaveBeenCalled();
+    expect(onAskPublishAfterEnd).not.toHaveBeenCalled();
+    expect(api[method]).toHaveBeenCalledTimes(1);
+    await act(async () => result.current[action]());
+    expect(api[method]).toHaveBeenCalledTimes(2);
+    expect(result.current.collabSession.status).toBe("idle");
+  });
+
+  it("以前の終了結果が新しいマップの退出通知を上書きしない", async () => {
+    const end = deferred<Awaited<ReturnType<CollabApiClient["endSession"]>>>();
+    const api = createApi({ endSession: () => end.promise });
+    const { result, start, rerender } = setup({ api });
+    await start();
+    let pending!: ReturnType<typeof result.current.onEndCollab>;
+    act(() => { pending = result.current.onEndCollab(); });
+    rerender({ mapId: "next", api });
+    await start();
+    await act(async () => result.current.onLeaveCollab());
+    await act(async () => {
+      end.resolve({ ok: false, reason: "network-error" });
+      await pending;
+    });
+    expect(result.current.notice?.message).toBe(COLLAB_MESSAGES.leaveSuccess);
+  });
+
+  it("ticket 再取得時の not-found は再試行せず接続を終了する", async () => {
+    jest.useFakeTimers();
+    const reissueTicket = jest.fn(async () => ({ ok: false as const, reason: "not-found" }));
+    const { result, start, transport } = setup({ api: createApi({ reissueTicket }) });
+    await start();
+    await act(async () => transport.handlers.onClose?.());
+    await act(async () => jest.advanceTimersByTimeAsync(4000));
+    expect(reissueTicket).toHaveBeenCalledTimes(1);
+    expect(result.current.collabSession.status).toBe("error");
+    expect(result.current.notice?.message).toBe("共同編集セッションが見つかりません。");
+  });
+
+  it.each(["storage-error", "network-error"])("ticket 再取得の %s は 1〜1.2 秒後に再試行し、切替で再試行を取り消す", async (reason) => {
+    jest.useFakeTimers();
+    const reissueTicket = jest.fn(async () => ({ ok: false as const, reason }));
     const { result, start, transport, rerender } = setup({ api: createApi({ reissueTicket }) });
     await start();
     await act(async () => transport.handlers.onClose?.());
