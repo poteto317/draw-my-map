@@ -1,6 +1,11 @@
 import type { MapDocumentResult } from "@/types/mapDocument";
-import type { MapRestoreOrigin } from "@/domain/persistence/mapSaveStatus";
-import type { MapLibraryStorage } from "@/services/persistence/mapLibraryStorage";
+
+export type MapRestoreOrigin = "restored" | "empty" | "failed";
+
+export type MapLibraryStorage = Pick<
+  Storage,
+  "getItem" | "setItem" | "removeItem" | "key" | "length"
+>;
 
 export type MapBodyWriteResult =
   | { status: "saved" }

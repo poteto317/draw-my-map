@@ -1,3 +1,6 @@
+import type { LibraryBackupPreview } from "@/types/libraryBackup";
+export type { LibraryBackupPreview } from "@/types/libraryBackup";
+
 import {
   createLibraryBackup,
   MAX_LIBRARY_BACKUP_MAPS,
@@ -21,16 +24,6 @@ import { MAP_BODY_KEY_PREFIX, MAP_INDEX_STORAGE_KEY, readMapBody, type MapLibrar
 const RETRY = "マップ一覧を開き直して、バックアップを再試行してください。";
 const CURRENT_RETRY = "現在のマップを開き直して、バックアップを再試行してください。";
 const EMPTY_DOCUMENT: MapDocumentV3 = { version: 3, layoutMode: "manual", nodes: [] };
-
-export type LibraryBackupPreview = {
-  json: string;
-  currentSnapshotJson: string;
-  fileNameDate: Date;
-  missingBodyNames: string[];
-  orphanBodyCount: number;
-  indexRaw: string;
-  session: MapStorageSession;
-};
 
 function failure(error: string): MapDocumentResult<never> {
   return { ok: false, error };

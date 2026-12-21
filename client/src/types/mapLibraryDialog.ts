@@ -1,5 +1,4 @@
-import type { LibraryBackupPreview } from "@/services/persistence/libraryBackupExport";
-import type { LibraryRestorePreview } from "@/hooks/mapLibraryState";
+import type { LibraryBackupPreview, LibraryRestorePreview } from "@/types/libraryBackup";
 
 export type MapLibraryDialogScreen =
   | { kind: "closed" }
