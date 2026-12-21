@@ -44,7 +44,6 @@ import { resolveLayoutPinnedDetailPanel } from "@/domain/map/mapLayoutPinnedAvai
 import { resolvePinnedNodeDragCallbacks } from "@/domain/map/resolvePinnedNodeDragCallbacks";
 import { resolveRelationMeaningEditAvailability } from "@/domain/map/mapRelationAvailability";
 import { EditorViewModeControl, type EditorViewMode } from "@/components/layout/EditorViewModeControl";
-import { ExportScopeControl } from "@/components/layout/ExportScopeControl";
 import { OutlineEditor } from "@/components/outline/OutlineEditor";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import type { MapLibraryMetaV1 } from "@/domain/mapLibrary/mapLibraryMeta";
@@ -72,14 +71,7 @@ import { useCrossMapNavigation } from "@/hooks/useCrossMapNavigation";
 import { useOutlineEditorActions } from "@/hooks/useOutlineEditorActions";
 import { useOutlineCanvasReturn } from "@/hooks/useOutlineCanvasReturn";
 import { useRevisionScopedNodeRequest } from "@/hooks/useRevisionScopedNodeRequest";
-import { BranchMoveControl } from "@/components/layout/BranchMoveControl";
-import { BranchNavigationControls } from "@/components/layout/BranchNavigationControls";
-import { CommandPaletteControl } from "@/components/layout/CommandPaletteControl";
 import { CommandPaletteDialog } from "@/components/layout/CommandPaletteDialog";
-import { MapViewBookmarkControls } from "@/components/layout/MapViewBookmarkControls";
-import { LabelReplaceControl } from "@/components/layout/LabelReplaceControl";
-import { NodeMergeControl } from "@/components/layout/NodeMergeControl";
-import { NodeSplitControl } from "@/components/layout/NodeSplitControl";
 import {
   type PartsLibraryDialogMode,
 } from "@/components/layout/PartsLibraryDialog";
@@ -101,49 +93,23 @@ import { AppHeader } from "@/components/layout/AppHeader";
 import { AppWorkspace } from "@/components/layout/AppWorkspace";
 import { EditorDock } from "@/components/layout/EditorDock";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
+import { MapPrintControls } from "@/components/layout/MapPrintControls";
+import { useMapEditorDockNodes } from "@/components/map/MapEditorDockSlots";
 import { buildEditorDockSlots } from "@/components/map/buildEditorDockSlots";
 import { useAppSettingsSession } from "@/hooks/useAppSettingsSession";
 import { useDockCustomizeSession } from "@/hooks/useDockCustomizeSession";
-import { NodeImportanceSelector } from "@/components/layout/NodeImportanceSelector";
-import { DepthLimitControl } from "@/components/layout/DepthLimitControl";
 import { DepthLimitEmptyHint } from "@/components/layout/DepthLimitEmptyHint";
-import { HighlightModeControl } from "@/components/layout/HighlightModeControl";
-import { NodePinControls } from "@/components/layout/NodePinControls";
-import { ResolutionFilterSelector } from "@/components/layout/ResolutionFilterSelector";
 import { MapHeaderLayoutControls } from "@/components/layout/MapHeaderLayoutControls";
-import { WheelZoomSensitivityControl } from "@/components/layout/WheelZoomSensitivityControl";
-import { ExchangeExportControls } from "@/components/layout/ExchangeExportControls";
-import { ExchangeImportControl } from "@/components/layout/ExchangeImportControl";
 import type { ExchangeFormatEntry } from "@/domain/exchange/parseExchangeContent";
-import { MapImageExportControls } from "@/components/layout/MapImageExportControls";
-import { MapPrintControls } from "@/components/layout/MapPrintControls";
-import { OutlineExportControls } from "@/components/layout/OutlineExportControls";
-import { MapHistoryControls } from "@/components/layout/MapHistoryControls";
-import { NodeCollapseControl } from "@/components/layout/NodeCollapseControl";
-import { NodeDuplicateControl } from "@/components/layout/NodeDuplicateControl";
-import { NodeIndentControl } from "@/components/layout/NodeIndentControl";
-import { NodeOnlyDeleteControl } from "@/components/layout/NodeOnlyDeleteControl";
-import { NodeParentInsertControl } from "@/components/layout/NodeParentInsertControl";
-import { NodeSiblingOrderControl } from "@/components/layout/NodeSiblingOrderControl";
-import { MapPersistenceControls } from "@/components/layout/MapPersistenceControls";
 import {
   hasOperationNotice,
   MapOperationNoticeList,
 } from "@/components/layout/MapOperationNoticeList";
 import { MapConflictNotice } from "@/components/layout/MapConflictNotice";
 import { MapConflictConfirmDialog } from "@/components/layout/MapConflictConfirmDialog";
-import { OutlineImportControl } from "@/components/layout/OutlineImportControl";
-import { CommentsControl } from "@/components/layout/CommentsControl";
-import { CollabControl } from "@/components/layout/CollabControl";
 import { CollabPublishConfirmDialog } from "@/components/layout/CollabPublishConfirmDialog";
 import type { MapCommentsDialogFilter } from "@/components/layout/MapCommentsDialog";
-import { ShareNotificationsInbox } from "@/components/share/ShareNotificationsInbox";
-import { ShareControl } from "@/components/layout/ShareControl";
-import { TourEditorControl } from "@/components/layout/TourEditorControl";
-import { PresentationStartControl } from "@/components/layout/PresentationStartControl";
 import { PresentationPlaybackBar } from "@/components/layout/PresentationPlaybackBar";
-import { LearnModeControl } from "@/components/layout/LearnModeControl";
-import { VoiceInputControl } from "@/components/layout/VoiceInputControl";
 import { LearnResetProgressDialog } from "@/components/layout/LearnResetProgressDialog";
 import { LearnReviewCardsPanel } from "@/components/layout/LearnReviewCardsPanel";
 import { resolveMapEditorCrossFeatureLocks } from "@/domain/map/mapEditorCrossFeatureLocks";
@@ -925,26 +891,7 @@ export function MapEditor({
     overwriteTourStepSnapshot,
     setTourStepCaption,
   });
-  const {
-    learnMode,
-    learningActive,
-    learnModeButtonRef,
-    learnNotice,
-    learnDisplay,
-    learnStartBlockedReason,
-    learnResetBlockedReason,
-    learnGenerateBlockedReason,
-    reviewCards,
-    handleToggleLearnMode,
-    handleConfirmLearnReset,
-    handleSelectNodeWithLearn,
-    handleGenerateLearnReviewCards,
-    handleOpenLearnReviewCards,
-    attemptRevealLearnNode,
-    publishPresentationBlockedDuringLearn,
-    startLearnFromPalette,
-    endLearnFromPalette,
-  } = useMapEditorLearn({
+  const learning = useMapEditorLearn({
     learn,
     documentRevision,
     playingPresentation,
@@ -958,6 +905,24 @@ export function MapEditor({
     selectNode,
     voiceListening,
   });
+  const {
+    learnMode,
+    learningActive,
+    learnNotice,
+    learnDisplay,
+    learnStartBlockedReason,
+    learnResetBlockedReason,
+    learnGenerateBlockedReason,
+    reviewCards,
+    handleConfirmLearnReset,
+    handleSelectNodeWithLearn,
+    handleGenerateLearnReviewCards,
+    handleOpenLearnReviewCards,
+    attemptRevealLearnNode,
+    publishPresentationBlockedDuringLearn,
+    startLearnFromPalette,
+    endLearnFromPalette,
+  } = learning;
   const siblingReorder = useSiblingReorderAction({
     selectedNodeId,
     nodes,
@@ -1348,19 +1313,7 @@ export function MapEditor({
   const [contextMenuOpen, setContextMenuOpen] = useState(false);
   const [noteFocusRequestToken, setNoteFocusRequestToken] = useState(0);
   const pointerCoarse = usePointerCoarse();
-  const {
-    listening,
-    interimTranscript,
-    voiceNotice,
-    voiceStartDisabledReason,
-    canVoiceInputStart,
-    canVoiceInputStop,
-    handleVoiceToggle,
-    startVoiceFromPalette,
-    stopVoiceFromPalette,
-    voiceDestination,
-    setVoiceDestination,
-  } = useMapEditorVoice({
+  const voice = useMapEditorVoice({
     mapId,
     documentRevision,
     insertForest,
@@ -1377,6 +1330,16 @@ export function MapEditor({
       if (viewModeRef.current === "map") canvasFocus.issueRequest(rootId);
     },
   });
+  const {
+    listening,
+    voiceNotice,
+    voiceStartDisabledReason,
+    canVoiceInputStart,
+    canVoiceInputStop,
+    handleVoiceToggle,
+    startVoiceFromPalette,
+    stopVoiceFromPalette,
+  } = voice;
   const getShareDocumentJson = useCallback(
     () => persistence.getDocumentSnapshot(),
     [persistence.getDocumentSnapshot],
@@ -1475,13 +1438,8 @@ export function MapEditor({
   });
   const {
     scope: notificationsScope,
-    inboxOpen: notificationsOpen,
     focusThreadId: focusCommentThreadId,
     clearFocusThread,
-    controller: shareNotifications,
-    openInbox: openNotifications,
-    closeInbox: closeNotifications,
-    selectThread: selectNotificationThread,
     reload: reloadShareNotifications,
   } = mapNotifications;
   const crossFeatureLocks = useMemo(
@@ -1812,411 +1770,51 @@ export function MapEditor({
     setAwaitingPresentationMap(false);
   }, [playingPresentation]);
 
-  const voiceInputControl = (
-    <VoiceInputControl
-      voiceListening={listening}
-      interimTranscript={interimTranscript}
-      onVoiceToggle={handleVoiceToggle}
-      disabled={voiceInputControlDisabled}
-      isNarrowViewport={isNarrowViewport}
-      userChoseMapOnNarrow={userChoseMapOnNarrow}
-      voiceDestination={voiceDestination}
-      onVoiceDestinationChange={setVoiceDestination}
-      buttonRef={voiceInputButtonRef}
-    />
-  );
-
-  const dockSlotNodes = {
-    undoRedo: (
-      <MapHistoryControls
-        canUndo={effectiveCanUndo && (editorShortcutsEnabled || listening) && !playingPresentation}
-        canRedo={effectiveCanRedo && (editorShortcutsEnabled || listening) && !playingPresentation}
-        onUndo={effectiveUndo}
-        onRedo={effectiveRedo}
-      />
-    ),
-    commandPalette: (
-      <CommandPaletteControl
-        expanded={commandPalette.screen === "open"}
-        onOpen={openCommandPalette}
-        buttonRef={commandPaletteButtonRef}
-      />
-    ),
-    wheelZoom: (
-      <WheelZoomSensitivityControl
-        value={uiPrefs.wheelZoomSensitivity}
-        onChange={setWheelZoomSensitivity}
-      />
-    ),
-    importance: (
-      <NodeImportanceSelector
-        importance={importanceSummary.kind === "uniform" ? importanceSummary.importance : null}
-        disabled={importanceSummary.kind === "none" || playingPresentation}
-        selectionCount={importanceSummary.kind === "none" ? 0 : importanceSummary.count}
-        mixed={importanceSummary.kind === "mixed"}
-        onChange={(importance) => {
-          updateNodesImportance(importanceTargetIds, importance);
-        }}
-      />
-    ),
-    collapse: (
-      <NodeCollapseControl
-        selectedNodeId={selectedNodeId}
-        canToggle={selectedNodeId !== null && branchCollapse.canToggle(selectedNodeId)}
-        collapsed={selectedNodeId !== null && branchCollapse.collapsedNodeIds.has(selectedNodeId)}
-        hiddenCount={selectedNodeId === null ? 0 : branchCollapse.hiddenCountById.get(selectedNodeId) ?? 0}
-        onToggle={branchCollapse.toggle}
-        disabled={playingPresentation}
-      />
-    ),
-    duplicateBranch: (
-      <NodeDuplicateControl
-        disabled={selectedNode === null || !editorShortcutsEnabled}
-        onDuplicate={duplication.duplicateSelected}
-      />
-    ),
-    moveBranch: (
-      <BranchMoveControl
-        expanded={branchMove.screen !== "closed"}
-        disabled={selectedNode === null || !editorShortcutsEnabled || collabBulkBlocked !== null}
-        onOpen={branchMove.open}
-        buttonRef={branchMoveButtonRef}
-      />
-    ),
-    reorderSiblings: (
-      <NodeSiblingOrderControl
-        canMoveUp={siblingReorder.canMoveUp && editorShortcutsEnabled}
-        canMoveDown={siblingReorder.canMoveDown && editorShortcutsEnabled}
-        onMoveUp={moveSelectedSiblingUp}
-        onMoveDown={moveSelectedSiblingDown}
-      />
-    ),
-    changeHierarchy: (
-      <NodeIndentControl
-        canOutdent={nodeIndent.canOutdent && editorShortcutsEnabled}
-        canIndent={nodeIndent.canIndent && editorShortcutsEnabled}
-        onOutdent={outdentSelected}
-        onIndent={indentSelected}
-      />
-    ),
-    insertParent: (
-      <NodeParentInsertControl
-        canInsert={nodeParentInsertion.canInsert && editorShortcutsEnabled}
-        onInsert={nodeParentInsertion.insertSelected}
-      />
-    ),
-    deleteNodeOnly: (
-      <NodeOnlyDeleteControl
-        canDelete={nodeOnlyDeletion.canDelete && editorShortcutsEnabled}
-        onDelete={nodeOnlyDeletion.deleteSelected}
-      />
-    ),
-    bulkReplace: (
-      <LabelReplaceControl
-        expanded={labelReplace.screen !== "closed"}
-        disabled={nodes.length === 0 || !editorShortcutsEnabled || collabBulkBlocked !== null}
-        onOpen={labelReplace.open}
-        buttonRef={labelReplaceButtonRef}
-      />
-    ),
-    splitMerge: (
-      <>
-        <NodeSplitControl
-          expanded={nodeSplit.screen !== "closed"}
-          disabled={!nodeSplit.canOpen || !editorShortcutsEnabled || collabBulkBlocked !== null}
-          disabledReason={collabBulkBlocked ?? nodeSplit.disabledReason}
-          onOpen={nodeSplit.open}
-          buttonRef={nodeSplitButtonRef}
-        />
-        <NodeMergeControl
-          expanded={nodeMerge.screen !== "closed"}
-          disabled={!nodeMerge.canOpen || !editorShortcutsEnabled || collabBulkBlocked !== null}
-          disabledReason={collabBulkBlocked ?? nodeMerge.disabledReason}
-          onOpen={nodeMerge.open}
-          buttonRef={nodeMergeButtonRef}
-        />
-      </>
-    ),
-    branchNav: (
-      <BranchNavigationControls
-        breadcrumb={breadcrumb}
-        focusing={focusRootId !== null}
-        canGoBack={editorShortcutsEnabled && viewNavigation.canGoBack}
-        canGoForward={editorShortcutsEnabled && viewNavigation.canGoForward}
-        onTravel={(direction) => {
-          if (!editorShortcutsEnabled) return;
-          if (viewNavigation.travel(direction)) canvasContainerRef.current?.focus();
-        }}
-        canFocus={editorShortcutsEnabled && selectedBranchIds !== null}
-        canExpand={editorShortcutsEnabled && canExpandSelectedBranch}
-        canCollapse={editorShortcutsEnabled && canCollapseSelectedBranch}
-        canFitAll={editorShortcutsEnabled && displayState.fitNodes.length > 0}
-        canFitSelection={editorShortcutsEnabled && selectedFitNodes.length > 0}
-        onFitAll={() => {
-          if (!editorShortcutsEnabled) return;
-          viewportHandleRef.current?.fitNodes(displayState.fitNodes, recordBeforeViewportChange);
-        }}
-        onFitSelection={() => {
-          if (!editorShortcutsEnabled) return;
-          viewportHandleRef.current?.fitNodes(selectedFitNodes, recordBeforeViewportChange);
-        }}
-        onToggleFocus={() => {
-          if (!editorShortcutsEnabled) return;
-          const nextFocusId = focusRootId === null ? selectedNodeId : null;
-          if (nextFocusId === focusRootId) return;
-          recordBeforeViewportChange();
-          setFocusRootId(nextFocusId);
-        }}
-        onSetSubtreeCollapsed={(collapsed) => {
-          if (!editorShortcutsEnabled) return;
-          if (selectedNodeId !== null) branchCollapse.setSubtreeCollapsed(selectedNodeId, collapsed);
-        }}
-        onNavigate={(id) => {
-          if (!editorShortcutsEnabled) return;
-          if (navigateToNode(id) !== "missing") canvasContainerRef.current?.focus();
-        }}
-      />
-    ),
-    viewBookmarks: (
-      <MapViewBookmarkControls
-        key={bookmarks.key ?? mapId}
-        unavailable={bookmarks.key === null}
-        disabled={!bookmarks.ready || !persistence.hydrated || !editorShortcutsEnabled}
-        bookmarks={bookmarks.bookmarks}
-        onSave={(name) => bookmarks.save(name, viewNavigation.captureView())}
-        onApply={(snapshot) => {
-          if (viewNavigation.applyView(snapshot, viewNavigation.recordNavigation)) {
-            canvasContainerRef.current?.focus();
-          }
-        }}
-        onDelete={bookmarks.remove}
-      />
-    ),
-    resolutionFilter: (
-      <ResolutionFilterSelector
-        mode={resolutionFilter.mode}
-        level={resolutionFilter.level}
-        onChange={resolutionFilter.setMode}
-      />
-    ),
-    depthLimit: (
-      <DepthLimitControl maxDepth={maxDepth} onChange={setMaxDepth} />
-    ),
-    highlightMode: (
-      <HighlightModeControl mode={highlightMode} onChange={setHighlightMode} />
-    ),
-    nodePins: (
-      <NodePinControls
-        pins={nodePins.pins}
-        nodes={nodes}
-        canRegister={nodePins.canRegister}
-        onRegister={() => {
-          nodePins.registerPin();
-        }}
-        onJump={(nodeId) => {
-          nodePins.jumpToPin(nodeId);
-        }}
-        onDelete={(nodeId) => {
-          nodePins.deletePin(nodeId);
-        }}
-      />
-    ),
-    tour: (
-      <TourEditorControl
-        expanded={tourEditor.screen === "open"}
-        disabled={tourHeaderDisabled}
-        onOpen={tourEditor.open}
-        buttonRef={tourEditorButtonRef}
-      />
-    ),
-    presentation: (
-      <PresentationStartControl
-        disabled={presentationStartControlDisabled}
-        onStart={handlePresentationStart}
-        buttonRef={presentationStartButtonRef}
-      />
-    ),
-    learnMode: (
-      <>
-        <LearnModeControl
-          learningActive={learningActive}
-          disabled={
-            playingPresentation
-            || hasMapConflict
-            || isMapExternallyDeleted
-            || collabLearnBlocked !== null
-            || (!learningActive && (learnStartBlockedReason !== null || listening))
-          }
-          onToggle={handleToggleLearnMode}
-          buttonRef={learnModeButtonRef}
-        />
-        {learningActive && (
-          <>
-            <button
-              type="button"
-              className="shrink-0 rounded-md bg-zinc-100 px-3 py-1 text-sm text-zinc-700 disabled:opacity-60 dark:bg-zinc-700 dark:text-zinc-200"
-              disabled={learnGenerateBlockedReason !== null}
-              onClick={() => handleGenerateLearnReviewCards()}
-            >
-              復習カードを生成
-            </button>
-            <button
-              type="button"
-              className="shrink-0 rounded-md bg-zinc-100 px-3 py-1 text-sm text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200"
-              onClick={() => handleOpenLearnReviewCards()}
-            >
-              復習カード
-            </button>
-            <button
-              type="button"
-              className="shrink-0 rounded-md bg-zinc-100 px-3 py-1 text-sm text-zinc-700 disabled:opacity-60 dark:bg-zinc-700 dark:text-zinc-200"
-              disabled={learnResetBlockedReason !== null}
-              onClick={() => learnMode.openResetDialog()}
-            >
-              進捗をリセット
-            </button>
-          </>
-        )}
-      </>
-    ),
-    voiceInput: voiceInputControl,
-    importBullets: (
-      <OutlineImportControl
-        expanded={outlineImport.screen !== "closed"}
-        disabled={!editorShortcutsEnabled || collabOutlineImportBlocked !== null}
-        onOpen={outlineImport.open}
-        buttonRef={outlineImportButtonRef}
-      />
-    ),
-    importOpmlCsv: (
-      <ExchangeImportControl
-        opmlExpanded={exchangeImport.screen !== "closed" && exchangeImport.entry === "opml"}
-        csvExpanded={exchangeImport.screen !== "closed" && exchangeImport.entry === "csv-tsv"}
-        xmindExpanded={exchangeImport.screen !== "closed" && exchangeImport.entry === "xmind"}
-        freemindExpanded={
-          exchangeImport.screen !== "closed" && exchangeImport.entry === "freemind"
-        }
-        disabled={!editorShortcutsEnabled || collabOutlineImportBlocked !== null}
-        onOpen={exchangeImport.open}
-        opmlButtonRef={exchangeOpmlButtonRef}
-        csvButtonRef={exchangeCsvButtonRef}
-        xmindButtonRef={exchangeXmindButtonRef}
-        freemindButtonRef={exchangeFreemindButtonRef}
-      />
-    ),
-    exportTarget: (
-      <ExportScopeControl
-        scope={exportScope}
-        onChange={setExportScope}
-        selectionAvailable={selectionScopeAvailable}
-      />
-    ),
-    exportJson: (
-      <MapPersistenceControls
-        onExport={handleExportJson}
-        onImport={persistence.importJsonFile}
-        exportButtonRef={exportButtonRef}
-        jsonExportEnabled={effectiveExportFormatControls.json.enabled}
-        jsonExportDisabledReason={effectiveExportFormatControls.json.disabledReason}
-        jsonImportEnabled={editorShortcutsEnabled && collabJsonImportBlocked === null}
-      />
-    ),
-    exportPngSvg: (
-      <MapImageExportControls
-        onExportPng={imageExport.exportPng}
-        onExportSvg={imageExport.exportSvg}
-        onExportHtml={imageExport.exportHtml}
-        isExportingPng={imageExport.isExportingPng}
-        pngEnabled={effectiveExportFormatControls.png.enabled}
-        svgEnabled={effectiveExportFormatControls.svg.enabled}
-        htmlEnabled={effectiveExportFormatControls.html.enabled}
-        pngDisabledReason={effectiveExportFormatControls.png.disabledReason}
-        svgDisabledReason={effectiveExportFormatControls.svg.disabledReason}
-        htmlDisabledReason={effectiveExportFormatControls.html.disabledReason}
-      />
-    ),
-    printPdf: (
-      <MapPrintControls
-        nodes={exportNodes}
-        {...effectiveExportFormatControls.print}
-        canOpen={editorShortcutsEnabled && effectiveExportFormatControls.print.enabled}
-        open={printSettingsOpen}
-        onOpen={() => setPrintSettingsOpen(true)}
-        onClose={() => setPrintSettingsOpen(false)}
-        print={print}
-        onMouseClick={() => {
-          dialogMouseClickedAtRef.current = Date.now();
-        }}
-      />
-    ),
-    exportMdBullets: (
-      <OutlineExportControls
-        onExportMarkdown={outlineExport.exportMarkdown}
-        onExportPlainText={outlineExport.exportPlainText}
-        markdownEnabled={effectiveExportFormatControls.markdown.enabled}
-        plainTextEnabled={effectiveExportFormatControls.bullets.enabled}
-        markdownDisabledReason={effectiveExportFormatControls.markdown.disabledReason}
-        plainTextDisabledReason={effectiveExportFormatControls.bullets.disabledReason}
-      />
-    ),
-    exportOpmlCsvTsv: (
-      <ExchangeExportControls
-        onExportOpml={exchangeExport.exportOpml}
-        onExportCsv={exchangeExport.exportCsv}
-        onExportTsv={exchangeExport.exportTsv}
-        opmlEnabled={effectiveExportFormatControls.opml.enabled}
-        csvEnabled={effectiveExportFormatControls.csv.enabled}
-        tsvEnabled={effectiveExportFormatControls.tsv.enabled}
-        opmlDisabledReason={effectiveExportFormatControls.opml.disabledReason}
-        csvDisabledReason={effectiveExportFormatControls.csv.disabledReason}
-        tsvDisabledReason={effectiveExportFormatControls.tsv.disabledReason}
-      />
-    ),
-    collab: (
-      <CollabControl
-        collabSession={collab.collabSession}
-        participants={collab.participants}
-        participantsState={collab.participantsState}
-        allowRecovery={!collabJoinToken}
-        onStartCollab={collab.onStartCollab}
-        onLeaveCollab={collab.onLeaveCollab}
-        onEndCollab={collab.onEndCollab}
-        onRetryCollab={collab.onRetryCollab}
-        shareSession={shareSession}
-        startDisabledReason={collab.startDisabledReason}
-      />
-    ),
-    share: (
-      <ShareControl
-        expanded={shareDialogOpen}
-        disabled={shareOpenBlockedReason !== null}
-        disabledReason={shareOpenBlockedReason ?? undefined}
-        onOpen={handleShareControlOpen}
-        buttonRef={shareButtonRef}
-      />
-    ),
-    comments: (
-      <CommentsControl
-        expanded={commentsDialog.open}
-        disabled={commentsControlDisabledReason !== null}
-        disabledReason={commentsControlDisabledReason ?? undefined}
-        onOpen={() => openComments("all")}
-        buttonRef={commentsDialog.buttonRef}
-        trailing={
-          notificationsScope !== null ? (
-            <ShareNotificationsInbox
-              notifications={shareNotifications}
-              expanded={notificationsOpen}
-              onOpen={openNotifications}
-              onClose={closeNotifications}
-              onSelectThread={selectNotificationThread}
-            />
-          ) : null
-        }
-      />
-    ),
-  } as const;
-
+  const dockSlotNodes = useMapEditorDockNodes({
+    history: {
+      listening, effectiveCanUndo, editorShortcutsEnabled, playingPresentation, effectiveCanRedo, effectiveUndo,
+      effectiveRedo,
+    },
+    editing: {
+      editorShortcutsEnabled, playingPresentation, commandPalette, openCommandPalette, commandPaletteButtonRef,
+      uiPrefs, setWheelZoomSensitivity, importanceSummary, updateNodesImportance, importanceTargetIds, selectedNodeId,
+      branchCollapse, selectedNode, duplication, branchMove, collabBulkBlocked, branchMoveButtonRef, siblingReorder,
+      moveSelectedSiblingUp, moveSelectedSiblingDown, nodeIndent, outdentSelected, indentSelected,
+      nodeParentInsertion, nodeOnlyDeletion, labelReplace, nodes, labelReplaceButtonRef, nodeSplit,
+      nodeSplitButtonRef, nodeMerge, nodeMergeButtonRef,
+    },
+    navigation: {
+      editorShortcutsEnabled, selectedNodeId, branchCollapse, nodes, breadcrumb, focusRootId, viewNavigation,
+      canvasContainerRef, selectedBranchIds, canExpandSelectedBranch, canCollapseSelectedBranch, displayState,
+      selectedFitNodes, viewportHandleRef, recordBeforeViewportChange, setFocusRootId, navigateToNode, bookmarks,
+      mapId, persistence, resolutionFilter, maxDepth, setMaxDepth, highlightMode, setHighlightMode, nodePins,
+    },
+    presentation: {
+      tourEditor, tourHeaderDisabled, tourEditorButtonRef, presentationStartControlDisabled, handlePresentationStart,
+      presentationStartButtonRef,
+    },
+    learning: {
+      listening, playingPresentation, hasMapConflict, isMapExternallyDeleted, collabLearnBlocked, learning,
+    },
+    voice: {
+      voiceInputControlDisabled, isNarrowViewport, userChoseMapOnNarrow, voiceInputButtonRef, voice,
+    },
+    import: {
+      editorShortcutsEnabled, outlineImport, collabOutlineImportBlocked, outlineImportButtonRef, exchangeImport,
+      exchangeOpmlButtonRef, exchangeCsvButtonRef, exchangeXmindButtonRef, exchangeFreemindButtonRef,
+    },
+    export: {
+      // 印刷入口はエディターの静的依存に保つ。
+      MapPrintControls,
+      editorShortcutsEnabled, persistence, exportScope, setExportScope, selectionScopeAvailable, handleExportJson,
+      exportButtonRef, effectiveExportFormatControls, collabJsonImportBlocked, imageExport, exportNodes,
+      printSettingsOpen, setPrintSettingsOpen, print, dialogMouseClickedAtRef, outlineExport, exchangeExport,
+    },
+    sharing: {
+      collab, collabJoinToken, shareSession, shareDialogOpen, shareOpenBlockedReason, handleShareControlOpen,
+      shareButtonRef, commentsDialog, commentsControlDisabledReason, openComments, mapNotifications,
+    },
+  });
   const dockSlots = buildEditorDockSlots({
     visibleSlotIds: uiPrefs.dockLayout.visibleSlotIds,
     viewMode,
