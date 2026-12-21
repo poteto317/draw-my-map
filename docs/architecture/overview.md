@@ -110,10 +110,11 @@ client/src/
 ├── components/      # 2. UI Layer (Layout DOM & Map Canvas Wrapper / Pixi Renderer / Outline Editor)
 │   ├── layout/      #    ヘッダー、セレクター、通知、右サイドパネル等の HTML/DOM コンポーネント
 │   ├── map/         #    Pixi.js ステージ、ジェスチャー制御、DOM オーバーレイ、ステージ用テストハーネス
-│   │   ├── pixi/    #    Pixi.js シーン描画・ポインタ/タッチジェスチャー・Tween アニメーター・Pixi 単体ハーネス
+│   │   ├── pixi/    #    usePixiApplication（Hooks）
 │   │   └── testing/ #    MapStage 統合テスト用ランタイム & 自動レイアウト統合ハーネス & 兄弟の順序・階層のショートカットの target の要素の補助
 │   ├── outline/     #    アウトラインエディタ・ツールバー等のアウトライン UI コンポーネント
 │   ├── share/       #    閲覧専用シェル（ShareViewer / ShareMapView / ShareOutlineView）
+│   ├── collab/      #    共同編集参加画面
 │   └── auth/        #    AuthSessionProvider 等
 ├── hooks/           # 3. Application State & Coordination Layer (カスタムフック)
 ├── services/        # 4. Application Services Layer (ブラウザ API・副作用の抽象化)
@@ -122,11 +123,13 @@ client/src/
 │   ├── outlineExport/ # Markdown/テキスト等のアウトライン書き出し
 │   ├── exchange/      # OPML・CSV/TSV のテキストダウンロード
 │   ├── persistence/   # ストレージ・ファイル永続化・バックアップ復元・共有ローカルメタ
-│   ├── share/         # D1/R2 HTTP クライアント・共有 API クライアント
+│   ├── share/         # 共有 API クライアント
+│   ├── pixi/          # シーン描画・ジェスチャー・Tween・テストハーネス
 │   └── collab/        # Yjs 接続・ドキュメントセッション・presence 橋渡し
 ├── domain/          # 5. Domain Layer (純粋ビジネスロジック・幾何演算・スキーマ検証)
 │   └── collab/        # MapDocument ↔ Yjs codec・共同編集ガード・文言
 ├── server/          # 6. Server Layer (イラスト / AI 支援 / 共有 / 共同編集 API、CSP 違反の受信)
+│   └── share/         # D1・R2 HTTP クライアント、外部通信のタイムアウト、共有 API 処理
 ├── config/          # 7. Config & Constants Layer (アプリケーション共通定数)
 ├── types/           # 8. Shared Types & Interfaces (TypeScript 型定義)
 ├── proxy.ts         # 画面の応答に Content-Security-Policy-Report-Only を付ける Proxy (Next.js)
@@ -163,7 +166,7 @@ client/src/
     - `NodeCollapseControl.tsx`: 選択中の親ノードの枝を折りたたみ・展開するボタン、非表示件数（選択中の親が閉じている間はその全子孫数。未選択・葉・展開中は 0件）、保存・画像出力と表示用配置の説明を表示する。
     - `MapHistoryControls.tsx`: ヘッダーの `元に戻す` / `やり直す` ボタン（履歴の有無に応じて `disabled`）。`Enter` の押し続けを `preventRepeatedEnterClick` で止め、押したボタンが無効になったときのフォーカスの引き継ぎは `usePairedButtonFocusHandover` を使う。
     - `NodeDuplicateControl.tsx`: ヘッダーの `枝を複製` ボタン（ノード未選択時は `disabled`）。クリックごとに 1 回複製し、押したあともフォーカスを移さない。`Enter` の押し続け（`repeat`）だけ `preventDefault()` で抑止する。
-    - `NodeSiblingOrderControl.tsx`: ヘッダーの `上へ` / `下へ` ボタン（`role="group"`, `aria-label="兄弟の順序"`。`aria-label` は `枝を上へ移動` / `枝を下へ移動`、`aria-keyshortcuts` は `Alt+ArrowUp` / `Alt+ArrowDown`）。必須の props `canMoveUp`・`canMoveDown`・`onMoveUp`・`onMoveDown` を受け取り、動かせない向きは `disabled`。`Enter` の押し続けを `preventDefault()` する。両方のボタンに `data-tree-edit-shortcut-button` 属性（`treeEditShortcutGuard.ts` の `TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE`）を付け、フォーカスがあっても `Alt+↑/↓` のショートカットが働くようにする（ボタン自身は `Alt+↑/↓` を処理しないので二重に動かない）。押したボタンが端で無効になったときは、フォーカスがそのボタンか `body` にあれば、もう一方の有効なボタンへ移す（`usePairedButtonFocusHandover`。`MapHistoryControls` と共有）。
+    - `NodeSiblingOrderControl.tsx`: ヘッダーの `上へ` / `下へ` ボタン（`role="group"`, `aria-label="兄弟の順序"`。`aria-label` は `枝を上へ移動` / `枝を下へ移動`、`aria-keyshortcuts` は `Alt+ArrowUp` / `Alt+ArrowDown`）。必須の props `canMoveUp`・`canMoveDown`・`onMoveUp`・`onMoveDown` を受け取り、動かせない向きは `disabled`。`Enter` の押し続けを `preventDefault()` する。両方のボタンに `data-tree-edit-shortcut-button` 属性（`hooks/treeEditShortcutGuard.ts` の `TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE`）を付け、フォーカスがあっても `Alt+↑/↓` のショートカットが働くようにする（ボタン自身は `Alt+↑/↓` を処理しないので二重に動かない）。押したボタンが端で無効になったときは、フォーカスがそのボタンか `body` にあれば、もう一方の有効なボタンへ移す（`usePairedButtonFocusHandover`。`MapHistoryControls` と共有）。
     - `NodeIndentControl.tsx`: ヘッダーの `階層を上げる` / `階層を下げる` ボタン（`role="group"`, `aria-label="階層"`。`aria-label` は `枝の階層を上げる` / `枝の階層を下げる`、`aria-keyshortcuts` は `Alt+ArrowLeft` / `Alt+ArrowRight`）。`NodeSiblingOrderControl` の右隣に置く。必須の props `canOutdent`・`canIndent`・`onOutdent`・`onIndent` を受け取り、動かせない向きは `disabled`。`Enter` の押し続けを `preventDefault()` する。両方のボタンに `data-tree-edit-shortcut-button` 属性を付け、フォーカスがあっても `Alt+←/→` と `Alt+↑/↓` のショートカットが働くようにする（ボタン自身はこれらのキーを処理しない）。フォーカスの引き継ぎは `usePairedButtonFocusHandover` を使う。
     - `NodeParentInsertControl.tsx`: ヘッダーの `親を挿入` ボタン（`aria-label="選択中のノードに親を挿入"`、`aria-keyshortcuts="Alt+Enter"`、`title="選択中のノードに親を挿入（Alt/Option+Enter）"`）。`NodeIndentControl` の右隣、「ノードだけ削除」の前に置く。必須の props `canInsert`・`onInsert` を受け取り、選択が無い・見えていないときは `disabled`。`Enter` の押し続け（`event.repeat`）を `preventDefault()` する（Space は止めない）。`data-tree-edit-shortcut-button` 属性を付け、フォーカスがあっても `Alt+Enter` ほか5つのショートカットが働くようにする（ボタン自身はこれらのキーを処理しない）。成功しても無効にならず、フォーカスは入力欄の `autoFocus` で移るので、`usePairedButtonFocusHandover` は使わない。`event.detail` で弾かず、ダブルクリックは2回の挿入になる。
     - `NodeOnlyDeleteControl.tsx`: ヘッダーの `ノードだけ削除` ボタン（`aria-label="子孫を残してノードだけ削除"`）。子ノードを昇格させて選択ノードのみを削除する。
@@ -217,15 +220,10 @@ client/src/
     - `MapEditor.tsx`: 1つのマップの編集画面（Phase 11 までの `page.tsx` の中身）。必須の props `mapId`、`mapName`、`storageSession`、`storageMode`（`Home` の保存モードを保存状態の保護モード判定まで渡す）、`mapControls`、`exportButtonRef`、`mapMoveTargets`、`onMoveBranchToMap`、`shortcutsEnabled`、`dialogMouseClickedAtRef`（シェルが持つ、ダイアログ内で最後にマウスでクリックした時刻の ref。そのまま `MapStage` へ渡し、直後の `dblclick` を無視させる）を受け取り、`useNodes` から `MapStage` までを組み立てる。重要度ボタンの対象は、キャンバスでは選択集合、アウトラインでは主選択のみ（アウトラインは単一選択のため、キャンバスで残った複数選択を見えないまま変えない）。シェルが `key={マップの id}:{storageMode}` で描画するため、切り替えや保護モードへの移行で履歴・表示状態・エディタ内の通知・保存待ちのタイマーごと破棄される。`shortcutsEnabled` が `false`（ダイアログ表示中）の間は根に `inert` を付け、ショートカットのフックへ `enabled: false` を渡す。`useOutlineImport` を呼び、ヘッダーの「箇条書きから追加」、操作通知バーの8系統目（取り込みの成功）、`OutlineImportDialog` を配線する。枝の構造の変更の通知の枠（`useRevisionScopedNotice` 1つ。操作通知バーの9系統目）を持ち、その `publishNotice` を `useSiblingReorderAction`・`useNodeIndentAction`・`useNodeOnlyDeletionAction`・`useBranchMoveDialog`・`useLabelReplaceDialog`・`useNodeSplitDialog`・`useNodeMergeDialog` へ、`publishNotice` と `clearNotice` を `useNodeParentInsertionAction` へ渡す。`useSiblingReorderAction` を呼び、ヘッダーの「上へ」「下へ」（`NodeSiblingOrderControl`）と `MapStage` の `layoutMode`・`onReorderSibling` を配線する。`useNodeIndentAction`（`expandNodes` は `useBranchCollapse` のもの）を呼び、ヘッダーの「階層を上げる」「階層を下げる」（`NodeIndentControl`）と `MapStage` の `onChangeNodeIndent` を配線する。`useNodeParentInsertionAction` を呼び、ヘッダーの「親を挿入」（`NodeParentInsertControl`）と `MapStage` の `onInsertParentNode`・`labelEditRequest` を配線する。`useBranchMoveDialog` を呼び、ヘッダーの「枝を移動」（`BranchMoveControl`）と `BranchMoveDialog` を配線する。`useLabelReplaceDialog`（`nodes`・`selectedNodeIds`・`documentRevision`・`updateNodeLabels` と枝の構造の変更の通知の `publishNotice` を渡す）を呼び、`viewMode === "map"` のときだけ出すヘッダーの「一括置換」（`LabelReplaceControl`）と `LabelReplaceDialog` を配線し、閉じたときの `focusRequest: "header"` を `useLayoutEffect` で「一括置換」（無効なら「JSON書き出し」）へ当てる。`useNodeSplitDialog`（`mapId`・`nodes`・`selectedNodeId`・可視集合・`documentRevision`・`splitNode` と枝の構造の変更の通知の `publishNotice` を渡す）と `useNodeMergeDialog`（`selectedNodeIds` も渡し、`mergeNodes` を使う）を呼び、`viewMode === "map"` のときだけ出すヘッダーの「ノードを分割」（`NodeSplitControl`）「ノードを統合」（`NodeMergeControl`。「一括置換」の右）と `NodeSplitDialog`・`NodeMergeDialog` を配線し、閉じたときの `focusRequest: "header"` を `useHeaderFocusReturn` でそれぞれのボタンへ当てる（ボタンが無効なときの戻り先 `fallbackRefs` は、分割は「JSON書き出し」、統合は「ノードを分割」、それも無効なら「JSON書き出し」の順）（枝の移動と一括置換の `useLayoutEffect` による同形のフォーカス戻しは、そのまま残している）。`editorShortcutsEnabled = shortcutsEnabled && outlineImport.screen === "closed" && branchMove.screen === "closed" && labelReplace.screen === "closed" && nodeSplit.screen === "closed" && nodeMerge.screen === "closed" && !crossMapDialogs.crossMapSearchOpen && !crossMapDialogs.brokenLinksDialogOpen && !persistence.isConfirmOpen` を作り、根の `inert`、`useMapHistoryShortcuts`、`useCrossMapSearchShortcut`（`Cmd`/`Ctrl`+`Shift`+`F`）、`MapStage` の `shortcutsEnabled` のすべてに渡す。`useCrossMapCorpus` で横断コーパスを保持し、`useCrossMapNavigation` でローカル/他マップへのノードジャンプおよび `pendingNavigation` 1 回消費を調停し、`useCrossMapDialogs` で全マップ検索・リンク切れ確認ダイアログの開閉とフォーカス復帰を管理して、`AppHeader` の `searchControls` へ「全マップ検索」ボタンを配置（マップ・アウトライン両表示で表示）、`CrossMapSearchDialog` と `BrokenMapLinksDialog` を `inert` 外に描画する。操作通知バーの 11 系統（表示用の自動配置の失敗・JSON の保存と読み込み・画像書き出し・アウトライン書き出し・複製・コピー／貼り付け・検索での移動・ノード／他マップ移動エラー（`navigationNotice`）・箇条書きからの追加・枝の構造の変更・複数タブ競合の解決アクション（`persistence.conflictActionNotice`））を表示する順の配列にまとめ、`MapOperationNoticeList` で描く。返す値はフラグメントで、ダイアログは根の `<div data-map-id>` の兄弟（`inert` の外）に描く。プレビューの画面に出す親の候補を `resolveOutlineParentCandidate`（`outlineParentCandidate.ts`）で作り、閉じたときの `focusRequest: "header"` を `useLayoutEffect` でヘッダーのボタンへ当てる。
     - `MapStage.tsx`: Pixi.js キャンバス要素と DOM オーバーレイ（`NodeLabelEditor`, `NodeContextMenu`）を統合するステージ親コンポーネント。必須の props `layoutMode`・`onReorderSibling`・`onChangeNodeIndent`・`onInsertParentNode`・`labelEditRequest` を受け取り、`useMapStageInteractions`（ドラッグの分岐）、`useSiblingReorderShortcut`（`enabled` は `shortcutsEnabled`）、`useSiblingReorderDragEscape`、`useNodeIndentShortcut`（`enabled` は `shortcutsEnabled`）、`useNodeParentInsertionShortcut`（`enabled` は `shortcutsEnabled`。`onInsertParentNode` を渡す）へ渡し、`labelEditRequest` を `useNodeLabelEditRequest` に渡す。ダイアログやメニューを閉じた直後の 500ms は `dblclick` に加えて押下（Pixi の `pointerdown`。`shouldIgnorePointerDown`）も無視し、`mousedown` の既定の動作（フォーカスの移動）も止める。`shortcutsEnabled` が false になると、`cancelActiveGesture()` で進行中のジェスチャーを中止する。
     - `NodeLabelEditor.tsx`, `nodeLabelEditorLayout.ts`: ノードテキストインライン編集用 `<input>` DOM オーバーレイ（`aria-label="ノードのラベル"` でアクセシブルな名前を付ける。リピートの `Enter`（`event.repeat`）では確定せず `preventDefault()` だけする。ボタンの `Enter` の押し続けがフォーカスの移った入力欄へ届いても確定しないための、`NodeParentInsertControl` と組の対策。`blur` での確定と `Escape` は変えない）と、ビューポート倍率およびイラスト有無（`topInset`）に応じた配置矩形算出。
-    - `NodeContextMenu.tsx`, `nodeContextMenuLayout.ts`, `nodeContextMenuDom.ts`, `nodeContextMenuStaleness.ts`, `nodeContextMenuTarget.ts`, `mapContextMenuAction.ts`, `menuActivationDoubleClick.ts`: 右クリックコンテキストメニュー DOM オーバーレイ、176×44px クランプ配置、メニュー内外 DOM 判定、失効（Stale）判定、右クリック時のアクション解決、メニュー項目の実行後、またはダイアログ内のマウスのクリックの後 500ms 以内のダブルクリック誤発火防止（`isDoubleClickFromOverlayActivation`）。
-    - `mapViewport.ts`, `mapGeometry.ts`, `mapDoubleClickAction.ts`, `nodeViewportFocus.ts`, `viewportFocusShortcut.ts`, `wheelZoom.ts`, `textEntryTarget.ts`, `editableTarget.ts`, `interactiveTarget.ts`, `mapHistoryShortcut.ts`, `treeEditShortcutGuard.ts`, `siblingReorderShortcut.ts`, `nodeIndentShortcut.ts`, `nodeParentInsertionShortcut.ts`, `siblingReorderDropSlot.ts`, `browserMapVisibilityEnvironment.ts`: ビューポート座標変換・クランプ、ノードヒットテスト（`findNodeAtPoint`）、ダブルクリックアクション分岐、ノード中央フォーカス計算、ホイールズームデルタ正規化、テキスト入力要素判定（`textEntryTarget.ts`）、編集可能要素（input・textarea・select・contenteditable）の判定（`editableTarget.ts`）、対話要素（`button, input, textarea, select, a[href], [contenteditable]`）の内側かの判定（`interactiveTarget.ts`。`useNodeKeyboardShortcuts` と兄弟の順序変更・階層の上げ下げのショートカットで共有）、元に戻す・やり直すのショートカットの判定（`mapHistoryShortcut.ts`）、兄弟の順序変更・階層の上げ下げ・親の挿入のショートカットの共通の条件（`treeEditShortcutGuard.ts`。5つのボタンの目印の属性 `TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE`、入力の型 `TreeEditShortcutInput`、キーの条件 `passesTreeEditKeyGuard` とキー以外のすべての条件 `passesTreeEditShortcutGuard`、`KeyboardEvent` と呼び出し元の状態（`isEditing`・`selectedNodeId`・`hasActiveGesture`）から入力を作る `createTreeEditShortcutInput`（`useSiblingReorderShortcut`・`useNodeIndentShortcut`・`useNodeParentInsertionShortcut` で共有））、兄弟の順序変更のショートカットの判定（`siblingReorderShortcut.ts` の `resolveSiblingReorderShortcut`。キー以外の条件は `treeEditShortcutGuard.ts` の `passesTreeEditShortcutGuard`。対話要素の内側では止めるが、`data-tree-edit-shortcut-button`（`TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE`）を持つボタンの内側だけは止めない）、階層の上げ下げのショートカットの判定（`nodeIndentShortcut.ts` の `resolveNodeIndentShortcut`。`→` で `"indent"`、`←` で `"outdent"`。条件は並べ替えと同じ `passesTreeEditShortcutGuard`）、親の挿入のショートカットの判定（`nodeParentInsertionShortcut.ts` の `resolveNodeParentInsertionShortcut`。条件は同じ `passesTreeEditShortcutGuard` で、`Enter` かつ `repeat` が偽なら `"insert"`、真なら `"suppress"`。入力の型 `NodeParentInsertionShortcutInput` は `TreeEditShortcutInput` に `repeat` を足したもの）と、Windows・Linux の「戻る」「進む」（`Alt+←/→`）を止めるかの判定（`shouldSuppressAltArrowNavigation`。`passesTreeEditKeyGuard` を満たし、文字入力欄（`isEditableTarget`）の外なら止める）、ドラッグの挿入位置・挿入先・線の位置の判定（`siblingReorderDropSlot.ts` の `resolveSiblingReorderDrop`。型 `SiblingReorderIndicator`・`SiblingReorderPreview`）、`requestAnimationFrame` / `prefers-reduced-motion` ブラウザ環境アダプタ。
-    - `hiddenNodeInteractionReset.ts`: 非表示になった選択・編集中のノードに対する解除の手順（選択の整理・ジェスチャーの取り消し・編集の取り消し）を決める純関数（`planHiddenNodeInteractionReset`・`sameHiddenInteractionSnapshot`。`useHiddenNodeInteractionReset` が使う）。
-    - `nodeRequestProcessing.ts`: ノードへの要求（`NodeFocusRequest`・`NodeLabelEditRequest`）を、処理済みの `sequence`・現在の `documentRevision`・`nodes` から `skip`（要求が無い・処理済み）、`discard`（`documentRevision` が違う・ノードが無い）、`ready`（対象のノードを添える）に振り分ける純関数（`classifyNodeRequest`）。
-  - **Pixi.js 描画・ジェスチャーエンジン (`src/components/map/pixi/` 全 30 ファイル — うち `usePixiApplication.ts` は Hooks としても機能)**:
-    - シーン描画: `renderMapScene.ts`, `renderMapNodes.ts`（URL を持つノードの右上の角に「リンクあり」の印（`createNodeLinkMarker`。半径 6 の青い円、白い縁、表示専用）を描く）, `renderMapEdges.ts`（親子線）, `renderMapRelations.ts`（Phase 28・関連線。両端可視時のみ・kind 色・有向矢印）, `renderMapGroups.ts`（Phase 28・グループ枠。メンバー AABB＋余白 12px・背面）, `renderSiblingReorderIndicator.ts`（並べ替えのドラッグの挿入位置の線）, `retainedLayer.ts`（専用レイヤー内の表示物をキー単位で保持・更新する共通部品。`createRetainedMapNodes` / `createRetainedMapEdges` が使う）, `applyViewportTransform.ts`, `illustrationTextureLoader.ts`, `pixiTypes.ts`。ヒット優先: ノード > 関連線 > グループ枠。
-    - 可視性トランジション: `mapVisibilityAnimator.ts`, `mapVisibilityTween.ts`, `mapVisibilityKeys.ts`, `pixiVisibilityTarget.ts`。
-    - ポインタ・タッチジェスチャー: `stageInteractions.ts`, `pointerGesture.ts`, `pointerGestureSession.ts`, `pointerSample.ts`, `dragActivation.ts`, `canvasPanGesture.ts`, `nodeMoveGesture.ts`, `nodeConnectionGesture.ts`, `siblingReorderGesture.ts`（自動配置の並べ替えのドラッグ `createSiblingReorderGesture`）, `touchGestureCoordinator.ts`, `pinchZoomGesture.ts`, `pinchViewport.ts`。
-    - 複数選択のジェスチャー: `marqueeSelectGesture.ts`（`Alt` + 空き背景のドラッグの矩形選択。`createMarqueeSelectGesture`）, `renderMarquee.ts`（矩形の描画）, `shiftNodePendingGesture.ts`（`Shift` + ノードの範囲選択）, `toggleNodePendingGesture.ts`（`Cmd`/`Ctrl` + ノードの選択トグル）, `wrapBackgroundGesture.ts`（背景のジェスチャーが未 activated のまま終端したら選択を解除する）。
+    - `NodeContextMenu.tsx`, `nodeContextMenuLayout.ts`, `hooks/nodeContextMenuDom.ts`, `domain/map/nodeContextMenuStaleness.ts`, `nodeContextMenuTarget.ts`, `mapContextMenuAction.ts`, `menuActivationDoubleClick.ts`: 右クリックコンテキストメニュー DOM オーバーレイ、176×44px クランプ配置、メニュー内外 DOM 判定、失効（Stale）判定、右クリック時のアクション解決、メニュー項目の実行後、またはダイアログ内のマウスのクリックの後 500ms 以内のダブルクリック誤発火防止（`isDoubleClickFromOverlayActivation`）。
+    - `domain/map/mapViewport.ts`, `domain/map/mapGeometry.ts`, `mapDoubleClickAction.ts`, `domain/map/nodeViewportFocus.ts`, `hooks/viewportFocusShortcut.ts`, `domain/map/wheelZoom.ts`, `hooks/textEntryTarget.ts`, `hooks/editableTarget.ts`, `hooks/interactiveTarget.ts`, `hooks/mapHistoryShortcut.ts`, `hooks/treeEditShortcutGuard.ts`, `hooks/siblingReorderShortcut.ts`, `hooks/nodeIndentShortcut.ts`, `hooks/nodeParentInsertionShortcut.ts`, `domain/map/siblingReorderDropSlot.ts`, `hooks/browserMapVisibilityEnvironment.ts`: ビューポート座標変換・クランプ、ノードヒットテスト（`findNodeAtPoint`）、ダブルクリックアクション分岐、ノード中央フォーカス計算、ホイールズームデルタ正規化、テキスト入力要素判定（`hooks/textEntryTarget.ts`）、編集可能要素（input・textarea・select・contenteditable）の判定（`hooks/editableTarget.ts`）、対話要素（`button, input, textarea, select, a[href], [contenteditable]`）の内側かの判定（`hooks/interactiveTarget.ts`。`useNodeKeyboardShortcuts` と兄弟の順序変更・階層の上げ下げのショートカットで共有）、元に戻す・やり直すのショートカットの判定（`hooks/mapHistoryShortcut.ts`）、兄弟の順序変更・階層の上げ下げ・親の挿入のショートカットの共通の条件（`hooks/treeEditShortcutGuard.ts`。5つのボタンの目印の属性 `TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE`、入力の型 `TreeEditShortcutInput`、キーの条件 `passesTreeEditKeyGuard` とキー以外のすべての条件 `passesTreeEditShortcutGuard`、`KeyboardEvent` と呼び出し元の状態（`isEditing`・`selectedNodeId`・`hasActiveGesture`）から入力を作る `createTreeEditShortcutInput`（`useSiblingReorderShortcut`・`useNodeIndentShortcut`・`useNodeParentInsertionShortcut` で共有））、兄弟の順序変更のショートカットの判定（`hooks/siblingReorderShortcut.ts` の `resolveSiblingReorderShortcut`。キー以外の条件は `hooks/treeEditShortcutGuard.ts` の `passesTreeEditShortcutGuard`。対話要素の内側では止めるが、`data-tree-edit-shortcut-button`（`TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE`）を持つボタンの内側だけは止めない）、階層の上げ下げのショートカットの判定（`hooks/nodeIndentShortcut.ts` の `resolveNodeIndentShortcut`。`→` で `"indent"`、`←` で `"outdent"`。条件は並べ替えと同じ `passesTreeEditShortcutGuard`）、親の挿入のショートカットの判定（`hooks/nodeParentInsertionShortcut.ts` の `resolveNodeParentInsertionShortcut`。条件は同じ `passesTreeEditShortcutGuard` で、`Enter` かつ `repeat` が偽なら `"insert"`、真なら `"suppress"`。入力の型 `NodeParentInsertionShortcutInput` は `TreeEditShortcutInput` に `repeat` を足したもの）と、Windows・Linux の「戻る」「進む」（`Alt+←/→`）を止めるかの判定（`shouldSuppressAltArrowNavigation`。`passesTreeEditKeyGuard` を満たし、文字入力欄（`isEditableTarget`）の外なら止める）、ドラッグの挿入位置・挿入先・線の位置の判定（`domain/map/siblingReorderDropSlot.ts` の `resolveSiblingReorderDrop`。型 `SiblingReorderIndicator`・`SiblingReorderPreview`）、`requestAnimationFrame` / `prefers-reduced-motion` ブラウザ環境アダプタ。
+    - `domain/map/hiddenNodeInteractionReset.ts`: 非表示になった選択・編集中のノードに対する解除の手順（選択の整理・ジェスチャーの取り消し・編集の取り消し）を決める純関数（`planHiddenNodeInteractionReset`・`sameHiddenInteractionSnapshot`。`useHiddenNodeInteractionReset` が使う）。
+    - `domain/map/nodeRequestProcessing.ts`: ノードへの要求（`NodeFocusRequest`・`NodeLabelEditRequest`）を、処理済みの `sequence`・現在の `documentRevision`・`nodes` から `skip`（要求が無い・処理済み）、`discard`（`documentRevision` が違う・ノードが無い）、`ready`（対象のノードを添える）に振り分ける純関数（`classifyNodeRequest`）。
 - **依存可能レイヤー**: Hooks, Services, Domain, Config, Types
 
 #### 3. Application State & Coordination Layer (Hooks) (`src/hooks/`, `src/components/map/use*.ts`)
@@ -312,7 +310,12 @@ client/src/
 
 #### 4. Application Services Layer (`src/services/`)
 - **責務**: ブラウザ API、DOM、ストレージ、ネットワーク通信等の副作用の抽象化および外部入出力。UI や特定の React フックには依存しない。
-- **構成サブパッケージ（全 32 ファイル）**:
+- **構成サブパッケージ**:
+  - **Pixi.js 描画・ジェスチャーエンジン (`src/services/pixi/`)**:
+    - シーン描画: `renderMapScene.ts`, `renderMapNodes.ts`（URL を持つノードの右上の角に「リンクあり」の印（`createNodeLinkMarker`。半径 6 の青い円、白い縁、表示専用）を描く）, `renderMapEdges.ts`（親子線）, `renderMapRelations.ts`（Phase 28・関連線。両端可視時のみ・kind 色・有向矢印）, `renderMapGroups.ts`（Phase 28・グループ枠。メンバー AABB＋余白 12px・背面）, `renderSiblingReorderIndicator.ts`（並べ替えのドラッグの挿入位置の線）, `retainedLayer.ts`（専用レイヤー内の表示物をキー単位で保持・更新する共通部品。`createRetainedMapNodes` / `createRetainedMapEdges` が使う）, `applyViewportTransform.ts`, `illustrationTextureLoader.ts`, `pixiTypes.ts`。ヒット優先: ノード > 関連線 > グループ枠。
+    - 可視性トランジション: `mapVisibilityAnimator.ts`, `mapVisibilityTween.ts`, `mapVisibilityKeys.ts`, `pixiVisibilityTarget.ts`。
+    - ポインタ・タッチジェスチャー: `stageInteractions.ts`, `pointerGesture.ts`, `pointerGestureSession.ts`, `pointerSample.ts`, `dragActivation.ts`, `canvasPanGesture.ts`, `nodeMoveGesture.ts`, `nodeConnectionGesture.ts`, `siblingReorderGesture.ts`（自動配置の並べ替えのドラッグ `createSiblingReorderGesture`）, `touchGestureCoordinator.ts`, `pinchZoomGesture.ts`, `pinchViewport.ts`。
+    - 複数選択のジェスチャー: `marqueeSelectGesture.ts`（`Alt` + 空き背景のドラッグの矩形選択。`createMarqueeSelectGesture`）, `renderMarquee.ts`（矩形の描画）, `shiftNodePendingGesture.ts`（`Shift` + ノードの範囲選択）, `toggleNodePendingGesture.ts`（`Cmd`/`Ctrl` + ノードの選択トグル）, `wrapBackgroundGesture.ts`（背景のジェスチャーが未 activated のまま終端したら選択を解除する）。
   - `services/persistence/` (20 ファイル):
     - `mapLibraryStorage.ts`: `localStorage` を直接読み書きするモジュール（枝の移動のジャーナルの書き込みと復旧は `branchMoveTransaction.ts` が、追加復元のジャーナル書き込みと復旧は `libraryRestoreTransaction.ts` が、移動の前の補正待ちのインデックスの読み取りは `mapBranchTransfer.ts` の `readBranchMoveIndex` が、注入された storage を直接呼ぶ）。キー（`MAP_INDEX_STORAGE_KEY` = `draw-my-map.maps.v1`、`MAP_BODY_KEY_PREFIX`、`MAP_INDEX_BACKUP_STORAGE_KEY`）と、本体のキーを作る唯一の関数 `mapBodyKey(id)`。起動時の読み取り（`readMapLibrarySnapshot`）、インデックス・本体・退避キーの読み書き、本体の削除、旧キーの削除（`removeLegacyMap`）、移行の書き込みと失敗時の本体の戻し、本体かインデックスが容量不足のときの旧キーを消したやり直しと旧キーの書き戻し（`writeMigratedMap`）。例外を外へ投げず、`StorageWriteResult` などの結果型で返す。
     - `storageEventHub.ts`: `window.addEventListener("storage", listener)` の登録と解除を抽象化し、ブラウザ環境外での安全な no-op 提供およびテストでの安全な差し替えを可能にするサービス。
@@ -528,7 +531,7 @@ client/src/
   - `types/nodeSearch.ts`: `NodeSearchListItem`（検索の一致結果 `NodeSearchMatch` に、現在の表示で隠れているかを示す `hidden` を加えた候補）。※`domain/search/nodeLabelSearch` の `NodeSearchMatch` 型のみを `import type` しています。
   - `types/nodeLabelEditRequest.ts`: `NodeLabelEditRequest`（`nodeId`, `sequence`, `documentRevision`）。親の挿入の成功の後に、新しいノードのラベルの編集を始める要求（`NodeFocusRequest` と同じ形）。
   - `types/nodeFocusRequest.ts`: `NodeFocusRequest`（`nodeId`, `sequence`, `documentRevision`）。検索からの中央移動要求。
-  - `types/revisionScopedNodeRequest.ts`: `RevisionScopedNodeRequest`（`nodeId`, `sequence`, `documentRevision`）。ノードへの要求の共通の形で、要求を発行する `hooks/useRevisionScopedNodeRequest.ts` と、要求を振り分ける `components/map/nodeRequestProcessing.ts` が共有する（`NodeFocusRequest`・`NodeLabelEditRequest` はこれと同じ形）。
+  - `types/revisionScopedNodeRequest.ts`: `RevisionScopedNodeRequest`（`nodeId`, `sequence`, `documentRevision`）。ノードへの要求の共通の形で、要求を発行する `hooks/useRevisionScopedNodeRequest.ts` と、要求を振り分ける `domain/map/nodeRequestProcessing.ts` が共有する（`NodeFocusRequest`・`NodeLabelEditRequest` はこれと同じ形）。
   - `types/mapStorageSession.ts`: `MapStorageSession`（`mapId`, `readBody`, `writeBody`, `registerFlush`, `registerBackupSnapshot`, `readBackupSnapshot`）と結果型 `MapBodyWriteResult`（`saved` / `failed` / `inactive`）・`MapFlushResult`（`saved` / `unchanged` / `failed`）。
   - `types/mapLibraryDialog.ts`: ダイアログの画面（`MapLibraryDialogScreen`、フォルダー管理系 3 画面を含む）、フォーカス先（`MapLibraryDialogFocusTarget`）、行操作型（`MapLibraryRowAction`, `MapLibraryTrashRowAction`, `MapLibraryFolderRowAction`）、ダイアログ内の通知（`MapLibraryDialogNotices`）。
   - `types/pendingMapNavigation.ts`: 他マップの特定ノードへジャンプする際の遷移完了待ち要求（`PendingMapNodeNavigation`: `mapId`, `sessionNumber`, `nodeId`, `token`）。
@@ -537,6 +540,10 @@ client/src/
 ---
 
 ### 2.2 レイヤー間依存関係図・マトリックス
+
+`client` の `npm run lint` は、本体コードの静的 import、再エクスポート、文字列リテラルの動的 import と require、型参照を下表に照らして検査します（#162）。相対パスと `@/` の両方が対象です。`src/hooks/` に加えて `components/map/use*.ts` と `components/map/pixi/usePixiApplication.ts` を Hooks として扱います。テストとテスト基盤は対象外です。
+
+共有・共同編集のルートからは `components/share/ShareViewerPage.tsx` と `components/collab/CollabEditorPage.tsx` を利用します。学習とツアーの型は `types/`、処理は `domain/map/` に置きます。`domain/voice/serverSttSession.ts` が使う音声認識の通信処理は Hooks から注入します。
 
 ```mermaid
 flowchart TD
@@ -671,7 +678,7 @@ Draw My Map では、2 つの独立した座標系を厳密に区別して運用
 2. **ワールド座標系（World Coordinates）**:
    - マインドマップの無限キャンバス空間。ノードの保持する座標 `(node.x, node.y)` の基準。
 
-変換ロジックは `src/components/map/mapViewport.ts` に純粋関数として実装されています：
+変換ロジックは `src/domain/map/mapViewport.ts` に純粋関数として実装されています：
 
 $$
 \begin{aligned}
@@ -704,7 +711,7 @@ $$
 
 ### 3.5 可視性トランジション (Tween アニメーション)
 
-解像度フィルタリング（ズーム連動または手動フィルタ）や枝の折りたたみ・展開によるノードの表示/非表示の切り替え時、瞬時にノードが消失・出現すると視覚的な認知負荷が高まります。そのため、`src/components/map/pixi/mapVisibilityAnimator.ts` および `src/components/map/pixi/mapVisibilityTween.ts` によるスムーズなフェードイン/フェードアウトアニメーション（標準 `DEFAULT_DURATION_MS = 160`、160ms）が適用されます。
+解像度フィルタリング（ズーム連動または手動フィルタ）や枝の折りたたみ・展開によるノードの表示/非表示の切り替え時、瞬時にノードが消失・出現すると視覚的な認知負荷が高まります。そのため、`src/services/pixi/mapVisibilityAnimator.ts` および `src/services/pixi/mapVisibilityTween.ts` によるスムーズなフェードイン/フェードアウトアニメーション（標準 `DEFAULT_DURATION_MS = 160`、160ms）が適用されます。
 
 - **Tween 状態機械**:
   - 各ノードおよび接続線に対して `MapVisibilityTarget` インターフェース（`setOpacity`, `setInteractive`, `setRendered`）を生成。
@@ -718,7 +725,7 @@ $$
 
 ### 3.6 ジェスチャーハンドリングと競合調停
 
-キャンバス上のポインター操作は、`src/components/map/pixi/stageInteractions.ts`、`src/components/map/pixi/pointerGestureSession.ts`、`src/components/map/pixi/touchGestureCoordinator.ts` によって一元管理されます。
+キャンバス上のポインター操作は、`src/services/pixi/stageInteractions.ts`、`src/services/pixi/pointerGestureSession.ts`、`src/services/pixi/touchGestureCoordinator.ts` によって一元管理されます。
 
 ```mermaid
 stateDiagram-v2
@@ -748,7 +755,7 @@ stateDiagram-v2
 2. **Pinch-to-Zoom と Pan の排他制御**:
    - タッチデバイスで 2 本のポインターが検出された場合、`touchGestureCoordinator` が進行中の単一ポインタジェスチャー（パンやノード移動）を強制キャンセルし、2 本指ピンチズームに遷移します（すべての指が離れるまで `suppressUntilAllReleased` により単一ポインタ操作の再開を抑止）。
 3. **Shift キーによるモード分岐**:
-   - ノード上で主ボタン押下（`pointerdown`）した際、`Shift` キーが押下されていれば 4px の移動しきい値を待たずに直ちに**接続ジェスチャー**（`src/components/map/pixi/nodeConnectionGesture.ts`）へ遷移し、ポインタ下の接続可能な候補ノードがハイライトされます。`Shift` キーがなければ配置モードで分岐します。手動配置では**ノード移動ジェスチャー**（`src/components/map/pixi/nodeMoveGesture.ts`）となり、4px 超の移動開始後に子孫ノードを連動して移動させます。自動配置では**並べ替えジェスチャー**（`src/components/map/pixi/siblingReorderGesture.ts`）となり、4px 以上の移動開始後、ポインタの y から同じ親の見えている兄弟の間の挿入位置を `resolveSiblingReorderDrop` で求め、挿入先か線の座標が前回と違うときだけプレビュー（挿入位置の線とドラッグ中のノードの半透明）を更新します（ドラッグ中に自動配置で兄弟がずれたときも、次の移動で線が合う）。離したときは、その座標と最新の ref で挿入位置を求め直し、元の位置でなければ `onReorderSibling(nodeId, { kind: "drop", target })` を1回呼びます。履歴のグループ（`onBeginNodeMove`）は開きません。配置モードは `layoutModeRef` から読み、ドラッグ中に手動配置へ変わったら次の移動・解放で中止します。
+   - ノード上で主ボタン押下（`pointerdown`）した際、`Shift` キーが押下されていれば 4px の移動しきい値を待たずに直ちに**接続ジェスチャー**（`src/services/pixi/nodeConnectionGesture.ts`）へ遷移し、ポインタ下の接続可能な候補ノードがハイライトされます。`Shift` キーがなければ配置モードで分岐します。手動配置では**ノード移動ジェスチャー**（`src/services/pixi/nodeMoveGesture.ts`）となり、4px 超の移動開始後に子孫ノードを連動して移動させます。自動配置では**並べ替えジェスチャー**（`src/services/pixi/siblingReorderGesture.ts`）となり、4px 以上の移動開始後、ポインタの y から同じ親の見えている兄弟の間の挿入位置を `resolveSiblingReorderDrop` で求め、挿入先か線の座標が前回と違うときだけプレビュー（挿入位置の線とドラッグ中のノードの半透明）を更新します（ドラッグ中に自動配置で兄弟がずれたときも、次の移動で線が合う）。離したときは、その座標と最新の ref で挿入位置を求め直し、元の位置でなければ `onReorderSibling(nodeId, { kind: "drop", target })` を1回呼びます。履歴のグループ（`onBeginNodeMove`）は開きません。配置モードは `layoutModeRef` から読み、ドラッグ中に手動配置へ変わったら次の移動・解放で中止します。
 4. **並べ替えのドラッグの中止**:
    - Escape（`useSiblingReorderDragEscape`）、`pointercancel`、ステージの外での解放（`pointerupoutside`）、ピンチ・ホイールでの拡大縮小、`documentRevision` の変化、対象のノードが見えなくなったときに中止し、プレビューを消して並べ替えません。
 
@@ -888,7 +895,7 @@ sequenceDiagram
 
 #### 兄弟の順序変更の流れ
 
-- **責務の分担**: 並べ替えの規則は純関数（入口は `domain/nodes/nodeSiblingOrder.ts`、移動先の解決は `nodeSiblingReorderTarget.ts`、配列の組み替えは `nodeSiblingReorderSequence.ts`、手動配置の縦位置の入れ替えは `domain/nodes/nodeSiblingSwapPlacement.ts`、通知の文言は `domain/nodes/nodeSiblingOrderMessages.ts`）、ショートカットとドロップ位置の判定は純関数（`components/map/siblingReorderShortcut.ts`、`components/map/siblingReorderDropSlot.ts`）、1回の commit は `useNodes.reorderSibling`、ボタンの状態と通知は `useSiblingReorderAction`、配線は `MapEditor`、表示と操作は部品（`NodeSiblingOrderControl`）と Pixi のジェスチャー（`createSiblingReorderGesture`）・描画（`renderSiblingReorderIndicator`）が受け持つ。domain は hooks・components を import しない（`ReorderSiblingResult` は domain に置く）。
+- **責務の分担**: 並べ替えの規則は純関数（入口は `domain/nodes/nodeSiblingOrder.ts`、移動先の解決は `nodeSiblingReorderTarget.ts`、配列の組み替えは `nodeSiblingReorderSequence.ts`、手動配置の縦位置の入れ替えは `domain/nodes/nodeSiblingSwapPlacement.ts`、通知の文言は `domain/nodes/nodeSiblingOrderMessages.ts`）、ショートカットとドロップ位置の判定は純関数（`hooks/siblingReorderShortcut.ts`、`domain/map/siblingReorderDropSlot.ts`）、1回の commit は `useNodes.reorderSibling`、ボタンの状態と通知は `useSiblingReorderAction`、配線は `MapEditor`、表示と操作は部品（`NodeSiblingOrderControl`）と Pixi のジェスチャー（`createSiblingReorderGesture`）・描画（`renderSiblingReorderIndicator`）が受け持つ。domain は hooks・components を import しない（`ReorderSiblingResult` は domain に置く）。
 - **入口**: ヘッダーの「上へ」「下へ」は `useSiblingReorderAction.moveSelected(direction)`、`Alt`（`Option`）+ `↑` / `↓` は `useSiblingReorderShortcut` から、自動配置のドラッグは `createSiblingReorderGesture` の解放から、それぞれ `MapStage` の `onReorderSibling` を通じて `useSiblingReorderAction.reorder(nodeId, request)` に届く。ボタンとショートカットは `{ kind: "step", direction }`、ドラッグは `{ kind: "drop", target }`（anchor の ID と前後）を渡し、配列の添字は渡さない。
 - **commit**: `reorder` は `useNodes.reorderSibling(nodeId, request, visibleNodeIds)` を呼ぶ。`reorderSibling` は `applyTreeChange` を1回だけ呼び、そのコールバックの中で最新の `currentNodes` と `mode` を使って、`reorderSiblingByRequest` を実行する（`step` なら `findSiblingReorderTarget` で挿入先へ解決してから `reorderSiblingNodes`、`drop` なら受け取った挿入先のまま `reorderSiblingNodes`）。並べ替えは正本の全 `nodes` に対して行い、隠れた兄弟を消さない。自動配置では、この後に `applyTreeChange` が `layoutNodeForest` で全体を配置し直す。配列の順・手動配置の平行移動・自動配置の再配置が1回の履歴になる。端・失敗（`node-missing`・`node-hidden`・`invalid-target`・`placement-failed`。自動配置の失敗も `placement-failed`）ではノード・選択・履歴・Redo を変えない。成功しても選択と `documentRevision` は変えない（折りたたみを保つ）。
 - **通知**: `reorder` は結果を `formatSiblingReorderNotice` で文言にし、`MapEditor` から受け取った `publishNotice` へ必ず1回出す。`MapEditor` は `useRevisionScopedNotice(documentRevision)` の1つの枠（枝の構造の変更の通知）を持ち、操作通知バーの9系統目として表示する。この枠は階層の上げ下げ・親の挿入・同じマップ内の枝の移動と共有する。ドラッグで元の位置へ落とした・中止した場合は `reorder` を呼ばないので、通知も変わらない。
@@ -896,7 +903,7 @@ sequenceDiagram
 
 #### 階層の上げ下げの流れ
 
-- **責務の分担**: 上げ下げの規則は純関数（`domain/nodes/nodeIndent.ts`。兄弟の走査は並べ替えと共通の `domain/nodes/nodeSiblingNeighbors.ts`、手動配置の平行移動は `domain/nodes/nodeIndentPlacement.ts`、通知の文言は `domain/nodes/nodeIndentMessages.ts`）、ショートカットの判定は純関数（`components/map/nodeIndentShortcut.ts`。共通の条件は `components/map/treeEditShortcutGuard.ts`）、1回の commit は `useNodes.changeNodeIndent`、ボタンの状態・新しい親の展開・通知の発行は `useNodeIndentAction`、通知の枠と配線は `MapEditor`、表示と操作は部品（`NodeIndentControl`。フォーカスの引き継ぎは `usePairedButtonFocusHandover`）が受け持つ。domain は hooks・components を import しない（`ChangeNodeIndentResult` は domain に置く）。
+- **責務の分担**: 上げ下げの規則は純関数（`domain/nodes/nodeIndent.ts`。兄弟の走査は並べ替えと共通の `domain/nodes/nodeSiblingNeighbors.ts`、手動配置の平行移動は `domain/nodes/nodeIndentPlacement.ts`、通知の文言は `domain/nodes/nodeIndentMessages.ts`）、ショートカットの判定は純関数（`hooks/nodeIndentShortcut.ts`。共通の条件は `hooks/treeEditShortcutGuard.ts`）、1回の commit は `useNodes.changeNodeIndent`、ボタンの状態・新しい親の展開・通知の発行は `useNodeIndentAction`、通知の枠と配線は `MapEditor`、表示と操作は部品（`NodeIndentControl`。フォーカスの引き継ぎは `usePairedButtonFocusHandover`）が受け持つ。domain は hooks・components を import しない（`ChangeNodeIndentResult` は domain に置く）。
 - **入口**: ヘッダーの「階層を上げる」「階層を下げる」は `useNodeIndentAction.changeSelected(direction)`、`Alt`（`Option`）+ `←` / `→` は `useNodeIndentShortcut` から `MapStage` の `onChangeNodeIndent` を通じて `useNodeIndentAction.change(nodeId, direction)` に届く。どちらも対象はノードの ID と向き（`"indent"` / `"outdent"`）で渡し、配列の添字や新しい親の ID は渡さない。ドラッグの入口は無い。
 - **commit**: `change` は `useNodes.changeNodeIndent(nodeId, direction, visibleNodeIds)` を呼ぶ。`changeNodeIndent` は `applyTreeChange` を1回だけ呼び、そのコールバックの中で最新の `currentNodes` と `mode` を使って、domain の `changeNodeIndent` を実行する（新しい親はこの時点の配列で解決する）。上げ下げは正本の全 `nodes` に対して行い、隠れた兄弟を消さない・並びを変えない。自動配置では、この後に `applyTreeChange` が `layoutNodeForest` で全体を配置し直す（先頭のルートは変わらないので座標の引き継ぎは無い）。`parentId` の変更・配列の位置・手動配置の平行移動・自動配置の再配置が1回の履歴になる。端・失敗（`node-missing`・`node-hidden`・`invalid-structure`・`placement-failed`。自動配置の失敗も `placement-failed`）ではノード・選択・履歴・Redo を変えない。成功しても選択と `documentRevision` は変えない（折りたたみを保つ）。
 - **展開**: `change` は、結果が成功した下げ（`ok` かつ `direction: "indent"`）のときだけ `expandNodes([newParentId])` を呼び、閉じていた新しい親を開く。commit と同じイベントの中で行うので、T が隠れた状態は描画されない。上げたとき・端・失敗では展開しない。
@@ -905,7 +912,7 @@ sequenceDiagram
 
 #### 親の挿入の流れ
 
-- **責務の分担**: 挿入の規則は純関数（`domain/nodes/nodeParentInsertion.ts`。新しいノードの値は `domain/nodes/nodePlacement.ts` の `createParentNode`、手動配置の平行移動は上げ下げと共通の `domain/nodes/nodeIndentPlacement.ts`、失敗の通知の文言は `domain/nodes/nodeParentInsertionMessages.ts`）、ショートカットの判定は純関数（`components/map/nodeParentInsertionShortcut.ts`。共通の条件は `components/map/treeEditShortcutGuard.ts`）、1回の commit と新しいノードの選択は `useNodes.insertParentNode`、ボタンの状態・通知・ラベルの編集の要求は `useNodeParentInsertionAction`、通知の枠と配線は `MapEditor`、ラベルの編集の開始は `MapStage` の `useNodeLabelEditRequest`、表示と操作は部品（`NodeParentInsertControl`）が受け持つ。domain は hooks・components を import しない（`InsertParentNodeResult` は domain に置く）。
+- **責務の分担**: 挿入の規則は純関数（`domain/nodes/nodeParentInsertion.ts`。新しいノードの値は `domain/nodes/nodePlacement.ts` の `createParentNode`、手動配置の平行移動は上げ下げと共通の `domain/nodes/nodeIndentPlacement.ts`、失敗の通知の文言は `domain/nodes/nodeParentInsertionMessages.ts`）、ショートカットの判定は純関数（`hooks/nodeParentInsertionShortcut.ts`。共通の条件は `hooks/treeEditShortcutGuard.ts`）、1回の commit と新しいノードの選択は `useNodes.insertParentNode`、ボタンの状態・通知・ラベルの編集の要求は `useNodeParentInsertionAction`、通知の枠と配線は `MapEditor`、ラベルの編集の開始は `MapStage` の `useNodeLabelEditRequest`、表示と操作は部品（`NodeParentInsertControl`）が受け持つ。domain は hooks・components を import しない（`InsertParentNodeResult` は domain に置く）。
 - **入口**: ヘッダーの「親を挿入」は `useNodeParentInsertionAction.insertSelected`、`Alt`（`Option`）+ `Enter` は `useNodeParentInsertionShortcut` から `MapStage` の `onInsertParentNode` を通じて `useNodeParentInsertionAction.insert(nodeId)` に届く。対象はノードの ID で渡し、配列の添字や新しいノードの ID は渡さない。
 - **commit**: `insert` は `useNodes.insertParentNode(nodeId, visibleNodeIds)` を呼ぶ。`insertParentNode` は `applyTreeChange` を1回だけ呼び、そのコールバックの中で最新の `currentNodes` と `mode` を使って、対象の解決と新しい ID の採番（`nodeIdAllocator`）を行い、domain の `insertParentNode` を実行する。挿入は正本の全 `nodes` に対して行い、隠れた兄弟を消さない・並びを変えない。自動配置では、この後に `applyTreeChange` が `layoutNodeForest` で全体を配置し直す。新しいノードの追加・`parentId` の変更・配列の位置・手動配置の平行移動・自動配置の再配置が1回の履歴になる（続くラベルの確定は別の1操作）。成功すると新しいノードを選択する（`documentRevision` は変えない。折りたたみを保つ）。失敗（`node-missing`・`node-hidden`・`invalid-structure`・`id-conflict`・`placement-failed`。自動配置の失敗も `placement-failed`）ではノード・選択・履歴・Redo を変えない。
 - **成功のとき**: `insert` は `clearNotice` で枝の構造の変更の通知の枠を空にし（成功の通知は出さない）、`documentRevision` と組にした `NodeLabelEditRequest` を `labelEditRequest` として出す。`MapEditor` が `MapStage` へ渡し、`useNodeLabelEditRequest` が `useLayoutEffect` で `startEditing(nodeId, "")` を呼び、`NodeLabelEditor` の入力欄が描かれて `autoFocus` でフォーカスが移る。要求の `documentRevision` が違う・ノードが無い・処理済みの `sequence` のときは編集を始めない。
@@ -1114,8 +1121,8 @@ Draw My Map では、レイヤードアーキテクチャの利点を最大限�
 
 Pixi.js は WebGL / Canvas コンテキストを必要とするため、通常の Node.js / jsdom 環境ではそのまま初期化できません。Draw My Map ではテストの粒度に応じて **3 種類の専用テストハーネス**、**ツリー編集ショートカットの target の補助**と **共通テストヘルパー**を明確に使い分けています。
 
-#### 1. Pixi シーン描画単体テスト用ハーネス (`src/components/map/pixi/testing/pixiTestHarness.ts`)
-- **役割**: `createMapSceneRenderer`（保持レンダラーを作る入口）、`renderMapNodes`、`renderMapEdges`（いずれも保持レイヤーを 1 回だけ更新する一括描画のラッパー）など、`src/components/map/pixi/` 内の描画関数を React コンポーネントから切り離して単体検証するための軽量スタブハーネス（`createPixiTestHarness`）です。
+#### 1. Pixi シーン描画単体テスト用ハーネス (`src/services/pixi/testing/pixiTestHarness.ts`)
+- **役割**: `createMapSceneRenderer`（保持レンダラーを作る入口）、`renderMapNodes`、`renderMapEdges`（いずれも保持レイヤーを 1 回だけ更新する一括描画のラッパー）など、`src/services/pixi/` 内の描画関数を React コンポーネントから切り離して単体検証するための軽量スタブハーネス（`createPixiTestHarness`）です。
 - **提供するモック**: `stage`（`removeChildren`, `addChild`）および Pixi コンストラクタ群（`Graphics`, `Text`, `Container`, `Sprite`, `Texture`）の Jest モックを提供し、`containers` や `containerHandlers` 配列を通じて矩形・ベジェ曲線描画、テキスト・スプライト配置、ノード別ポインタハンドラ登録（`on("pointerdown", ...)`）を直接検証します。
 
 #### 2. `MapStage` 統合テスト用ランタイム (`src/components/map/testing/mapStageTestRuntime.tsx`)
@@ -1151,12 +1158,13 @@ Pixi.js は WebGL / Canvas コンテキストを必要とするため、通常�
 cd client && npm run verify
 ```
 
-このコマンドは以下の 5 つのステップを直列実行し、すべてがエラーなく成功することを確認します：
+このコマンドは以下の 6 つのステップを直列実行し、すべてがエラーなく成功することを確認します：
 1. `npm run tailwind:scan`: Tailwind CSS v4 のクラススキャン検証。
 2. `npm run lint`: ESLint による静的構文解析とルールチェック。
-3. `npm run typecheck`: TypeScript コンパイラ（`tsc --noEmit`）による厳格な型整合性チェック。
-4. `npm test -- --runInBand`: Jest による全ユニット・統合テストの実行（2026-11-25 時点で 635 テストファイル、9,018 テストケース）。
-5. `npm run build`: Next.js 本番ビルドの成否確認（SSR・バンドル最適化エラーの早期検出）。
+3. `npm run test:layers`: 実際の ESLint 設定で依存方向の許可・禁止と例外を検証。
+4. `npm run typecheck`: TypeScript コンパイラ（`tsc --noEmit`）による厳格な型整合性チェック。
+5. `npm test -- --runInBand`: Jest による全ユニット・統合テストの実行（2026-11-25 時点で 635 テストファイル、9,018 テストケース）。
+6. `npm run build`: Next.js 本番ビルドの成否確認（SSR・バンドル最適化エラーの早期検出）。
 
 ## アウトライン編集（Phase 15・候補004）
 
@@ -1216,7 +1224,7 @@ AI（Claude API・OpenAI API）に枝の要約と重要度を提案させ、利�
 
 閲覧の成功パス（`GET /api/share/view/:token`）は、リンク・共有マップ・現在リビジョンを 1 本の JOIN（`resolveShareViewByToken`。結合は `share_revisions.id = shared_maps.current_revision_id`）で取り、D1 の `d1.exec` を 3 回から 1 回にした（#114。文書本体は JOIN が返す `r2Key` から R2 を読み、投稿経路の `loadCurrentShareDocument` は従来どおり `getRevision` を呼ぶ）。コメント一覧（token）のアクセス解決はリンクとマップだけの JOIN（`resolveShareLinkByToken`。revision 表は結合しない）にし、スレッドとコメントの取得は `Promise.all` なので、D1 は 4 回から 3 回（解決 1 + 一覧 2）になる。
 
-D1・R2・共同編集 Worker・Resend への外向き fetch には、呼び出しごとに新しい `AbortSignal.timeout` を渡す（#115。値は `client/src/services/share/externalFetchTimeouts.ts` に集約し、D1 は 8 秒、R2 は 10 秒、共同編集 Worker は 10 秒、Resend は 8 秒）。時間切れは新しいエラー種別を足さず既存の失敗になる。D1 は `D1QueryError`（`failed`。`no-such-table` とは区別しない）、R2 は `r2-request-failed`（`getObject` の本文の読み込みも同じ）、共同編集は各メソッドの失敗理由（`seed-failed`・`export-failed`・`connection-count-failed`・`destroy-failed`。`export-empty` にはしない）、Resend は `resend-network-error`。共有・コメント API では従来どおりの 502 `storage-error` になり、メール送信の時間切れは握りつぶされてコメントとアプリ内通知の結果を変えない。リトライはしない。collab-worker（Worker 側）の外向き fetch は対象外。
+D1・R2・共同編集 Worker・Resend への外向き fetch には、呼び出しごとに新しい `AbortSignal.timeout` を渡す（#115。値は `client/src/server/share/externalFetchTimeouts.ts` に集約し、D1 は 8 秒、R2 は 10 秒、共同編集 Worker は 10 秒、Resend は 8 秒）。時間切れは新しいエラー種別を足さず既存の失敗になる。D1 は `D1QueryError`（`failed`。`no-such-table` とは区別しない）、R2 は `r2-request-failed`（`getObject` の本文の読み込みも同じ）、共同編集は各メソッドの失敗理由（`seed-failed`・`export-failed`・`connection-count-failed`・`destroy-failed`。`export-empty` にはしない）、Resend は `resend-network-error`。共有・コメント API では従来どおりの 502 `storage-error` になり、メール送信の時間切れは握りつぶされてコメントとアプリ内通知の結果を変えない。リトライはしない。collab-worker（Worker 側）の外向き fetch は対象外。
 
 - **ドメイン**（`domain/share/`）: `tokenHash`・`shareLinkPermission`・publish／リンク計画・`shareLocalMeta`（未共有／present／read-error を分離）・固定文言 `shareMessages`・`ShareResult`。
 - **サーバー**（`server/share/`）: `readShareEnvConfig`（`CF_SHARE_*`、トークン秘密は専用の `CF_SHARE_TOKEN_SECRET`。`server/secrets/dedicatedSecret.ts` の `readDedicatedSecret` で読み、`AUTH_SECRET` へのフォールバックは `NODE_ENV` が `development`・`test` のときだけ）、D1／R2 クライアント配線、`handleShareApi`／`shareService`、レート制限、404 統一。
@@ -1247,7 +1255,7 @@ D1・R2・共同編集 Worker・Resend への外向き fetch には、呼び出�
 - **リンク失効**（#127）　署名済みチケットの必須項目 `linkId` は所有者開始時だけ null。接続ごとに参加元を保持する。Next が D1 で旧リンクを失効させ、DO が拒否対象を永続化して対象接続の送受信を停止する。失効済みの券は DO の再生成後も拒否する。切断未確認なら同じ ID の revoke を再試行する。
 - **共有解除**　D1 の `collab_closing` で新規開始を止める。対象ルームの状態を検証し、共有公開版とは別に R2 へ保存して D1 に終了と `disconnect_pending` を記録する。DO が保存時と同じ状態なら全員を切断し、全件の確認後に共有を削除する。差異があれば終了を取り消して再保存する。応答消失時は同じ解除操作で切断を再確認できる。未送信の編集は対象外。所有者は同じ `localMapId` と `seedFromArtifact: true` で直近の成果物から開始できる。
 - **更新手順**　旧セッションを保存・終了して旧券の期限切れを待ち、[D1 移行](../setup/share-setup.md)後に Worker、Next の順で更新する。両方の更新完了まで利用を止める。
-- **クライアント**（`services/collab/`・`hooks/useMapEditorCollab`）: WS 接続、awareness、セッション終了後の localStorage 反映。接続のたびに sync step1 を送り、step2 を受け取って読めるようになるまで `active` にしない（`collabSyncGate`。受け取った文書が手元と同じなら投影しない）。接続中と再接続中の編集ロックは `useMapHistory` の 1 か所で掛け、反映する `CollabEditLock` は、根の `inert` で進行中のドラッグが確定する前に取り消せるよう、編集画面より前の兄弟に置く。`createCollabDocumentSession` は開始経路の `import()` まで遅延し、未接続の end/leave は `participantAdded` と所有者かどうかで分ける（所有者はこの開始のセッションを `endSession`、参加者は新規参加のときだけ `leaveSession`、失敗した行は閉じるまで再開始しない）。viewport frame は外部ストア（`components/map/viewportFrameStore`）に置き、`MapEditor` の state に上げない。awareness の送信は `COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS` で間引く（リーディング + トレーリング。`services/collab/collabAwarenessPublishThrottle`、寿命と購読は `hooks/useCollabAwarenessThrottle`）。共有中なら任意の publish 確認（自動 publish しない）。
+- **クライアント**（`services/collab/`・`hooks/useMapEditorCollab`）: WS 接続、awareness、セッション終了後の localStorage 反映。接続のたびに sync step1 を送り、step2 を受け取って読めるようになるまで `active` にしない（`collabSyncGate`。受け取った文書が手元と同じなら投影しない）。接続中と再接続中の編集ロックは `useMapHistory` の 1 か所で掛け、反映する `CollabEditLock` は、根の `inert` で進行中のドラッグが確定する前に取り消せるよう、編集画面より前の兄弟に置く。`createCollabDocumentSession` は開始経路の `import()` まで遅延し、未接続の end/leave は `participantAdded` と所有者かどうかで分ける（所有者はこの開始のセッションを `endSession`、参加者は新規参加のときだけ `leaveSession`、失敗した行は閉じるまで再開始しない）。viewport frame は外部ストア（`hooks/viewportFrameStore`）に置き、`MapEditor` の state に上げない。awareness の送信は `COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS` で間引く（リーディング + トレーリング。`services/collab/collabAwarenessPublishThrottle`、寿命と購読は `hooks/useCollabAwarenessThrottle`）。共有中なら任意の publish 確認（自動 publish しない）。
 - **UI**: ヘッダー `CollabControl`（接続状態・参加者名・色・開始／退出／終了）。所有者は `/`、参加者は `/collab/[token]`（Referrer-Policy: no-referrer）。presence は他者選択の輪郭色とビューポート枠（ポインタ軌跡なし）。`/share/[token]` には共同編集 UI を載せない。
 - **共有リンク**: `POST .../links` で `permission=edit` を許可（URL `/collab/[token]`）。
 - **非目標**: 常時クラウド正本（4B・4C。#66 クローズ）、共有スナップショットの自動公開・ポーリング（7B・7C。#68 クローズ）、コメントのリアルタイム同期・ポーリング（#83 非採用クローズ。手動再読込等。Phase 38）、長時間オフラインの完全マージ（#78 非採用クローズ。2 分超は脱落・再参加）、音声の同時編集チャネル（#79 非採用クローズ。共同編集セッション上の音声チャネルは実装しない）、モバイル専用 UI（#80 非採用クローズ。共同編集向けモバイル専用 UI は実装しない）、共同編集の監査ログ（#81 非採用クローズ。#77 コメント監査とは別）、エンドツーエンド暗号（#82 非採用クローズ。転送は TLS）。
