@@ -1,3 +1,6 @@
+import type { MapLibraryStorage } from "@/types/mapStorageSession";
+export type { MapLibraryStorage } from "@/types/mapStorageSession";
+
 import {
   decodeMapIndex,
   encodeMapIndex,
@@ -20,11 +23,6 @@ export const MAP_INDEX_STORAGE_KEY = "draw-my-map.maps.v1";
 export const MAP_BODY_KEY_PREFIX = "draw-my-map.maps.v1.doc.";
 export const MAP_INDEX_BACKUP_STORAGE_KEY =
   "draw-my-map.maps.v1.corrupt-backup";
-
-export type MapLibraryStorage = Pick<
-  Storage,
-  "getItem" | "setItem" | "removeItem" | "key" | "length"
->;
 
 export type StorageWriteResult = { ok: true } | { ok: false; error: string };
 

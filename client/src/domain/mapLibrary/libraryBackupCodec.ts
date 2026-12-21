@@ -1,4 +1,8 @@
-import { isValidMapId, type MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
+import type { LibraryBackupMap, LibraryBackupV1 } from "@/types/libraryBackup";
+export type { LibraryBackupMap, LibraryBackupV1 } from "@/types/libraryBackup";
+
+import { LIBRARY_BACKUP_FORMAT as FORMAT } from "@/types/libraryBackup";
+import { isValidMapId } from "@/domain/mapLibrary/mapIndex";
 import {
   validateBackupLibraryMeta,
   type MapFolder,
@@ -8,12 +12,12 @@ import { normalizeStoredMapName } from "@/domain/mapLibrary/mapName";
 import { normalizeMapTimestamp } from "@/domain/mapLibrary/mapTimestamp";
 import { parseMapDocumentJsonWithVersion } from "@/domain/persistence/mapDocumentDecoder";
 import { hasOnlyKeys, hasOwn, isPlainRecord, isRecord } from "@/domain/shared/unknownRecord";
-import type { MapDocumentResult, MapDocumentV3 } from "@/types/mapDocument";
+import type { MapDocumentResult } from "@/types/mapDocument";
 
 export const MAX_LIBRARY_BACKUP_BYTES = 32 * 1024 * 1024;
 export const MAX_LIBRARY_BACKUP_MAPS = 1000;
 
-const FORMAT = "draw-my-map-library-backup";
+
 const TOO_LARGE = "バックアップは32 MiB以下にしてください。大きいマップは個別のJSON書き出しで保存できます。";
 const ALLOWED_TOP_LEVEL_KEYS = new Set([
   "format",
@@ -25,21 +29,9 @@ const ALLOWED_TOP_LEVEL_KEYS = new Set([
   "mapMeta",
 ]);
 
-export type LibraryBackupMap = MapIndexEntry & { document: MapDocumentV3 };
-
 export type LibraryBackupMetaInput = {
   readonly folders?: readonly MapFolder[];
   readonly mapMeta?: Readonly<Record<string, MapUserMeta>>;
-};
-
-export type LibraryBackupV1 = {
-  format: typeof FORMAT;
-  version: 1;
-  exportedAt: string;
-  currentMapId: string;
-  maps: LibraryBackupMap[];
-  folders?: readonly MapFolder[];
-  mapMeta?: Readonly<Record<string, MapUserMeta>>;
 };
 
 function failure(error: string): MapDocumentResult<never> {

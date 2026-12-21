@@ -1,3 +1,6 @@
+import type { MapIndexEntry } from "@/types/mapLibrary";
+export type { MapIndexEntry } from "@/types/mapLibrary";
+
 import { isRecord } from "@/domain/shared/unknownRecord";
 import { normalizeStoredMapName } from "./mapName";
 import { normalizeMapTimestamp } from "./mapTimestamp";
@@ -8,13 +11,6 @@ const DEFAULT_MAX_ID_ATTEMPTS = 10;
 export function isValidMapId(value: unknown): value is string {
   return typeof value === "string" && MAP_ID_PATTERN.test(value);
 }
-
-export type MapIndexEntry = {
-  id: string;
-  name: string;
-  createdAt: string;
-  updatedAt: string;
-};
 
 export type MapIndexV1 = {
   version: 1;

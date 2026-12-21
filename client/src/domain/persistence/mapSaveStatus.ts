@@ -1,6 +1,7 @@
-import type { ConflictState } from "@/domain/mapLibrary/mapConflict";
+import type { MapRestoreOrigin } from "@/types/mapStorageSession";
+export type { MapRestoreOrigin } from "@/types/mapStorageSession";
 
-export type MapRestoreOrigin = "restored" | "empty" | "failed";
+import type { ConflictState } from "@/domain/mapLibrary/mapConflict";
 
 export type MapSaveStatus =
   | "checking"

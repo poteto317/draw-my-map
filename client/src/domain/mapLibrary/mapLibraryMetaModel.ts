@@ -1,3 +1,6 @@
+import type { MapFolder, MapUserMeta } from "@/types/mapLibrary";
+export type { MapFolder, MapUserMeta } from "@/types/mapLibrary";
+
 export const MAX_MAP_FOLDERS = 50;
 export const MAX_MAP_FOLDER_NAME_LENGTH = 50;
 export const MAX_MAP_FOLDER_NAME_INPUT_LENGTH = 256;
@@ -12,20 +15,6 @@ const WHITESPACE_RUN = /\s+/g;
 // nodeTag.ts と同一の不可視書式文字集合（U+200D / U+FE0E / U+FE0F のみ例外許可）
 const INVISIBLE_FORMAT = /[\p{Default_Ignorable_Code_Point}\u{FFF9}-\u{FFFB}]/u;
 const IGNORED_IN_FOLDER_NAME_KEY = /[\u200d\ufe0e\ufe0f]/gu;
-
-export type MapFolder = {
-  readonly id: string;
-  readonly name: string;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-};
-
-export type MapUserMeta = {
-  readonly favorite?: boolean; // true のみ保持（false はキー省略）
-  readonly lastOpenedAt?: string; // 厳密 ISO 8601（UTC）
-  readonly folderId?: string; // 所属フォルダー ID（未分類はキー省略）
-  readonly archivedAt?: string; // 厳密 ISO 8601（UTC）。キーあり＝アーカイブ（Phase 27・060）
-};
 
 export type MapLibraryMetaV1 = {
   readonly version: 1;
