@@ -6,7 +6,7 @@ import type {
 } from "@/domain/share/shareNotification";
 import type { ShareNotificationPrefs } from "@/domain/share/shareNotificationPrefs";
 import type { ShareResult } from "@/domain/share/shareResult";
-import { parseShareResult, resolveFetch } from "@/services/share/shareApiClient";
+import { createShareRequest, jsonRequest } from "@/services/http/shareRequest";
 import { shareCommentsBasePath } from "@/services/share/shareCommentsApiClient";
 
 export type ShareNotificationsApiClient = {
@@ -27,35 +27,10 @@ export type ShareNotificationsApiClient = {
   ): Promise<ShareResult<ShareNotificationPrefs>>;
 };
 
-function jsonPost(body: unknown): RequestInit {
-  return {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  };
-}
-
-function jsonPatch(body: unknown): RequestInit {
-  return {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  };
-}
-
 export function createShareNotificationsApiClient(
   fetchImpl?: typeof fetch,
 ): ShareNotificationsApiClient {
-  const doFetch = resolveFetch(fetchImpl);
-
-  async function request<T>(url: string, init: RequestInit): Promise<ShareResult<T>> {
-    try {
-      const response = await doFetch(url, init);
-      return await parseShareResult<T>(response);
-    } catch {
-      return { ok: false, reason: "network-error" };
-    }
-  }
+  const request = createShareRequest(fetchImpl);
 
   return {
     list(scope) {
@@ -66,7 +41,7 @@ export function createShareNotificationsApiClient(
         input.ids === undefined ? {} : { ids: [...input.ids] };
       return request(
         `${shareCommentsBasePath(scope)}/notifications/read`,
-        jsonPost(body),
+        jsonRequest("POST", body),
       );
     },
     listParticipants(scope) {
@@ -82,7 +57,7 @@ export function createShareNotificationsApiClient(
     patchNotificationPrefs(scope, patch) {
       return request(
         `${shareCommentsBasePath(scope)}/notification-prefs`,
-        jsonPatch(patch),
+        jsonRequest("PATCH", patch),
       );
     },
   };
