@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import type { CollabSessionStatus } from "@/server/collab/collabTypes";
 import * as Y from "yjs";
 import { tokenHash } from "@/domain/share/tokenHash";
 import { verifyCollabTicket } from "@/server/collab/collabTicket";
@@ -482,4 +483,105 @@ it("全件不正の成果物から再開せず、件数を返して原本を保�
     .resolves.toEqual({ ok: false, reason: "invalid-document", omittedNodeCount: 1 });
   expect(seed).not.toHaveBeenCalled();
   expect(await store.getArtifact("artifact")).toEqual(snapshot);
+});
+
+async function rejectionFixture(status: CollabSessionStatus = "active") {
+  const deps = setup();
+  const { service, shareStore, store, room } = deps;
+  await shareStore.insertMap({
+    id: "map", ownerUserId: "owner", localMapId: "map", title: "共有",
+    createdAt: NOW, updatedAt: NOW, currentRevisionId: null,
+  });
+  await shareStore.insertLink({
+    id: "link", sharedMapId: "map", permission: "edit", tokenHash: tokenHash("edit", "token-secret"),
+    createdAt: NOW, revokedAt: null, expiresAt: null,
+  });
+  const started = await service.startSession(OWNER, { localMapId: "map", sharedMapId: "map", documentJson });
+  if (!started.ok) throw new Error("開始失敗");
+  const id = started.value.sessionId;
+  await store.addParticipant({ sessionId: id, userId: "participant", joinedAt: NOW });
+  await store.putArtifact("existing", encodeArtifact("保存済み"));
+  if (status !== "active") {
+    await store.updateStatus(id, status, status === "ended" ? { endedAt: NOW, artifactR2Key: "existing" } : {});
+  }
+  const snapshot = async () => ({
+    session: await store.getSession(id),
+    participants: await store.listParticipants(id),
+    room: await room.exportYjsUpdate(id),
+    artifact: await store.getArtifact("existing"),
+  });
+  const before = await snapshot();
+  expect(before.room.ok).toBe(true);
+  const put = jest.spyOn(store, "putArtifact");
+  const remove = jest.spyOn(store, "deleteArtifact");
+  const destroy = jest.spyOn(room, "destroyIfUnchanged");
+  async function expectUnchanged() {
+    expect(await snapshot()).toEqual(before);
+    expect(put).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(destroy).not.toHaveBeenCalled();
+  }
+  return { ...deps, id, snapshot, before, put, remove, destroy, expectUnchanged };
+}
+
+const outsider = { ...PARTICIPANT, userId: "outsider", email: "outsider@example.com" };
+
+it("未参加の第三者が退出しても参加者を変更しない", async () => {
+  const { service, id, expectUnchanged } = await rejectionFixture();
+  await expect(service.leaveSession(outsider, id)).resolves.toEqual({ ok: false, reason: "not-found" });
+  await expectUnchanged();
+});
+
+it.each(["", "edit"])("空トークンまたはマップ削除済みの編集リンク %j で参加できない", async (token) => {
+  const { service, shareStore, expectUnchanged } = await rejectionFixture();
+  if (token) await shareStore.deleteMap("map");
+  await expect(service.joinSession(outsider, { token })).resolves.toEqual({ ok: false, reason: "not-found" });
+  await expectUnchanged();
+});
+
+it.each([
+  ["", "participant", "invalid-request"],
+  ["active", "", "invalid-request"],
+  ["missing", "participant", "not-found"],
+  ["creating", "participant", "not-found"],
+  ["failed", "participant", "not-found"],
+  ["ended", "participant", "not-found"],
+] as const)("脱落通知を拒否する（対象 %j、利用者 %j）", async (target, userId, reason) => {
+  const missing = target === "" || target === "missing";
+  const { service, id, expectUnchanged } = await rejectionFixture(missing ? "active" : target);
+  await expect(service.dropParticipant(missing ? target : id, userId)).resolves.toEqual({ ok: false, reason });
+  await expectUnchanged();
+});
+
+it.each(["", "missing", "creating", "failed"] as const)("対象 %j への退避を拒否する", async (target) => {
+  const missing = target === "" || target === "missing";
+  const { service, id, expectUnchanged } = await rejectionFixture(missing ? "active" : target);
+  await expect(service.ingestEvacuate(missing ? target : id, encodeArtifact("退避")))
+    .resolves.toEqual({ ok: false, reason: target === "" ? "invalid-request" : "not-found" });
+  await expectUnchanged();
+});
+
+it("退避確定時に failed に変わったら再取得し、自分の一時成果物だけを削除する", async () => {
+  const { service, store, id, put, remove, destroy, before, snapshot } = await rejectionFixture();
+  const complete = store.completeSession;
+  const read = jest.spyOn(store, "getSession");
+  jest.spyOn(store, "completeSession").mockImplementationOnce(async (...args) => {
+    await store.updateStatus(id, "failed", { artifactR2Key: "existing" });
+    read.mockClear();
+    return complete(...args);
+  });
+
+  const update = encodeArtifact("退避");
+  await expect(service.ingestEvacuate(id, update)).resolves.toEqual({ ok: false, reason: "not-found" });
+  expect(read).toHaveBeenCalledWith(id);
+  expect(put).toHaveBeenCalledTimes(1);
+  const [key, saved] = put.mock.calls[0];
+  expect(saved).toEqual(update);
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(remove).toHaveBeenCalledWith(key);
+  await expect(store.getArtifact(key)).resolves.toBeNull();
+  expect(destroy).not.toHaveBeenCalled();
+  expect(await snapshot()).toEqual({
+    ...before, session: { ...before.session, status: "failed", artifactR2Key: "existing" },
+  });
 });
