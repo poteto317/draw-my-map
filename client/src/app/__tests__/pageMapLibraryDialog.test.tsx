@@ -18,37 +18,18 @@ import { readMapIndex, seedMapLibrary } from "@/testing/mapLibraryTestStorage";
 
 // Pixi・イラスト生成・ダウンロード・画像化だけを差し替え、Home から useMapLibrary・MapEditor・
 // ヘッダー・ダイアログ・通知領域までは本物を通す
-jest.mock("pixi.js", () => (
-  jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks")
-    .createPagePixiModuleMock()
-));
+jest.mock("pixi.js", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createPagePixiModuleMock());
 
-jest.mock("@/services/illustration/illustrationGeneration", () => {
-  const actual = jest.requireActual("@/services/illustration/illustrationGeneration");
-  return { ...actual, generateIllustrationThumbnail: jest.fn() };
-});
+jest.mock("@/services/illustration/illustrationGeneration", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").illustrationGeneration());
 
 const mockDownloadMapJson = jest.fn();
-jest.mock("@/services/persistence/mapJsonDownload", () => {
-  const actual = jest.requireActual("@/services/persistence/mapJsonDownload");
-  return {
-    ...actual,
-    downloadMapJson: (json: string, mapName: string) => mockDownloadMapJson(json, mapName),
-  };
-});
+jest.mock("@/services/persistence/mapJsonDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapJsonDownload(() => mockDownloadMapJson));
 
-jest.mock("@/services/imageExport/mapTextMeasurement", () => (
-  jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks")
-    .createMapTextMeasurementModuleMock()
-));
+jest.mock("@/services/imageExport/mapTextMeasurement", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createMapTextMeasurementModuleMock());
 
-jest.mock("@/services/imageExport/mapImageDownload", () => ({
-  downloadMapImage: jest.fn(),
-}));
+jest.mock("@/services/imageExport/mapImageDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapImageDownload());
 
-jest.mock("@/services/imageExport/mapPngRasterizer", () => ({
-  rasterizeMapSvgToPng: jest.fn(),
-}));
+jest.mock("@/services/imageExport/mapPngRasterizer", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapPngRasterizer());
 
 // 表示順（更新日時の新しい順）は A, B, C
 function seedThreeMaps() {

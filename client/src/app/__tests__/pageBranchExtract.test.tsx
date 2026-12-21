@@ -11,33 +11,17 @@ import { seedMapLibrary, readMapIndex } from "@/testing/mapLibraryTestStorage";
 import { mapBodyKey } from "@/services/persistence/mapLibraryStorage";
 import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
 
-jest.mock("pixi.js", () => (
-  jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks")
-    .createPagePixiModuleMock()
-));
+jest.mock("pixi.js", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createPagePixiModuleMock());
 
-jest.mock("@/services/illustration/illustrationGeneration", () => {
-  const actual = jest.requireActual("@/services/illustration/illustrationGeneration");
-  return { ...actual, generateIllustrationThumbnail: jest.fn() };
-});
+jest.mock("@/services/illustration/illustrationGeneration", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").illustrationGeneration());
 
-jest.mock("@/services/persistence/mapJsonDownload", () => {
-  const actual = jest.requireActual("@/services/persistence/mapJsonDownload");
-  return { ...actual, downloadMapJson: jest.fn() };
-});
+jest.mock("@/services/persistence/mapJsonDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapJsonDownload());
 
-jest.mock("@/services/imageExport/mapTextMeasurement", () => (
-  jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks")
-    .createMapTextMeasurementModuleMock()
-));
+jest.mock("@/services/imageExport/mapTextMeasurement", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createMapTextMeasurementModuleMock());
 
-jest.mock("@/services/imageExport/mapImageDownload", () => ({
-  downloadMapImage: jest.fn(),
-}));
+jest.mock("@/services/imageExport/mapImageDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapImageDownload());
 
-jest.mock("@/services/imageExport/mapPngRasterizer", () => ({
-  rasterizeMapSvgToPng: jest.fn(),
-}));
+jest.mock("@/services/imageExport/mapPngRasterizer", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapPngRasterizer());
 
 beforeEach(() => {
   resetMapStageTestRuntime();
