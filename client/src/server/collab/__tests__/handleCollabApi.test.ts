@@ -207,6 +207,67 @@ function jsonRequest(url: string, method: string, body?: unknown): Request {
   });
 }
 
+describe("共同編集の不正な本文", () => {
+  const start = { localMapId: "local-1", documentJson: validDocumentJson() };
+  const join = { token: "edit-token-1" };
+
+  describe.each([
+    { path: "sessions", handle: handleCreateCollabSession, valid: start },
+    { path: "join", handle: handleCollabJoin, valid: join },
+  ])("$path", ({ path, handle, valid }) => {
+    const body = JSON.stringify(valid);
+    const fields = path === "sessions" ? [
+      { name: "localMapId", body: JSON.stringify({ ...start, localMapId: 1 }) },
+      { name: "documentJson", body: JSON.stringify({ ...start, documentJson: {} }) },
+      { name: "sharedMapId", body: JSON.stringify({ ...start, sharedMapId: 1 }) },
+      { name: "変換不能な文書", body: JSON.stringify({ ...start, documentJson: "{" }), reason: "invalid-document" },
+    ] : [{ name: "token", body: JSON.stringify({ token: 1 }) }];
+
+    it.each<{ name: string; body: string; reason?: string; maxBodyBytes?: number }>([
+      { name: "壊れた JSON", body: body.slice(0, -1) },
+      { name: "上限超過", body, maxBodyBytes: Buffer.byteLength(body) - 1, reason: "too-large" },
+      { name: "配列", body: "[]" },
+      { name: "null", body: "null" },
+      ...fields,
+    ])("$name を拒否して行を追加しない", async ({
+      body, reason = "invalid-request", maxBodyBytes,
+    }) => {
+      const store = createMemoryCollabStore();
+      const shareStore = createMemoryShareStore();
+      const room = createMemoryRoom();
+      const d = deps({ store, shareStore, room });
+      let sessionId = "id-1";
+      if (path === "join") {
+        const { sharedMapId } = await seedShareWithEditLink(shareStore, join);
+        const created = await handleCreateCollabSession(
+          jsonRequest("http://localhost/api/collab/sessions", "POST", { ...start, sharedMapId }),
+          d,
+        );
+        expect(created.status).toBe(200);
+        sessionId = (await created.json()).value.sessionId;
+      }
+      const participants = await store.listParticipants(sessionId);
+      const insert = jest.spyOn(store, "insertSession");
+      const add = jest.spyOn(store, "addParticipant");
+      const request = new Request(`http://localhost/api/collab/${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      });
+      const response = await handle(request, {
+        ...d, maxBodyBytes, getSession: async () => path === "join" ? EDITOR : OWNER,
+      });
+
+      expect(response.status).toBe(reason === "too-large" ? 413 : 400);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await response.json()).toEqual({ ok: false, reason });
+      expect(insert).not.toHaveBeenCalled();
+      expect(add).not.toHaveBeenCalled();
+      expect(await store.listParticipants(sessionId)).toEqual(participants);
+    });
+  });
+});
+
 describe("Collab API 契約", () => {
   it("未ログインの sessions / join / end / ticket は 401 で no-store", async () => {
     const d = deps({ session: null });
