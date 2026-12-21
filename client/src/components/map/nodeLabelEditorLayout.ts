@@ -1,4 +1,4 @@
-import { worldToScreen, type Viewport } from "@/components/map/mapViewport";
+import { worldToScreen, type Viewport } from "@/domain/map/mapViewport";
 import { resolveLabelTextPresentation } from "@/domain/nodes/labelTextStyle";
 import { getNodeLabelCenterOffset } from "@/domain/nodes/nodeIllustration";
 import type { Node } from "@/types/node";

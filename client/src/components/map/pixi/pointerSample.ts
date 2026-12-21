@@ -1,4 +1,4 @@
-import { screenToWorld, type Viewport } from "@/components/map/mapViewport";
+import { screenToWorld, type Viewport } from "@/domain/map/mapViewport";
 import type { PointerSample } from "@/components/map/pixi/pointerGesture";
 import type { FederatedPointerEvent } from "pixi.js";
 

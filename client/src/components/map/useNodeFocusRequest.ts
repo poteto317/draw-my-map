@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { isValidScreenSize, type ScreenSize } from "@/components/map/mapViewport";
-import { classifyNodeRequest } from "@/components/map/nodeRequestProcessing";
+import { isValidScreenSize, type ScreenSize } from "@/domain/map/mapViewport";
+import { classifyNodeRequest } from "@/domain/map/nodeRequestProcessing";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import type { Node } from "@/types/node";
 import type { NodeFocusRequest } from "@/types/nodeFocusRequest";

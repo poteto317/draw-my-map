@@ -3,7 +3,7 @@ import {
   calculatePinchViewport,
   hasFinitePositiveDistance,
 } from "@/components/map/pixi/pinchViewport";
-import { INITIAL_VIEWPORT } from "@/components/map/mapViewport";
+import { INITIAL_VIEWPORT } from "@/domain/map/mapViewport";
 
 describe("hasFinitePositiveDistance", () => {
   it("有限で異なる2点だけを受け入れる", () => {

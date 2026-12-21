@@ -7,7 +7,7 @@ import {
 } from "@/domain/collab/presenceLayout";
 import type { CollabParticipant } from "@/domain/collab/collabSessionUi";
 import type { Node } from "@/types/node";
-import { useViewportFrame, type ViewportFrameStore } from "@/components/map/viewportFrameStore";
+import { useViewportFrame, type ViewportFrameStore } from "@/hooks/viewportFrameStore";
 import { INITIAL_VIEWPORT } from "@/types/viewport";
 
 /**

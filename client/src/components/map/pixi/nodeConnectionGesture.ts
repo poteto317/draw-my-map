@@ -1,4 +1,4 @@
-import { findNodeAtPoint } from "@/components/map/mapGeometry";
+import { findNodeAtPoint } from "@/domain/map/mapGeometry";
 import type { LatestValue, PointerGesture, PointerSample } from "@/components/map/pixi/pointerGesture";
 import { canConnectNodes } from "@/domain/nodes/nodeTree";
 import type { Node } from "@/types/node";

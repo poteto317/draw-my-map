@@ -4,7 +4,7 @@ import { useMapEditorCollab, type UseMapEditorCollabOptions } from "@/hooks/useM
 import type { CollabApiClient } from "@/services/collab/collabApiClient";
 import type { CollabWsTransport } from "@/services/collab/collabWsSession";
 import type { MapDocumentV3 } from "@/types/mapDocument";
-import { createViewportFrameStore } from "@/components/map/viewportFrameStore";
+import { createViewportFrameStore } from "@/hooks/viewportFrameStore";
 
 Object.assign(globalThis, { TextEncoder, TextDecoder });
 

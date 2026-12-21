@@ -1,7 +1,7 @@
 import {
   createBrowserFrameScheduler,
   subscribeReducedMotion,
-} from "@/components/map/browserMapVisibilityEnvironment";
+} from "@/hooks/browserMapVisibilityEnvironment";
 
 type FrameBrowser = Parameters<typeof createBrowserFrameScheduler>[0];
 type MediaBrowser = Parameters<typeof subscribeReducedMotion>[0];

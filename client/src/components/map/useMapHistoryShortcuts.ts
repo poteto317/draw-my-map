@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { resolveMapHistoryShortcut } from "@/components/map/mapHistoryShortcut";
+import { resolveMapHistoryShortcut } from "@/hooks/mapHistoryShortcut";
 
 type MapHistoryShortcutCommands = {
   undo: () => boolean;

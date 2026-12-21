@@ -4,8 +4,8 @@ import { useEffect } from "react";
 import {
   resolveNodeIndentShortcut,
   shouldSuppressAltArrowNavigation,
-} from "@/components/map/nodeIndentShortcut";
-import { createTreeEditShortcutInput } from "@/components/map/treeEditShortcutGuard";
+} from "@/hooks/nodeIndentShortcut";
+import { createTreeEditShortcutInput } from "@/hooks/treeEditShortcutGuard";
 import type { NodeIndentDirection } from "@/domain/nodes/nodeIndent";
 import { useLatestRef } from "@/hooks/useLatestRef";
 

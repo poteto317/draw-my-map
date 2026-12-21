@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { INITIAL_VIEWPORT } from "@/components/map/mapViewport";
+import { INITIAL_VIEWPORT } from "@/domain/map/mapViewport";
 import { useMapStageInteractions } from "@/components/map/useMapStageInteractions";
 import type { Node } from "@/types/node";
 import type { NodeLayoutMode } from "@/types/nodeLayout";

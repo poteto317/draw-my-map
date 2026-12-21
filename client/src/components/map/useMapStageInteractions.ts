@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Viewport } from "@/components/map/mapViewport";
+import type { Viewport } from "@/domain/map/mapViewport";
 import type { MarqueeRect, MarqueeSelectionMode } from "@/components/map/pixi/marqueeSelectGesture";
 import {
   createStageInteractions,
@@ -7,7 +7,7 @@ import {
 } from "@/components/map/pixi/stageInteractions";
 import type { LatestValue } from "@/components/map/pixi/pointerGesture";
 import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
-import type { SiblingReorderPreview } from "@/components/map/siblingReorderDropSlot";
+import type { SiblingReorderPreview } from "@/domain/map/siblingReorderDropSlot";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import { useStageInteractionValues } from "@/components/map/useStageInteractionValues";
 import type { MapHistoryGroupLease } from "@/domain/history/mapHistory";

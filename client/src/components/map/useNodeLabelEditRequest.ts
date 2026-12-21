@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { classifyNodeRequest } from "@/components/map/nodeRequestProcessing";
+import { classifyNodeRequest } from "@/domain/map/nodeRequestProcessing";
 import type { Node } from "@/types/node";
 import type { NodeLabelEditRequest } from "@/types/nodeLabelEditRequest";
 

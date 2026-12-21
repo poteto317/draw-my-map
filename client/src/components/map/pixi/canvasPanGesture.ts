@@ -1,4 +1,4 @@
-import { panViewport, type Viewport } from "@/components/map/mapViewport";
+import { panViewport, type Viewport } from "@/domain/map/mapViewport";
 import { createDragActivation } from "@/components/map/pixi/dragActivation";
 import type {
   LatestValue,

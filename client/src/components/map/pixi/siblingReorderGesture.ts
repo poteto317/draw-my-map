@@ -5,7 +5,7 @@ import {
   resolveSiblingReorderDrop,
   type SiblingReorderDrop,
   type SiblingReorderPreview,
-} from "@/components/map/siblingReorderDropSlot";
+} from "@/domain/map/siblingReorderDropSlot";
 import type { SiblingReorderRequest } from "@/domain/nodes/nodeSiblingOrder";
 import type { Node } from "@/types/node";
 import type { NodeLayoutMode } from "@/types/nodeLayout";

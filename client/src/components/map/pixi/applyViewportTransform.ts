@@ -1,4 +1,4 @@
-import type { Viewport } from "@/components/map/mapViewport";
+import type { Viewport } from "@/domain/map/mapViewport";
 import type { Container } from "pixi.js";
 
 type ViewportTransformTarget = Pick<Container, "position" | "scale">;

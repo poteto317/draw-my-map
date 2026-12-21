@@ -1,5 +1,5 @@
-import type { Point } from "@/components/map/mapGeometry";
-import type { Viewport } from "@/components/map/mapViewport";
+import type { Point } from "@/domain/map/mapGeometry";
+import type { Viewport } from "@/domain/map/mapViewport";
 import { clampNodeContextMenuPosition } from "@/components/map/nodeContextMenuLayout";
 import { resolveNodeContextMenuTarget } from "@/components/map/nodeContextMenuTarget";
 import type { Node } from "@/types/node";

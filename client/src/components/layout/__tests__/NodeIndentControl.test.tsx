@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NodeIndentControl } from "@/components/layout/NodeIndentControl";
-import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/components/map/treeEditShortcutGuard";
+import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/hooks/treeEditShortcutGuard";
 
 type Props = Parameters<typeof NodeIndentControl>[0];
 

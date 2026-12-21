@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
   createBrowserFrameScheduler,
   subscribeReducedMotion,
-} from "@/components/map/browserMapVisibilityEnvironment";
+} from "@/hooks/browserMapVisibilityEnvironment";
 import { createMapVisibilityAnimator } from "@/components/map/pixi/mapVisibilityAnimator";
 import { collectVisibleMapKeys } from "@/components/map/pixi/mapVisibilityKeys";
 import type { RenderedMapScene } from "@/components/map/pixi/renderMapScene";

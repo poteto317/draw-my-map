@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 import type { Application } from "pixi.js";
-import type { ScreenSize } from "@/components/map/mapViewport";
+import type { ScreenSize } from "@/domain/map/mapViewport";
 import {
   resetFederatedPointerTypeForHitTest,
   setFederatedPointerTypeForHitTest,

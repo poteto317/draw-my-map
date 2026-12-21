@@ -1,4 +1,4 @@
-import { isInteractiveTarget } from "@/components/map/interactiveTarget";
+import { isInteractiveTarget } from "@/hooks/interactiveTarget";
 
 const IME_PROCESSING_KEY_CODE = 229;
 

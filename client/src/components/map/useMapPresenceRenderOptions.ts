@@ -6,9 +6,9 @@ import {
   isValidScreenSize,
   type ScreenSize,
   type Viewport,
-} from "@/components/map/mapViewport";
+} from "@/domain/map/mapViewport";
 import type { RenderMapSceneOptions } from "@/components/map/pixi/renderMapScene";
-import { isViewportCullingEnabled } from "@/components/map/viewportCullingPolicy";
+import { isViewportCullingEnabled } from "@/domain/map/viewportCullingPolicy";
 import {
   cullNodesInViewport,
   VIEWPORT_CULL_PADDING_PX,

@@ -1,5 +1,5 @@
-import { isEditableTarget } from "@/components/map/editableTarget";
-import { isValidScreenSize, type ScreenSize } from "@/components/map/mapViewport";
+import { isEditableTarget } from "@/hooks/editableTarget";
+import { isValidScreenSize, type ScreenSize } from "@/domain/map/mapViewport";
 import type { Node } from "@/types/node";
 
 export type ViewportFocusRequest = {

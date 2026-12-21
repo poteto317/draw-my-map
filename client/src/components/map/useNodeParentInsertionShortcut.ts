@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { resolveNodeParentInsertionShortcut } from "@/components/map/nodeParentInsertionShortcut";
-import { createTreeEditShortcutInput } from "@/components/map/treeEditShortcutGuard";
+import { resolveNodeParentInsertionShortcut } from "@/hooks/nodeParentInsertionShortcut";
+import { createTreeEditShortcutInput } from "@/hooks/treeEditShortcutGuard";
 import { useLatestRef } from "@/hooks/useLatestRef";
 
 export type UseNodeParentInsertionShortcutOptions = {

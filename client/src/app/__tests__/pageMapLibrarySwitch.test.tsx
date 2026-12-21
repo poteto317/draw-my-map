@@ -13,7 +13,7 @@ import {
   stageContainer,
   undoButton,
 } from "@/app/testing/pageTestHelpers";
-import { INITIAL_VIEWPORT } from "@/components/map/mapViewport";
+import { INITIAL_VIEWPORT } from "@/domain/map/mapViewport";
 import { MENU_ACTIVATION_DOUBLE_CLICK_WINDOW_MS } from "@/components/map/menuActivationDoubleClick";
 import {
   lastWorldContainer,

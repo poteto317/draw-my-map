@@ -2,7 +2,7 @@ import {
   calculateWheelZoomRequest,
   normalizeWheelDelta,
   normalizeWheelDeltaY,
-} from "@/components/map/wheelZoom";
+} from "@/domain/map/wheelZoom";
 import { DEFAULT_WHEEL_ZOOM_SENSITIVITY } from "@/domain/uiPrefs/uiPrefs";
 
 describe("normalizeWheelDelta", () => {

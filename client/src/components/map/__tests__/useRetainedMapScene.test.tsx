@@ -1,5 +1,5 @@
 import { renderHook } from "@testing-library/react";
-import { INITIAL_VIEWPORT } from "@/components/map/mapViewport";
+import { INITIAL_VIEWPORT } from "@/domain/map/mapViewport";
 import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
 import { createPixiTestHarness } from "@/components/map/pixi/testing/pixiTestHarness";
 import { useRenderedMapScene, type UseRenderedMapSceneOptions } from "@/components/map/useRenderedMapScene";

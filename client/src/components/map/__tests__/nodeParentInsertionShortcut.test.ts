@@ -1,9 +1,9 @@
 import {
   resolveNodeParentInsertionShortcut,
   type NodeParentInsertionShortcutInput,
-} from "@/components/map/nodeParentInsertionShortcut";
+} from "@/hooks/nodeParentInsertionShortcut";
 import { insideOf } from "@/components/map/testing/treeEditShortcutTargets";
-import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/components/map/treeEditShortcutGuard";
+import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/hooks/treeEditShortcutGuard";
 
 const baseInput: NodeParentInsertionShortcutInput = {
   key: "Enter",

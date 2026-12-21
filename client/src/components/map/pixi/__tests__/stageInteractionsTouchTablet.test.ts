@@ -1,4 +1,4 @@
-import { INITIAL_VIEWPORT } from "@/components/map/mapViewport";
+import { INITIAL_VIEWPORT } from "@/domain/map/mapViewport";
 import { createStageInteractions } from "@/components/map/pixi/stageInteractions";
 import { TOUCH_LONG_PRESS_CONTEXT_MS } from "@/domain/map/touchTabletConstants";
 import { createTestNode } from "@/testing/createTestNode";

@@ -1,4 +1,4 @@
-import { isTextEntryTarget } from "@/components/map/textEntryTarget";
+import { isTextEntryTarget } from "@/hooks/textEntryTarget";
 
 describe("isTextEntryTarget", () => {
   afterEach(() => {

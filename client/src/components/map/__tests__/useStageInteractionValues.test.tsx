@@ -3,7 +3,7 @@ import {
   resolveEffectiveVisibleNodeIds,
   useStageInteractionValues,
 } from "@/components/map/useStageInteractionValues";
-import type { Viewport } from "@/components/map/mapViewport";
+import type { Viewport } from "@/domain/map/mapViewport";
 import type { MapHistoryGroupLease } from "@/domain/history/mapHistory";
 import type { SiblingReorderRequest } from "@/domain/nodes/nodeSiblingOrder";
 import { createTestNode } from "@/testing/createTestNode";

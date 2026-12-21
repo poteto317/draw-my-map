@@ -1,3 +1,5 @@
+import type { Node } from "@/types/node";
+
 export type Viewport = {
   offsetX: number;
   offsetY: number;
@@ -26,3 +28,10 @@ export function isValidViewport(viewport: Viewport): boolean {
 export function clampViewportScale(scale: number): number {
   return Math.min(MAX_VIEWPORT_SCALE, Math.max(MIN_VIEWPORT_SCALE, scale));
 }
+
+export type MapStageViewportHandle = {
+  getViewport: () => Viewport;
+  getScreenSize: () => ScreenSize | null;
+  applyViewport: (next: Viewport, beforeChange?: () => void) => boolean;
+  fitNodes: (nodes: readonly Node[], beforeChange?: () => void) => boolean;
+};

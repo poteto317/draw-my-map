@@ -1,7 +1,7 @@
 import {
   NODE_CONTEXT_MENU_ATTRIBUTE,
   isInsideNodeContextMenu,
-} from "@/components/map/nodeContextMenuDom";
+} from "@/hooks/nodeContextMenuDom";
 
 describe("isInsideNodeContextMenu", () => {
   afterEach(() => {

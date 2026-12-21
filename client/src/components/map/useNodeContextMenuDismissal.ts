@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { isInsideNodeContextMenu } from "@/components/map/nodeContextMenuDom";
+import { isInsideNodeContextMenu } from "@/hooks/nodeContextMenuDom";
 
 export function useNodeContextMenuDismissal(
   isOpen: boolean,

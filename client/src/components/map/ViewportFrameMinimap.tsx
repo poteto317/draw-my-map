@@ -4,7 +4,7 @@ import { Minimap, type MinimapProps } from "@/components/map/Minimap";
 import {
   useViewportFrame,
   type ViewportFrameStore,
-} from "@/components/map/viewportFrameStore";
+} from "@/hooks/viewportFrameStore";
 
 type ViewportFrameMinimapProps = Omit<MinimapProps, "viewport" | "screenSize"> & {
   viewportFrameStore: ViewportFrameStore;

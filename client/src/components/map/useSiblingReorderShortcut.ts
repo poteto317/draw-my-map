@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { resolveSiblingReorderShortcut } from "@/components/map/siblingReorderShortcut";
-import { createTreeEditShortcutInput } from "@/components/map/treeEditShortcutGuard";
+import { resolveSiblingReorderShortcut } from "@/hooks/siblingReorderShortcut";
+import { createTreeEditShortcutInput } from "@/hooks/treeEditShortcutGuard";
 import type { SiblingReorderRequest } from "@/domain/nodes/nodeSiblingOrder";
 import { useLatestRef } from "@/hooks/useLatestRef";
 

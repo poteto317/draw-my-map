@@ -1,16 +1,17 @@
 "use client";
 
+import type { MapStageViewportHandle } from "@/types/viewport";
 import type { TaskProgress } from "@/domain/nodes/nodeTaskProgress";
 import type { LearnLabelDisplayContext } from "@/domain/map/mapLearnMode";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
-import { fitViewportToNodes, isValidScreenSize, type ScreenSize, type Viewport } from "@/components/map/mapViewport";
+import { fitViewportToNodes, isValidScreenSize, type ScreenSize, type Viewport } from "@/domain/map/mapViewport";
 import { NodeContextMenu } from "@/components/map/NodeContextMenu";
 import {
   resolveMapContextMenuAction,
   type MapContextMenuAction,
 } from "@/components/map/mapContextMenuAction";
-import { isInsideNodeContextMenu } from "@/components/map/nodeContextMenuDom";
-import { isTextEntryTarget } from "@/components/map/textEntryTarget";
+import { isInsideNodeContextMenu } from "@/hooks/nodeContextMenuDom";
+import { isTextEntryTarget } from "@/hooks/textEntryTarget";
 import { useNodeContextMenu } from "@/components/map/useNodeContextMenu";
 import { NodeLabelEditor } from "@/components/map/NodeLabelEditor";
 import { isDoubleClickFromOverlayActivation } from "@/components/map/menuActivationDoubleClick";
@@ -79,12 +80,7 @@ import type { PresenceVisibilityInput } from "@/domain/nodes/mapPresenceVisibili
 
 const EMPTY_SELECTED_NODE_IDS: readonly number[] = [];
 
-export type MapStageViewportHandle = {
-  getViewport: () => Viewport;
-  getScreenSize: () => ScreenSize | null;
-  applyViewport: (next: Viewport, beforeChange?: () => void) => boolean;
-  fitNodes: (nodes: readonly Node[], beforeChange?: () => void) => boolean;
-};
+export type { MapStageViewportHandle };
 
 type MapStageProps = {
   mapId?: string;

@@ -1,4 +1,4 @@
-import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/components/map/treeEditShortcutGuard";
+import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/hooks/treeEditShortcutGuard";
 import { preventRepeatedEnterClick } from "@/components/layout/repeatedEnterClick";
 import { usePairedButtonFocusHandover } from "@/components/layout/usePairedButtonFocusHandover";
 

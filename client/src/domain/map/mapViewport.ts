@@ -1,4 +1,4 @@
-import type { Point } from "@/components/map/mapGeometry";
+import type { Point } from "@/domain/map/mapGeometry";
 import type { WorldRect } from "@/domain/nodes/cullNodesInViewport";
 import type { Node } from "@/types/node";
 import {

@@ -1,4 +1,4 @@
-import { isEditableTarget } from "@/components/map/editableTarget";
+import { isEditableTarget } from "@/hooks/editableTarget";
 
 export type MapHistoryShortcut = "undo" | "redo";
 

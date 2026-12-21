@@ -1,4 +1,4 @@
-import type { Viewport } from "@/components/map/mapViewport";
+import type { Viewport } from "@/domain/map/mapViewport";
 import { createPinchZoomGesture, type PinchZoomGesture } from "@/components/map/pixi/pinchZoomGesture";
 import type { LatestValue, PointerSample } from "@/components/map/pixi/pointerGesture";
 

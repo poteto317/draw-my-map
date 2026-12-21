@@ -1,7 +1,7 @@
 import {
   passesTreeEditShortcutGuard,
   type TreeEditShortcutInput,
-} from "@/components/map/treeEditShortcutGuard";
+} from "@/hooks/treeEditShortcutGuard";
 
 export type NodeParentInsertionShortcutInput = TreeEditShortcutInput & { repeat: boolean };
 

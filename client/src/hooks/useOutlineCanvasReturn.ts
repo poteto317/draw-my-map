@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { INITIAL_VIEWPORT } from "@/components/map/mapViewport";
+import { INITIAL_VIEWPORT } from "@/domain/map/mapViewport";
 import { RESOLUTION_LEVEL_LABELS } from "@/config/resolutionLevelLabels";
 import type { NodeCollapseIndex } from "@/domain/nodes/nodeCollapse";
 import { resolveResolutionLevel } from "@/domain/nodes/nodeResolutionLevel";

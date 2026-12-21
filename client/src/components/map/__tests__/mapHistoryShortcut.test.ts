@@ -1,4 +1,4 @@
-import { resolveMapHistoryShortcut } from "@/components/map/mapHistoryShortcut";
+import { resolveMapHistoryShortcut } from "@/hooks/mapHistoryShortcut";
 
 type KeyInit = KeyboardEventInit & { target?: EventTarget; preventBefore?: boolean };
 

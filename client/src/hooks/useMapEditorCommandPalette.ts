@@ -4,21 +4,21 @@ import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "r
 import type { Node } from "@/types/node";
 import type { OperationNotice } from "@/types/operationNotice";
 import type { ConflictState } from "@/domain/mapLibrary/mapConflict";
-import type { MapStageViewportHandle } from "@/components/map/MapStage";
-import type { EditorViewMode } from "@/components/layout/EditorViewModeControl";
+import type { MapStageViewportHandle } from "@/types/viewport";
+import type { EditorViewMode } from "@/domain/view/editorViewMode";
 import type { UseCommandPaletteResult } from "./useCommandPalette";
 import type { useAiAssistDialog } from "./useAiAssistDialog";
 import type { useOutlineEditorActions } from "./useOutlineEditorActions";
 import type { useSiblingReorderAction } from "./useSiblingReorderAction";
 import type { useNodeIndentAction } from "./useNodeIndentAction";
 import { useLatestRef } from "@/hooks/useLatestRef";
-import { executeCommandPaletteActive } from "@/components/map/commandPaletteExecution";
+import { executeCommandPaletteActive } from "@/hooks/commandPaletteExecution";
 import {
   openCommandPaletteDialog,
   runCommandPaletteImmediateCore,
-} from "@/components/map/commandPaletteCoreDispatch";
-import { isRestorableFocusTarget } from "@/components/map/isRestorableFocusTarget";
-import { resolveOutlineInitialFocusTarget } from "@/components/map/resolveOutlineInitialFocusTarget";
+} from "@/hooks/commandPaletteCoreDispatch";
+import { isRestorableFocusTarget } from "@/hooks/isRestorableFocusTarget";
+import { resolveOutlineInitialFocusTarget } from "@/hooks/resolveOutlineInitialFocusTarget";
 import { useCommandPaletteShortcut } from "@/components/map/useCommandPaletteShortcut";
 import { buildCommandAvailabilityContext } from "@/domain/commands/buildCommandAvailabilityContext";
 import { filterCommandCatalog } from "@/domain/commands/filterCommandCatalog";

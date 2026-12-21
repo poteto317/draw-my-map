@@ -2,12 +2,12 @@ import {
   resolveNodeIndentShortcut,
   shouldSuppressAltArrowNavigation,
   type AltArrowNavigationInput,
-} from "@/components/map/nodeIndentShortcut";
+} from "@/hooks/nodeIndentShortcut";
 import { insideOf } from "@/components/map/testing/treeEditShortcutTargets";
 import {
   TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE,
   type TreeEditShortcutInput,
-} from "@/components/map/treeEditShortcutGuard";
+} from "@/hooks/treeEditShortcutGuard";
 
 const baseInput: TreeEditShortcutInput = {
   key: "ArrowRight",

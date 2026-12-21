@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from "react";
-import { getViewportWorldRect, type ScreenSize, type Viewport } from "@/components/map/mapViewport";
+import { getViewportWorldRect, type ScreenSize, type Viewport } from "@/domain/map/mapViewport";
 import {
   computeNodesWorldBounds,
   createMinimapTransform,

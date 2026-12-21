@@ -1,4 +1,4 @@
-import { isCommandPaletteShortcut } from "@/components/map/commandPaletteShortcut";
+import { isCommandPaletteShortcut } from "@/hooks/commandPaletteShortcut";
 
 type KeyInit = KeyboardEventInit & { target?: EventTarget; preventBefore?: boolean };
 

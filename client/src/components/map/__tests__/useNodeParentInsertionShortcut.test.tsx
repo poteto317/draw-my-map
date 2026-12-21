@@ -3,7 +3,7 @@ import {
   useNodeParentInsertionShortcut,
   type UseNodeParentInsertionShortcutOptions,
 } from "@/components/map/useNodeParentInsertionShortcut";
-import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/components/map/treeEditShortcutGuard";
+import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/hooks/treeEditShortcutGuard";
 
 function createOptions(
   overrides: Partial<UseNodeParentInsertionShortcutOptions> = {},

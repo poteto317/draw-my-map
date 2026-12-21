@@ -1,4 +1,4 @@
-import { classifyNodeRequest } from "@/components/map/nodeRequestProcessing";
+import { classifyNodeRequest } from "@/domain/map/nodeRequestProcessing";
 import { createTestNode } from "@/testing/createTestNode";
 
 const nodes = [createTestNode({ id: 1, parentId: null }), createTestNode({ id: 2, parentId: 1 })];

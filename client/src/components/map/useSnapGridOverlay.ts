@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { getViewportWorldRect } from "@/components/map/mapViewport";
+import { getViewportWorldRect } from "@/domain/map/mapViewport";
 import type { RenderedMapScene } from "@/components/map/pixi/renderMapScene";
 import {
   computeSnapGridLineRange,

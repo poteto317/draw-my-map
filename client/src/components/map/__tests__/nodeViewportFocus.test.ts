@@ -1,5 +1,5 @@
-import { focusViewportOnNode, focusViewportOnWorldPoint } from "@/components/map/nodeViewportFocus";
-import type { Viewport } from "@/components/map/mapViewport";
+import { focusViewportOnNode, focusViewportOnWorldPoint } from "@/domain/map/nodeViewportFocus";
+import type { Viewport } from "@/domain/map/mapViewport";
 import type { Node } from "@/types/node";
 import { createTestNode } from "@/testing/createTestNode";
 import { INITIAL_VIEWPORT } from "@/types/viewport";

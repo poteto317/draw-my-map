@@ -1,9 +1,9 @@
-import { isEditableTarget } from "@/components/map/editableTarget";
+import { isEditableTarget } from "@/hooks/editableTarget";
 import {
   passesTreeEditKeyGuard,
   passesTreeEditShortcutGuard,
   type TreeEditShortcutInput,
-} from "@/components/map/treeEditShortcutGuard";
+} from "@/hooks/treeEditShortcutGuard";
 import type { NodeIndentDirection } from "@/domain/nodes/nodeIndent";
 
 export function resolveNodeIndentShortcut(input: TreeEditShortcutInput): NodeIndentDirection | null {

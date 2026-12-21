@@ -1,5 +1,5 @@
-import { toLocalPoint, type Point } from "@/components/map/mapGeometry";
-import { clampViewportScale } from "@/components/map/mapViewport";
+import { toLocalPoint, type Point } from "@/domain/map/mapGeometry";
+import { clampViewportScale } from "@/domain/map/mapViewport";
 
 /** 呼び出し側が感度を省略したときの既定。UI設定の既定値と同じ。 */
 const DEFAULT_SENSITIVITY = 0.0025;

@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
-import type { Point } from "@/components/map/mapGeometry";
-import type { Viewport } from "@/components/map/mapViewport";
-import { calculateWheelPanRequest } from "@/components/map/wheelPan";
-import { calculateWheelZoomRequest } from "@/components/map/wheelZoom";
+import type { Point } from "@/domain/map/mapGeometry";
+import type { Viewport } from "@/domain/map/mapViewport";
+import { calculateWheelPanRequest } from "@/domain/map/wheelPan";
+import { calculateWheelZoomRequest } from "@/domain/map/wheelZoom";
 import type { LatestValue } from "@/components/map/pixi/pointerGesture";
 import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
 

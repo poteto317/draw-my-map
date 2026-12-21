@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import { isEditableTarget } from "@/components/map/editableTarget";
+import { isEditableTarget } from "@/hooks/editableTarget";
 import {
   hasSingleCommandModifier,
   isProcessableKeyEvent,
-} from "@/components/map/mapHistoryShortcut";
+} from "@/hooks/mapHistoryShortcut";
 import { useLatestRef } from "@/hooks/useLatestRef";
 
 type CrossMapSearchShortcutOptions = {

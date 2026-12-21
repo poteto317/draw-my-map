@@ -1,4 +1,4 @@
-import { isValidScreenSize, isValidViewport, type ScreenSize, type Viewport } from "@/components/map/mapViewport";
+import { isValidScreenSize, isValidViewport, type ScreenSize, type Viewport } from "@/domain/map/mapViewport";
 import type { Node } from "@/types/node";
 
 export type WorldPoint = {

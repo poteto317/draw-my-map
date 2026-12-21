@@ -1,4 +1,4 @@
-import { isNodeContextMenuStale } from "@/components/map/nodeContextMenuStaleness";
+import { isNodeContextMenuStale } from "@/domain/map/nodeContextMenuStaleness";
 import { createTestNode } from "@/testing/createTestNode";
 
 const nodes = [createTestNode({ id: 1 }), createTestNode({ id: 2 })];

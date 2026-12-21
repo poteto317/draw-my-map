@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { isEditableTarget } from "@/components/map/editableTarget";
+import { isEditableTarget } from "@/hooks/editableTarget";
 import {
   MAX_SUBTREE_CLIPBOARD_LENGTH,
   MAX_SUBTREE_CLIPBOARD_NODES,

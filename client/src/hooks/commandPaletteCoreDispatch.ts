@@ -1,5 +1,5 @@
 import type { CommandId } from "@/domain/commands/commandTypes";
-import type { EditorViewMode } from "@/components/layout/EditorViewModeControl";
+import type { EditorViewMode } from "@/domain/view/editorViewMode";
 import type { SiblingReorderDirection } from "@/domain/nodes/nodeSiblingOrder";
 import type { NodeIndentDirection } from "@/domain/nodes/nodeIndent";
 

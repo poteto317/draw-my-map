@@ -1,5 +1,5 @@
 import { renderHook } from "@testing-library/react";
-import { INITIAL_VIEWPORT } from "@/components/map/mapViewport";
+import { INITIAL_VIEWPORT } from "@/domain/map/mapViewport";
 import { useMapStageReset } from "@/components/map/useMapStageReset";
 
 describe("useMapStageReset", () => {

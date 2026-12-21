@@ -2,7 +2,7 @@ import {
   buttonInsideMarkedElement,
   insideOf,
 } from "@/components/map/testing/treeEditShortcutTargets";
-import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/components/map/treeEditShortcutGuard";
+import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/hooks/treeEditShortcutGuard";
 
 describe("insideOf", () => {
   it("指定した要素の内側の span を返し、外側の要素に属性を付ける", () => {
