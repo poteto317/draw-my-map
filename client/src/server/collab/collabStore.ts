@@ -8,8 +8,10 @@ import type {
 import type { D1Client } from "@/server/common/d1Client";
 import type { R2Client } from "@/server/common/r2Client";
 
+export type CollabShareReader = Pick<ShareStore, "getMap" | "findLinkByTokenHash">;
+
 export type CollabStore = {
-  admission(share: ShareStore): CollabAdmission;
+  admission(share: CollabShareReader): CollabAdmission;
   listUnclosed(mapId: string): Promise<CollabSessionRow[]>;
   blockStarts(mapId: string, ownerId: string): Promise<boolean>;
   confirmDisconnect(id: string, key: string): Promise<boolean>;

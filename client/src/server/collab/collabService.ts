@@ -11,7 +11,7 @@ import {
   COLLAB_MAX_CONNECTIONS,
   type CollabRoomClient,
 } from "@/server/collab/collabRoomClient";
-import type { CollabStore } from "@/server/collab/collabStore";
+import type { CollabShareReader, CollabStore } from "@/server/collab/collabStore";
 import { issueCollabTicket } from "@/server/collab/collabTicket";
 import type {
   CollabSessionEndValue,
@@ -19,11 +19,10 @@ import type {
   CollabSessionJoinValue,
   CollabSessionStartValue,
 } from "@/server/collab/collabTypes";
-import type { ShareStore } from "@/server/share/shareStore";
 
 export type CollabServiceDeps = {
   store: CollabStore;
-  shareStore: ShareStore;
+  shareStore: CollabShareReader;
   room: CollabRoomClient;
   tokenSecret: string;
   ticketSecret: string;

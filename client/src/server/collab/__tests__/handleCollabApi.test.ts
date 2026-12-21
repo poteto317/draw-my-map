@@ -174,7 +174,6 @@ function deps(
   overrides: Partial<CollabApiDeps> & {
     session?: ShareSession;
     room?: ReturnType<typeof createMemoryRoom>;
-    shareStore?: ShareStore;
   } = {},
 ): CollabApiDeps {
   const clients = unusedClients();
