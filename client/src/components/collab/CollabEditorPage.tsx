@@ -4,7 +4,7 @@ import { signIn } from "next-auth/react";
 import { useRef } from "react";
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
 import { useShareSession } from "@/hooks/useShareSession";
-import { CollabJoinShell } from "@/app/collab/[token]/CollabJoinShell";
+import { CollabJoinShell } from "@/components/collab/CollabJoinShell";
 
 type CollabEditorPageProps = {
   token: string;

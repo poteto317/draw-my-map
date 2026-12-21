@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState, type RefObject } from "react";
 import { MapEditor } from "@/components/map/MapEditor";
-import { createCollabJoinStorageSession } from "@/app/collab/[token]/createCollabJoinStorageSession";
+import { createCollabJoinStorageSession } from "@/components/collab/createCollabJoinStorageSession";
 import { createEmptyMapLibraryMeta } from "@/domain/mapLibrary/mapLibraryMeta";
 import type { ShareSession } from "@/domain/share/shareSession";
 

@@ -1,4 +1,4 @@
-jest.mock("@/app/share/[token]/ShareViewerPage", () => ({
+jest.mock("@/components/share/ShareViewerPage", () => ({
   ShareViewerPage: () => null,
 }));
 

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ShareViewerPage } from "@/app/share/[token]/ShareViewerPage";
+import { ShareViewerPage } from "@/components/share/ShareViewerPage";
 
 type PageProps = {
   params: Promise<{ token: string }>;

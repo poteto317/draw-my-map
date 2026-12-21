@@ -1,4 +1,4 @@
-jest.mock("@/app/collab/[token]/CollabEditorPage", () => ({
+jest.mock("@/components/collab/CollabEditorPage", () => ({
   CollabEditorPage: () => null,
 }));
 
