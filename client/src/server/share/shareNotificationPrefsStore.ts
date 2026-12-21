@@ -1,6 +1,6 @@
 import type { ShareNotificationPrefs } from "@/domain/share/shareNotificationPrefs";
 import { hasOwn } from "@/domain/shared/unknownRecord";
-import { D1QueryError, type D1Client } from "@/services/share/d1Client";
+import { D1QueryError, type D1Client } from "@/server/share/d1Client";
 
 export type ShareNotificationPrefsStore = {
   getPrefs(userId: string): Promise<ShareNotificationPrefs | null>;

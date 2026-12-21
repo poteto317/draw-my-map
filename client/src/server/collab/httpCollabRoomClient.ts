@@ -5,7 +5,7 @@ import type {
   CollabRoomClient,
   CollabRoomExportResult,
 } from "@/server/collab/collabRoomClient";
-import { COLLAB_ROOM_FETCH_TIMEOUT_MS } from "@/services/share/externalFetchTimeouts";
+import { COLLAB_ROOM_FETCH_TIMEOUT_MS } from "@/server/share/externalFetchTimeouts";
 
 export type HttpCollabRoomClientOptions = {
   /** CF_COLLAB_WS_ORIGIN と同じ origin（wss/https どちらでも可） */

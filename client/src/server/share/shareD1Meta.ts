@@ -1,4 +1,4 @@
-import { D1QueryError } from "@/services/share/d1Client";
+import { D1QueryError } from "@/server/share/d1Client";
 
 /**
  * D1 REST 応答の meta.changes を読む。安全な非負整数でなければ失敗とする

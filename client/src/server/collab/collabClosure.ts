@@ -3,7 +3,7 @@ import { recoverArtifactUpdate, includesYjsUpdate } from "@/server/collab/collab
 import type { CollabRoomClient } from "@/server/collab/collabRoomClient";
 import type { CollabStore } from "@/server/collab/collabStore";
 import type { CollabSessionRow } from "@/server/collab/collabTypes";
-import { isD1MissingTableError } from "@/services/share/d1Client";
+import { isD1MissingTableError } from "@/server/share/d1Client";
 
 export type CollabClosureDeps = { store: CollabStore; room: CollabRoomClient };
 

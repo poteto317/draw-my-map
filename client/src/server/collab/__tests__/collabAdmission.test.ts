@@ -3,7 +3,7 @@ import { COLLAB_MAX_CONNECTIONS } from "../collabRoomClient";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { tokenHash } from "@/domain/share/tokenHash";
 import { createCloudflareShareStore } from "@/server/share/shareStore";
-import type { R2Client } from "@/services/share/r2Client";
+import type { R2Client } from "@/server/share/r2Client";
 import { createCloudflareCollabStore } from "../collabStore";
 import { createCollabService } from "../collabService";
 import { createMemoryCollabRoomClient } from "../testing/memoryCollabRoomClient";

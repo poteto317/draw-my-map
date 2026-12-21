@@ -8,7 +8,7 @@ import {
   D1_FETCH_TIMEOUT_MS,
   R2_FETCH_TIMEOUT_MS,
   RESEND_FETCH_TIMEOUT_MS,
-} from "@/services/share/externalFetchTimeouts";
+} from "@/server/share/externalFetchTimeouts";
 
 describe("外向き fetch のタイムアウトの配線（本番の組み立て・#115）", () => {
   afterEach(() => {

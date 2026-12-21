@@ -1,4 +1,4 @@
-import { D1QueryError } from "@/services/share/d1Client";
+import { D1QueryError } from "@/server/share/d1Client";
 import type {
   ShareUserEmailRecord,
   ShareUserEmailStore,
