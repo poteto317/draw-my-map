@@ -1,3 +1,4 @@
+import { deferred } from "@/testing/deferred";
 import { act, renderHook } from "@testing-library/react";
 import { useIllustrationGeneration } from "@/hooks/useIllustrationGeneration";
 import {
@@ -28,13 +29,6 @@ const nodes = [
   createTestNode({ id: 2, label: "予算" }),
   createTestNode({ id: 3, label: "   " }),
 ];
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
 
 describe("useIllustrationGeneration", () => {
   beforeEach(() => {

@@ -1,3 +1,4 @@
+import { deferred as createDeferred } from "@/testing/deferred";
 import { act, renderHook } from "@testing-library/react";
 import { loadIllustrationTexture } from "@/components/map/pixi/illustrationTextureLoader";
 import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
@@ -18,14 +19,6 @@ const illustratedNode = createTestNode({ id: 1, illustration: IMAGE });
 
 function createTexture() {
   return { destroy: jest.fn() } as unknown as Texture & { destroy: jest.Mock };
-}
-
-function createDeferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((resolvePromise) => {
-    resolve = resolvePromise;
-  });
-  return { promise, resolve };
 }
 
 // requestAnimationFrame のキュー。偽タイマーは使わず、フレームをテストから手で進める。

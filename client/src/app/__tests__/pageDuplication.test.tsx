@@ -1,3 +1,4 @@
+import { deferred } from "@/testing/deferred";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -71,19 +72,6 @@ const IMAGE = createJpegDataUrl(128, 128);
 const OLD_IMAGE = "data:image/jpeg;base64,T0xE";
 const SUCCESS_MESSAGE = "枝を複製しました。Fキーで選択ノードへ移動できます。";
 const FAILURE_MESSAGE = "枝を複製できませんでした。";
-
-type Deferred<T> = {
-  promise: Promise<T>;
-  resolve: (value: T) => void;
-};
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((onResolve) => {
-    resolve = onResolve;
-  });
-  return { promise, resolve };
-}
 
 // 親（画面上の中心300,200）と子（中心450,200）の2ノード
 function storeParentAndChild(overrides: { parent?: Partial<ExportedNode>; child?: Partial<ExportedNode> } = {}) {

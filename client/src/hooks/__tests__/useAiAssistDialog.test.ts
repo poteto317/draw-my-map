@@ -1,3 +1,4 @@
+import { deferred } from "@/testing/deferred";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ImportanceSuggestion } from "@/domain/aiAssist/aiAssistOutput";
 import type { AiProposalsApplyOutcome } from "@/domain/aiAssist/aiProposal";
@@ -14,16 +15,6 @@ import {
 } from "@/services/aiAssist/aiAssistClient";
 import { createTestNode } from "@/testing/createTestNode";
 import type { Node } from "@/types/node";
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((onResolve, onReject) => {
-    resolve = onResolve;
-    reject = onReject;
-  });
-  return { promise, resolve, reject };
-}
 
 const AVAILABLE: AiAssistStatus = { available: true, provider: "anthropic", providerLabel: "Anthropic（Claude API）", model: "claude-opus-5-5" };
 const NONE = { isProtectedMode: false, hasConflict: false, isExternallyDeleted: false, playingPresentation: false,

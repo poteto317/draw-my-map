@@ -1,3 +1,4 @@
+import { deferred } from "@/testing/deferred";
 import { waitFor } from "@testing-library/react";
 import { startMapPrint } from "@/services/printExport/printMapSvg";
 import { createTestNode } from "@/testing/createTestNode";
@@ -11,12 +12,6 @@ const originalCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, "createObje
 const originalRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
 const blobUrl = "blob:map-print";
 const tileSettings = { ...DEFAULT_MAP_PRINT_SETTINGS, pagination: "tile" } as const;
-
-function deferredReady() {
-  let markReady!: () => void;
-  const ready = new Promise<void>((resolve) => { markReady = resolve; });
-  return { ready, markReady };
-}
 
 function setImageReady(image: HTMLImageElement, decode?: () => Promise<void>) {
   Object.defineProperties(image, {
@@ -121,15 +116,15 @@ describe("startMapPrint", () => {
   }
 
   it("親フォントを待ってSVGを作り、iframeフォントと全ページ画像のload/decode後に印刷する", async () => {
-    const parentFonts = deferredReady();
-    const frameFonts = deferredReady();
-    const lastDecode = deferredReady();
+    const parentFonts = deferred<void>();
+    const frameFonts = deferred<void>();
+    const lastDecode = deferred<void>();
     const firstDecode = jest.fn().mockResolvedValue(undefined);
-    const decode = jest.fn(() => lastDecode.ready);
+    const decode = jest.fn(() => lastDecode.promise);
     Object.defineProperty(document, "fonts", {
-      configurable: true, value: { ready: parentFonts.ready },
+      configurable: true, value: { ready: parentFonts.promise },
     });
-    iframeFonts = frameFonts.ready;
+    iframeFonts = frameFonts.promise;
     const session = start({
       nodes: [createTestNode({ width: 1000 })],
       settings: tileSettings,
@@ -138,7 +133,7 @@ describe("startMapPrint", () => {
     await Promise.resolve();
     expect(canvas).not.toHaveBeenCalled();
     expect(createObjectUrl).not.toHaveBeenCalled();
-    parentFonts.markReady();
+    parentFonts.resolve();
 
     const [first, last] = await waitForImages(2);
     expect(frame?.tabIndex).toBe(-1);
@@ -155,10 +150,10 @@ describe("startMapPrint", () => {
 
     setImageReady(last, decode);
     await waitFor(() => expect(decode).toHaveBeenCalledTimes(1));
-    frameFonts.markReady();
+    frameFonts.resolve();
     await Promise.resolve();
     expect(browserPrint).not.toHaveBeenCalled();
-    lastDecode.markReady();
+    lastDecode.resolve();
 
     await waitFor(() => expect(onPrinting).toHaveBeenCalledTimes(1));
     expect(browserPrint).toHaveBeenCalledTimes(1);
@@ -167,15 +162,15 @@ describe("startMapPrint", () => {
   });
 
   it("全画像のdecode後もiframeフォントの準備が済むまで印刷しない", async () => {
-    const frameFonts = deferredReady();
-    iframeFonts = frameFonts.ready;
+    const frameFonts = deferred<void>();
+    iframeFonts = frameFonts.promise;
     const session = start();
     const [image] = await waitForImages();
     setImageReady(image, () => Promise.resolve());
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(browserPrint).not.toHaveBeenCalled();
-    frameFonts.markReady();
+    frameFonts.resolve();
     await waitFor(() => expect(browserPrint).toHaveBeenCalledTimes(1));
 
     session.finish();
@@ -232,7 +227,7 @@ describe("startMapPrint", () => {
 
   it("不正な設定ではフォントを待たずinvalid-settingsを返す", async () => {
     Object.defineProperty(document, "fonts", {
-      configurable: true, value: { ready: deferredReady().ready },
+      configurable: true, value: { ready: deferred<void>().promise },
     });
     const session = start({
       settings: {
@@ -316,8 +311,8 @@ describe("startMapPrint", () => {
     const unrelated = document.createElement("iframe");
     document.body.appendChild(unrelated);
     try {
-      const pendingDecode = deferredReady();
-      const decode = jest.fn(() => pendingDecode.ready);
+      const pendingDecode = deferred<void>();
+      const decode = jest.fn(() => pendingDecode.promise);
       const session = start();
       const [image] = await waitForImages();
       setImageReady(image, decode);
@@ -326,7 +321,7 @@ describe("startMapPrint", () => {
       session.cancel();
       session.cancel();
       session.finish();
-      pendingDecode.markReady();
+      pendingDecode.resolve();
       await expect(session.done).resolves.toEqual({ status: "cancelled" });
 
       expect(browserPrint).not.toHaveBeenCalled();

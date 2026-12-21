@@ -1,3 +1,4 @@
+import { deferred } from "@/testing/deferred";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
@@ -8,16 +9,6 @@ import {
 import { SHARE_COMMENT_BODY_MAX_LENGTH } from "@/domain/share/shareCommentLimits";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";
 import type { ShareResult } from "@/domain/share/shareResult";
-
-type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void };
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
 
 function createProps(overrides: Partial<ShareCommentComposerProps> = {}): ShareCommentComposerProps {
   return {
