@@ -1,3 +1,4 @@
+import { deferred } from "@/testing/deferred";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -66,22 +67,6 @@ jest.mock("@/services/imageExport/mapPngRasterizer", () => ({
 
 const OLD_IMAGE = "data:image/jpeg;base64,T0xE";
 const NEW_IMAGE = "data:image/jpeg;base64,TkVX";
-
-type Deferred<T> = {
-  promise: Promise<T>;
-  resolve: (value: T) => void;
-  reject: (error: unknown) => void;
-};
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((onResolve, onReject) => {
-    resolve = onResolve;
-    reject = onReject;
-  });
-  return { promise, resolve, reject };
-}
 
 function jsonFile(text: Promise<string> | string): File {
   const file = new File(["{}"], "map.json", { type: "application/json" });

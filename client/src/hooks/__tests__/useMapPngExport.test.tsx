@@ -1,3 +1,4 @@
+import { deferred } from "@/testing/deferred";
 import { createMapSvgDocument } from "@/domain/imageExport/mapSvgDocument";
 import { StrictMode } from "react";
 import { act, renderHook } from "@testing-library/react";
@@ -19,16 +20,6 @@ const svgExport = {
   width: 184,
   height: 112,
 };
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
-    resolve = resolvePromise;
-    reject = rejectPromise;
-  });
-  return { promise, resolve, reject };
-}
 
 describe("useMapPngExport", () => {
   it("PNG上限超過時はSVG生成前に中止し、縮小後に再試行できる", async () => {

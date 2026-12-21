@@ -1,7 +1,10 @@
+import { deferred } from "@/testing/deferred";
 import { StrictMode } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { useMapJsonImport } from "@/hooks/useMapJsonImport";
 import type { MapDocumentResult } from "@/types/mapDocument";
+
+type DeferredRead = ReturnType<typeof deferred<MapDocumentResult<string>>>;
 
 const importedMapJson = `{
   "version": 3,
@@ -26,19 +29,9 @@ const newerMapJson = `{
   ]
 }\n`;
 
-function deferredRead() {
-  let resolve!: (result: MapDocumentResult<string>) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<MapDocumentResult<string>>((complete, fail) => {
-    resolve = complete;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
-}
-
 describe("useMapJsonImport", () => {
   it("読み取り中に共同編集が始まったら、置換も保存要求もせず失敗を通知する", async () => {
-    const read = deferredRead();
+    const read = deferred<MapDocumentResult<string>>();
     let blocked = false;
     const requestSnapshotSave = jest.fn();
     const replaceMap = jest.fn();
@@ -123,8 +116,8 @@ describe("useMapJsonImport", () => {
   });
 
   it("並行読取が逆順に完了しても最後に選んだファイルだけを反映する", async () => {
-    const firstRead = deferredRead();
-    const secondRead = deferredRead();
+    const firstRead = deferred<MapDocumentResult<string>>();
+    const secondRead = deferred<MapDocumentResult<string>>();
     const requestSnapshotSave = jest.fn();
     const replaceMap = jest.fn();
     const publishNotice = jest.fn();
@@ -237,7 +230,7 @@ describe("useMapJsonImport", () => {
     });
 
     it("後から選んだファイルがあると、前の読み取りの例外では通知しない", async () => {
-      const firstRead = deferredRead();
+      const firstRead = deferred<MapDocumentResult<string>>();
       const readFile = jest.fn()
         .mockReturnValueOnce(firstRead.promise)
         .mockResolvedValueOnce({ ok: true, value: newerMapJson });
@@ -264,13 +257,13 @@ describe("useMapJsonImport", () => {
 
   describe("アンマウント後の読み取り結果", () => {
     const outcomes = [
-      ["成功", (read: ReturnType<typeof deferredRead>) => read.resolve({ ok: true, value: importedMapJson })],
-      ["失敗", (read: ReturnType<typeof deferredRead>) => read.resolve({ ok: false, error: "読み込めません。" })],
-      ["例外", (read: ReturnType<typeof deferredRead>) => read.reject(new Error("read failed"))],
+      ["成功", (read: DeferredRead) => read.resolve({ ok: true, value: importedMapJson })],
+      ["失敗", (read: DeferredRead) => read.resolve({ ok: false, error: "読み込めません。" })],
+      ["例外", (read: DeferredRead) => read.reject(new Error("read failed"))],
     ] as const;
 
     it.each(outcomes)("読み取りが%sで解決しても何も呼ばない", async (_name, settle) => {
-      const read = deferredRead();
+      const read = deferred<MapDocumentResult<string>>();
       const requestSnapshotSave = jest.fn();
       const replaceMap = jest.fn();
       const publishNotice = jest.fn();

@@ -1,3 +1,4 @@
+import { deferred } from "@/testing/deferred";
 import { StrictMode } from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -77,16 +78,6 @@ const CREATE_FLUSH_FAILURE =
 const IMAGE = "data:image/jpeg;base64,TkVX";
 
 type SeedNode = { id: number; label: string; parentId?: number | null; x?: number; y?: number };
-
-type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void };
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((onResolve) => {
-    resolve = onResolve;
-  });
-  return { promise, resolve };
-}
 
 function v3Json(nodes: readonly SeedNode[]): string {
   return `${JSON.stringify({

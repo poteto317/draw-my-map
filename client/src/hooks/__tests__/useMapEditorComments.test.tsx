@@ -1,3 +1,4 @@
+import { deferred } from "@/testing/deferred";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ShareCommentsPanelComments } from "@/components/share/ShareCommentsPanel";
 import type {
@@ -49,16 +50,6 @@ function thread(overrides: Partial<ShareCommentThreadView> = {}): ShareCommentTh
 
 function listValue(threads: readonly ShareCommentThreadView[]): ShareCommentListValue {
   return { threads, viewer: { signedIn: true, canPost: true, isOwner: true } };
-}
-
-type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void };
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
 }
 
 function createApi(overrides: Partial<ShareCommentsApiClient> = {}): jest.Mocked<ShareCommentsApiClient> {

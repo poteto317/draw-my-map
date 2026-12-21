@@ -1,3 +1,4 @@
+import { deferred as createDeferred } from "@/testing/deferred";
 import { act, render } from "@testing-library/react";
 import { useEffect, useRef } from "react";
 import { preloadPixi } from "@/components/map/pixi/preloadPixi";
@@ -62,14 +63,6 @@ function PixiApplicationHarness({
   }, [onRuntime, runtime]);
 
   return <div ref={containerRef} data-testid="pixi-container" />;
-}
-
-function createDeferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((resolvePromise) => {
-    resolve = resolvePromise;
-  });
-  return { promise, resolve };
 }
 
 async function flushAsyncWork() {
@@ -147,7 +140,7 @@ describe("usePixiApplication", () => {
   });
 
   it("lets the pending initialization continuation destroy the application once after unmount", async () => {
-    const deferred = createDeferred();
+    const deferred = createDeferred<void>();
     mockInit.mockReturnValue(deferred.promise);
     const { unmount } = render(<PixiApplicationHarness onRuntime={jest.fn()} />);
     await flushAsyncWork();

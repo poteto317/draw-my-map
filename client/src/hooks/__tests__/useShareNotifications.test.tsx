@@ -1,3 +1,4 @@
+import { deferred } from "@/testing/deferred";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ShareCommentsScope } from "@/domain/share/shareComment";
 import type {
@@ -45,16 +46,6 @@ function listValue(
     unreadCount: 1,
     ...overrides,
   };
-}
-
-type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void };
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
 }
 
 function createApi(
