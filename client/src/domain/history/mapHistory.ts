@@ -1,14 +1,10 @@
-import { areCustomAttributesEqual, areNodeTasksEqual } from "@/domain/nodes/nodeTaskAttributes";
+import { areNodesEqual } from "@/domain/nodes/nodeEquality";
 import { areGroupsEqual, areRelationsEqual } from "@/domain/map/relationGroupModel";
 import { areLayoutSpacingEqual } from "@/domain/persistence/mapDocumentLayoutSpacing";
-import { areLabelTextStylesEqual } from "@/domain/nodes/labelTextStyle";
-import { areNodeMapLinksEqual } from "@/domain/nodes/nodeMapLink";
-import { areNodeSourcesEqual } from "@/domain/nodes/nodeSource";
 import { areBranchLayoutsEqual } from "@/types/branchLayout";
 import { areLayoutStylesEqual } from "@/types/layoutStyle";
 import { areMapLearnsEqual } from "@/types/mapLearn";
 import { areMapToursEqual } from "@/types/mapTour";
-import type { Node, NodeMapLink, NodeSource } from "@/types/node";
 import type { NodeMapState } from "@/types/nodeMapState";
 
 export const MAP_HISTORY_LIMIT = 100;
@@ -49,57 +45,6 @@ export function createMapHistory(initial: NodeMapState, previousRevision = 0): M
     groupStart: null,
     contentRevision: previousRevision + 1,
   };
-}
-
-// 配列の値（links・tags）は要素ごとに比べる。sources は areNodeSourcesEqual、mapLinks は areNodeMapLinksEqual。
-// labelFontSize / labelBold / labelUnderline は areLabelTextStylesEqual（欠落＝標準）で比べる。
-// icon / kind はキー有無ごと（欠落＝無し）に比べる。
-// 別の配列でも内容が同じなら、実変更の無い履歴を積まない（L-135）
-function areArrayValuesEqual(a: readonly unknown[], b: readonly unknown[]): boolean {
-  return a.length === b.length && a.every((value, index) => value === b[index]);
-}
-
-function areNodesEqual(a: Node, b: Node): boolean {
-  if (a === b) return true;
-  // 書式キーは欠落＝標準としてまとめて比べる（キー有無の差だけでは履歴を積まない）
-  if (!areLabelTextStylesEqual(a, b)) return false;
-  // Node は型エイリアスのため、キャストなしで任意のキーを読める型へ代入できる（illustration・links・tags・sources・mapLinks・labelFontSize・labelBold・labelUnderline・icon・kind の有無も比較する）
-  if (!areNodeTasksEqual(a.task, b.task) || !areCustomAttributesEqual(a.customAttributes, b.customAttributes)) return false;
-  const left: Readonly<Record<string, unknown>> = a;
-  const right: Readonly<Record<string, unknown>> = b;
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
-  for (const key of keys) {
-    if (key === "task" || key === "customAttributes") continue;
-    if (key === "labelFontSize" || key === "labelBold" || key === "labelUnderline") continue;
-    const leftValue = left[key];
-    const rightValue = right[key];
-    if (leftValue === rightValue) continue;
-    if (key === "sources") {
-      if (
-        areNodeSourcesEqual(
-          leftValue as readonly NodeSource[] | undefined,
-          rightValue as readonly NodeSource[] | undefined,
-        )
-      ) {
-        continue;
-      }
-      return false;
-    }
-    if (key === "mapLinks") {
-      if (
-        areNodeMapLinksEqual(
-          leftValue as readonly NodeMapLink[] | undefined,
-          rightValue as readonly NodeMapLink[] | undefined,
-        )
-      ) {
-        continue;
-      }
-      return false;
-    }
-    if (Array.isArray(leftValue) && Array.isArray(rightValue) && areArrayValuesEqual(leftValue, rightValue)) continue;
-    return false;
-  }
-  return true;
 }
 
 export function areMapStatesEqual(a: NodeMapState, b: NodeMapState): boolean {
