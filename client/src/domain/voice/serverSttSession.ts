@@ -1,7 +1,4 @@
-import {
-  transcribeSttAudio,
-  type SttClientErrorKind,
-} from "@/services/stt/sttClient";
+import type { SttClientErrorKind } from "@/types/stt";
 
 export const SERVER_STT_MIME_CANDIDATES = [
   "audio/webm;codecs=opus",
@@ -39,7 +36,7 @@ export type ServerSttSessionDeps = {
   readonly getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
   readonly MediaRecorder: ServerSttMediaRecorderCtor;
   readonly isTypeSupported: (mime: string) => boolean;
-  readonly transcribe?: TranscribeFn;
+  readonly transcribe: TranscribeFn;
   readonly fetchImpl?: typeof fetch;
   readonly maxRecordingMs?: number;
 };
@@ -54,7 +51,7 @@ export function createServerSttSession(
   callbacks: ServerSttSessionCallbacks,
   deps: ServerSttSessionDeps,
 ): ServerSttSession {
-  const transcribe = deps.transcribe ?? transcribeSttAudio;
+  const transcribe = deps.transcribe;
   const maxRecordingMs = deps.maxRecordingMs ?? SERVER_STT_MAX_RECORDING_MS;
 
   let active = false;

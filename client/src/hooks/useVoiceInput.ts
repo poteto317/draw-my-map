@@ -11,6 +11,7 @@ import {
   type CreateSpeechRecognitionAdapterOptions,
   type SpeechRecognitionAdapter,
 } from "@/domain/voice/speechRecognitionAdapter";
+import { transcribeSttAudio } from "@/services/stt/sttClient";
 import { resolveBrowserServerSttSessionDeps } from "@/domain/voice/resolveBrowserServerSttSessionDeps";
 import { probeWebSpeechSupported, resolveVoiceInputAvailable } from "@/domain/voice/voiceInputAvailability";
 import {
@@ -152,7 +153,7 @@ export function useVoiceInput({
 
   const ensureServerSession = useCallback((): ServerSttSession => {
     if (serverSessionRef.current !== null) return serverSessionRef.current;
-    const baseDeps = resolveBrowserServerSttSessionDeps(serverSttDeps, fetchImpl);
+    const baseDeps = resolveBrowserServerSttSessionDeps(transcribeSttAudio, serverSttDeps, fetchImpl);
     if (baseDeps === null) {
       throw new Error("MediaRecorder unavailable");
     }

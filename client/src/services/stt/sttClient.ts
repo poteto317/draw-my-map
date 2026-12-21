@@ -1,13 +1,7 @@
 import { readProperty } from "@/domain/shared/unknownRecord";
+import type { SttClientErrorKind } from "@/types/stt";
 
-export type SttClientErrorKind =
-  | "forbidden"
-  | "not-configured"
-  | "too-large"
-  | "rate-limited"
-  | "upstream"
-  | "invalid-request"
-  | "network";
+export type { SttClientErrorKind } from "@/types/stt";
 
 const SERVER_ERROR_CODES: ReadonlySet<string> = new Set([
   "forbidden",

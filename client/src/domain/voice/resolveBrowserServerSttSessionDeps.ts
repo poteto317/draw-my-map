@@ -1,6 +1,7 @@
 import type { ServerSttSessionDeps } from "@/domain/voice/serverSttSession";
 
 export function resolveBrowserServerSttSessionDeps(
+  defaultTranscribe: ServerSttSessionDeps["transcribe"],
   partial?: Partial<ServerSttSessionDeps>,
   fetchImpl?: typeof fetch,
 ): ServerSttSessionDeps | null {
@@ -19,7 +20,7 @@ export function resolveBrowserServerSttSessionDeps(
       partial?.isTypeSupported
       ?? ((mime) => MediaRecorderCtor!.isTypeSupported(mime)),
     fetchImpl,
-    transcribe: partial?.transcribe,
+    transcribe: partial?.transcribe ?? defaultTranscribe,
     maxRecordingMs: partial?.maxRecordingMs,
   };
   if (
