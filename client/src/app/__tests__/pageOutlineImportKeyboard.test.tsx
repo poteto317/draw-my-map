@@ -19,37 +19,18 @@ import { readActiveMapJson, seedMapLibrary } from "@/testing/mapLibraryTestStora
 
 // Pixi・イラスト生成・ダウンロード・画像化だけを差し替え、Home から MapEditor・ヘッダー・
 // 箇条書きの取り込みのダイアログ・ショートカット・クリップボードのイベントまでは本物を通す
-jest.mock("pixi.js", () => (
-  jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks")
-    .createPagePixiModuleMock()
-));
+jest.mock("pixi.js", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createPagePixiModuleMock());
 
-jest.mock("@/services/illustration/illustrationGeneration", () => {
-  const actual = jest.requireActual("@/services/illustration/illustrationGeneration");
-  return { ...actual, generateIllustrationThumbnail: jest.fn() };
-});
+jest.mock("@/services/illustration/illustrationGeneration", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").illustrationGeneration());
 
 const mockDownloadMapJson = jest.fn();
-jest.mock("@/services/persistence/mapJsonDownload", () => {
-  const actual = jest.requireActual("@/services/persistence/mapJsonDownload");
-  return {
-    ...actual,
-    downloadMapJson: (json: string, mapName: string) => mockDownloadMapJson(json, mapName),
-  };
-});
+jest.mock("@/services/persistence/mapJsonDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapJsonDownload(() => mockDownloadMapJson));
 
-jest.mock("@/services/imageExport/mapTextMeasurement", () => (
-  jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks")
-    .createMapTextMeasurementModuleMock()
-));
+jest.mock("@/services/imageExport/mapTextMeasurement", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createMapTextMeasurementModuleMock());
 
-jest.mock("@/services/imageExport/mapImageDownload", () => ({
-  downloadMapImage: jest.fn(),
-}));
+jest.mock("@/services/imageExport/mapImageDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapImageDownload());
 
-jest.mock("@/services/imageExport/mapPngRasterizer", () => ({
-  rasterizeMapSvgToPng: jest.fn(),
-}));
+jest.mock("@/services/imageExport/mapPngRasterizer", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapPngRasterizer());
 
 // 親（画面上の中心300,200）と子（中心450,200）の2ノード
 function seedParentAndChild() {

@@ -62,13 +62,7 @@ jest.mock("@/hooks/useMapImageExport", () => ({
   },
 }));
 
-jest.mock("@/services/persistence/mapJsonDownload", () => {
-  const actual = jest.requireActual("@/services/persistence/mapJsonDownload");
-  return {
-    ...actual,
-    downloadMapJson: (json: string, mapName: string) => mockDownloadMapJson(json, mapName),
-  };
-});
+jest.mock("@/services/persistence/mapJsonDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapJsonDownload(() => mockDownloadMapJson));
 
 jest.mock("@/components/map/MapStage", () => ({
   MapStage: ({

@@ -22,3 +22,52 @@ export function createMapTextMeasurementModuleMock(): { createMapTextMeasurer: (
     createMapTextMeasurer: () => (text: string) => text.length * 8,
   };
 }
+
+// ローカルの jest.fn はモジュール評価後に初期化されるため、呼び出し時に取得する。
+type GetMock = () => jest.Mock;
+
+export function mapJsonDownloadOnly(getMock?: GetMock) {
+  return {
+    downloadMapJson: getMock
+      ? (json: string, mapName: string) => getMock()(json, mapName)
+      : jest.fn(),
+  };
+}
+
+export function mapJsonDownload(getMock?: GetMock) {
+  return {
+    ...jest.requireActual("@/services/persistence/mapJsonDownload"),
+    ...mapJsonDownloadOnly(getMock),
+  };
+}
+
+export function illustrationGenerationOnly(getMock?: GetMock) {
+  return {
+    generateIllustrationThumbnail: getMock
+      ? (label: string, options: { signal?: AbortSignal }) => getMock()(label, options)
+      : jest.fn(),
+  };
+}
+
+export function illustrationGeneration(getMock?: GetMock) {
+  return {
+    ...jest.requireActual("@/services/illustration/illustrationGeneration"),
+    ...illustrationGenerationOnly(getMock),
+  };
+}
+
+export function mapImageDownload(getMock?: GetMock) {
+  return {
+    downloadMapImage: getMock
+      ? (blob: Blob, fileName: string) => getMock()(blob, fileName)
+      : jest.fn(),
+  };
+}
+
+export function mapPngRasterizer(getMock?: GetMock) {
+  return {
+    rasterizeMapSvgToPng: getMock
+      ? (svg: string, width: number, height: number) => getMock()(svg, width, height)
+      : jest.fn(),
+  };
+}

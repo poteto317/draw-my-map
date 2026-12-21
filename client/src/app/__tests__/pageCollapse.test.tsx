@@ -22,17 +22,10 @@ jest.mock("pixi.js", () => {
   );
   return runtime.createMockPixiModule({ init: () => mockPixiInit() });
 });
-jest.mock("@/services/illustration/illustrationGeneration", () => ({
-  generateIllustrationThumbnail: jest.fn(),
-}));
+jest.mock("@/services/illustration/illustrationGeneration", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").illustrationGenerationOnly());
 const mockDownloadMapJson = jest.fn();
-jest.mock("@/services/persistence/mapJsonDownload", () => ({
-  downloadMapJson: (json: string, mapName: string) => mockDownloadMapJson(json, mapName),
-}));
-jest.mock("@/services/imageExport/mapTextMeasurement", () => (
-  jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks")
-    .createMapTextMeasurementModuleMock()
-));
+jest.mock("@/services/persistence/mapJsonDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapJsonDownloadOnly(() => mockDownloadMapJson));
+jest.mock("@/services/imageExport/mapTextMeasurement", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createMapTextMeasurementModuleMock());
 const mockDownloadImage = jest.fn();
 jest.mock("@/services/imageExport/mapImageDownload", () => ({ downloadMapImage: (...args: unknown[]) => mockDownloadImage(...args) }));
 const mockRasterizePng = jest.fn();

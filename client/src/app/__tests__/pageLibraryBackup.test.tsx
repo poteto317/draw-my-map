@@ -8,18 +8,11 @@ import { LIBRARY_RESTORE_JOURNAL_KEY } from "@/services/persistence/libraryResto
 import { createJpegDataUrl } from "@/testing/jpegFixture";
 
 jest.mock("pixi.js", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createPagePixiModuleMock());
-jest.mock("@/services/illustration/illustrationGeneration", () => {
-  const actual = jest.requireActual("@/services/illustration/illustrationGeneration");
-  return { ...actual, generateIllustrationThumbnail: jest.fn() };
-});
+jest.mock("@/services/illustration/illustrationGeneration", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").illustrationGeneration());
 jest.mock("@/services/imageExport/mapTextMeasurement", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createMapTextMeasurementModuleMock());
-jest.mock("@/services/imageExport/mapImageDownload", () => ({ downloadMapImage: jest.fn() }));
-jest.mock("@/services/imageExport/mapPngRasterizer", () => ({ rasterizeMapSvgToPng: jest.fn() }));
-const mockDownloadMapJson = jest.fn();
-jest.mock("@/services/persistence/mapJsonDownload", () => {
-  const actual = jest.requireActual("@/services/persistence/mapJsonDownload");
-  return { ...actual, downloadMapJson: (json: string, name: string) => mockDownloadMapJson(json, name) };
-});
+jest.mock("@/services/imageExport/mapImageDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapImageDownload());
+jest.mock("@/services/imageExport/mapPngRasterizer", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapPngRasterizer());
+jest.mock("@/services/persistence/mapJsonDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapJsonDownload());
 const mockDownloadLibraryBackup = jest.fn();
 jest.mock("@/services/persistence/libraryBackupFile", () => {
   const actual = jest.requireActual("@/services/persistence/libraryBackupFile");
@@ -46,7 +39,7 @@ function backupFile(json: string): File {
   return file;
 }
 function editorRoot() { return screen.getByRole("banner").closest<HTMLElement>("[data-map-id]")!; }
-beforeEach(() => { resetMapStageTestRuntime(); window.localStorage.clear(); mockDownloadMapJson.mockReset(); mockDownloadLibraryBackup.mockReset(); });
+beforeEach(() => { resetMapStageTestRuntime(); window.localStorage.clear(); jest.requireMock("@/services/persistence/mapJsonDownload").downloadMapJson.mockReset(); mockDownloadLibraryBackup.mockReset(); });
 afterEach(() => jest.restoreAllMocks());
 
 it("実Homeから空本体を名前確認して書き出し、追加復元しても現在editor・選択・履歴・既存本体を保つ", async () => {
@@ -96,7 +89,7 @@ it("実Homeから空本体を名前確認して書き出し、追加復元して
   expect(screen.getByRole("button", { name: "重要度 高" })).toBeEnabled();
   await user.click(dialog().getByRole("button", { name: "閉じる" }));
   expect(undoButton()).toBeEnabled();
-  expect(exportedMap(mockDownloadMapJson).nodes).toHaveLength(2);
+  expect(exportedMap(jest.requireMock("@/services/persistence/mapJsonDownload").downloadMapJson).nodes).toHaveLength(2);
 });
 
 it("復元の戻し失敗では保護モードへ再マウントしても nodes・layoutMode・illustration を個別JSONで救出できる", async () => {
@@ -126,7 +119,7 @@ it("復元の戻し失敗では保護モードへ再マウントしても nodes�
   expect(editorRoot()).not.toBe(root);
   expect(screen.getByTestId("selected-node-id")).toHaveTextContent("");
   expect(headerButton("マップ一覧")).toBeDisabled();
-  const rescued = exportedMap(mockDownloadMapJson);
+  const rescued = exportedMap(jest.requireMock("@/services/persistence/mapJsonDownload").downloadMapJson);
   expect(rescued.nodes).toHaveLength(1);
   expect(rescued.nodes[0]).toMatchObject({ label: "救出するノード", importance: "high", illustration });
   expect(rescued.layoutMode).toBe("auto");
