@@ -5,10 +5,6 @@ export type NodesEditableResult =
   | { ok: true }
   | { ok: false; reason: "locked" | "node-missing" };
 
-export function isNodeEditable(node: Node): boolean {
-  return node.locked !== true;
-}
-
 export function assertNodesEditable(
   nodeIds: ReadonlyArray<number>,
   nodes: readonly Node[],

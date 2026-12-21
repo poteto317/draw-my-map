@@ -37,12 +37,6 @@ export function normalizeEditableTourTitle(title: string): string | null {
   return trimmed;
 }
 
-export function normalizeEditableTourCaption(caption: string): string | undefined {
-  const trimmed = caption.trim();
-  if (trimmed.length === 0 || codePointLength(trimmed) > MAP_TOUR_CAPTION_MAX_CODEPOINTS) return undefined;
-  return trimmed;
-}
-
 function normalizeStepId(stepId: string): string | null {
   const id = stepId.trim();
   return id.length > 0 ? id : null;

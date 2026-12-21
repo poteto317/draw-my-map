@@ -29,21 +29,6 @@ export const SHARE_NOTIFICATION_MESSAGES = {
 
 export type ShareNotificationMessageKey = keyof typeof SHARE_NOTIFICATION_MESSAGES;
 
-/** API reason → 通知操作の失敗文言（プロバイダ・D1 の生エラーは出さない） */
-const FAILURE_MESSAGE_BY_REASON: Readonly<
-  Record<string, ShareNotificationMessageKey>
-> = {
-  unauthenticated: "failureUnauthenticated",
-  "not-found": "failureNotFound",
-  "rate-limited": "failureRateLimited",
-};
-
-export function shareNotificationOperationFailureMessage(reason: string): string {
-  return Object.hasOwn(FAILURE_MESSAGE_BY_REASON, reason)
-    ? SHARE_NOTIFICATION_MESSAGES[FAILURE_MESSAGE_BY_REASON[reason]]
-    : SHARE_NOTIFICATION_MESSAGES.operationFailed;
-}
-
 export function shareNotificationListFailureMessage(reason: string): string {
   if (reason === "unauthenticated") {
     return SHARE_NOTIFICATION_MESSAGES.failureUnauthenticated;

@@ -1,7 +1,6 @@
 import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
 import { MAP_GROUP_LABEL_MAX_CODEPOINTS, type MapGroup } from "@/types/mapGroup";
 import type { Node } from "@/types/node";
-import type { NodeMapState } from "@/types/nodeMapState";
 
 export type AddGroupFailureReason =
   | "missing-node"
@@ -131,11 +130,4 @@ export function planUpdateGroupLabel(args: {
     group: next,
     groups: (groups ?? []).map((entry) => (entry.id === groupId ? next : entry)),
   };
-}
-
-export function withGroups(
-  state: NodeMapState,
-  groups: readonly MapGroup[] | undefined,
-): NodeMapState {
-  return { ...state, groups };
 }
