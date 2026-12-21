@@ -5,7 +5,7 @@ import type {
   CollabSessionStartValue,
 } from "@/domain/collab/collabApiDto";
 import type { ShareResult } from "@/domain/share/shareResult";
-import { parseShareResult, resolveFetch } from "@/services/share/shareApiClient";
+import { createShareRequest, jsonRequest } from "@/services/http/shareRequest";
 
 type FetchLike = typeof fetch;
 
@@ -28,30 +28,20 @@ export type CollabApiClient = {
 };
 
 export function createCollabApiClient(fetchImpl?: FetchLike): CollabApiClient {
-  const fetchFn = resolveFetch(fetchImpl);
+  const request = createShareRequest(fetchImpl);
 
   return {
     async startSession(input) {
-      const response = await fetchFn("/api/collab/sessions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      return parseShareResult<CollabSessionStartValue>(response);
+      return request<CollabSessionStartValue>("/api/collab/sessions", jsonRequest("POST", input));
     },
 
     async joinSession(input) {
-      const response = await fetchFn("/api/collab/join", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      return parseShareResult<CollabSessionJoinValue>(response);
+      return request<CollabSessionJoinValue>("/api/collab/join", jsonRequest("POST", input));
     },
 
     async endSession(sessionId, update) {
       const action = update === undefined ? "end" : "end-with-update";
-      const response = await fetchFn(
+      return request<CollabSessionEndValue>(
         `/api/collab/sessions/${encodeURIComponent(sessionId)}/${action}`,
         update === undefined
           ? { method: "POST" }
@@ -61,37 +51,29 @@ export function createCollabApiClient(fetchImpl?: FetchLike): CollabApiClient {
               body: new Uint8Array(update),
             },
       );
-      return parseShareResult<CollabSessionEndValue>(response);
     },
 
     async leaveSession(sessionId) {
-      const response = await fetchFn(
+      return request<void>(
         `/api/collab/sessions/${encodeURIComponent(sessionId)}/leave`,
         { method: "POST" },
       );
-      return parseShareResult<void>(response);
     },
 
     async getSession(sessionId) {
-      const response = await fetchFn(
+      return request<CollabSessionGetValue>(
         `/api/collab/sessions/${encodeURIComponent(sessionId)}`,
         { method: "GET" },
       );
-      return parseShareResult<CollabSessionGetValue>(response);
     },
 
     async reissueTicket(sessionId, token) {
-      const response = await fetchFn(
+      return request<CollabSessionStartValue>(
         `/api/collab/sessions/${encodeURIComponent(sessionId)}/ticket`,
         token === undefined
           ? { method: "POST" }
-          : {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ token }),
-            },
+          : jsonRequest("POST", { token }),
       );
-      return parseShareResult<CollabSessionStartValue>(response);
     },
   };
 }

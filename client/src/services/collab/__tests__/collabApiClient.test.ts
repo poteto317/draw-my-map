@@ -66,7 +66,9 @@ describe("createCollabApiClient", () => {
     const bytes = Uint8Array.of(0, 255, 128);
     const api = collab.createCollabApiClient(fetchImpl);
 
-    await api.endSession(SESSION.sessionId, bytes);
+    await expect(api.endSession(SESSION.sessionId, bytes))
+      .resolves.toEqual({ ok: true, value: { documentJson: "{}" } });
+    expect(fetchImpl.mock.calls[0][1]?.body).not.toBe(bytes);
 
     const [url, init] = fetchImpl.mock.calls[0];
     expect(url).toBe("/api/collab/sessions/map%2F1%20%23/end-with-update");
@@ -103,7 +105,8 @@ describe("createCollabApiClient", () => {
 
 it("再発行の参加トークンは POST 本文だけに含める", async () => {
   const fetchImpl = jest.fn().mockResolvedValue(Response.json({ ok: true, value: SESSION }));
-  await collab.createCollabApiClient(fetchImpl).reissueTicket("s1", "invite");
+  await expect(collab.createCollabApiClient(fetchImpl).reissueTicket("s1", "invite"))
+    .resolves.toEqual({ ok: true, value: SESSION });
   expect(fetchImpl).toHaveBeenCalledWith("/api/collab/sessions/s1/ticket", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -115,4 +118,22 @@ it("全件不正なら正の除外件数だけを失敗理由とともに返す"
   const failure = { ok: false, reason: "invalid-document", omittedNodeCount: 4 };
   const api = collab.createCollabApiClient(async () => Response.json({ ...failure, nodes: [] }));
   await expect(api.endSession("s1")).resolves.toEqual(failure);
+});
+
+type Client = ReturnType<typeof collab.createCollabApiClient>;
+
+it.each<[string, (api: Client) => Promise<unknown>]>([
+  ["startSession", api => api.startSession({ localMapId: "map" })],
+  ["joinSession", api => api.joinSession({ token: "invite" })],
+  ["endSession", api => api.endSession("s1")],
+  ["endSession（更新付き）", api => api.endSession("s1", Uint8Array.of(1))],
+  ["leaveSession", api => api.leaveSession("s1")],
+  ["getSession", api => api.getSession("s1")],
+  ["reissueTicket", api => api.reissueTicket("s1")],
+  ["reissueTicket（トークン付き）", api => api.reissueTicket("s1", "invite")],
+])("%s は通信例外を network-error として返し再送しない", async (_, run) => {
+  const fetchImpl = jest.fn().mockRejectedValue(new TypeError("offline"));
+  await expect(run(collab.createCollabApiClient(fetchImpl)))
+    .resolves.toEqual({ ok: false, reason: "network-error" });
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
 });
