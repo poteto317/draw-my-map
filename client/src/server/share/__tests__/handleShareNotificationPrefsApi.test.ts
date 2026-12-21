@@ -15,13 +15,12 @@ import {
   handleGetShareNotificationPrefs,
   handlePatchShareNotificationPrefs,
 } from "@/server/share/handleShareNotificationPrefsApi";
+import { createFixedWindowRateLimiter, type FixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
 import {
-  createShareRateLimiter,
   SHARE_COMMENT_WRITE_RATE_LIMIT,
   SHARE_OWNER_RATE_LIMIT,
   SHARE_VIEW_RATE_LIMIT,
-  type ShareRateLimiter,
-} from "@/server/share/shareRateLimit";
+} from "@/server/share/shareRatePolicy";
 import { createShareService } from "@/server/share/shareService";
 import type { ShareStore } from "@/server/share/shareStore";
 import {
@@ -152,9 +151,9 @@ async function setup(): Promise<Fixture> {
       commentStore,
       notificationStore,
       prefsStore,
-      ownerRateLimiter: createShareRateLimiter(SHARE_OWNER_RATE_LIMIT),
-      viewRateLimiter: createShareRateLimiter(SHARE_VIEW_RATE_LIMIT),
-      commentWriteRateLimiter: createShareRateLimiter(
+      ownerRateLimiter: createFixedWindowRateLimiter(SHARE_OWNER_RATE_LIMIT),
+      viewRateLimiter: createFixedWindowRateLimiter(SHARE_VIEW_RATE_LIMIT),
+      commentWriteRateLimiter: createFixedWindowRateLimiter(
         SHARE_COMMENT_WRITE_RATE_LIMIT,
       ),
       createId: () => `c-${++idSeq}`,
@@ -193,7 +192,7 @@ function jsonRequest(
 
 function recordingLimiter(
   deny: (key: string) => boolean = () => false,
-): ShareRateLimiter & { keys: string[] } {
+): FixedWindowRateLimiter & { keys: string[] } {
   const keys: string[] = [];
   return {
     keys,

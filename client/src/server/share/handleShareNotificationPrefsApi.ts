@@ -10,7 +10,7 @@ import {
   createShareCommentServiceFromApiDeps,
   createShareNotificationServiceFromApiDeps,
 } from "@/server/share/createShareApiDeps";
-import { readJsonBody } from "@/server/share/shareBody";
+import { readJsonBody } from "@/server/common/jsonBody";
 import type {
   CommentAccess,
   ShareCommentService,

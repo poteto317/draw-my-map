@@ -5,7 +5,7 @@ import {
   clientIpFromRequest,
   type TrustedClientIpConfig,
 } from "@/server/clientIp/trustedClientIp";
-import { readJsonBody, SHARE_MAX_BODY_BYTES } from "@/server/share/shareBody";
+import { readJsonBody, DEFAULT_MAX_JSON_BODY_BYTES } from "@/server/common/jsonBody";
 import type { EmailSender } from "@/server/share/emailSender";
 import type { ShareCommentService } from "@/server/share/shareCommentService";
 import {
@@ -18,13 +18,13 @@ import {
   createCloudflareShareNotificationStore,
   type ShareNotificationStore,
 } from "@/server/share/shareNotificationStore";
+import { type FixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
 import {
   processShareOwnerRateLimiter,
   processShareViewRateLimiter,
   shareOwnerRateKey,
   shareViewRateKeys,
-  type ShareRateLimiter,
-} from "@/server/share/shareRateLimit";
+} from "@/server/share/shareRatePolicy";
 import {
   shareResultResponse,
   withViewResponseHeaders,
@@ -69,10 +69,10 @@ export type ShareApiDeps = {
   commentService?: ShareCommentService;
   /** テスト用。省略時は commentStore・notificationStore から生成 */
   notificationService?: ShareNotificationService;
-  ownerRateLimiter?: ShareRateLimiter;
-  viewRateLimiter?: ShareRateLimiter;
+  ownerRateLimiter?: FixedWindowRateLimiter;
+  viewRateLimiter?: FixedWindowRateLimiter;
   /** 省略時は processShareCommentWriteRateLimiter */
-  commentWriteRateLimiter?: ShareRateLimiter;
+  commentWriteRateLimiter?: FixedWindowRateLimiter;
   maxBodyBytes?: number;
   nowIso?: () => string;
   createId?: () => string;
@@ -97,12 +97,12 @@ function resolveService(deps: ShareApiDeps): ShareService {
   });
 }
 
-function ownerLimiter(deps: ShareApiDeps): ShareRateLimiter {
+function ownerLimiter(deps: ShareApiDeps): FixedWindowRateLimiter {
   // 未注入時もプロセス共有シングルトンを使い、リクエストごとの窓リセットを防ぐ
   return deps.ownerRateLimiter ?? processShareOwnerRateLimiter;
 }
 
-function viewLimiter(deps: ShareApiDeps): ShareRateLimiter {
+function viewLimiter(deps: ShareApiDeps): FixedWindowRateLimiter {
   return deps.viewRateLimiter ?? processShareViewRateLimiter;
 }
 
@@ -134,7 +134,7 @@ export async function handleCreateShareMap(
 ): Promise<Response> {
   const session = await deps.getSession();
   return withOwnerRateLimit(deps, session, async () => {
-    const body = await readJsonBody(request, deps.maxBodyBytes ?? SHARE_MAX_BODY_BYTES);
+    const body = await readJsonBody(request, deps.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES);
     if (!body.ok) return body.response;
     const record = isRecord(body.value) ? body.value : null;
     if (!record) {
@@ -170,7 +170,7 @@ export async function handlePublishShareMap(
 ): Promise<Response> {
   const session = await deps.getSession();
   return withOwnerRateLimit(deps, session, async () => {
-    const body = await readJsonBody(request, deps.maxBodyBytes ?? SHARE_MAX_BODY_BYTES);
+    const body = await readJsonBody(request, deps.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES);
     if (!body.ok) return body.response;
     const record = isRecord(body.value) ? body.value : null;
     if (!record || typeof record.documentJson !== "string") {
@@ -190,7 +190,7 @@ export async function handleCreateShareLink(
 ): Promise<Response> {
   const session = await deps.getSession();
   return withOwnerRateLimit(deps, session, async () => {
-    const body = await readJsonBody(request, deps.maxBodyBytes ?? SHARE_MAX_BODY_BYTES);
+    const body = await readJsonBody(request, deps.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES);
     if (!body.ok) return body.response;
     const record = isRecord(body.value) ? body.value : {};
     if ("expiresAt" in record || "expires_at" in record) {

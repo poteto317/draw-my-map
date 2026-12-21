@@ -38,7 +38,7 @@ import {
   processShareCommentWriteRateLimiter,
   processShareOwnerRateLimiter,
   processShareViewRateLimiter,
-} from "@/server/share/shareRateLimit";
+} from "@/server/share/shareRatePolicy";
 import { createCloudflareShareStore } from "@/server/share/shareStore";
 import { createCloudflareShareUserEmailStore } from "@/server/share/shareUserEmailStore";
 import { wrapShareProvidersWithEmailUpsert } from "@/server/share/shareEmailUpsertProviders";

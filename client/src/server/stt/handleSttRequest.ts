@@ -1,6 +1,6 @@
 import { checkRequestOrigin } from "@/server/requestOrigin";
 import { clientIpFromRequest, readTrustedClientIpConfig } from "@/server/clientIp/trustedClientIp";
-import type { ShareRateLimiter } from "@/server/share/shareRateLimit";
+import type { FixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
 import { parseSttMultipartAudio, readSttBodyWithinLimit } from "@/server/stt/sttRequestBody";
 import { readSttAllowedHosts, readSttConfig, STT_MAX_AUDIO_BYTES } from "@/server/stt/sttConfig";
 import { SttError } from "@/server/stt/sttErrors";
@@ -10,7 +10,7 @@ const STT_POST_ORIGIN = { postContentType: "multipart/form-data" } as const;
 
 export type SttRouteDeps = {
   env: Record<string, string | undefined>;
-  rateLimiter: ShareRateLimiter;
+  rateLimiter: FixedWindowRateLimiter;
   transcriber: WhisperTranscriber;
 };
 

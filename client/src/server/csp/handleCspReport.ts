@@ -1,7 +1,7 @@
 import { clientIpFromRequest, readTrustedClientIpConfig } from "@/server/clientIp/trustedClientIp";
 import { redactCspReport } from "@/server/csp/redactCspReport";
-import { readShareBytesWithinLimit } from "@/server/share/shareBody";
-import { createShareRateLimiter, type ShareRateLimiter } from "@/server/share/shareRateLimit";
+import { readBytesWithinLimit } from "@/server/common/requestBody";
+import { createFixedWindowRateLimiter, type FixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
 
 export const CSP_REPORT_MAX_BODY_BYTES = 16 * 1024;
 export const CSP_REPORT_IP_RATE_LIMIT = { limit: 60, windowMs: 60_000 } as const;
@@ -9,13 +9,13 @@ export const CSP_REPORT_IP_RATE_LIMIT = { limit: 60, windowMs: 60_000 } as const
 export const CSP_REPORT_TOTAL_RATE_LIMIT = { limit: 300, windowMs: 60_000 } as const;
 
 /** プロセス共有の既定リミッタ（リクエストごとに作ると窓がリセットされる。L-1230） */
-export const processCspReportIpLimiter = createShareRateLimiter(CSP_REPORT_IP_RATE_LIMIT);
-export const processCspReportTotalLimiter = createShareRateLimiter(CSP_REPORT_TOTAL_RATE_LIMIT);
+export const processCspReportIpLimiter = createFixedWindowRateLimiter(CSP_REPORT_IP_RATE_LIMIT);
+export const processCspReportTotalLimiter = createFixedWindowRateLimiter(CSP_REPORT_TOTAL_RATE_LIMIT);
 
 export type CspReportDeps = {
   env: Record<string, string | undefined>;
-  ipLimiter: ShareRateLimiter;
-  totalLimiter: ShareRateLimiter;
+  ipLimiter: FixedWindowRateLimiter;
+  totalLimiter: FixedWindowRateLimiter;
 };
 
 function emptyResponse(status: number): Response {
@@ -40,7 +40,7 @@ export async function handleCspReport(request: Request, deps: CspReportDeps): Pr
   const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (contentType !== "application/csp-report") return emptyResponse(415);
 
-  const read = await readShareBytesWithinLimit(request, CSP_REPORT_MAX_BODY_BYTES);
+  const read = await readBytesWithinLimit(request, CSP_REPORT_MAX_BODY_BYTES);
   if (read.kind === "too-large") return emptyResponse(413);
   if (read.kind === "error") return emptyResponse(400);
 

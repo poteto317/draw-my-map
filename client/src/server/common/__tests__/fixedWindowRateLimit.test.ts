@@ -1,16 +1,11 @@
 /** @jest-environment node */
 
-import { tokenHash } from "@/domain/share/tokenHash";
-import {
-  createShareRateLimiter,
-  shareOwnerRateKey,
-  shareViewRateKeys,
-} from "@/server/share/shareRateLimit";
+import { createFixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
 
-describe("createShareRateLimiter", () => {
+describe("createFixedWindowRateLimiter", () => {
   it("窓内の limit 回まで許可し、超過で拒否する", () => {
     let now = 1_000;
-    const limiter = createShareRateLimiter({
+    const limiter = createFixedWindowRateLimiter({
       limit: 2,
       windowMs: 1_000,
       now: () => now,
@@ -24,7 +19,7 @@ describe("createShareRateLimiter", () => {
 
   it("take 時に期限切れバケットを GC し、size が減る", () => {
     let now = 1_000;
-    const limiter = createShareRateLimiter({
+    const limiter = createFixedWindowRateLimiter({
       limit: 2,
       windowMs: 1_000,
       now: () => now,
@@ -41,37 +36,9 @@ describe("createShareRateLimiter", () => {
   });
 });
 
-describe("shareViewRateKeys", () => {
-  it("IP キーを先に、トークンは keyed hash のキーで返す（平文を載せない）", () => {
-    const keys = shareViewRateKeys("203.0.113.1", "plain-token", "secret");
-    expect(keys).toEqual([
-      "view:ip:203.0.113.1",
-      `view:${tokenHash("plain-token", "secret")}`,
-    ]);
-    expect(keys[1]).not.toContain("plain-token");
-  });
-
-  it("空トークンは view:empty の共有キーにする", () => {
-    expect(shareViewRateKeys("unknown", "", "secret")).toEqual([
-      "view:ip:unknown",
-      "view:empty",
-    ]);
-  });
-});
-
-describe("shareOwnerRateKey", () => {
-  it("ログイン中はユーザー ID のキーにする", () => {
-    expect(shareOwnerRateKey({ userId: "user-1", email: "user-1@example.com", displayName: null })).toBe("owner:user-1");
-  });
-
-  it("未ログインは owner:anonymous の共有キーにする", () => {
-    expect(shareOwnerRateKey(null)).toBe("owner:anonymous");
-  });
-});
-
 it("時計逆行後に追加した枠を期限ちょうどに回収し、有効枠は維持する", () => {
   let now = 10;
-  const limiter = createShareRateLimiter({
+  const limiter = createFixedWindowRateLimiter({
     limit: 2, windowMs: 20, maxBuckets: 2, now: () => now,
   });
   expect(limiter.take("a")).toBe(true);
@@ -90,7 +57,7 @@ it("時計逆行後に追加した枠を期限ちょうどに回収し、有効�
 });
 
 it("通常時も満杯時も Map の全件反復を行わない", () => {
-  const limiter = createShareRateLimiter({
+  const limiter = createFixedWindowRateLimiter({
     limit: 1, windowMs: 20, maxBuckets: 2, now: () => 0,
   });
   const iteration = jest.spyOn(Map.prototype, Symbol.iterator);
@@ -107,7 +74,7 @@ it("通常時も満杯時も Map の全件反復を行わない", () => {
 
 it("既定で 10,000 枠まで保持し、挿入順にかかわらず期限順に回収する", () => {
   let now = 0;
-  const limiter = createShareRateLimiter({ limit: 1, windowMs: 20_000, now: () => now });
+  const limiter = createFixedWindowRateLimiter({ limit: 1, windowMs: 20_000, now: () => now });
   for (let i = 0; i < 10_000; i++) {
     now = (i * 7919) % 10_000;
     limiter.take(String(i));

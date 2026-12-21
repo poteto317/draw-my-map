@@ -7,7 +7,7 @@ import {
   processShareViewRateLimiter,
   shareOwnerRateKey,
   shareViewRateKeys,
-} from "@/server/share/shareRateLimit";
+} from "@/server/share/shareRatePolicy";
 import {
   SHARE_PRIVATE_NO_STORE,
   shareResultResponse,
