@@ -10,6 +10,7 @@ D1・R2・共同編集 Worker・Resend への外向き fetch には、呼び出�
 
 - **ドメイン**（`domain/share/`）: `tokenHash`・`shareLinkPermission`・publish／リンク計画・`shareLocalMeta`（未共有／present／read-error を分離）・固定文言 `shareMessages`・`ShareResult`。
 - **共通設定**（`server/common/`）: `readShareEnvConfig`（`CF_SHARE_*`、トークン秘密は専用の `CF_SHARE_TOKEN_SECRET`。`server/secrets/dedicatedSecret.ts` の `readDedicatedSecret` で読み、`AUTH_SECRET` へのフォールバックは `NODE_ENV` が `development`・`test` のときだけ）と D1／R2 クライアントの生成を担う。
+- **共有ルート**（`app/api/share/`）は GET に `shareRead`、POST・PATCH・DELETE に `shareMutation` を使い、パスパラメータがある場合はそれぞれの `WithParams` 版を使う。`server/share/shareRoutes` は変更時にまず `checkMutationRequest` で検査し、検査が返したエラー応答をそのまま返す。各リクエストで依存を生成し、未設定なら `notConfiguredResponse` を返す。設定済みの場合だけ必要なパスパラメータを解決してハンドラを呼ぶ。
 - **共有 API**（`server/share/`）は通知メール設定、公開 origin の解決、`handleShareApi`／`shareService`、レート制限の方針、404 への応答統一を担う。
 - **API**: `GET/POST /api/share/maps`、`POST .../publish`・`.../links`、`POST /api/share/links/:id/revoke|reissue`、`DELETE /api/share/maps/:id`、`GET /api/share/view/:token`（失効・不明は 404）。
 - **UI**: ヘッダー `ShareControl`／`ShareDialog`（必須 props・Result。一覧は `loading`／`ready`／`error`）。ローカルキャッシュは `draw-my-map.share-local-meta.v1`。閲覧は `/share/[token]` の `ShareViewer`（読み取り専用 Pixi＋折りたたみアウトライン）。`MapEditor`・書き出し・共有操作はマウントしない。
