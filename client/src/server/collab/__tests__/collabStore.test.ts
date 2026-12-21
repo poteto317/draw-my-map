@@ -2,8 +2,8 @@
 
 import { createCloudflareCollabStore, type CollabStore } from "@/server/collab/collabStore";
 import type { CollabSessionRow, CollabSessionStatus } from "@/server/collab/collabTypes";
-import type { D1Client } from "@/server/share/d1Client";
-import type { R2Client } from "@/server/share/r2Client";
+import type { D1Client } from "@/server/common/d1Client";
+import type { R2Client } from "@/server/common/r2Client";
 
 const createdAt = "2026-12-03T01:00:00.000Z";
 const endedAt = "2026-12-03T02:00:00.000Z";

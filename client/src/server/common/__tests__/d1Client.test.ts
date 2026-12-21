@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
-import { createD1Client, D1QueryError, isD1MissingTableError } from "@/server/share/d1Client";
-import { D1_FETCH_TIMEOUT_MS } from "@/server/share/externalFetchTimeouts";
+import { createD1Client, D1QueryError, isD1MissingTableError } from "@/server/common/d1Client";
+import { D1_FETCH_TIMEOUT_MS } from "@/server/common/externalFetchTimeouts";
 
 const config = {
   accountId: "acct-123",

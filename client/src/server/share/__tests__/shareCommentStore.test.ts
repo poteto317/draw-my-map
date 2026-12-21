@@ -9,7 +9,7 @@ import {
   D1QueryError,
   type D1Client,
   type D1ExecResult,
-} from "@/server/share/d1Client";
+} from "@/server/common/d1Client";
 import {
   createCloudflareShareCommentStore,
   type ShareCommentRecord,

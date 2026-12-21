@@ -19,7 +19,7 @@ import { resolveShareViewByToken } from "@/server/share/resolveShareViewByToken"
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
 import type { ShareNotificationStore } from "@/server/share/shareNotificationStore";
 import type { ShareLinkRecord, SharedMapRecord, ShareStore } from "@/server/share/shareStore";
-import { isD1MissingTableError } from "@/server/share/d1Client";
+import { isD1MissingTableError } from "@/server/common/d1Client";
 
 export type { ShareListItem };
 

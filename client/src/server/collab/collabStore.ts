@@ -5,8 +5,8 @@ import type {
   CollabSessionRow,
   CollabSessionStatus,
 } from "@/server/collab/collabTypes";
-import type { D1Client } from "@/server/share/d1Client";
-import type { R2Client } from "@/server/share/r2Client";
+import type { D1Client } from "@/server/common/d1Client";
+import type { R2Client } from "@/server/common/r2Client";
 
 export type CollabStore = {
   admission(share: ShareStore): CollabAdmission;

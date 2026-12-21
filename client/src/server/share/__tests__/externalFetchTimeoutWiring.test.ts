@@ -2,13 +2,13 @@
 
 import { createCollabRoomClientFromConfig } from "@/server/collab/createCollabApiDeps";
 import { createResendEmailSender } from "@/server/share/resendEmailSender";
-import { createShareClientsFromConfig } from "@/server/share/shareConfig";
+import { createShareClientsFromConfig } from "@/server/common/shareConfig";
 import {
   COLLAB_ROOM_FETCH_TIMEOUT_MS,
   D1_FETCH_TIMEOUT_MS,
   R2_FETCH_TIMEOUT_MS,
   RESEND_FETCH_TIMEOUT_MS,
-} from "@/server/share/externalFetchTimeouts";
+} from "@/server/common/externalFetchTimeouts";
 
 describe("外向き fetch のタイムアウトの配線（本番の組み立て・#115）", () => {
   afterEach(() => {

@@ -3,14 +3,14 @@ import {
   createShareClientsFromConfig,
   readShareEnvConfig,
   type ShareEnvConfig,
-} from "@/server/share/shareConfig";
+} from "@/server/common/shareConfig";
 import {
   isSecretConfigured,
   readDedicatedSecret,
 } from "@/server/secrets/dedicatedSecret";
 import { readCollabSecret } from "@/server/collab/collabSecret";
-import type { D1Client } from "@/server/share/d1Client";
-import type { R2Client } from "@/server/share/r2Client";
+import type { D1Client } from "@/server/common/d1Client";
+import type { R2Client } from "@/server/common/r2Client";
 
 export type CollabEnvConfig = {
   share: ShareEnvConfig;

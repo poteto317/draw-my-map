@@ -2,7 +2,7 @@ import {
   mergeShareNotificationPrefs,
   type ShareNotificationPrefs,
 } from "@/domain/share/shareNotificationPrefs";
-import { D1QueryError } from "@/server/share/d1Client";
+import { D1QueryError } from "@/server/common/d1Client";
 import type {
   ShareNotificationPrefsRecord,
   ShareNotificationPrefsStore,

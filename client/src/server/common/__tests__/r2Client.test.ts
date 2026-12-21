@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
-import { R2_FETCH_TIMEOUT_MS } from "@/server/share/externalFetchTimeouts";
-import { createR2Client } from "@/server/share/r2Client";
+import { R2_FETCH_TIMEOUT_MS } from "@/server/common/externalFetchTimeouts";
+import { createR2Client } from "@/server/common/r2Client";
 
 const config = {
   accessKeyId: "AKIAEXAMPLE",

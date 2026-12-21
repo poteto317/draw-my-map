@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
 import { createHttpCollabRoomClient } from "@/server/collab/httpCollabRoomClient";
-import { COLLAB_ROOM_FETCH_TIMEOUT_MS } from "@/server/share/externalFetchTimeouts";
+import { COLLAB_ROOM_FETCH_TIMEOUT_MS } from "@/server/common/externalFetchTimeouts";
 
 describe("httpCollabRoomClient", () => {
   it("seed は POST /rooms/:id/seed にバイナリを送り成功を返す", async () => {

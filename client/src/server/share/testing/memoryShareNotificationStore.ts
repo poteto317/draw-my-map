@@ -1,4 +1,4 @@
-import { D1QueryError } from "@/server/share/d1Client";
+import { D1QueryError } from "@/server/common/d1Client";
 import type { ShareNotificationView } from "@/domain/share/shareNotification";
 import {
   SHARE_NOTIFICATION_MAX_PER_RECIPIENT_MAP,
