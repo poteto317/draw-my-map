@@ -15,14 +15,12 @@ import { createCollabService, type CollabService } from "@/server/collab/collabS
 import { authorizeCollabServiceSecret } from "@/server/collab/collabServiceAuth";
 import {
   createCloudflareCollabStore,
+  type CollabShareReader,
   type CollabStore,
 } from "@/server/collab/collabStore";
 import { readBytesWithinLimit } from "@/server/common/requestBody";
 import { readJsonBody, DEFAULT_MAX_JSON_BODY_BYTES } from "@/server/common/jsonBody";
-import {
-  createCloudflareShareStore,
-  type ShareStore,
-} from "@/server/share/shareStore";
+import { createCloudflareShareStore } from "@/server/share/shareStore";
 import type { D1Client } from "@/server/common/d1Client";
 import type { R2Client } from "@/server/common/r2Client";
 
@@ -35,7 +33,7 @@ export type CollabApiDeps = {
   /** env 正本の WS origin（x-forwarded-host 禁止） */
   wsOrigin: string;
   store?: CollabStore;
-  shareStore?: ShareStore;
+  shareStore?: CollabShareReader;
   room?: CollabRoomClient;
   service?: CollabService;
   rateLimiter?: CollabRateLimiter;

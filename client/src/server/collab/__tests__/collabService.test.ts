@@ -23,7 +23,12 @@ function setup() {
   const shareStore = createMemoryShareStore();
   const room = createMemoryCollabRoomClient({ ticketSecret: "ticket-secret" });
   const service = createCollabService({
-    store, shareStore, room,
+    store,
+    shareStore: {
+      getMap: shareStore.getMap,
+      findLinkByTokenHash: shareStore.findLinkByTokenHash,
+    },
+    room,
     tokenSecret: "token-secret",
     ticketSecret: "ticket-secret",
     wsOrigin: "wss://example.com/",
