@@ -1,3 +1,4 @@
+import { nodeStorageChanges } from "@/testing/nodeStorageChanges";
 import { StrictMode } from "react";
 import { renderHook } from "@testing-library/react";
 import { encodeMapIndex, type MapIndexV1 } from "@/domain/mapLibrary/mapIndex";
@@ -55,6 +56,20 @@ describe("useStorageConflictMonitor", () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it.each(nodeStorageChanges)("ノードの空値差だけを無視する %#", ({ oldValue, newValue, ignore }) => {
+    renderHook(() => useStorageConflictMonitor({
+      mapId: currentMapId, sessionNumber: 1, getHasPendingEdits: () => true,
+      storage, onExternalChange,
+    }));
+    emitStorageEventForTesting(new StorageEvent("storage", {
+      key: mapBodyKey(currentMapId), oldValue, newValue,
+    }));
+    if (ignore) expect(onExternalChange).not.toHaveBeenCalled();
+    else expect(onExternalChange).toHaveBeenCalledWith(
+      newValue === null ? "externallyDeleted" : "conflict",
+    );
   });
 
   it("未保存編集があるとき、現在マップ本体の外部更新で conflict を通知する", () => {
