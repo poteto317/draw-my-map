@@ -124,7 +124,7 @@ Root Node B (id: 5, parentId: null)
 | `client/src/types/branchLayout.ts` | `BranchLayout`, `BranchLayoutDirection`, `normalizeBranchLayouts` ほか | 枝ごとの配置方向（Phase 29・065） |
 | `client/src/types/viewport.ts` | `Viewport`, `ScreenSize`, `INITIAL_VIEWPORT` | キャンバス viewport・画面サイズと妥当性判定 |
 | `client/src/types/mapViewSnapshot.ts` | `MapViewSnapshot` | viewport・選択・折りたたみ・解像度のメモリ上スナップショット |
-| `client/src/types/mapDocument.ts` | `MapDocumentVersion`, `MapDocumentV1`, `MapDocumentV3`, `MapDocument`, `MapDocumentResult` | JSON 永続化ドキュメントスキーマおよび Result 型 |
+| `client/src/types/mapDocument.ts` | `MapDocumentVersion`, `MapDocumentV3`, `MapDocument`, `MapDocumentResult` | JSON 永続化ドキュメントスキーマおよび Result 型 |
 | `client/src/types/illustrationGeneration.ts` | `IllustrationGenerationState` | AI イラスト生成の非同期状態マシン（判別共用体） |
 | `client/src/types/operationNotice.ts` | `OperationNotice` | ヘッダー通知バーに表示する操作結果・警告・エラー通知型 |
 | `client/src/types/mapImageExport.ts` | `CreateSvgExport`, `DownloadImage`, `RasterizePng` | SVG / PNG 画像エクスポート処理の依存注入用関数シグネチャ型 |
@@ -436,24 +436,12 @@ export type ResolutionFilterMode = "auto" | ResolutionLevel;
 export type MapDocumentVersion = 1 | 2 | 3;
 ```
 
-#### `MapDocumentV1` / `MapDocumentV3` / `MapDocument` (`client/src/types/mapDocument.ts`)
+#### `MapDocumentV3` / `MapDocument` (`client/src/types/mapDocument.ts`)
+
+旧 Version 1 の JSON も読み込めます。`version: 1`、`layoutMode`、`nodes` を持ち、各ノードの項目は `id`、`parentId`、`x`、`y`、`width`、`height`、`label` です。`importance` と `illustration` は含みません。保存には Version 3 を使います。
 
 ```typescript
 import type { NodeMapState } from "@/types/nodeMapState";
-import type { Node } from "@/types/node";
-
-/** Version 1 のノード定義（importance, illustration を持たない） */
-type MapDocumentV1Node = Pick<
-  Node,
-  "id" | "parentId" | "x" | "y" | "width" | "height" | "label"
->;
-
-/** Version 1 ドキュメント */
-export type MapDocumentV1 = {
-  version: 1;
-  layoutMode: NodeMapState["layoutMode"];
-  nodes: MapDocumentV1Node[];
-};
 
 /** Version 3 ドキュメント（現行フォーマット） */
 export type MapDocumentV3 = NodeMapState & { version: 3 };
@@ -1499,7 +1487,7 @@ sequenceDiagram
 - 復元が終わる前は `unchanged` を返し、何も書きません（空のマップの内容で、まだ読み込んでいない本体を上書きしないため）。
 - 競合検知中（`conflictState === "conflict"` または `"externallyDeleted"`）は書き込まず即座に `{ status: "conflict" }` を返します。
 - 保存待ちのタイマーを取り消し、いまの `contentRevision` が最後に保存した世代と異なるか、強制保存の印が残っている場合だけ、`writeBody` を同期で呼びます。書く JSON は、印が残っているときはその要求文字列、捨てたあとや印が無いときは `getDocumentSnapshot()` のライブです。`saved` なら最後に保存した内容を更新し、`clearSaveFailureNotice()` を呼んで `saved` を返します。`writeBody` が `conflict` を返したときは `{ status: "conflict" }` を返します。`failed` なら、エディタの操作通知バーに自動保存の失敗と同じ通知（`autoSaveFailedNotice()`、`publishNotice` は ref から呼ぶ）を出して `failed` を返します。`inactive` なら `unchanged` を返します。操作ごとの失敗の通知（ダイアログ内）は、呼び出し元が出します。ダイアログ内の通知は閉じると消えるため、エディタにも出して、未保存であることを画面に残します（ダイアログを開いている間はエディタが `inert` なので、読み上げは重なりません）。
-- `useMapStoragePersistence` は `useLayoutEffect` で `storageSession.registerFlush(flushPendingSave)` を呼び、cleanup で登録を外します。`useMapLibrary` は「登録したセッション番号」と組で持ち、現在のセッション番号の登録だけを呼びます。登録が無ければ `unchanged` として扱います。
+- `useMapPersistence` は `useLayoutEffect` で `storageSession.registerFlush(autoSave.flushPendingSave)` を呼び、cleanup で登録を外します。`useMapLibrary` は「登録したセッション番号」と組で持ち、現在のセッション番号の登録だけを呼びます。登録が無ければ `unchanged` として扱います。
 - `clearSaveFailureNotice` は `useMapPersistence` が渡す関数で、関数形式の state 更新で「現在の通知が自動保存の失敗の通知（`kind: "error"` で文言が `AUTO_SAVE_FAILURE_MESSAGE`）なら `null` にする」だけを行います。JSON の読み込みの結果など、ほかの通知は消しません。
 
 | 操作 | flush の扱い |
