@@ -105,7 +105,7 @@ export function resolveCollabEntryBlocked(
     }
     return null;
   }
-  // E11 outline export: reconnecting のみ拒否、active は可
+  // E11 outline export: connecting と reconnecting で拒否、active は可
   if (entry === "outlineExport") {
     if (status === "reconnecting") return COLLAB_MESSAGES.blockedWhileReconnecting;
     if (status === "connecting") return COLLAB_MESSAGES.blockedWhileConnecting;
@@ -117,6 +117,28 @@ export function resolveCollabEntryBlocked(
   if (status === "connecting") return COLLAB_MESSAGES.blockedWhileConnecting;
   if (status === "reconnecting") return COLLAB_MESSAGES.blockedWhileReconnecting;
   return COLLAB_MESSAGES.blockedByCollab;
+}
+
+/** 現在のセッションでの各入口の拒否理由をまとめて返す。 */
+export function resolveCollabEntryBlocks(
+  session: CollabSessionUi,
+): Record<CollabBlockedEntry, string | null> {
+  return {
+    save: resolveCollabEntryBlocked("save", session),
+    learn: resolveCollabEntryBlocked("learn", session),
+    presentation: resolveCollabEntryBlocked("presentation", session),
+    voice: resolveCollabEntryBlocked("voice", session),
+    comments: resolveCollabEntryBlocked("comments", session),
+    protect: resolveCollabEntryBlocked("protect", session),
+    mapSwitch: resolveCollabEntryBlocked("mapSwitch", session),
+    outlineImport: resolveCollabEntryBlocked("outlineImport", session),
+    shareDialogOpen: resolveCollabEntryBlocked("shareDialogOpen", session),
+    publish: resolveCollabEntryBlocked("publish", session),
+    outlineExport: resolveCollabEntryBlocked("outlineExport", session),
+    jsonImport: resolveCollabEntryBlocked("jsonImport", session),
+    aiAssist: resolveCollabEntryBlocked("aiAssist", session),
+    bulkEdit: resolveCollabEntryBlocked("bulkEdit", session),
+  };
 }
 
 /** 入力ブロック（マップ／アウトライン）。キューしない */
