@@ -1,4 +1,4 @@
-import { D1QueryError, type D1Client } from "@/services/share/d1Client";
+import { D1QueryError, type D1Client } from "@/server/share/d1Client";
 
 export type ShareUserEmailUpsert = {
   userId: string;

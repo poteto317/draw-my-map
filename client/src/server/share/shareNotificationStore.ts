@@ -2,7 +2,7 @@ import type {
   ShareNotificationKind,
   ShareNotificationView,
 } from "@/domain/share/shareNotification";
-import { D1QueryError, type D1Client } from "@/services/share/d1Client";
+import { D1QueryError, type D1Client } from "@/server/share/d1Client";
 import { readD1Changes } from "@/server/share/shareD1Meta";
 
 /** (recipient_user_id, shared_map_id) ごとの通知上限（設計 §13） */

@@ -1,5 +1,5 @@
-import { createD1Client, type D1Client } from "@/services/share/d1Client";
-import { createR2Client, type R2Client } from "@/services/share/r2Client";
+import { createD1Client, type D1Client } from "@/server/share/d1Client";
+import { createR2Client, type R2Client } from "@/server/share/r2Client";
 import { readDedicatedSecret } from "@/server/secrets/dedicatedSecret";
 
 export type ShareEnvConfig = {

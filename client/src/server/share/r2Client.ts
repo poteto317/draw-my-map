@@ -1,6 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 
-import { R2_FETCH_TIMEOUT_MS } from "@/services/share/externalFetchTimeouts";
+import { R2_FETCH_TIMEOUT_MS } from "@/server/share/externalFetchTimeouts";
 
 export type R2ClientConfig = {
   accessKeyId: string;

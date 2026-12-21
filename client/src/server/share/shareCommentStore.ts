@@ -3,7 +3,7 @@ import {
   SHARE_COMMENT_MAX_COMMENTS_PER_THREAD,
   SHARE_COMMENT_MAX_THREADS_PER_MAP,
 } from "@/domain/share/shareCommentLimits";
-import { type D1Client } from "@/services/share/d1Client";
+import { type D1Client } from "@/server/share/d1Client";
 import { readD1Changes } from "@/server/share/shareD1Meta";
 
 export type ShareCommentThreadRecord = {

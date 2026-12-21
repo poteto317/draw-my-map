@@ -9,8 +9,8 @@ import {
   readDedicatedSecret,
 } from "@/server/secrets/dedicatedSecret";
 import { readCollabSecret } from "@/server/collab/collabSecret";
-import type { D1Client } from "@/services/share/d1Client";
-import type { R2Client } from "@/services/share/r2Client";
+import type { D1Client } from "@/server/share/d1Client";
+import type { R2Client } from "@/server/share/r2Client";
 
 export type CollabEnvConfig = {
   share: ShareEnvConfig;

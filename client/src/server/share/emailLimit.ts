@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { D1Client } from "@/services/share/d1Client";
+import type { D1Client } from "@/server/share/d1Client";
 
 // 判定と時刻の繰り下げを1文で行い、別インスタンスとの同時予約でも上限を守る。
 const RESERVE_SQL = `

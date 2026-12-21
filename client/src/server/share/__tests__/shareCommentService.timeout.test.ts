@@ -9,9 +9,9 @@ import {
 import { createShareNotificationService } from "@/server/share/shareNotificationService";
 import { createCloudflareShareStore, type ShareStore } from "@/server/share/shareStore";
 import { createMemoryShareNotificationStore } from "@/server/share/testing/memoryShareNotificationStore";
-import { createD1Client } from "@/services/share/d1Client";
-import { D1_FETCH_TIMEOUT_MS } from "@/services/share/externalFetchTimeouts";
-import type { R2Client } from "@/services/share/r2Client";
+import { createD1Client } from "@/server/share/d1Client";
+import { D1_FETCH_TIMEOUT_MS } from "@/server/share/externalFetchTimeouts";
+import type { R2Client } from "@/server/share/r2Client";
 
 const SECRET = "token-secret";
 const TOKEN = "plain-token";

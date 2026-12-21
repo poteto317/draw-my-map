@@ -38,7 +38,7 @@ import {
   createMemoryShareStore,
   unusedClients,
 } from "@/server/share/testing/memoryShareStore";
-import { D1QueryError } from "@/services/share/d1Client";
+import { D1QueryError } from "@/server/share/d1Client";
 import { createTestNode } from "@/testing/createTestNode";
 
 const OWNER: ShareSession = { userId: "user-1", email: "a@example.com", displayName: null };

@@ -4,7 +4,7 @@ import {
   D1QueryError,
   type D1Client,
   type D1ExecResult,
-} from "@/services/share/d1Client";
+} from "@/server/share/d1Client";
 import {
   createCloudflareShareUserEmailStore,
   type ShareUserEmailStore,

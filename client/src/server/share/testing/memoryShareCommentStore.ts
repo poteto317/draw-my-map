@@ -3,7 +3,7 @@ import {
   SHARE_COMMENT_MAX_COMMENTS_PER_THREAD,
   SHARE_COMMENT_MAX_THREADS_PER_MAP,
 } from "@/domain/share/shareCommentLimits";
-import { D1QueryError } from "@/services/share/d1Client";
+import { D1QueryError } from "@/server/share/d1Client";
 import type {
   ShareCommentRecord,
   ShareCommentStore,
