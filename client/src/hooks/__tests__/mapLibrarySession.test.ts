@@ -1,3 +1,4 @@
+import { nodeStorageChanges } from "@/testing/nodeStorageChanges";
 import { encodeMapIndex, type MapIndexV1 } from "@/domain/mapLibrary/mapIndex";
 import {
   createPersistentMapSession,
@@ -62,6 +63,15 @@ function setup(options: {
 }
 
 describe("createPersistentMapSession", () => {
+  it.each(nodeStorageChanges)("ノードの空値差だけを無視する %#", ({ oldValue, newValue, ignore }) => {
+    const key = mapBodyKey("a");
+    const { session, storage } = setup({ bodies: { [key]: oldValue } });
+    if (newValue === null) storage.removeItem(key);
+    else storage.setItem(key, newValue);
+    expect(session.writeBody("next").status).toBe(ignore ? "saved" : "conflict");
+    expect(storage.getItem(key)).toBe(ignore ? "next" : newValue);
+  });
+
   it("sessionNumber と storage をプロパティとして公開する", () => {
     const { session, context } = setup({ sessionNumber: 42 });
 

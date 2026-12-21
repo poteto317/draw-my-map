@@ -1,3 +1,4 @@
+import { areMapSnapshotsEqual } from "@/domain/mapLibrary/mapSnapshot";
 import {
   findMapEntry,
   touchMapEntry,
@@ -71,7 +72,7 @@ export function createPersistentMapSession(
       if (!currentResult.ok) {
         return { status: "failed", error: currentResult.error };
       }
-      if (currentResult.value !== lastPersistedSnapshotRef) {
+      if (!areMapSnapshotsEqual(lastPersistedSnapshotRef, currentResult.value)) {
         return { status: "conflict" };
       }
       const written = writeMapBody(storage, mapId, json);

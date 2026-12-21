@@ -1,3 +1,4 @@
+import { areMapSnapshotsEqual } from "@/domain/mapLibrary/mapSnapshot";
 import { useEffect } from "react";
 import type { ConflictState } from "@/domain/mapLibrary/mapConflict";
 import { classifyStorageChange } from "@/domain/mapLibrary/mapConflict";
@@ -61,6 +62,9 @@ export function useStorageConflictMonitor({
       if (!isCurrentMapBodyKey && !isMapIndexKey) {
         return;
       }
+
+      if (isCurrentMapBodyKey && event.newValue !== null
+        && areMapSnapshotsEqual(event.oldValue, event.newValue)) return;
 
       const isCurrentMapInIndex = isMapInStorageIndex(current.storage, current.mapId);
       const hasPendingEdits = current.getHasPendingEdits();
