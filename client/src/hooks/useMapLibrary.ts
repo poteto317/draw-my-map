@@ -1,22 +1,7 @@
 "use client";
 
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import {
-  autoSaveFailedNotice,
-  branchExtractedToMapNotice,
-  branchExtractFlushFailedNotice,
-  branchExtractRejectedNotice,
-  conflictBranchExtractRejectedNotice,
-  branchMovedToMapNotice,
-  branchMoveFlushFailedNotice,
-  branchMoveRejectedNotice,
   createFlushFailedNotice,
   indexWriteFailedNotice,
   mapCreatedNotice,
@@ -25,11 +10,7 @@ import {
   mapSwitchedNotice,
   switchFlushFailedNotice,
 } from "@/domain/mapLibrary/mapLibraryMessages";
-import {
-  conflictBranchMoveRejectedNotice,
-  conflictRestoreRejectedNotice,
-  conflictSwitchMapRejectedNotice,
-} from "@/domain/mapLibrary/mapConflictMessages";
+import { conflictSwitchMapRejectedNotice } from "@/domain/mapLibrary/mapConflictMessages";
 import {
   addMapEntry,
   createMapIndexEntry,
@@ -39,20 +20,11 @@ import {
   type MapIndexV1,
 } from "@/domain/mapLibrary/mapIndex";
 import type { MapLibraryMetaV1 } from "@/domain/mapLibrary/mapLibraryMeta";
-import type { MapTrashState } from "@/domain/mapLibrary/mapTrash";
-import {
-  trashEmptyFailedNotice,
-  trashPermanentDeleteFailedNotice,
-  trashRestoreWriteFailedNotice,
-} from "@/domain/mapLibrary/mapTrashMessages";
 import { validateMapNameInput } from "@/domain/mapLibrary/mapName";
 import {
   loadStartupLibraryMeta,
   metaProtectedUnavailableNotice,
-  persistDeletionMeta,
   persistMapOpenedMeta,
-  persistRestoredMeta,
-  resolveBackupLibraryMeta,
   runAssignFolder,
   runCreateFolder,
   runDeleteFolder,
@@ -72,9 +44,6 @@ import {
 } from "@/hooks/mapLibrarySession";
 import {
   failedOperation,
-  failedPermanentDeleteOperation,
-  isSameTrashState,
-  protectedModeFailure,
   succeededOperation,
   toMapLibraryView,
   UNCHANGED_OPERATION_RESULT,
@@ -82,84 +51,44 @@ import {
   type MapLibraryOperationResult,
   type MapLibraryView,
   type PersistentLibraryState,
-  type LibraryRestorePreview,
 } from "@/hooks/mapLibraryState";
 import {
   pickNewMapId,
-  readMatchingIndexRaw,
   removeMapBody,
   writeMapBody,
   writeMapIndex,
   type MapLibraryStorage,
 } from "@/services/persistence/mapLibraryStorage";
 import { readMapTrashState } from "@/services/persistence/mapTrashStorage";
-import {
-  moveMapToTrash,
-  permanentlyDeleteActiveMapIndex,
-  type DeleteNotices,
-  type PlannedMapDeletion,
-} from "@/services/persistence/mapDeleteTransaction";
-import {
-  emptyTrashStorage,
-  permanentlyDeleteTrashEntry,
-  refreshTrashState,
-  restoreMapFromTrash,
-  type TrashTransactionFailure,
-} from "@/services/persistence/mapTrashTransaction";
-import { downloadLibraryBackup, readLibraryBackupFile } from "@/services/persistence/libraryBackupFile";
-import {
-  isLibraryBackupPreviewCurrent,
-  prepareLibraryBackup,
-  type LibraryBackupPreview,
-} from "@/services/persistence/libraryBackupExport";
-import { planLibraryRestore, writeLibraryRestore } from "@/services/persistence/libraryRestoreTransaction";
 import { hasStoredMapViewBookmarks } from "@/services/persistence/mapViewBookmarkStorage";
-import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentDecoder";
 import { serializeMapDocument } from "@/domain/persistence/mapDocumentEncoder";
-import { omitLearnFromMapDocument, omitTourFromMapDocument } from "@/domain/persistence/mapDocumentState";
+import {
+  omitLearnFromMapDocument,
+  omitTourFromMapDocument,
+} from "@/domain/persistence/mapDocumentState";
 import { findBuiltinTemplate } from "@/domain/templates/builtinTemplates";
-import { isEligibleMapBackupSnapshot } from "@/domain/persistence/mapBackupSnapshot";
 import {
   runMapLibraryStartup,
   type MapLibraryStartupResult,
 } from "@/services/persistence/mapLibraryStartupRunner";
-import {
-  prepareBranchMutation,
-  resolveBranchStorageFailure,
-} from "@/hooks/mapLibraryBranchMutation";
-import { extractStoredBranch } from "@/services/persistence/mapBranchExtract";
-import { transferStoredBranch } from "@/services/persistence/mapBranchTransfer";
 import { createProtectedStorageSession } from "@/services/persistence/protectedStorageSession";
 import type { MapFlushResult, MapStorageSession } from "@/types/mapStorageSession";
-import type { MapDocumentResult } from "@/types/mapDocument";
 import type { OperationNotice } from "@/types/operationNotice";
+import { operationError, RESTORE_RETRY, type MapLibraryActionContext, type MapLibraryDeps } from "./mapLibraryActionContext";
+import { useMapLibraryTrashActions, type MapLibraryTrashActions } from "./useMapLibraryTrashActions";
+import { useMapLibraryBranchActions, type MapLibraryBranchActions } from "./useMapLibraryBranchActions";
+import { useMapLibraryBackupActions, type MapLibraryBackupActions } from "./useMapLibraryBackupActions";
+
+export type { MapLibraryDeps } from "./mapLibraryActionContext";
 
 // 表示用の値と操作の結果の型は mapLibraryState が定義する。既存の import 先を保つため再エクスポートする
 export type { LibraryRestorePreview, MapLibraryOperationResult, MapLibraryView } from "@/hooks/mapLibraryState";
 
-export type MapLibraryDeps = {
-  getStorage: () => MapLibraryStorage | null;
-  now: () => Date;
-  generateId: () => string;
-};
-
-export type UseMapLibraryResult = {
+export type UseMapLibraryResult = MapLibraryTrashActions & MapLibraryBranchActions & MapLibraryBackupActions & {
   view: MapLibraryView;
   createMap: (nameInput: string) => MapLibraryOperationResult;
   switchMap: (id: string) => MapLibraryOperationResult;
   renameMap: (id: string, nameInput: string) => MapLibraryOperationResult;
-  deleteMap: (id: string) => MapLibraryOperationResult;
-  permanentlyDeleteMap: (id: string) => MapLibraryOperationResult;
-  refreshTrash: () => void;
-  restoreFromTrash: (trashId: string) => MapLibraryOperationResult;
-  permanentlyDeleteFromTrash: (trashId: string) => MapLibraryOperationResult;
-  emptyTrash: () => MapLibraryOperationResult;
-  moveBranchToMap: (sourceSession: MapStorageSession, targetId: string, rootId: number) => MapLibraryOperationResult;
-  extractBranchToNewMap: (sourceSession: MapStorageSession, rootId: number) => MapLibraryOperationResult;
-  prepareBackup: () => MapDocumentResult<LibraryBackupPreview>;
-  downloadBackup: (preview: LibraryBackupPreview) => MapLibraryOperationResult;
-  previewRestore: (file: File) => Promise<MapDocumentResult<LibraryRestorePreview>>;
-  confirmRestore: (preview: LibraryRestorePreview) => MapLibraryOperationResult;
   saveCurrentAsNewMap: (nameInput: string, snapshotJson: string) => MapLibraryOperationResult;
   createMapFromTemplate: (input: {
     name: string;
@@ -174,20 +103,6 @@ export type UseMapLibraryResult = {
   deleteFolder: (folderId: string) => MapLibraryOperationResult;
   resetLibraryMeta: () => MapLibraryOperationResult;
 };
-
-const BACKUP_RETRY = "マップ一覧を開き直して、バックアップを再試行してください。";
-const RESTORE_RETRY = "マップ一覧が変わりました。バックアップからの復元を確認し直してください。";
-const RESTORE_FLUSH_FAILED = "現在のマップを保存できませんでした。保存してから復元を再試行してください。";
-
-function operationError(message: string): MapLibraryOperationResult {
-  return failedOperation({ kind: "error", message });
-}
-
-function toFailedOperationResult(failure: TrashTransactionFailure): MapLibraryOperationResult {
-  return failure.canPermanentDelete
-    ? failedPermanentDeleteOperation(failure.notice)
-    : failedOperation(failure.notice);
-}
 
 export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
   const [library, setLibrary] = useState<LibraryState | null>(null);
@@ -204,8 +119,6 @@ export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
   const backupSnapshotRef = useRef<BackupSnapshotRegistration | null>(null);
   const revisionRef = useRef(0);
   const restoreLockRef = useRef(false);
-  const backupPreviewsRef = useRef(new WeakMap<LibraryBackupPreview, number>());
-  const restorePreviewsRef = useRef(new WeakMap<LibraryRestorePreview, number>());
 
   useLayoutEffect(() => {
     depsRef.current = deps;
@@ -223,14 +136,6 @@ export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
     const current = libraryRef.current;
     if (current === null || current.mode !== "persistent") return;
     commitLibrary({ ...current, index });
-  }, [commitLibrary]);
-
-  // ゴミ箱状態が変化したときだけ差し替える
-  const commitTrashIfChanged = useCallback((trash: MapTrashState) => {
-    const current = libraryRef.current;
-    if (current === null || current.mode !== "persistent") return;
-    if (isSameTrashState(current.trash, trash)) return;
-    commitLibrary({ ...current, trash });
   }, [commitLibrary]);
 
   // writeBody・registerFlush は作られたときの mapId とセッション番号を閉じ込め、
@@ -469,397 +374,14 @@ export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
     [commitIndex, requirePersistent],
   );
 
-  // アクティブ一覧更新後の後始末（旧本体削除・状態更新・非現在マップ削除後の flush 再試行）の共通ヘルパー。
-  // 開いているマップの削除時は先にセッション番号を進め、旧エディタからの書き戻しを防ぐ。
-  const completeActiveMapDeletion = useCallback(
-    (
-      current: PersistentLibraryState,
-      plan: PlannedMapDeletion,
-      nextTrash: MapTrashState,
-      notices: DeleteNotices,
-    ): MapLibraryOperationResult => {
-      if (plan.isCurrent) {
-        const sessionNumber = advanceSessionNumber();
-        const removed = removeMapBody(current.storage, plan.target.id);
-        const baseNotice = removed.ok ? notices.removed : notices.bodyRemains;
-        const { libraryMeta, notice } = persistDeletionMeta(
-          current,
-          plan.target.id,
-          plan.nextIndex.currentMapId,
-          depsRef.current.now().toISOString(),
-          baseNotice,
-        );
-        commitLibrary({
-          ...current,
-          index: plan.nextIndex,
-          session: createPersistentSession(
-            current.storage,
-            plan.nextIndex.currentMapId,
-            sessionNumber,
-          ),
-          trash: nextTrash,
-          libraryMeta,
-        });
-        return succeededOperation(notice, true);
-      }
-      const removed = removeMapBody(current.storage, plan.target.id);
-      const baseNotice = removed.ok ? notices.removed : notices.bodyRemains;
-      const { libraryMeta, notice } = persistDeletionMeta(
-        current,
-        plan.target.id,
-        null,
-        depsRef.current.now().toISOString(),
-        baseNotice,
-      );
-      commitLibrary({ ...current, index: plan.nextIndex, trash: nextTrash, libraryMeta });
-      const saveRetryNotice =
-        flushCurrentSession().status === "failed" ? autoSaveFailedNotice() : null;
-      return { ok: true, remounted: false, notice, saveRetryNotice };
-    },
-    [advanceSessionNumber, commitLibrary, createPersistentSession, flushCurrentSession],
-  );
-
-  const deleteMap = useCallback(
-    (id: string): MapLibraryOperationResult =>
-      requirePersistent(indexWriteFailedNotice("マップを削除"), (current) => {
-        const snapshot =
-          id === current.index.currentMapId ? current.session.readBackupSnapshot() : null;
-        const tx = moveMapToTrash({
-          storage: current.storage,
-          index: current.index,
-          id,
-          currentMapBackupSnapshot: snapshot,
-          now: depsRef.current.now(),
-          generateId: depsRef.current.generateId,
-        });
-        if (!tx.ok) {
-          if (tx.nextTrash !== undefined) commitTrashIfChanged(tx.nextTrash);
-          return toFailedOperationResult(tx);
-        }
-        return completeActiveMapDeletion(current, tx.plan, tx.nextTrash, tx.notices);
-      }),
-    [commitTrashIfChanged, completeActiveMapDeletion, requirePersistent],
-  );
-
-  const permanentlyDeleteMap = useCallback(
-    (id: string): MapLibraryOperationResult =>
-      requirePersistent(indexWriteFailedNotice("マップを削除"), (current) => {
-        const tx = permanentlyDeleteActiveMapIndex({
-          storage: current.storage,
-          index: current.index,
-          id,
-          now: depsRef.current.now(),
-          generateId: depsRef.current.generateId,
-        });
-        if (!tx.ok) {
-          return toFailedOperationResult(tx);
-        }
-        return completeActiveMapDeletion(current, tx.plan, current.trash, tx.notices);
-      }),
-    [completeActiveMapDeletion, requirePersistent],
-  );
-
-  const refreshTrash = useCallback(() => {
-    const current = libraryRef.current;
-    if (current?.mode !== "persistent") return;
-    commitTrashIfChanged(refreshTrashState(current.storage, depsRef.current.now()));
-  }, [commitTrashIfChanged]);
-
-  const restoreFromTrash = useCallback(
-    (trashId: string): MapLibraryOperationResult =>
-      requirePersistent(trashRestoreWriteFailedNotice(), (current) => {
-        const tx = restoreMapFromTrash({
-          storage: current.storage,
-          index: current.index,
-          trashId,
-          now: depsRef.current.now(),
-          generateId: depsRef.current.generateId,
-        });
-        if (!tx.ok) {
-          if (tx.nextTrash !== undefined) commitTrashIfChanged(tx.nextTrash);
-          return toFailedOperationResult(tx);
-        }
-        commitLibrary({ ...current, index: tx.nextIndex, trash: tx.nextTrash });
-        return succeededOperation(tx.notice, false);
-      }),
-    [commitLibrary, commitTrashIfChanged, requirePersistent],
-  );
-
-  const permanentlyDeleteFromTrash = useCallback(
-    (trashId: string): MapLibraryOperationResult =>
-      requirePersistent(trashPermanentDeleteFailedNotice(), (current) => {
-        const tx = permanentlyDeleteTrashEntry({
-          storage: current.storage,
-          trashId,
-          now: depsRef.current.now(),
-        });
-        if (!tx.ok) {
-          if (tx.nextTrash !== undefined) commitTrashIfChanged(tx.nextTrash);
-          return toFailedOperationResult(tx);
-        }
-        commitTrashIfChanged(tx.nextTrash);
-        return succeededOperation(tx.notice, false);
-      }),
-    [commitTrashIfChanged, requirePersistent],
-  );
-
-  const emptyTrash = useCallback(
-    (): MapLibraryOperationResult =>
-      requirePersistent(trashEmptyFailedNotice(), (current) => {
-        const tx = emptyTrashStorage(current.storage, current.trash.status);
-        if (tx.nextTrash !== undefined) commitTrashIfChanged(tx.nextTrash);
-        if (!tx.ok) {
-          return toFailedOperationResult(tx);
-        }
-        return succeededOperation(tx.notice, false);
-      }),
-    [commitTrashIfChanged, requirePersistent],
-  );
-
-  const protectAfterBranchMove = useCallback((
-    current: PersistentLibraryState,
-    sourceJson: string | null,
-    notice: OperationNotice,
-  ) => {
-    const entry = findMapEntry(current.index, current.index.currentMapId)!;
-    advanceSessionNumber();
-    commitLibrary({
-      mode: "protected",
-      entry,
-      session: createProtectedStorageSession(entry.id, sourceJson),
-      startupNotice: notice,
-    });
-  }, [advanceSessionNumber, commitLibrary]);
-
-  const moveBranchToMap = useCallback((
-    sourceSession: MapStorageSession,
-    targetId: string,
-    rootId: number,
-  ): MapLibraryOperationResult => {
-    const rejected = branchMoveRejectedNotice();
-    return requirePersistent(rejected, (before) => {
-      const flush = flushCurrentSession();
-      const prepared = prepareBranchMutation({
-        before,
-        current: libraryRef.current,
-        sourceSession,
-        flush,
-        notices: {
-          conflict: conflictBranchMoveRejectedNotice(),
-          failed: branchMoveFlushFailedNotice(),
-          rejected,
-        },
-        validateBeforeFlush: (state) => (
-          state.index.currentMapId === targetId || findMapEntry(state.index, targetId) === null
-            ? failedOperation(rejected)
-            : null
-        ),
-      });
-      if (!("stored" in prepared)) return prepared;
-      const { current, stored } = prepared;
-      const moved = transferStoredBranch(
-        current.storage,
-        stored.index,
-        sourceSession.mapId,
-        targetId,
-        rootId,
-        depsRef.current.now(),
-      );
-      if (!moved.ok) {
-        return resolveBranchStorageFailure(moved, (sourceJson, notice) => {
-          protectAfterBranchMove(current, sourceJson, notice);
-          return protectedModeFailure(notice);
-        });
-      }
-      const { libraryMeta, notice } = persistMapOpenedMeta(
-        current,
-        targetId,
-        depsRef.current.now().toISOString(),
-        branchMovedToMapNotice(),
-        "枝を移動しました",
-      );
-      commitNewSession(current, moved.index, libraryMeta);
-      return succeededOperation(notice, true);
-    });
-  }, [commitNewSession, flushCurrentSession, protectAfterBranchMove, requirePersistent]);
-
-  const extractBranchToNewMap = useCallback((
-    sourceSession: MapStorageSession,
-    rootId: number,
-  ): MapLibraryOperationResult => {
-    const rejected = branchExtractRejectedNotice();
-    return requirePersistent(rejected, (before) => {
-      const flush = flushCurrentSession();
-      const prepared = prepareBranchMutation({
-        before,
-        current: libraryRef.current,
-        sourceSession,
-        flush,
-        notices: {
-          conflict: conflictBranchExtractRejectedNotice(),
-          failed: branchExtractFlushFailedNotice(),
-          rejected,
-        },
-      });
-      if (!("stored" in prepared)) return prepared;
-      const { current, stored } = prepared;
-      const now = depsRef.current.now();
-      const nowIso = now.toISOString();
-      const newMapId = pickNewMapId(
-        current.storage,
-        stored.index,
-        depsRef.current.generateId,
-        (candidate) => hasStoredMapViewBookmarks(current.storage, { id: candidate, createdAt: nowIso }),
-      );
-      if (newMapId === null) {
-        return failedOperation(mapIdUnavailableNotice());
-      }
-      const extracted = extractStoredBranch(
-        current.storage,
-        stored.index,
-        sourceSession.mapId,
-        newMapId,
-        rootId,
-        now,
-      );
-      if (!extracted.ok) {
-        return resolveBranchStorageFailure(extracted, (sourceJson, notice) => {
-          protectAfterBranchMove(current, sourceJson, notice);
-          return protectedModeFailure(notice);
-        });
-      }
-      const { libraryMeta, notice } = persistMapOpenedMeta(
-        current,
-        newMapId,
-        nowIso,
-        branchExtractedToMapNotice(),
-        "枝を別マップに切り出しました",
-      );
-      commitNewSession(current, extracted.index, libraryMeta);
-      return succeededOperation(notice, true);
-    });
-  }, [commitNewSession, flushCurrentSession, protectAfterBranchMove, requirePersistent]);
-
-  const prepareBackup = useCallback((): MapDocumentResult<LibraryBackupPreview> => {
-    const current = libraryRef.current;
-    if (restoreLockRef.current || current?.mode !== "persistent") {
-      return { ok: false, error: BACKUP_RETRY };
-    }
-    const prepared = prepareLibraryBackup(
-      current.storage,
-      current.index,
-      current.session,
-      depsRef.current.now(),
-      // 画面の状態へは反映しない。反映すると revisionRef が進み、開いている復元のプレビューまで古い扱いになるため
-      resolveBackupLibraryMeta(current),
-    );
-    if (prepared.ok) backupPreviewsRef.current.set(prepared.value, revisionRef.current);
-    return prepared;
-  }, []);
-
-  const downloadBackup = useCallback((preview: LibraryBackupPreview): MapLibraryOperationResult => {
-    const current = libraryRef.current;
-    if (restoreLockRef.current || current?.mode !== "persistent" ||
-      backupPreviewsRef.current.get(preview) !== revisionRef.current ||
-      !isLibraryBackupPreviewCurrent(current.storage, current.index, current.session, preview)) {
-      return operationError(BACKUP_RETRY);
-    }
-    try {
-      downloadLibraryBackup(preview.json, preview.fileNameDate);
-      return succeededOperation({ kind: "status", message: "バックアップのダウンロードを開始しました。" }, false);
-    } catch {
-      return operationError("バックアップのダウンロードを開始できませんでした。再試行してください。");
-    }
-  }, []);
-
-  const previewRestore = useCallback(async (file: File): Promise<MapDocumentResult<LibraryRestorePreview>> => {
-    const current = libraryRef.current;
-    if (restoreLockRef.current || current?.mode !== "persistent") {
-      return { ok: false, error: RESTORE_RETRY };
-    }
-    const indexRaw = readMatchingIndexRaw(current.storage, current.index);
-    if (indexRaw === null) return { ok: false, error: RESTORE_RETRY };
-    const revision = revisionRef.current;
-    const read = await readLibraryBackupFile(file);
-    // File.text() 中に切替や A→B→A が起きても、開始時の結果を採用しない。
-    const latest = libraryRef.current;
-    if (restoreLockRef.current || latest?.mode !== "persistent" ||
-      latest.session !== current.session || revisionRef.current !== revision ||
-      readMatchingIndexRaw(latest.storage, latest.index) !== indexRaw) {
-      return { ok: false, error: RESTORE_RETRY };
-    }
-    if (!read.ok) return read;
-    const preview = { backup: read.value, indexRaw, session: current.session };
-    restorePreviewsRef.current.set(preview, revision);
-    return { ok: true, value: preview };
-  }, []);
-
-  const confirmRestore = useCallback((preview: LibraryRestorePreview): MapLibraryOperationResult => {
-    if (restoreLockRef.current) return operationError(RESTORE_RETRY);
-    restoreLockRef.current = true;
-    try {
-      const before = libraryRef.current;
-      if (before?.mode !== "persistent" || before.session !== preview.session ||
-        restorePreviewsRef.current.get(preview) !== revisionRef.current) {
-        return operationError(RESTORE_RETRY);
-      }
-      const restoreFlush = flushCurrentSession();
-      if (restoreFlush.status === "conflict") return failedOperation(conflictRestoreRejectedNotice());
-      if (restoreFlush.status === "failed") return operationError(RESTORE_FLUSH_FAILED);
-      const current = libraryRef.current;
-      if (current?.mode !== "persistent" || current.session !== preview.session ||
-        restorePreviewsRef.current.get(preview) !== revisionRef.current ||
-        readMatchingIndexRaw(current.storage, current.index) !== preview.indexRaw) return operationError(RESTORE_RETRY);
-
-      // unchanged は保存や初回復元の証拠ではない。実際の editor 登録を確認する。
-      const snapshot = current.session.readBackupSnapshot();
-      if (!isEligibleMapBackupSnapshot(snapshot) ||
-        !parseMapDocumentJson(snapshot.json).ok) {
-        return operationError("現在のマップの復元が完了していません。マップを開き直してから再試行してください。");
-      }
-      const planned = planLibraryRestore(
-        current.storage, current.index, preview.indexRaw, preview.backup, depsRef.current.generateId,
-      );
-      if (!planned.ok) return operationError(planned.error);
-      if (libraryRef.current !== current || revisionRef.current !== restorePreviewsRef.current.get(preview) ||
-        readMatchingIndexRaw(current.storage, current.index) !== preview.indexRaw) return operationError(RESTORE_RETRY);
-      // 書込の直前に取得する。失敗時の保護 session に raw JSON を渡す。
-      const latest = current.session.readBackupSnapshot();
-      if (!isEligibleMapBackupSnapshot(latest) ||
-        !parseMapDocumentJson(latest.json).ok) {
-        return operationError("現在のマップの復元が完了していません。マップを開き直してから再試行してください。");
-      }
-      const written = writeLibraryRestore(current.storage, planned.value);
-      if (written.status === "saved") {
-        const { libraryMeta, notice } = persistRestoredMeta(
-          current,
-          preview.backup,
-          planned.value.mapIdMapping,
-          depsRef.current.generateId,
-        );
-        commitLibrary({
-          ...current,
-          index: planned.value.indexAfter,
-          libraryMeta,
-        });
-        return succeededOperation(notice, false);
-      }
-      const notice: OperationNotice = { kind: "error", message: written.error };
-      if (written.status === "failed") return failedOperation(notice);
-      const entry = findMapEntry(current.index, current.index.currentMapId)!;
-      advanceSessionNumber();
-      commitLibrary({
-        mode: "protected", entry,
-        session: createProtectedStorageSession(entry.id, latest.json),
-        startupNotice: notice,
-      });
-      return protectedModeFailure(notice);
-    } catch {
-      return operationError("バックアップから復元できませんでした。確認して再試行してください。");
-    } finally {
-      restoreLockRef.current = false;
-    }
-  }, [advanceSessionNumber, commitLibrary, flushCurrentSession]);
+  const context: MapLibraryActionContext = {
+    depsRef, libraryRef, revisionRef, restoreLockRef,
+    advanceSessionNumber, commitLibrary, createPersistentSession,
+    commitNewSession, flushCurrentSession, requirePersistent,
+  };
+  const trashActions = useMapLibraryTrashActions(context);
+  const branchActions = useMapLibraryBranchActions(context);
+  const backupActions = useMapLibraryBackupActions(context);
 
   const saveCurrentAsNewMap = useCallback(
     (nameInput: string, snapshotJson: string): MapLibraryOperationResult =>
@@ -1053,18 +575,9 @@ export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
     createMap,
     switchMap,
     renameMap,
-    deleteMap,
-    permanentlyDeleteMap,
-    refreshTrash,
-    restoreFromTrash,
-    permanentlyDeleteFromTrash,
-    emptyTrash,
-    moveBranchToMap,
-    extractBranchToNewMap,
-    prepareBackup,
-    downloadBackup,
-    previewRestore,
-    confirmRestore,
+    ...trashActions,
+    ...branchActions,
+    ...backupActions,
     saveCurrentAsNewMap,
     createMapFromTemplate,
     toggleFavorite,
