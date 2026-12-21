@@ -128,7 +128,7 @@ import {
 } from "@/domain/collab/collabSessionUi";
 import { applyCollabOutlineExportBlock } from "@/domain/collab/applyCollabExportFormatBlock";
 import {
-  resolveCollabEntryBlocked,
+  resolveCollabEntryBlocks,
   resolveCollabInputBlocked,
 } from "@/domain/collab/collabGuards";
 import { resolveCollabAwarenessSelection } from "@/domain/collab/resolveCollabAwarenessSelection";
@@ -1139,13 +1139,22 @@ export function MapEditor({
     viewportFrameStore,
     joinToken: collabJoinToken,
   });
-  const collabSaveBlocked = resolveCollabEntryBlocked("save", collab.collabSession);
-  const collabProtectBlocked = resolveCollabEntryBlocked("protect", collab.collabSession);
-  const collabMapSwitchBlocked = resolveCollabEntryBlocked("mapSwitch", collab.collabSession);
-  const collabOutlineExportBlocked = resolveCollabEntryBlocked("outlineExport", collab.collabSession);
-  const collabJsonImportBlocked = resolveCollabEntryBlocked("jsonImport", collab.collabSession);
-  const collabAiAssistBlocked = resolveCollabEntryBlocked("aiAssist", collab.collabSession);
-  const collabBulkBlocked = resolveCollabEntryBlocked("bulkEdit", collab.collabSession);
+  const {
+    save: collabSaveBlocked,
+    protect: collabProtectBlocked,
+    mapSwitch: collabMapSwitchBlocked,
+    outlineExport: collabOutlineExportBlocked,
+    jsonImport: collabJsonImportBlocked,
+    aiAssist: collabAiAssistBlocked,
+    bulkEdit: collabBulkBlocked,
+    learn: collabLearnBlocked,
+    presentation: collabPresentationBlocked,
+    voice: collabVoiceBlocked,
+    comments: collabCommentsBlocked,
+    outlineImport: collabOutlineImportBlocked,
+    shareDialogOpen: collabShareDialogBlocked,
+    publish: collabPublishBlocked,
+  } = useMemo(() => resolveCollabEntryBlocks(collab.collabSession), [collab.collabSession]);
   // persistence がイベント／effect 時に読む導出値（layoutEffect で同期 → 同コミットの passive effect 前に反映）
   const collabLocalSaveEnabled = collabSaveBlocked === null;
   const collabConflictGuardEnabled = isCollabTabConflictGuardEnabled(collab.collabSession);
@@ -1177,12 +1186,6 @@ export function MapEditor({
     const target = viewMode === "map" ? canvasContainerRef.current : resolveOutlineInitialFocusTarget();
     target?.focus();
   }, [viewMode]);
-  const collabLearnBlocked = resolveCollabEntryBlocked("learn", collab.collabSession);
-  const collabPresentationBlocked = resolveCollabEntryBlocked("presentation", collab.collabSession);
-  const collabVoiceBlocked = resolveCollabEntryBlocked("voice", collab.collabSession);
-  const collabCommentsBlocked = resolveCollabEntryBlocked("comments", collab.collabSession);
-  const collabOutlineImportBlocked = resolveCollabEntryBlocked("outlineImport", collab.collabSession);
-  const collabShareDialogBlocked = resolveCollabEntryBlocked("shareDialogOpen", collab.collabSession);
 
   // AI 支援（Phase 32）。入口の可否は右パネルとコマンドパレットで同じ値を使う（L-057・L-061）。
   // blockers はフック内の useMemo を効かせるため、値が変わったときだけ作り直す。
@@ -2522,8 +2525,7 @@ export function MapEditor({
           busy={share.busy}
           onCreateShare={share.onCreateShare}
           onPublish={async () => {
-            const blocked = resolveCollabEntryBlocked("publish", collab.collabSession);
-            if (blocked !== null) {
+            if (collabPublishBlocked !== null) {
               return { ok: false as const, reason: "collab-active" };
             }
             return share.onPublish();
