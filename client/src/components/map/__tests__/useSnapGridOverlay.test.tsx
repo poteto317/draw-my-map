@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { useSnapGridOverlay } from "@/components/map/useSnapGridOverlay";
-import type { RenderedMapScene } from "@/components/map/pixi/renderMapScene";
-import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
+import type { RenderedMapScene } from "@/services/pixi/renderMapScene";
+import type { PixiRuntime } from "@/services/pixi/pixiTypes";
 
 class GridGraphics {
   parent: GridWorld | null = null;

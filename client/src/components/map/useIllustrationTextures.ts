@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createBrowserFrameScheduler } from "@/hooks/browserMapVisibilityEnvironment";
-import { loadIllustrationTexture } from "@/components/map/pixi/illustrationTextureLoader";
-import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
+import { loadIllustrationTexture } from "@/services/pixi/illustrationTextureLoader";
+import type { PixiRuntime } from "@/services/pixi/pixiTypes";
 import type { Node } from "@/types/node";
 import type { Texture } from "pixi.js";
 

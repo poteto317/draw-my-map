@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderHook } from "@testing-library/react";
 import { INITIAL_VIEWPORT, type Viewport } from "@/domain/map/mapViewport";
-import { createMapSceneRenderer } from "@/components/map/pixi/renderMapScene";
-import { collectVisibleMapKeys } from "@/components/map/pixi/mapVisibilityKeys";
-import type { RenderMapSceneOptions } from "@/components/map/pixi/renderMapScene";
-import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
+import { createMapSceneRenderer } from "@/services/pixi/renderMapScene";
+import { collectVisibleMapKeys } from "@/services/pixi/mapVisibilityKeys";
+import type { RenderMapSceneOptions } from "@/services/pixi/renderMapScene";
+import type { PixiRuntime } from "@/services/pixi/pixiTypes";
 import type { SiblingReorderIndicator } from "@/domain/map/siblingReorderDropSlot";
 import { setViewportCullingEnabled } from "@/domain/map/viewportCullingPolicy";
 import { useRenderedMapScene } from "@/components/map/useRenderedMapScene";
@@ -14,7 +14,7 @@ import { createTestNode } from "@/testing/createTestNode";
 import type { ResolutionFilterMode } from "@/types/nodeResolution";
 import type { Texture } from "pixi.js";
 
-jest.mock("@/components/map/pixi/renderMapScene", () => ({
+jest.mock("@/services/pixi/renderMapScene", () => ({
   createMapSceneRenderer: jest.fn(),
 }));
 

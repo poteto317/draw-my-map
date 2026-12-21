@@ -5,9 +5,9 @@ import {
   createBrowserFrameScheduler,
   subscribeReducedMotion,
 } from "@/hooks/browserMapVisibilityEnvironment";
-import { createMapVisibilityAnimator } from "@/components/map/pixi/mapVisibilityAnimator";
-import { collectVisibleMapKeys } from "@/components/map/pixi/mapVisibilityKeys";
-import type { RenderedMapScene } from "@/components/map/pixi/renderMapScene";
+import { createMapVisibilityAnimator } from "@/services/pixi/mapVisibilityAnimator";
+import { collectVisibleMapKeys } from "@/services/pixi/mapVisibilityKeys";
+import type { RenderedMapScene } from "@/services/pixi/renderMapScene";
 import type { Node } from "@/types/node";
 
 type UseMapVisibilityTransitionOptions = {

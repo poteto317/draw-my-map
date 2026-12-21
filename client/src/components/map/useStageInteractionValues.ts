@@ -5,7 +5,7 @@ import type { Viewport } from "@/domain/map/mapViewport";
 import type { MapHistoryGroupLease } from "@/domain/history/mapHistory";
 import type { SiblingReorderRequest } from "@/domain/nodes/nodeSiblingOrder";
 import type { Node } from "@/types/node";
-import type { LayoutSnapGesturePrefs } from "@/components/map/pixi/nodeMoveGesture";
+import type { LayoutSnapGesturePrefs } from "@/services/pixi/nodeMoveGesture";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
 
 type NodeRect = Pick<Node, "x" | "y" | "width" | "height">;

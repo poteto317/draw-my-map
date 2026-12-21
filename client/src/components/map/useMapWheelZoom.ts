@@ -5,8 +5,8 @@ import type { Point } from "@/domain/map/mapGeometry";
 import type { Viewport } from "@/domain/map/mapViewport";
 import { calculateWheelPanRequest } from "@/domain/map/wheelPan";
 import { calculateWheelZoomRequest } from "@/domain/map/wheelZoom";
-import type { LatestValue } from "@/components/map/pixi/pointerGesture";
-import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
+import type { LatestValue } from "@/services/pixi/pointerGesture";
+import type { PixiRuntime } from "@/services/pixi/pixiTypes";
 
 type Options = {
   runtime: PixiRuntime | null;

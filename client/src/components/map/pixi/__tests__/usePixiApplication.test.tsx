@@ -1,7 +1,7 @@
 import { deferred as createDeferred } from "@/testing/deferred";
 import { act, render } from "@testing-library/react";
 import { useEffect, useRef } from "react";
-import { preloadPixi } from "@/components/map/pixi/preloadPixi";
+import { preloadPixi } from "@/services/pixi/preloadPixi";
 import { usePixiApplication } from "@/components/map/pixi/usePixiApplication";
 
 type MockApplication = {
@@ -36,7 +36,7 @@ jest.mock("pixi.js", () => ({
   Texture: mockTexture,
 }));
 
-jest.mock("@/components/map/pixi/preloadPixi", () => ({
+jest.mock("@/services/pixi/preloadPixi", () => ({
   preloadPixi: jest.fn(() => import("pixi.js")),
 }));
 

@@ -1,13 +1,13 @@
 import { deferred as createDeferred } from "@/testing/deferred";
 import { act, renderHook } from "@testing-library/react";
-import { loadIllustrationTexture } from "@/components/map/pixi/illustrationTextureLoader";
-import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
+import { loadIllustrationTexture } from "@/services/pixi/illustrationTextureLoader";
+import type { PixiRuntime } from "@/services/pixi/pixiTypes";
 import { useIllustrationTextures } from "@/components/map/useIllustrationTextures";
 import { createTestNode } from "@/testing/createTestNode";
 import type { Node } from "@/types/node";
 import type { Texture } from "pixi.js";
 
-jest.mock("@/components/map/pixi/illustrationTextureLoader");
+jest.mock("@/services/pixi/illustrationTextureLoader");
 
 const mockedLoad = jest.mocked(loadIllustrationTexture);
 const IMAGE = "data:image/jpeg;base64,AAAA";

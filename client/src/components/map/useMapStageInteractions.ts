@@ -1,19 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Viewport } from "@/domain/map/mapViewport";
-import type { MarqueeRect, MarqueeSelectionMode } from "@/components/map/pixi/marqueeSelectGesture";
+import type { MarqueeRect, MarqueeSelectionMode } from "@/services/pixi/marqueeSelectGesture";
 import {
   createStageInteractions,
   type TouchLongPressContextRequest,
-} from "@/components/map/pixi/stageInteractions";
-import type { LatestValue } from "@/components/map/pixi/pointerGesture";
-import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
+} from "@/services/pixi/stageInteractions";
+import type { LatestValue } from "@/services/pixi/pointerGesture";
+import type { PixiRuntime } from "@/services/pixi/pixiTypes";
 import type { SiblingReorderPreview } from "@/domain/map/siblingReorderDropSlot";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import { useStageInteractionValues } from "@/components/map/useStageInteractionValues";
 import type { MapHistoryGroupLease } from "@/domain/history/mapHistory";
 import type { SiblingReorderRequest } from "@/domain/nodes/nodeSiblingOrder";
 import type { Node } from "@/types/node";
-import type { LayoutSnapGesturePrefs } from "@/components/map/pixi/nodeMoveGesture";
+import type { LayoutSnapGesturePrefs } from "@/services/pixi/nodeMoveGesture";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
 
 type NodeRect = Pick<Node, "x" | "y" | "width" | "height">;

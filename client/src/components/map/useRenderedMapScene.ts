@@ -9,13 +9,13 @@ import {
   createMapSceneRenderer,
   type RenderedMapScene,
   type RenderMapSceneOptions,
-} from "@/components/map/pixi/renderMapScene";
-import type { MarqueeRect } from "@/components/map/pixi/marqueeSelectGesture";
-import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
+} from "@/services/pixi/renderMapScene";
+import type { MarqueeRect } from "@/services/pixi/marqueeSelectGesture";
+import type { PixiRuntime } from "@/services/pixi/pixiTypes";
 import { useMapPresenceRenderOptions } from "@/components/map/useMapPresenceRenderOptions";
 import { sameId, useNodeProjection } from "@/hooks/useNodeProjection";
 import type { Node } from "@/types/node";
-import { nodeVisibilityKey } from "@/components/map/pixi/mapVisibilityKeys";
+import { nodeVisibilityKey } from "@/services/pixi/mapVisibilityKeys";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import { useViewportCulledRenderNodes } from "@/hooks/useViewportCulledRenderNodes";
 import type { PresenceVisibilityInput } from "@/domain/nodes/mapPresenceVisibility";

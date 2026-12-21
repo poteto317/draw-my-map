@@ -12,7 +12,7 @@ import type { NodeKind } from "@/types/nodeKind";
 // コピー＆ペーストのクリップボードの形式も mapDocumentNode.ts を使う）、履歴・競合比較（domain/nodes/nodeEquality.ts の
 // 比較表と domain/nodes/__tests__/nodeEquality.test.ts の changed・空値の見本）、親の挿入（domain/nodes/nodePlacement.ts の
 // createParentNode）、検索（domain/search/nodeLabelSearch.ts）、
-// キャンバスの描画（components/map/pixi/renderMapNodes.ts）、アウトライン書き出し・画像書き出し。
+// キャンバスの描画（services/pixi/renderMapNodes.ts）、アウトライン書き出し・画像書き出し。
 // layoutPinned は locked と同型（true のみキー）。branchLayouts はノード属性ではなく文書級
 export type Node = {
   id: number;
@@ -39,7 +39,7 @@ export type Node = {
   // 読み取り専用の配列で、書き換えずに作り直す。無いノードでは、項目ごと持たない（空配列も持たない）。
   // 更新は domain/nodes/nodeTag.ts の addNodeTag・removeNodeTag。分割では元のノードにだけ残し、統合では選択中のタグを
   // 配列順に同じタグとみなすものを除いて連結し、複製・貼り付け・別マップへの移動では写し、親の挿入では新しい親に持たせない。
-  // 今は検索（domain/search/nodeLabelSearch.ts）・キャンバスの描画（components/map/pixi/renderMapNodes.ts）・アウトライン書き出し・画像書き出しに
+  // 今は検索（domain/search/nodeLabelSearch.ts）・キャンバスの描画（services/pixi/renderMapNodes.ts）・アウトライン書き出し・画像書き出しに
   // 使っていない。使うときは、それらと nodeTagKey の規則をそろえる（NFKC と小文字化はノード検索の normalizeNodeSearchText と同じ。nodeTagKey はさらに、NFKC の前に U+200D・U+FE0E・U+FE0F を除き、NFKC の後に空白をまとめて trim し、小文字化の後にもう一度 NFKC をかける）
   tags?: readonly string[];
   // 出典（タイトル必須・ページ任意・URL 任意。domain/nodes/nodeSource.ts の normalizeNodeSource で正規化。
@@ -48,7 +48,7 @@ export type Node = {
   // 更新は domain/nodes/nodeSource.ts の addNodeSource・removeNodeSource（削除は index）。分割では元のノードにだけ残し、統合では選択中の出典を
   // 配列順に同じ出典とみなすものを除いて連結し、複製・貼り付け・別マップへの移動では写し、親の挿入では新しい親に持たせない。
   // 履歴・競合の同値判定（domain/nodes/nodeEquality.ts）は要素がオブジェクトなので areNodeSourcesEqual で比べる（links・tags の要素ごと === とは別）。
-  // 今は検索（domain/search/nodeLabelSearch.ts）・キャンバスの描画（components/map/pixi/renderMapNodes.ts）・アウトライン書き出し・画像書き出しに
+  // 今は検索（domain/search/nodeLabelSearch.ts）・キャンバスの描画（services/pixi/renderMapNodes.ts）・アウトライン書き出し・画像書き出しに
   // 使っていない。使うときは、それらと nodeSourceKey の規則をそろえる
   sources?: readonly NodeSource[];
   // マップ間リンク（targetMapId 必須・targetNodeId 任意。domain/nodes/nodeMapLink.ts の normalizeNodeMapLink で正規化。

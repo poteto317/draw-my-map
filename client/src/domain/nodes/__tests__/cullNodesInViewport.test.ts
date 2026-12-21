@@ -1,4 +1,4 @@
-import { collectVisibleMapKeys } from "@/components/map/pixi/mapVisibilityKeys";
+import { collectVisibleMapKeys } from "@/services/pixi/mapVisibilityKeys";
 import {
   cullNodesInViewport,
   mergeCulledNodesWithRequired,

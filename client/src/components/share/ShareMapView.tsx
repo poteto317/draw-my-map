@@ -5,7 +5,7 @@ import {
   fitViewportToNodes,
   type ScreenSize,
 } from "@/domain/map/mapViewport";
-import { EMPTY_COMMENT_NODE_COUNTS } from "@/components/map/pixi/renderMapNodes";
+import { EMPTY_COMMENT_NODE_COUNTS } from "@/services/pixi/renderMapNodes";
 import { usePixiApplication } from "@/components/map/pixi/usePixiApplication";
 import { useMapViewport } from "@/components/map/useMapViewport";
 import { useMapWheelZoom } from "@/components/map/useMapWheelZoom";
