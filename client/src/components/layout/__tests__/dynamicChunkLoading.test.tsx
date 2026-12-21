@@ -61,7 +61,7 @@ describe("dynamicChunkLoading", () => {
     expect(fs.existsSync(path.join(clientRoot, "src/components/map/testing/mockNextDynamicSync.ts"))).toBe(false);
     for (const file of [
       "src/components/layout/__tests__/NodeNoteSection.test.tsx",
-      "src/components/map/__tests__/MapEditor.test.tsx",
+      "src/components/map/testing/mapEditorSetup.tsx",
       "src/components/map/__tests__/MapEditorAiAssist.test.tsx",
       "src/components/map/__tests__/MapEditorCommandPalette.test.tsx",
       "src/components/map/__tests__/MapEditorComments.test.tsx",
