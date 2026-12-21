@@ -5,6 +5,8 @@ export const COLLAB_MESSAGES = {
   start: "共同編集を開始",
   leave: "退出",
   end: "終了",
+  endResultUnknown: "通信エラーのため、共同編集の終了結果を確認できません。",
+  leaveResultUnknown: "通信エラーのため、共同編集の退出結果を確認できません。",
   retry: "再試行",
   rejoin: "再参加",
   loginRequired: "共同編集に参加するには Google でログインしてください。",

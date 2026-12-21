@@ -507,7 +507,12 @@ export function createCollabSessionRuntime(options: RuntimeOptions) {
     }
     if (!alive || generation !== attachGeneration) return { ok: false, reason: "busy" };
     if (!result.ok) {
-      publishFailure(result.reason, ending ? result.omittedNodeCount : undefined);
+      if (result.reason === "network-error") {
+        const message = ending ? COLLAB_MESSAGES.endResultUnknown : COLLAB_MESSAGES.leaveResultUnknown;
+        setNoticeState((prev) => publishShareError(prev, message));
+      } else {
+        publishFailure(result.reason, ending ? result.omittedNodeCount : undefined);
+      }
       return result;
     }
     if (!ending) {
