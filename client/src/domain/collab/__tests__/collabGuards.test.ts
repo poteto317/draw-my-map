@@ -1,5 +1,6 @@
 import {
   resolveCollabEntryBlocked,
+  resolveCollabEntryBlocks,
   resolveCollabInputBlocked,
   resolveCollabStartBlocked,
 } from "@/domain/collab/collabGuards";
@@ -15,6 +16,39 @@ const reconnecting: CollabSessionUi = {
   since: 1,
 };
 const error: CollabSessionUi = { status: "error", error: "x" };
+
+describe("resolveCollabEntryBlocks", () => {
+  const {
+    blockedByCollab: busy,
+    blockedWhileConnecting: pending,
+    blockedWhileReconnecting: retry,
+  } = COLLAB_MESSAGES;
+
+  it.each([
+    [idle, null, null, null, null],
+    [connecting, pending, null, busy, pending],
+    [active, busy, null, busy, null],
+    [reconnecting, retry, retry, busy, retry],
+    [error, busy, null, null, null],
+  ] as const)("%j の各入口の拒否理由を返す", (session, common, shareDialogOpen, publish, outlineExport) => {
+    expect(resolveCollabEntryBlocks(session)).toStrictEqual({
+      save: common,
+      learn: common,
+      presentation: common,
+      voice: common,
+      comments: common,
+      protect: common,
+      mapSwitch: common,
+      outlineImport: common,
+      jsonImport: common,
+      aiAssist: common,
+      bulkEdit: common,
+      shareDialogOpen,
+      publish,
+      outlineExport,
+    });
+  });
+});
 
 describe("resolveCollabEntryBlocked（inventory active 中の拒否）", () => {
   it.each([
