@@ -1,20 +1,9 @@
-import { checkMutationRequest } from "@/server/checkMutationRequest";
-import {
-  createShareApiDepsFromEnv,
-  notConfiguredResponse,
-} from "@/server/share/createShareApiDeps";
 import { handleReopenCommentThread } from "@/server/share/handleShareCommentsApi";
+import { shareMutationWithParams } from "@/server/share/shareRoutes";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(
-  incoming: Request,
-  context: { params: Promise<{ id: string; threadId: string }> },
-): Promise<Response> {
-  const request = await checkMutationRequest(incoming);
-  if (request instanceof Response) return request;
-  const deps = createShareApiDepsFromEnv(process.env, request);
-  if (!deps) return notConfiguredResponse();
-  const { id, threadId } = await context.params;
-  return handleReopenCommentThread(request, { kind: "owner", sharedMapId: id }, threadId, deps);
-}
+export const POST = shareMutationWithParams<{ id: string; threadId: string }>(
+  (request, deps, { id, threadId }) =>
+    handleReopenCommentThread(request, { kind: "owner", sharedMapId: id }, threadId, deps),
+);

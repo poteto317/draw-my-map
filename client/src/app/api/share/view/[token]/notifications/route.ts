@@ -1,17 +1,9 @@
-import {
-  createShareApiDepsFromEnv,
-  notConfiguredResponse,
-} from "@/server/share/createShareApiDeps";
 import { handleListShareNotifications } from "@/server/share/handleShareNotificationsApi";
+import { shareReadWithParams } from "@/server/share/shareRoutes";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(
-  request: Request,
-  context: { params: Promise<{ token: string }> },
-): Promise<Response> {
-  const deps = createShareApiDepsFromEnv(process.env, request);
-  if (!deps) return notConfiguredResponse();
-  const { token } = await context.params;
-  return handleListShareNotifications(request, { kind: "token", token }, deps);
-}
+export const GET = shareReadWithParams<{ token: string }>(
+  (request, deps, { token }) =>
+    handleListShareNotifications(request, { kind: "token", token }, deps),
+);

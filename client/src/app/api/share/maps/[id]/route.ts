@@ -1,20 +1,9 @@
-import { checkMutationRequest } from "@/server/checkMutationRequest";
-import {
-  createShareApiDepsFromEnv,
-  notConfiguredResponse,
-} from "@/server/share/createShareApiDeps";
 import { handleDeleteShareMap } from "@/server/share/handleShareApi";
+import { shareMutationWithParams } from "@/server/share/shareRoutes";
 
 export const dynamic = "force-dynamic";
 
-export async function DELETE(
-  incoming: Request,
-  context: { params: Promise<{ id: string }> },
-): Promise<Response> {
-  const request = await checkMutationRequest(incoming);
-  if (request instanceof Response) return request;
-  const deps = createShareApiDepsFromEnv(process.env, request);
-  if (!deps) return notConfiguredResponse();
-  const { id } = await context.params;
-  return handleDeleteShareMap(request, id, deps);
-}
+export const DELETE = shareMutationWithParams<{ id: string }>(
+  (request, deps, { id }) =>
+    handleDeleteShareMap(request, id, deps),
+);
