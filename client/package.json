@@ -17,7 +17,8 @@
     "typecheck": "tsc --noEmit",
     "tailwind:scan": "tailwindcss --input ./src/app/globals.css",
     "test": "jest --passWithNoTests",
-    "verify": "npm run tailwind:scan && npm run lint && npm run typecheck && npm test -- --runInBand && npm run build"
+    "verify": "npm run tailwind:scan && npm run lint && npm run test:layers && npm run typecheck && npm test -- --runInBand && npm run build",
+    "test:layers": "node --test lint/check-layers.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",
