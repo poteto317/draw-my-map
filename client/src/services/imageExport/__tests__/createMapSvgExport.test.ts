@@ -4,6 +4,13 @@ import { createTestNode } from "@/testing/createTestNode";
 describe("createMapSvgExport", () => {
   afterEach(() => jest.restoreAllMocks());
 
+  it("SVG単独の書き出しにはPNGの寸法制限を適用しない", () => {
+    const context = { measureText: () => ({ width: 42 }) };
+    jest.spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockImplementation((() => context) as unknown as HTMLCanvasElement["getContext"]);
+    expect(createMapSvgExport([createTestNode({ width: 16321 })])?.width).toBe(16385);
+  });
+
   it("空ノードでは文字測定を作成せずnullを返す", () => {
     const createElement = jest.spyOn(document, "createElement");
 
