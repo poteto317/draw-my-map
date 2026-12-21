@@ -7,13 +7,6 @@ import { NODE_NOTE_MAX_LENGTH, NODE_NOTE_MERGE_JOINER, normalizeNodeNote, withNo
 import type { Node } from "@/types/node";
 import type { NodeImportance } from "@/types/nodeImportance";
 
-export type AiStructureProposalKind =
-  | "add-child"
-  | "add-sibling"
-  | "reparent"
-  | "reorder-siblings"
-  | "merge-pair";
-
 // AI の提案 1 件。baseline は提案を作った時点の値で、採用の時点の値と ID と値の組で照合する（L-036）
 export type AiProposal =
   | {

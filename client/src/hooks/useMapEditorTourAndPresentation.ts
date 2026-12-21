@@ -15,8 +15,6 @@ import { usePresentationPlaybackKeyboard } from "@/hooks/usePresentationPlayback
 import type { MapTour } from "@/types/mapTour";
 import type { MapViewSnapshot } from "@/types/mapViewSnapshot";
 
-export type MapEditorConflictState = ConflictState;
-
 export type UseMapEditorTourAndPresentationOptions = {
   tour: MapTour | undefined;
   storageMode: "persistent" | "protected";

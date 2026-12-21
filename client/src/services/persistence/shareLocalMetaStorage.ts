@@ -1,5 +1,4 @@
 import {
-  createEmptyShareLocalMetaStore,
   decodeShareLocalMetaStore,
   encodeShareLocalMetaStore,
   readShareLocalMetaForMap,
@@ -140,11 +139,4 @@ export function clearShareLocalMetaForMap(
     }
   }
   return writeShareLocalMetaStore(storage, next);
-}
-
-/** テスト用: 空ストアを明示書込 */
-export function resetShareLocalMetaStore(
-  storage: MapLibraryStorage,
-): ShareLocalMetaWriteResult {
-  return writeShareLocalMetaStore(storage, createEmptyShareLocalMetaStore());
 }
