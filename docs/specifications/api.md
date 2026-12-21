@@ -1448,7 +1448,7 @@ export function createShareCommentsApiClient(fetchImpl?: typeof fetch): ShareCom
 ```
 
 - 成否は既存の `parseShareResult` で読み、`fetch` の例外は `network-error`、Result の形でない本文は `invalid-response`。経路パラメータは `encodeURIComponent` する。
-- 一覧と書込みの状態は共通 hook `hooks/useShareCommentsController.ts`（`generationKey`・`scope`）が持ち、所有者は `hooks/useMapEditorComments.ts`（世代キー: `mapId`・`sharedMapId`・`userId`）、閲覧シェルは `app/share/[token]/useShareViewerComments.ts`（世代キー: `token`・投稿者の `userId`）から使う。世代番号と要求番号で古い一覧の応答を捨て、書込み成功時は応答のスレッドだけを差し替える（`shareCommentListMutations.ts`）。成功値の形（一覧は `threads` が配列で `viewer` があるか、スレッドの書込みは `id`・`nodeId`・`status`・`comments` があるか、削除は `commentId`・`threadDeleted` があるか）が違えば失敗（`invalid-response`）として扱う。
+- 一覧と書込みの状態は共通 hook `hooks/useShareCommentsController.ts`（`generationKey`・`scope`）が持ち、所有者は `hooks/useMapEditorComments.ts`（世代キー: `mapId`・`sharedMapId`・`userId`）、閲覧シェルは `hooks/useShareViewerComments.ts`（世代キー: `token`・投稿者の `userId`）から使う。世代番号と要求番号で古い一覧の応答を捨て、書込み成功時は応答のスレッドだけを差し替える（`shareCommentListMutations.ts`）。成功値の形（一覧は `threads` が配列で `viewer` があるか、スレッドの書込みは `id`・`nodeId`・`status`・`comments` があるか、削除は `commentId`・`threadDeleted` があるか）が違えば失敗（`invalid-response`）として扱う。
 - 一覧の節分け（未解決 / 解決済み / 削除されたノード）は `components/share/shareCommentThreadSections.ts` の `toShareCommentThreadSections`・`toShareCommentThreadSectionsForNode`、新規スレッドの下書きは `components/share/useNodeKeyedDrafts.ts` を閲覧パネルと所有者のダイアログで共用する。
 
 ### 22.8 関連ソース

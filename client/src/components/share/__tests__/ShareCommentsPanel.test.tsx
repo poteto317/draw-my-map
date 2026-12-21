@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useMemo, useState } from "react";
 
-import { useShareViewerComments } from "@/app/share/[token]/useShareViewerComments";
+import { useShareViewerComments } from "@/hooks/useShareViewerComments";
 import { ShareCommentsPanel } from "@/components/share/ShareCommentsPanel";
 import { classifyShareCommentThreads } from "@/domain/share/classifyShareCommentThreads";
 import type {

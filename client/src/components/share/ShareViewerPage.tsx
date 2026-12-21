@@ -2,7 +2,7 @@
 
 import { signIn } from "next-auth/react";
 import { useEffect, useMemo, useState } from "react";
-import { useShareViewerComments } from "@/app/share/[token]/useShareViewerComments";
+import { useShareViewerComments } from "@/hooks/useShareViewerComments";
 import { ShareCommentsPanel } from "@/components/share/ShareCommentsPanel";
 import { ShareViewer } from "@/components/share/ShareViewer";
 import type { ShareCommentTarget } from "@/components/share/shareCommentTarget";

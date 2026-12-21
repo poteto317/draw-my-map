@@ -143,6 +143,7 @@ describe("ShareViewer", () => {
     const sources = [
       ...listTsFiles(SHARE_SRC_ROOT),
       ...listTsFiles(PAGE_SRC),
+      path.resolve(__dirname, "../../../hooks/useShareViewerComments.ts"),
     ];
     expect(sources.length).toBeGreaterThan(0);
     for (const file of sources) {

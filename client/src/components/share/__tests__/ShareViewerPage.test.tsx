@@ -9,7 +9,7 @@ jest.mock("next-auth/react", () => ({
   signIn: (...args: unknown[]) => signInMock(...args),
 }));
 
-import { ShareViewerPage } from "@/app/share/[token]/ShareViewerPage";
+import { ShareViewerPage } from "@/components/share/ShareViewerPage";
 import { mockNodePointerHandlers, pointer } from "@/components/map/testing/mapStageTestRuntime";
 import type { ShareCommentThreadView } from "@/domain/share/shareComment";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";

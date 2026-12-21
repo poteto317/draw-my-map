@@ -1,6 +1,6 @@
 import { deferred } from "@/testing/deferred";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { useShareViewerComments } from "@/app/share/[token]/useShareViewerComments";
+import { useShareViewerComments } from "@/hooks/useShareViewerComments";
 import type {
   ShareCommentDeleteValue,
   ShareCommentListValue,

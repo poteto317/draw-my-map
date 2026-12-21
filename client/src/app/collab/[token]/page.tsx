@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CollabEditorPage } from "@/app/collab/[token]/CollabEditorPage";
+import { CollabEditorPage } from "@/components/collab/CollabEditorPage";
 
 type PageProps = {
   params: Promise<{ token: string }>;

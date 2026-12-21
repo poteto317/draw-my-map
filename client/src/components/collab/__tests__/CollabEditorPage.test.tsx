@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import { CollabEditorPage } from "@/app/collab/[token]/CollabEditorPage";
-import type { CollabJoinShellProps } from "@/app/collab/[token]/CollabJoinShell";
+import { CollabEditorPage } from "@/components/collab/CollabEditorPage";
+import type { CollabJoinShellProps } from "@/components/collab/CollabJoinShell";
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
 
 const mockUseShareSession = jest.fn();
