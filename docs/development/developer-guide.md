@@ -137,7 +137,7 @@ config・types は全レイヤーから参照する
 - `src/components/map/pixi/testing/pixiTestHarness.ts`: 描画関数の単体テスト用の偽の Pixi。
 - `src/components/map/testing/mapStageTestRuntime.tsx`: `MapStage` の結合テスト用のランタイム（`createMockPixiModule`・`renderReady`・`pointer` など）。
 
-各補助の詳細は [overview.md の 5.2 節](../architecture/overview.md#52-テストハーネスと共通フィクスチャの階層設計) にあります。
+各補助の詳細は [testing.md の 5.2 節](../architecture/testing.md#52-テストハーネスと共通フィクスチャの階層設計) にあります。
 
 ### 3.4 失敗経路のテスト
 

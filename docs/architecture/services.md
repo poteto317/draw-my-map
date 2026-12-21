@@ -1,0 +1,46 @@
+# 4. Application Services Layer (`src/services/`)
+
+[設計概要と依存関係に戻る](overview.md)
+
+- **責務**: ブラウザ API、DOM、ストレージ、ネットワーク通信等の副作用の抽象化および外部入出力。UI や特定の React フックには依存しない。
+- **構成サブパッケージ**:
+  - **Pixi.js 描画・ジェスチャーエンジン (`src/services/pixi/`)**:
+    - シーン描画: `renderMapScene.ts`, `renderMapNodes.ts`（URL を持つノードの右上の角に「リンクあり」の印（`createNodeLinkMarker`。半径 6 の青い円、白い縁、表示専用）を描く）, `renderMapEdges.ts`（親子線）, `renderMapRelations.ts`（Phase 28・関連線。両端可視時のみ・kind 色・有向矢印）, `renderMapGroups.ts`（Phase 28・グループ枠。メンバー AABB＋余白 12px・背面）, `renderSiblingReorderIndicator.ts`（並べ替えのドラッグの挿入位置の線）, `retainedLayer.ts`（専用レイヤー内の表示物をキー単位で保持・更新する共通部品。`createRetainedMapNodes` / `createRetainedMapEdges` が使う）, `applyViewportTransform.ts`, `illustrationTextureLoader.ts`, `pixiTypes.ts`。ヒット優先: ノード > 関連線 > グループ枠。
+    - 可視性トランジションの実装は [Pixi.js 描画モジュール](../../client/src/services/pixi/) を参照。
+    - ポインタ・タッチジェスチャー: `stageInteractions.ts`, `pointerGesture.ts`, `pointerGestureSession.ts`, `pointerSample.ts`, `dragActivation.ts`, `canvasPanGesture.ts`, `nodeMoveGesture.ts`, `nodeConnectionGesture.ts`, `siblingReorderGesture.ts`（自動配置の並べ替えのドラッグ `createSiblingReorderGesture`）, `touchGestureCoordinator.ts`, `pinchZoomGesture.ts`, `pinchViewport.ts`。
+    - 複数選択のジェスチャー: `marqueeSelectGesture.ts`（`Alt` + 空き背景のドラッグの矩形選択。`createMarqueeSelectGesture`）, `renderMarquee.ts`（矩形の描画）, `shiftNodePendingGesture.ts`（`Shift` + ノードの範囲選択）, `toggleNodePendingGesture.ts`（`Cmd`/`Ctrl` + ノードの選択トグル）, `wrapBackgroundGesture.ts`（背景のジェスチャーが未 activated のまま終端したら選択を解除する）。
+  - `services/persistence/`:
+    - `mapLibraryStorage.ts`: `localStorage` を直接読み書きするモジュール（枝の移動のジャーナルの書き込みと復旧は `branchMoveTransaction.ts` が、追加復元のジャーナル書き込みと復旧は `libraryRestoreTransaction.ts` が、移動の前の補正待ちのインデックスの読み取りは `mapBranchTransfer.ts` の `readBranchMoveIndex` が、注入された storage を直接呼ぶ）。キー（`MAP_INDEX_STORAGE_KEY` = `draw-my-map.maps.v1`、`MAP_BODY_KEY_PREFIX`、`MAP_INDEX_BACKUP_STORAGE_KEY`）と、本体のキーを作る唯一の関数 `mapBodyKey(id)`。起動時の読み取り（`readMapLibrarySnapshot`）、インデックス・本体・退避キーの読み書き、本体の削除、旧キーの削除（`removeLegacyMap`）、移行の書き込みと失敗時の本体の戻し、本体かインデックスが容量不足のときの旧キーを消したやり直しと旧キーの書き戻し（`writeMigratedMap`）。例外を外へ投げず、`StorageWriteResult` などの結果型で返す。
+    - `storageEventHub.ts`: `window.addEventListener("storage", listener)` の登録と解除を抽象化し、ブラウザ環境外での安全な no-op 提供およびテストでの安全な差し替えを可能にするサービス。
+    - `mapLibraryStartupRunner.ts`: `runMapLibraryStartup(storage, deps)`。最初に中断した枝の移動の復旧（`recoverBranchMove`）および追加復元の復旧（`recoverLibraryRestore`）を行い、復旧できないときは保護モードで起動する。その後 `planMapLibraryStartup` の計画を、書き込みが成功したときだけ次へ進む順で実行し、`persistent`（インデックスと通知）か `protected`（メモリ上の id・初期内容・通知）の結果を返す。
+    - `branchMoveJournal.ts`: 枝の移動のジャーナルの型・キー・符号化と厳密な解析（`BRANCH_MOVE_JOURNAL_KEY`、`decodeBranchMoveJournal`）。
+    - `branchMoveTransaction.ts`: 複数キーの書き込みと失敗時の原本の復元（`writeBranchMove`）、起動時の復旧（`recoverBranchMove`）。
+    - `mapBranchTransfer.ts`: 保存済みのインデックスと本体から別マップへの移動を計算して書く（`readBranchMoveIndex`、`transferStoredBranch`）。
+    - `mapDeleteTransaction.ts`: マップの削除のトランザクション。ゴミ箱への移動（`moveMapToTrash`）と、現在のインデックスからの完全削除（`permanentlyDeleteActiveMapIndex`）を、複数キーの書き込みと失敗時の取り消しで行う。
+    - `mapTrashStorage.ts`: ゴミ箱のインデックス（`MAP_TRASH_INDEX_KEY`）と本体（`mapTrashBodyKey`）の `localStorage` の読み書き（`readMapTrashState`、`writeMapTrashIndex`、`readTrashBody` など）、期限切れの整理（`purgeExpiredTrash`）、壊れたゴミ箱の初期化（`forceClearCorruptTrash`）。
+    - `mapTrashTransaction.ts`: ゴミ箱からの復元（`restoreMapFromTrash`）、1件の完全削除（`permanentlyDeleteTrashEntry`）、ゴミ箱を空にする操作（`emptyTrashStorage`）、状態の再読み込み（`refreshTrashState`）。複数キーの書き込みと失敗時の取り消しを行う。
+    - `libraryBackupExport.ts`: 全マップの一括バックアップ JSON の構築・エクスポート処理（`prepareLibraryBackup`、`libraryMetaStatus === "ready"` 時の任意 `folders` / `mapMeta` 同梱を含む）。
+    - `libraryBackupFile.ts`: バックアップファイルのダウンロード（`downloadLibraryBackup`）および `Blob.prototype.text()` を用いたファイル読み込み（`readLibraryBackupFile`）。
+    - `libraryRestoreJournal.ts`: 追加復元のジャーナルの型・キー・符号化と厳密な解析（`LIBRARY_RESTORE_JOURNAL_KEY`、`decodeLibraryRestoreJournal`）。
+    - `libraryRestoreTransaction.ts`: 追加復元における複数マップ書き込み・`mapIdMapping` 構築と `remapNodeMapLinks` による `mapLinks.targetMapId` 自動リマップ・失敗時のロールバック（`planLibraryRestore`, `writeLibraryRestore`）、起動時の中断復旧（`recoverLibraryRestore`）。
+    - `mapLibraryMetaStorage.ts`: マップライブラリメタデータ独立キー（`MAP_LIBRARY_META_STORAGE_KEY = "draw-my-map.library-meta.v1"`）の読み書きと破損時初期化（`readMapLibraryMeta`, `writeMapLibraryMeta`, `resetMapLibraryMeta`）。破損（`corrupt`）と読込不能（`read-error`）・容量不足（`quota`）を区別して返す。
+    - `mapLibraryCorpusReader.ts`: 現在マップ以外のアクティブマップを表示順で読み込み、`readMapBody`＋`parseMapDocumentJson` の結果から読込成功（`readableMaps`、本体未保存 `null` は空マップ扱い）と読込失敗・破損（`unreadableMaps`: `read-error` / `corrupt`）へ分類する `readOtherMapsCorpus`。
+    - `protectedStorageSession.ts`: 保護モードの `MapStorageSession`（`createProtectedStorageSession`）。`readBody` は渡された初期内容を返し、`writeBody` は常に `inactive`。
+    - `mapIdGenerator.ts`: マップ id の生成（`generateMapId`。`crypto.randomUUID()`、使えなければ時刻と乱数の 36 進数）。
+    - `mapStorage.ts`: 旧キー `draw-my-map.map.v1`（`MAP_STORAGE_KEY`）の読み取り（`readStoredMapJson`）、削除（`removeStoredMapJson`）、移行のやり直しが失敗したときの書き戻し（`restoreStoredMapJson`）だけを持つ。移行専用で、`mapLibraryStorage.ts` だけが呼ぶ。
+    - `mapJsonDownload.ts`: JSON スナップショット文字列から `Blob` と一時 Object URL を生成し、`<マップ名>-YYYYMMDD-HHmmss.json`（`createMapJsonFileName(mapName, now)`）としてダウンロードさせる処理。
+    - `mapJsonFileReader.ts`: **`await file.text()`（`Blob.prototype.text()` 非同期テキスト読み取り API）** を用いてローカル JSON ファイルの内容を読み取るアダプタ。
+  - `services/illustration/`:
+    - `illustrationClient.ts`: `POST /api/illustrations` への `fetch` 通信、HTTP ステータスコード別の `IllustrationRequestError`（エラー種別型 `IllustrationErrorKind`）分類、およびユーザー向けエラー文言変換（`describeIllustrationError`）。
+    - `illustrationThumbnail.ts`: オフスクリーン `<canvas>` と `HTMLImageElement` を用いた中央正方形クロップ、128×128px リサイズ、JPEG（品質 `0.85`）圧縮。
+    - `illustrationGeneration.ts`: API リクエスト（`requestIllustration`）とサムネイル生成（`createIllustrationThumbnail`）を連結する統合ファサード（`generateIllustrationThumbnail`）。
+    - `prepareIllustrationUpload.ts`: ローカル画像の添付（`File.size` → 読取 → JPEG SOF／PNG IHDR 等のデコード前ヘッダ寸法検査 → サムネイル → illustration 受理判定）。上書き確認は UI 側。
+  - `services/imageExport/`:
+    - `createMapSvgExport.ts`, `mapSvgArtifact.ts`, `mapImageDownload.ts`, `mapImageFileName.ts`: テキスト計測とバウンディングボックス算出に基づく SVG ドキュメント生成、SVG XML の `Blob` 変換（`createMapSvgBlob`）、ファイル名生成（`createMapImageFileName(extension, mapName, now?)`。`<マップ名>-YYYYMMDD-HHmmss.png` / `.svg`）、およびブラウザダウンロード発火（`downloadMapImage`）。
+    - `mapPngRasterizer.ts`, `loadMapSvgImage.ts`, `mapCanvasPngEncoder.ts`: `createMapPngEncoder` によるオフスクリーン Canvas 寸法の上限検証（`MAX_CANVAS_ATTRIBUTE_DIMENSION`）と 2倍スケール PNG エンコード、`withLoadedMapSvgImage` による SVG `Blob` Object URL の `HTMLImageElement` 読み込みと完了/失敗時の確実な `URL.revokeObjectURL` 解放。
+    - `mapTextMeasurement.ts`: Canvas 2D コンテキストを用いたテキスト幅計測（`createMapTextMeasurer`。2D コンテキストが取得できない場合は `throw new Error("Canvas 2D context is unavailable")` を送出）。
+  - `services/outlineExport/`:
+    - `outlineTextDownload.ts`: アウトラインテキスト（Markdown・インデント付きテキスト）の `Blob` / 一時 Object URL 生成とブラウザダウンロード処理（`downloadOutlineText`）。
+  - `services/exchange/`:
+    - `exchangeTextDownload.ts`: OPML・CSV・TSV テキストの `Blob` と `downloadExchangeText`（既存のマップ名・日時ファイル名規則を共有）。
+- **依存可能レイヤー**: Domain, Config, Types
