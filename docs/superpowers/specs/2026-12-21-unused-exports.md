@@ -1,0 +1,5 @@
+# #164 未使用定義を整理する
+文字列を含めてリポジトリ全体を git grep で検索し、本体で未参照の次の定義と不要になる専用の型・import のみを削除する。
+MapDocumentV1、MapEditorConflictState、isNodeEditable、withGroups、normalizeEditableTourCaption、RELATION_KIND_COLOR_CSS、AiStructureProposalKind、shareNotificationOperationFailureMessage、resetShareLocalMetaStore。
+V1 文書の読み込みと互換仕様は維持する。非推奨の domain/nodes/resolveLayoutSpacing.ts は再エクスポートだけなので削除し、既存の間隔・方向のテストは現役の nodeMapLayoutContext へつなぎ直す。旧 hooks/useMapStoragePersistence.ts は削除し、現役の useMapPersistence と保存・復元テストがカバーしていない検証は現役の経路に移す。現行仕様書の参照を修正し、過去の履歴は保持する。削除後もう一度参照を検索し、client で npm run verify を実行する。
+旧フックで現役の処理を検証するケースは既存テストとの重複だけを統合し、個別の検証条件は残す。その他の公開定義は個別に参照を確認するだけとし、削除や非公開化はしない。Knip 等の新しい検出ツールを導入しない。
