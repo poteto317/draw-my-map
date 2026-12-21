@@ -1,4 +1,4 @@
-import type { D1Client } from "@/server/share/d1Client";
+import type { D1Client } from "@/server/common/d1Client";
 import type { CollabParticipantRow } from "./collabTypes";
 
 type JoinTarget = {

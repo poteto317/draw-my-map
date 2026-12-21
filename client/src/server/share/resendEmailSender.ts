@@ -1,5 +1,5 @@
 import type { EmailSender } from "@/server/share/emailSender";
-import { RESEND_FETCH_TIMEOUT_MS } from "@/server/share/externalFetchTimeouts";
+import { RESEND_FETCH_TIMEOUT_MS } from "@/server/common/externalFetchTimeouts";
 
 export type { EmailSender, EmailSendResult } from "@/server/share/emailSender";
 

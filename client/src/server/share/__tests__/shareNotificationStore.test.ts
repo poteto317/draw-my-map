@@ -8,7 +8,7 @@ import {
   D1QueryError,
   type D1Client,
   type D1ExecResult,
-} from "@/server/share/d1Client";
+} from "@/server/common/d1Client";
 import {
   createCloudflareShareNotificationStore,
   SHARE_NOTIFICATION_MAX_PER_RECIPIENT_MAP,

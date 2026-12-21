@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
 import { createResendEmailSender } from "@/server/share/resendEmailSender";
-import { RESEND_FETCH_TIMEOUT_MS } from "@/server/share/externalFetchTimeouts";
+import { RESEND_FETCH_TIMEOUT_MS } from "@/server/common/externalFetchTimeouts";
 
 describe("createResendEmailSender", () => {
   it("2xx なら { ok: true } を返し Resend API に正しい body を送る", async () => {

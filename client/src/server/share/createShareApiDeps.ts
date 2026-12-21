@@ -20,12 +20,14 @@ import {
 } from "@/server/share/shareCommentService";
 import { createCloudflareShareCommentStore } from "@/server/share/shareCommentStore";
 import {
-  createShareClientsFromConfig,
   isShareEmailDeliveryEnabled,
   readShareEmailEnvConfig,
+} from "@/server/share/shareEmailConfig";
+import { resolveSharePublicOrigin } from "@/server/share/sharePublicOrigin";
+import {
+  createShareClientsFromConfig,
   readShareEnvConfig,
-  resolveSharePublicOrigin,
-} from "@/server/share/shareConfig";
+} from "@/server/common/shareConfig";
 import {
   createShareNotificationService,
   type ShareNotificationService,

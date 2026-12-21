@@ -1,4 +1,4 @@
-import { D1_FETCH_TIMEOUT_MS } from "@/server/share/externalFetchTimeouts";
+import { D1_FETCH_TIMEOUT_MS } from "@/server/common/externalFetchTimeouts";
 
 export type D1ClientConfig = {
   accountId: string;

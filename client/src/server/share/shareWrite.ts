@@ -1,5 +1,5 @@
 import { SHARE_LIMITS, SHARE_QUOTA_EXCEEDED } from "@/domain/share/shareLimits";
-import type { D1Client } from "@/server/share/d1Client";
+import type { D1Client } from "@/server/common/d1Client";
 import type { SharedMapRecord, ShareRevisionRecord, ShareLinkRecord } from "./shareStore";
 
 export type ShareWrite = { owner: string; mapId: string } & (
