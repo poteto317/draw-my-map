@@ -195,12 +195,7 @@ import { useLearnRevealKeyboard } from "@/hooks/useLearnRevealKeyboard";
 import { resolveOutlineParentCandidate } from "@/components/layout/outlineParentCandidate";
 import { NodeSearchBox } from "@/components/layout/NodeSearchBox";
 import { NodeDetailPanel } from "@/components/layout/NodeDetailPanel";
-import { executeCommandPaletteActive } from "@/components/map/commandPaletteExecution";
-import {
-  openCommandPaletteDialog,
-  runCommandPaletteImmediateCore,
-} from "@/components/map/commandPaletteCoreDispatch";
-import { isRestorableFocusTarget } from "@/components/map/isRestorableFocusTarget";
+import { useMapEditorCommandPalette } from "@/hooks/useMapEditorCommandPalette";
 import { resolveOutlineInitialFocusTarget } from "@/components/map/resolveOutlineInitialFocusTarget";
 import { MapStage, type MapStageViewportHandle } from "@/components/map/MapStage";
 import { PresenceLayer } from "@/components/map/PresenceLayer";
@@ -213,11 +208,7 @@ import {
 } from "@/components/map/mapViewport";
 import { createViewportFrameStore, useHasViewportFrame } from "@/components/map/viewportFrameStore";
 import { focusViewportOnWorldPoint } from "@/components/map/nodeViewportFocus";
-import { useCommandPaletteShortcut } from "@/components/map/useCommandPaletteShortcut";
 import { useCrossMapSearchShortcut } from "@/components/map/useCrossMapSearchShortcut";
-import { buildCommandAvailabilityContext } from "@/domain/commands/buildCommandAvailabilityContext";
-import { filterCommandCatalog } from "@/domain/commands/filterCommandCatalog";
-import type { CommandId } from "@/domain/commands/commandTypes";
 import { useIllustrationGeneration } from "@/hooks/useIllustrationGeneration";
 import { useMapHeaderLayoutControls } from "@/hooks/useMapHeaderLayoutControls";
 import { useUiPrefs } from "@/hooks/useUiPrefs";
@@ -1265,15 +1256,7 @@ export function MapEditor({
     applyAiStructureProposals,
     publishNotice: publishTreeEditNotice,
   });
-  const {
-    open: openAiAssist,
-    summaryEntry: aiSummaryEntry,
-    importanceEntry: aiImportanceEntry,
-    childEntry: aiChildEntry,
-    classifyEntry: aiClassifyEntry,
-    duplicatesEntry: aiDuplicatesEntry,
-    perspectivesEntry: aiPerspectivesEntry,
-  } = aiAssist;
+  const { open: openAiAssist } = aiAssist;
   const {
     summaryButtonRef: aiSummaryButtonRef,
     importanceButtonRef: aiImportanceButtonRef,
@@ -1306,8 +1289,6 @@ export function MapEditor({
   const exchangeXmindButtonRef = useRef<HTMLButtonElement>(null);
   const exchangeFreemindButtonRef = useRef<HTMLButtonElement>(null);
   const commandPalette = useCommandPalette({ mapId, documentRevision });
-  const commandPaletteButtonRef = useRef<HTMLButtonElement>(null);
-  const commandPaletteOpenerRef = useRef<HTMLElement | null>(null);
   const nodeSearchInputRef = useRef<HTMLInputElement>(null);
   const {
     notice: commandPaletteNotice,
@@ -1646,7 +1627,6 @@ export function MapEditor({
   });
   // パレット実行用コア（editorShortcutsEnabled ガードなし）
   const pendingViewModeFocusRef = useRef<EditorViewMode | null>(null);
-  const pendingMapSearchFocusRef = useRef(false);
   const applyViewModeCore = useCallback((nextMode: EditorViewMode) => {
     if (nextMode === viewModeRef.current) return;
     viewNavigation.clearCanvasFocus();
@@ -1693,23 +1673,34 @@ export function MapEditor({
     }
     resolveOutlineInitialFocusTarget()?.focus();
   }, [viewMode]);
-  // search.focus-in-map: パレット閉鎖前は根が inert のため、閉鎖後にフォーカスする
-  useLayoutEffect(() => {
-    if (!pendingMapSearchFocusRef.current) return;
-    if (commandPalette.screen !== "closed") return;
-    pendingMapSearchFocusRef.current = false;
-    nodeSearchInputRef.current?.focus();
-  }, [commandPalette.screen]);
-  const openPalette = commandPalette.open;
-  const openCommandPalette = useCallback(() => {
-    if (!editorShortcutsEnabled) return;
-    const active = document.activeElement;
-    commandPaletteOpenerRef.current = active instanceof HTMLElement ? active : null;
-    openPalette();
-  }, [editorShortcutsEnabled, openPalette]);
-  useCommandPaletteShortcut({
-    enabled: editorShortcutsEnabled,
-    onOpen: openCommandPalette,
+  const {
+    commandPaletteButtonRef, openCommandPalette, filteredPalette, handleExecutePaletteActive,
+  } = useMapEditorCommandPalette({
+    commandPalette, editorShortcutsEnabled, publishCommandPaletteNotice,
+    view: {
+      viewMode, applyViewMode, recordBeforeViewportChange,
+      viewportHandleRef, canvasContainerRef, nodeSearchInputRef,
+      fitNodes: displayState.fitNodes, selectedFitNodes, focusing: focusRootId !== null, setFocusRootId, hasBranch: selectedBranchIds !== null,
+      canExpandSelectedBranch, canCollapseSelectedBranch, branchCollapse,
+    },
+    edit: {
+      selectedNodeId, hasSelectedNode: selectedNode !== null, hasNodes: nodes.length > 0, nodeOpsBlockedByCanvasSelection,
+      isProtectedMode: storageMode === "protected", conflictState: persistence.conflictState, collabBulkBlocked,
+      effectiveCanUndo, effectiveCanRedo, effectiveUndo, effectiveRedo,
+      duplication, nodeOnlyDeletion, nodeParentInsertion, siblingReorder, nodeIndent,
+      outlineModel, outlineActions,
+    },
+    dialogs: {
+      labelReplace, branchMove, nodeSplit, nodeMerge, aiAssist,
+      crossMapDialogs, partsLibrary, setPartsDialogMode,
+    },
+    modes: {
+      learningActive, playingPresentation, listening,
+      learnStartBlockedReason, learnResetBlockedReason, learnGenerateBlockedReason,
+      canVoiceInputStart, canVoiceInputStop, voiceStartDisabledReason,
+      startVoiceFromPalette, stopVoiceFromPalette, startLearnFromPalette, endLearnFromPalette,
+      handleGenerateLearnReviewCards, handleOpenLearnReviewCards, learnMode,
+    },
   });
   useLearnRevealKeyboard({
     enabled: learningActive
@@ -1720,264 +1711,6 @@ export function MapEditor({
       if (selectedNodeId !== null) attemptRevealLearnNode(selectedNodeId);
     },
   });
-  const commandAvailabilityContext = useMemo(
-    () =>
-      buildCommandAvailabilityContext({
-        viewMode,
-        selectedNodeId,
-        focusing: focusRootId !== null,
-        isProtectedMode: storageMode === "protected",
-        hasConflict: persistence.conflictState === "conflict",
-        isExternallyDeleted: persistence.conflictState === "externallyDeleted",
-        canUndo: effectiveCanUndo,
-        canRedo: effectiveCanRedo,
-        canFitAll: displayState.fitNodes.length > 0,
-        // §10: 関連線／グループ選択中はノード対象のパレット項目を無効
-        canFitSelection: !nodeOpsBlockedByCanvasSelection && selectedFitNodes.length > 0,
-        canFocusBranch: !nodeOpsBlockedByCanvasSelection && selectedBranchIds !== null,
-        canExpandSubtree: !nodeOpsBlockedByCanvasSelection && canExpandSelectedBranch,
-        canCollapseSubtree: !nodeOpsBlockedByCanvasSelection && canCollapseSelectedBranch,
-        canDuplicate: !nodeOpsBlockedByCanvasSelection && selectedNode !== null,
-        // アウトライン時は allNodeIds 基準（マップの visibleNodeIds と不一致になりうる）
-        canDeleteNodeOnly:
-          !nodeOpsBlockedByCanvasSelection
-          && (viewMode === "outline" ? outlineActions.structureCanDelete : nodeOnlyDeletion.canDelete),
-        canInsertParent: !nodeOpsBlockedByCanvasSelection && nodeParentInsertion.canInsert,
-        canMoveSiblingUp:
-          !nodeOpsBlockedByCanvasSelection
-          && (viewMode === "outline" ? outlineActions.structureCanMoveUp : siblingReorder.canMoveUp),
-        canMoveSiblingDown:
-          !nodeOpsBlockedByCanvasSelection
-          && (viewMode === "outline" ? outlineActions.structureCanMoveDown : siblingReorder.canMoveDown),
-        canIndent:
-          !nodeOpsBlockedByCanvasSelection
-          && (viewMode === "outline" ? outlineActions.structureCanIndent : nodeIndent.canIndent),
-        canOutdent:
-          !nodeOpsBlockedByCanvasSelection
-          && (viewMode === "outline" ? outlineActions.structureCanOutdent : nodeIndent.canOutdent),
-        canOpenLabelReplace: !nodeOpsBlockedByCanvasSelection && nodes.length > 0,
-        canOpenBranchMove: !nodeOpsBlockedByCanvasSelection && selectedNode !== null,
-        canOpenNodeSplit: !nodeOpsBlockedByCanvasSelection && nodeSplit.canOpen,
-        nodeSplitDisabledReason: nodeSplit.disabledReason,
-        canOpenNodeMerge: !nodeOpsBlockedByCanvasSelection && nodeMerge.canOpen,
-        nodeMergeDisabledReason: nodeMerge.disabledReason,
-        canOpenAiBranchSummary: !nodeOpsBlockedByCanvasSelection && aiSummaryEntry.enabled,
-        aiBranchSummaryDisabledReason: aiSummaryEntry.enabled ? null : aiSummaryEntry.reason,
-        canOpenAiImportance: !nodeOpsBlockedByCanvasSelection && aiImportanceEntry.enabled,
-        aiImportanceDisabledReason: aiImportanceEntry.enabled ? null : aiImportanceEntry.reason,
-        canOpenAiChildCandidates: !nodeOpsBlockedByCanvasSelection && aiChildEntry.enabled,
-        aiChildCandidatesDisabledReason: aiChildEntry.enabled ? null : aiChildEntry.reason,
-        canOpenAiClassifyReorder: !nodeOpsBlockedByCanvasSelection && aiClassifyEntry.enabled,
-        aiClassifyReorderDisabledReason: aiClassifyEntry.enabled ? null : aiClassifyEntry.reason,
-        canOpenAiDuplicates: !nodeOpsBlockedByCanvasSelection && aiDuplicatesEntry.enabled,
-        aiDuplicatesDisabledReason: aiDuplicatesEntry.enabled ? null : aiDuplicatesEntry.reason,
-        canOpenAiMissingPerspectives: !nodeOpsBlockedByCanvasSelection && aiPerspectivesEntry.enabled,
-        aiMissingPerspectivesDisabledReason: aiPerspectivesEntry.enabled ? null : aiPerspectivesEntry.reason,
-        canRegisterPart: !nodeOpsBlockedByCanvasSelection && partsLibrary.canRegister,
-        canInsertPart: !nodeOpsBlockedByCanvasSelection && partsLibrary.parts.length > 0,
-        canDeletePart: partsLibrary.parts.length > 0,
-        canFocusInMapSearch: viewMode === "map",
-        canOpenCrossMapSearch: true,
-        outlineDuplicateIds: outlineModel.duplicateIds,
-        outlineInvalidStructure: outlineModel.invalidStructure,
-        outlineSelectedVisible: selectedNodeId !== null && outlineModel.allNodeIds.has(selectedNodeId),
-        learningActive,
-        playingPresentation,
-        canLearnStart: learnStartBlockedReason === null && !learningActive && !listening,
-        voiceListening: listening,
-        canVoiceInputStart,
-        canVoiceInputStop,
-        voiceStartDisabledReason,
-        collabBulkBlockedReason: collabBulkBlocked,
-        canLearnEnd: learningActive,
-        canLearnReset: learningActive && learnResetBlockedReason === null,
-        canLearnGenerateCards: learningActive && learnGenerateBlockedReason === null,
-        canLearnOpenCards: learningActive,
-        learnStartDisabledReason: learnStartBlockedReason,
-        learnResetDisabledReason: learnResetBlockedReason,
-        learnGenerateDisabledReason: learnGenerateBlockedReason,
-      }),
-    [
-      viewMode, selectedNodeId, focusRootId, storageMode, persistence.conflictState,
-      learningActive, playingPresentation, listening, learnStartBlockedReason, learnResetBlockedReason,
-      learnGenerateBlockedReason, canVoiceInputStart, canVoiceInputStop, voiceStartDisabledReason,
-      collabBulkBlocked,
-      nodeOpsBlockedByCanvasSelection,
-      effectiveCanUndo, effectiveCanRedo, displayState.fitNodes.length, selectedFitNodes.length, selectedBranchIds,
-      canExpandSelectedBranch, canCollapseSelectedBranch, selectedNode, nodeOnlyDeletion.canDelete,
-      nodeParentInsertion.canInsert, siblingReorder.canMoveUp, siblingReorder.canMoveDown,
-      nodeIndent.canIndent, nodeIndent.canOutdent, outlineActions.structureCanDelete,
-      outlineActions.structureCanMoveUp, outlineActions.structureCanMoveDown,
-      outlineActions.structureCanIndent, outlineActions.structureCanOutdent, nodes.length,
-      nodeSplit.canOpen, nodeSplit.disabledReason, nodeMerge.canOpen, nodeMerge.disabledReason,
-      aiSummaryEntry, aiImportanceEntry, aiChildEntry, aiClassifyEntry, aiDuplicatesEntry, aiPerspectivesEntry,
-      partsLibrary.canRegister, partsLibrary.parts.length,
-      outlineModel.duplicateIds, outlineModel.invalidStructure, outlineModel.allNodeIds,
-    ],
-  );
-  const filteredPalette = useMemo(
-    () => filterCommandCatalog(commandPalette.query, commandAvailabilityContext),
-    [commandPalette.query, commandAvailabilityContext],
-  );
-  const availabilityContextRef = useLatestRef(commandAvailabilityContext);
-  const runImmediateCore = useCallback((id: CommandId) => {
-    return runCommandPaletteImmediateCore(id, {
-      applyViewMode,
-      fitAll: () => {
-        viewportHandleRef.current?.fitNodes(displayState.fitNodes, recordBeforeViewportChange);
-      },
-      fitSelection: () => {
-        viewportHandleRef.current?.fitNodes(selectedFitNodes, recordBeforeViewportChange);
-      },
-      focusBranch: () => {
-        if (selectedNodeId === null) return false;
-        recordBeforeViewportChange();
-        setFocusRootId(selectedNodeId);
-        return true;
-      },
-      clearFocus: () => {
-        recordBeforeViewportChange();
-        setFocusRootId(null);
-      },
-      expandSubtree: () => {
-        if (selectedNodeId === null) return false;
-        branchCollapse.setSubtreeCollapsed(selectedNodeId, false);
-        return true;
-      },
-      collapseSubtree: () => {
-        if (selectedNodeId === null) return false;
-        branchCollapse.setSubtreeCollapsed(selectedNodeId, true);
-        return true;
-      },
-      undo: effectiveUndo,
-      redo: effectiveRedo,
-      duplicateBranch: () => {
-        duplication.duplicateSelected();
-      },
-      deleteNodeOnly: () => {
-        if (viewMode === "outline") outlineActions.deleteSelectedCore();
-        else nodeOnlyDeletion.deleteSelected();
-      },
-      insertParent: () => {
-        nodeParentInsertion.insertSelected();
-      },
-      moveSibling: (direction) => {
-        if (viewMode === "outline") outlineActions.moveCore(direction);
-        else if (direction === "up") moveSelectedSiblingUp();
-        else moveSelectedSiblingDown();
-      },
-      changeIndent: (direction) => {
-        if (viewMode === "outline") outlineActions.changeIndentCore(direction);
-        else if (direction === "indent") indentSelected();
-        else outdentSelected();
-      },
-      focusInMapSearch: () => {
-        pendingMapSearchFocusRef.current = true;
-      },
-      addOutlineRoot: () => {
-        outlineActions.addRootCore();
-      },
-      addOutlineChild: () => {
-        outlineActions.addChildCore();
-      },
-      addOutlineSibling: () => {
-        outlineActions.addSiblingCore();
-      },
-      beginOutlineEdit: () => {
-        if (selectedNodeId === null) return false;
-        outlineActions.beginEditCore(selectedNodeId);
-        return true;
-      },
-      startLearn: () => startLearnFromPalette(),
-      endLearn: () => endLearnFromPalette(),
-      generateLearnCards: () => handleGenerateLearnReviewCards(),
-      startVoiceInput: () => {
-        if (!canVoiceInputStart) return false;
-        void startVoiceFromPalette();
-        return true;
-      },
-      stopVoiceInput: () => stopVoiceFromPalette(),
-    });
-  }, [
-    viewMode, selectedNodeId, displayState.fitNodes, selectedFitNodes, recordBeforeViewportChange,
-    setFocusRootId, branchCollapse, effectiveUndo, effectiveRedo, duplication, outlineActions, nodeOnlyDeletion,
-    nodeParentInsertion, moveSelectedSiblingUp, moveSelectedSiblingDown, indentSelected, outdentSelected,
-    applyViewMode, endLearnFromPalette, handleGenerateLearnReviewCards, startLearnFromPalette,
-    canVoiceInputStart, startVoiceFromPalette, stopVoiceFromPalette,
-  ]);
-  const openDialogCommand = useCallback((id: CommandId) => {
-    openCommandPaletteDialog(id, {
-      openLabelReplace: () => {
-        if (collabBulkBlocked !== null) return;
-        labelReplace.open();
-      },
-      openBranchMove: () => {
-        if (collabBulkBlocked !== null) return;
-        branchMove.open();
-      },
-      openNodeSplit: () => {
-        if (collabBulkBlocked !== null) return;
-        nodeSplit.open();
-      },
-      openNodeMerge: () => {
-        if (collabBulkBlocked !== null) return;
-        nodeMerge.open();
-      },
-      openAiBranchSummary: () => openAiAssist("branch-summary", "palette"),
-      openAiImportance: () => openAiAssist("importance", "palette"),
-      openAiChildCandidates: () => openAiAssist("child-candidates", "palette"),
-      openAiClassifyReorder: () => openAiAssist("classify-reorder", "palette"),
-      openAiDuplicates: () => openAiAssist("duplicates", "palette"),
-      openAiMissingPerspectives: () => openAiAssist("missing-perspectives", "palette"),
-      openCrossMapSearch: crossMapDialogs.openCrossMapSearch,
-      openRegisterPart: () => {
-        partsLibrary.refresh();
-        setPartsDialogMode("register");
-      },
-      openInsertPart: () => {
-        partsLibrary.refresh();
-        setPartsDialogMode("insert");
-      },
-      openDeletePart: () => {
-        partsLibrary.refresh();
-        setPartsDialogMode("delete");
-      },
-      openLearnReset: () => {
-        learnMode.openResetDialog();
-      },
-      openLearnCards: () => {
-        handleOpenLearnReviewCards();
-      },
-    });
-  }, [collabBulkBlocked, labelReplace, branchMove, handleOpenLearnReviewCards, learnMode, nodeSplit, nodeMerge, openAiAssist, crossMapDialogs, partsLibrary]);
-  const handleExecutePaletteActive = useCallback(() => {
-    const item = filteredPalette.items[commandPalette.activeIndex];
-    if (!item) return;
-    // 可否拒否の setReject は executeCommandPaletteActive に一本化（live context で再評価）
-    executeCommandPaletteActive(item.definition.id, {
-      closePalette: commandPalette.close,
-      setReject: commandPalette.setReject,
-      publishSuccessNotice: publishCommandPaletteNotice,
-      getAvailabilityContext: () => availabilityContextRef.current,
-      runImmediateCore,
-      openDialogCommand,
-    });
-  }, [
-    filteredPalette.items, commandPalette, publishCommandPaletteNotice,
-    availabilityContextRef, runImmediateCore, openDialogCommand,
-  ]);
-  const commandPaletteFocusRequest = commandPalette.focusRequest;
-  const consumeCommandPaletteFocusRequest = commandPalette.consumeFocusRequest;
-  useLayoutEffect(() => {
-    if (commandPaletteFocusRequest?.kind !== "restore-opener") return;
-    const candidates: Array<HTMLElement | null> = [
-      commandPaletteOpenerRef.current,
-      commandPaletteButtonRef.current,
-      viewMode === "map" ? canvasContainerRef.current : resolveOutlineInitialFocusTarget(),
-    ];
-    candidates.find((candidate) => isRestorableFocusTarget(candidate))?.focus();
-    consumeCommandPaletteFocusRequest();
-  }, [commandPaletteFocusRequest, consumeCommandPaletteFocusRequest, viewMode]);
 
   // 操作通知バーの並び（上から表示する順）。位置ごとに系統が決まっている
   const bookmarks = useMapViewBookmarks(
