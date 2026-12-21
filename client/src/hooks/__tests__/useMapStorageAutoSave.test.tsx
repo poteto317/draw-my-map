@@ -51,6 +51,7 @@ type HarnessProps = {
   conflictState?: ConflictState;
   onWriteConflict?: () => void;
   localSaveEnabled?: boolean;
+  getLocalSaveEnabled?: () => boolean;
   getContentRevision?: () => number;
   getDocumentSnapshot?: () => string;
   onConfirmedContentRevision?: (contentRevision: number) => void;
@@ -71,6 +72,7 @@ function useHarness({
   conflictState,
   onWriteConflict,
   localSaveEnabled = true,
+  getLocalSaveEnabled,
   getContentRevision,
   getDocumentSnapshot,
   onConfirmedContentRevision,
@@ -99,6 +101,7 @@ function useHarness({
     conflictState,
     onWriteConflict,
     localSaveEnabled,
+    getLocalSaveEnabled,
     onConfirmedContentRevision,
   });
 }
@@ -116,6 +119,65 @@ describe("useMapStorageAutoSave", () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  describe("自動保存の予約後に保存条件が変わる場合", () => {
+    function reserveSave() {
+      const writeBody = jest.fn(createTestStorageSession().session.writeBody);
+      const getLocalSaveEnabled = jest.fn(() => true);
+      const initialProps: HarnessProps = {
+        snapshot: emptyMapJson,
+        revision: 1,
+        conflictState: "none",
+        writeBody,
+        getLocalSaveEnabled,
+      };
+      const { result, rerender } = renderHook(useHarness, { initialProps });
+      const changed = { ...initialProps, snapshot: changedMapJson, revision: 2 };
+      rerender(changed);
+      expect(writeBody).not.toHaveBeenCalled();
+      return {
+        writeBody,
+        getLocalSaveEnabled,
+        result,
+        startConflict: () => rerender({ ...changed, conflictState: "conflict" }),
+      };
+    }
+
+    function advanceToDeadline() {
+      act(() => { jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS); });
+    }
+
+    it("保存許可が続けば変更内容を一度だけ書く", () => {
+      const { writeBody } = reserveSave();
+      advanceToDeadline();
+      expect(writeBody).toHaveBeenCalledTimes(1);
+      expect(writeBody).toHaveBeenCalledWith(changedMapJson);
+    });
+
+    it("再描画なしで保存禁止に変わればタイマー発火時に書かない", () => {
+      const { writeBody, getLocalSaveEnabled } = reserveSave();
+      getLocalSaveEnabled.mockReturnValue(false);
+      advanceToDeadline();
+      expect(writeBody).not.toHaveBeenCalled();
+    });
+
+    it("保存禁止中の flush は unchanged を返し、再許可後も旧予約で書かない", () => {
+      const { writeBody, getLocalSaveEnabled, result } = reserveSave();
+      getLocalSaveEnabled.mockReturnValue(false);
+      expect(flushInAct(result.current.flushPendingSave)).toEqual({ status: "unchanged" });
+      expect(writeBody).not.toHaveBeenCalled();
+      getLocalSaveEnabled.mockReturnValue(true);
+      advanceToDeadline();
+      expect(writeBody).not.toHaveBeenCalled();
+    });
+
+    it("予約中に競合が発生すれば書かない", () => {
+      const { writeBody, startConflict } = reserveSave();
+      startConflict();
+      advanceToDeadline();
+      expect(writeBody).not.toHaveBeenCalled();
+    });
   });
 
   it("同一 mount の writeBody saved だけを記録し、後の pending と failed でも保持する", () => {
