@@ -1,20 +1,9 @@
-import { checkMutationRequest } from "@/server/checkMutationRequest";
-import {
-  createShareApiDepsFromEnv,
-  notConfiguredResponse,
-} from "@/server/share/createShareApiDeps";
 import { handleRevokeShareLink } from "@/server/share/handleShareApi";
+import { shareMutationWithParams } from "@/server/share/shareRoutes";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(
-  incoming: Request,
-  context: { params: Promise<{ id: string }> },
-): Promise<Response> {
-  const request = await checkMutationRequest(incoming);
-  if (request instanceof Response) return request;
-  const deps = createShareApiDepsFromEnv(process.env, request);
-  if (!deps) return notConfiguredResponse();
-  const { id } = await context.params;
-  return handleRevokeShareLink(request, id, deps);
-}
+export const POST = shareMutationWithParams<{ id: string }>(
+  (request, deps, { id }) =>
+    handleRevokeShareLink(request, id, deps),
+);
