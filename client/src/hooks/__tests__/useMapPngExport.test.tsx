@@ -1,7 +1,14 @@
+import { createMapSvgDocument } from "@/domain/imageExport/mapSvgDocument";
 import { StrictMode } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { useMapPngExport } from "@/hooks/useMapPngExport";
 import { createTestNode } from "@/testing/createTestNode";
+
+jest.mock("@/domain/imageExport/mapSvgDocument", () => ({
+  createMapSvgDocument: jest.fn(
+    jest.requireActual("@/domain/imageExport/mapSvgDocument").createMapSvgDocument,
+  ),
+}));
 
 const nodes = [createTestNode({
   id: 1, parentId: null, x: 10, y: 20,
@@ -24,6 +31,37 @@ function deferred<T>() {
 }
 
 describe("useMapPngExport", () => {
+  it("PNG上限超過時はSVG生成前に中止し、縮小後に再試行できる", async () => {
+    const context = { measureText: () => ({ width: 42 }) };
+    const getContext = jest.spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockImplementation((() => context) as unknown as HTMLCanvasElement["getContext"]);
+    try {
+      const publishNotice = jest.fn();
+      const rasterizePng = jest.fn(async () => new Blob(["png"]));
+      const downloadPng = jest.fn();
+      const { result, rerender } = renderHook(
+        (width) => useMapPngExport({
+          nodes: [createTestNode({ width })], mapName: "旅行",
+          publishNotice, rasterizePng, downloadPng,
+        }),
+        { initialProps: 16321 },
+      );
+      await act(async () => result.current.exportPng());
+      expect(createMapSvgDocument).not.toHaveBeenCalled();
+      expect(rasterizePng).not.toHaveBeenCalled();
+      expect(downloadPng).not.toHaveBeenCalled();
+      expect(publishNotice).toHaveBeenCalledWith({
+        kind: "error", message: expect.stringMatching(/PNG.*上限.*SVG/),
+      });
+      expect(result.current.isExportingPng).toBe(false);
+      rerender(16320);
+      await act(async () => result.current.exportPng());
+      expect(downloadPng).toHaveBeenCalledTimes(1);
+    } finally {
+      getContext.mockRestore();
+    }
+  });
+
   it("空マップでは警告して画像処理を始めず次の書き出しを許可する", async () => {
     const publishNotice = jest.fn();
     const rasterizePng = jest.fn(async () => new Blob(["png"]));

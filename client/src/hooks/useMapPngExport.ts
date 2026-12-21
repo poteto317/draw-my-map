@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createMapSvgExport } from "@/services/imageExport/createMapSvgExport";
 import { createMapImageFileName } from "@/services/imageExport/mapImageFileName";
 import { downloadMapImage } from "@/services/imageExport/mapImageDownload";
+import { PngSizeLimitError } from "@/services/imageExport/mapPngDimensions";
 import { rasterizeMapSvgToPng } from "@/services/imageExport/mapPngRasterizer";
 import type {
   CreateSvgExport,
@@ -12,6 +13,8 @@ import type {
 } from "@/types/mapImageExport";
 import type { Node } from "@/types/node";
 import type { OperationNotice } from "@/types/operationNotice";
+
+const createSvgForPng: CreateSvgExport = (nodes) => createMapSvgExport(nodes, "png");
 
 type UseMapPngExportOptions = {
   nodes: readonly Node[];
@@ -26,7 +29,7 @@ export function useMapPngExport({
   nodes,
   mapName,
   publishNotice,
-  createSvgExport = createMapSvgExport,
+  createSvgExport = createSvgForPng,
   rasterizePng = rasterizeMapSvgToPng,
   downloadPng = downloadMapImage,
 }: UseMapPngExportOptions): {
@@ -73,11 +76,13 @@ export function useMapPngExport({
         kind: "status",
         message: "PNGファイルを書き出しました。",
       });
-    } catch {
+    } catch (error) {
       if (!mountedRef.current) return;
       publishNotice({
         kind: "error",
-        message: "PNGファイルを書き出せませんでした。",
+        message: error instanceof PngSizeLimitError
+          ? "マップの大きさがPNGの上限を超えています。SVG形式で書き出してください。"
+          : "PNGファイルを書き出せませんでした。",
       });
     } finally {
       exportingPngRef.current = false;
