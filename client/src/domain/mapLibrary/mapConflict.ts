@@ -1,18 +1,12 @@
-import { areCustomAttributesEqual, areNodeTasksEqual } from "@/domain/nodes/nodeTaskAttributes";
+import { areNodesEqual } from "@/domain/nodes/nodeEquality";
 import { areGroupsEqual, areRelationsEqual } from "@/domain/map/relationGroupModel";
 import { areLayoutSpacingEqual } from "@/domain/persistence/mapDocumentLayoutSpacing";
 import { MAX_MAP_NAME_LENGTH } from "@/domain/mapLibrary/mapName";
-import { areLabelTextStylesEqual } from "@/domain/nodes/labelTextStyle";
-import { areNodeLinksEqual } from "@/domain/nodes/nodeLink";
-import { areNodeMapLinksEqual } from "@/domain/nodes/nodeMapLink";
-import { areNodeSourcesEqual } from "@/domain/nodes/nodeSource";
-import { areNodeTagsEqual } from "@/domain/nodes/nodeTag";
 import { areBranchLayoutsEqual } from "@/types/branchLayout";
 import { areLayoutStylesEqual } from "@/types/layoutStyle";
 import { areMapLearnsEqual } from "@/types/mapLearn";
 import { areMapToursEqual } from "@/types/mapTour";
 import type { MapDocumentV3 } from "@/types/mapDocument";
-import type { Node } from "@/types/node";
 
 export type ConflictState =
   | "none"
@@ -56,32 +50,6 @@ export function classifyStorageChange(
   }
 
   return "none";
-}
-
-function areNodesEqual(a: Node, b: Node): boolean {
-  return (
-    a.id === b.id &&
-    a.parentId === b.parentId &&
-    a.x === b.x &&
-    a.y === b.y &&
-    a.width === b.width &&
-    a.height === b.height &&
-    a.label === b.label &&
-    a.importance === b.importance &&
-    (a.illustration ?? "") === (b.illustration ?? "") &&
-    (a.note ?? "") === (b.note ?? "") &&
-    areNodeLinksEqual(a.links, b.links) &&
-    areNodeTagsEqual(a.tags, b.tags) &&
-    areNodeSourcesEqual(a.sources, b.sources) &&
-    areNodeMapLinksEqual(a.mapLinks, b.mapLinks) &&
-    areNodeTasksEqual(a.task, b.task) &&
-    areCustomAttributesEqual(a.customAttributes, b.customAttributes) &&
-    (a.locked === true) === (b.locked === true) &&
-    (a.layoutPinned === true) === (b.layoutPinned === true) &&
-    areLabelTextStylesEqual(a, b) &&
-    (a.icon ?? "") === (b.icon ?? "") &&
-    (a.kind ?? "") === (b.kind ?? "")
-  );
 }
 
 /**
