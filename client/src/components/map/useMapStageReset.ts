@@ -1,5 +1,5 @@
 import { useLayoutEffect } from "react";
-import { INITIAL_VIEWPORT, type Viewport } from "@/components/map/mapViewport";
+import { INITIAL_VIEWPORT, type Viewport } from "@/domain/map/mapViewport";
 
 type UseMapStageResetOptions = {
   resetRevision: number;

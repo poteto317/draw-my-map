@@ -1,4 +1,4 @@
-import type { Point } from "@/components/map/mapGeometry";
+import type { Point } from "@/domain/map/mapGeometry";
 
 export const NODE_CONTEXT_MENU_ITEM_HEIGHT = 36;
 export const NODE_CONTEXT_MENU_WIDTH = 220;

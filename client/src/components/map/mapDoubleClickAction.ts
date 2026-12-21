@@ -2,8 +2,8 @@ import {
   findNodeAtPoint,
   toLocalPoint,
   type Point,
-} from "@/components/map/mapGeometry";
-import { screenToWorld, type Viewport } from "@/components/map/mapViewport";
+} from "@/domain/map/mapGeometry";
+import { screenToWorld, type Viewport } from "@/domain/map/mapViewport";
 import type { Node } from "@/types/node";
 
 export type MapDoubleClickAction =

@@ -1,4 +1,4 @@
-import type { Viewport } from "@/components/map/mapViewport";
+import type { Viewport } from "@/domain/map/mapViewport";
 import { applyViewportTransform } from "@/components/map/pixi/applyViewportTransform";
 import type { MapVisibilityTarget } from "@/components/map/pixi/mapVisibilityAnimator";
 import { collectVisibleMapKeys } from "@/components/map/pixi/mapVisibilityKeys";
@@ -11,7 +11,7 @@ import { projectMapPresenceMarkers, renderMapPresenceMarkers } from "@/component
 import { projectMapRelations, renderMapRelations } from "@/components/map/pixi/renderMapRelations";
 import { drawMarquee, isDrawableMarquee } from "@/components/map/pixi/renderMarquee";
 import { renderSiblingReorderIndicator } from "@/components/map/pixi/renderSiblingReorderIndicator";
-import type { SiblingReorderIndicator } from "@/components/map/siblingReorderDropSlot";
+import type { SiblingReorderIndicator } from "@/domain/map/siblingReorderDropSlot";
 import type { MapGroup } from "@/types/mapGroup";
 import type { MapRelation } from "@/types/mapRelation";
 import type { Node } from "@/types/node";

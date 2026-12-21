@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { isTextEntryTarget } from "@/components/map/textEntryTarget";
+import { isTextEntryTarget } from "@/hooks/textEntryTarget";
 
 type UsePresentationPlaybackKeyboardOptions = {
   enabled: boolean;

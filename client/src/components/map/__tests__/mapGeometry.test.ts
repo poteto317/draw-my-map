@@ -4,7 +4,7 @@ import {
   findNodeAtPoint,
   getEdgeCurve,
   toLocalPoint,
-} from "@/components/map/mapGeometry";
+} from "@/domain/map/mapGeometry";
 import { TOUCH_NODE_HIT_PADDING_PX } from "@/domain/map/touchTabletConstants";
 
 const target: Node = createTestNode({

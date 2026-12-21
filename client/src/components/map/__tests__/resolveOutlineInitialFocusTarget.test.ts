@@ -1,4 +1,4 @@
-import { resolveOutlineInitialFocusTarget } from "@/components/map/resolveOutlineInitialFocusTarget";
+import { resolveOutlineInitialFocusTarget } from "@/hooks/resolveOutlineInitialFocusTarget";
 
 describe("resolveOutlineInitialFocusTarget", () => {
   afterEach(() => {

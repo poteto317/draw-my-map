@@ -1,5 +1,5 @@
 import { fireEvent, renderHook } from "@testing-library/react";
-import { NODE_CONTEXT_MENU_ATTRIBUTE } from "@/components/map/nodeContextMenuDom";
+import { NODE_CONTEXT_MENU_ATTRIBUTE } from "@/hooks/nodeContextMenuDom";
 import { useNodeContextMenuDismissal } from "@/components/map/useNodeContextMenuDismissal";
 
 describe("useNodeContextMenuDismissal", () => {

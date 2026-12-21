@@ -1,4 +1,4 @@
-import { isInteractiveTarget } from "@/components/map/interactiveTarget";
+import { isInteractiveTarget } from "@/hooks/interactiveTarget";
 
 function createElement(tag: string, attributes: Record<string, string> = {}): HTMLElement {
   const element = document.createElement(tag);

@@ -1,11 +1,11 @@
-import type { Point } from "@/components/map/mapGeometry";
+import type { Point } from "@/domain/map/mapGeometry";
 import {
   clampViewportScale,
   isValidViewport,
   panViewport,
   zoomViewportAt,
   type Viewport,
-} from "@/components/map/mapViewport";
+} from "@/domain/map/mapViewport";
 
 export const calculateMidpoint = (a: Point, b: Point): Point => ({
   x: a.x / 2 + b.x / 2,

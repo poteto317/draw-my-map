@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import type { ScreenSize } from "@/components/map/mapViewport";
+import type { ScreenSize } from "@/domain/map/mapViewport";
 import {
   isViewportFocusShortcut,
   resolveViewportFocusRequest,
-} from "@/components/map/viewportFocusShortcut";
+} from "@/hooks/viewportFocusShortcut";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import type { Node } from "@/types/node";
 

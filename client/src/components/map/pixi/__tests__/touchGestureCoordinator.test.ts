@@ -1,4 +1,4 @@
-import { INITIAL_VIEWPORT } from "@/components/map/mapViewport";
+import { INITIAL_VIEWPORT } from "@/domain/map/mapViewport";
 import type { PointerSample } from "@/components/map/pixi/pointerGesture";
 import { createTouchGestureCoordinator } from "@/components/map/pixi/touchGestureCoordinator";
 

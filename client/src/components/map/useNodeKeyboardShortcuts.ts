@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { isInteractiveTarget } from "@/components/map/interactiveTarget";
+import { isInteractiveTarget } from "@/hooks/interactiveTarget";
 import { useLatestRef } from "@/hooks/useLatestRef";
 
 type NodeKeyboardShortcutOptions = {

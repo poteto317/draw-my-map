@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import type { Point } from "@/components/map/mapGeometry";
+import type { Point } from "@/domain/map/mapGeometry";
 import {
   INITIAL_VIEWPORT,
   isValidViewport,
@@ -7,8 +7,8 @@ import {
   zoomViewportAt,
   type ScreenSize,
   type Viewport,
-} from "@/components/map/mapViewport";
-import { focusViewportOnNode } from "@/components/map/nodeViewportFocus";
+} from "@/domain/map/mapViewport";
+import { focusViewportOnNode } from "@/domain/map/nodeViewportFocus";
 import type { Node } from "@/types/node";
 
 export function useMapViewport() {

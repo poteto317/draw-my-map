@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { isCommandPaletteShortcut } from "@/components/map/commandPaletteShortcut";
+import { isCommandPaletteShortcut } from "@/hooks/commandPaletteShortcut";
 import { useLatestRef } from "@/hooks/useLatestRef";
 
 type CommandPaletteShortcutOptions = {

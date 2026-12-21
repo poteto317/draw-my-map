@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NodeSiblingOrderControl } from "@/components/layout/NodeSiblingOrderControl";
-import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/components/map/treeEditShortcutGuard";
+import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/hooks/treeEditShortcutGuard";
 
 type Props = Parameters<typeof NodeSiblingOrderControl>[0];
 

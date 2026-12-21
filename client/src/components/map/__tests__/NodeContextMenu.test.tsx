@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NodeContextMenu } from "@/components/map/NodeContextMenu";
-import { isInsideNodeContextMenu } from "@/components/map/nodeContextMenuDom";
+import { isInsideNodeContextMenu } from "@/hooks/nodeContextMenuDom";
 import { measureNodeContextMenuHeight, NODE_CONTEXT_MENU_WIDTH } from "@/components/map/nodeContextMenuLayout";
 
 describe("NodeContextMenu", () => {

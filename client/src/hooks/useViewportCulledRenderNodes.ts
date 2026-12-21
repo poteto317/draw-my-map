@@ -6,8 +6,8 @@ import {
   isValidScreenSize,
   type ScreenSize,
   type Viewport,
-} from "@/components/map/mapViewport";
-import { isViewportCullingEnabled } from "@/components/map/viewportCullingPolicy";
+} from "@/domain/map/mapViewport";
+import { isViewportCullingEnabled } from "@/domain/map/viewportCullingPolicy";
 import {
   cullNodesInViewport,
   mergeCulledNodesWithRequired,

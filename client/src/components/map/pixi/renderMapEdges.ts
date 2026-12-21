@@ -1,4 +1,4 @@
-import { getEdgeCurve } from "@/components/map/mapGeometry";
+import { getEdgeCurve } from "@/domain/map/mapGeometry";
 import type { MapVisibilityTarget } from "@/components/map/pixi/mapVisibilityAnimator";
 import { edgeVisibilityKey } from "@/components/map/pixi/mapVisibilityKeys";
 import type { PixiConstructors } from "@/components/map/pixi/pixiTypes";

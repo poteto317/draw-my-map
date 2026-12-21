@@ -15,7 +15,7 @@ import {
   worldRectToMinimapRect,
   worldToMinimap,
 } from "@/domain/nodes/minimapGeometry";
-import { getViewportWorldRect } from "@/components/map/mapViewport";
+import { getViewportWorldRect } from "@/domain/map/mapViewport";
 import { createTestNode } from "@/testing/createTestNode";
 import { INITIAL_VIEWPORT } from "@/types/viewport";
 

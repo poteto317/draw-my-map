@@ -1,9 +1,9 @@
 import {
   resolveSiblingReorderShortcut,
   type SiblingReorderShortcutInput,
-} from "@/components/map/siblingReorderShortcut";
+} from "@/hooks/siblingReorderShortcut";
 import { buttonInsideMarkedElement, insideOf } from "@/components/map/testing/treeEditShortcutTargets";
-import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/components/map/treeEditShortcutGuard";
+import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/hooks/treeEditShortcutGuard";
 
 const baseInput: SiblingReorderShortcutInput = {
   key: "ArrowUp",

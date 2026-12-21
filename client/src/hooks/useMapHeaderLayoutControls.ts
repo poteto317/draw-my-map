@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import type { MapHeaderLayoutControlsProps } from "@/components/layout/MapHeaderLayoutControls";
-import type { EditorViewMode } from "@/components/layout/EditorViewModeControl";
+import type { MapHeaderLayoutControlsProps } from "@/hooks/mapHeaderLayoutControlsProps";
+import type { EditorViewMode } from "@/domain/view/editorViewMode";
 import {
   resolveLayoutSpacingHeaderControl,
   resolveLayoutStyleHeaderControl,

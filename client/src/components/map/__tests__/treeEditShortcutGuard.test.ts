@@ -6,7 +6,7 @@ import {
   passesTreeEditShortcutGuard,
   type TreeEditKeyGuardInput,
   type TreeEditShortcutInput,
-} from "@/components/map/treeEditShortcutGuard";
+} from "@/hooks/treeEditShortcutGuard";
 
 const baseInput: TreeEditShortcutInput = {
   key: "ArrowUp",

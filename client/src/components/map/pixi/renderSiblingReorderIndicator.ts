@@ -1,5 +1,5 @@
 import type { PixiConstructors } from "@/components/map/pixi/pixiTypes";
-import type { SiblingReorderIndicator } from "@/components/map/siblingReorderDropSlot";
+import type { SiblingReorderIndicator } from "@/domain/map/siblingReorderDropSlot";
 import type { Container } from "pixi.js";
 
 const INDICATOR_HEIGHT = 6;

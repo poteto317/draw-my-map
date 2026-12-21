@@ -1,4 +1,4 @@
-import { INITIAL_VIEWPORT } from "@/components/map/mapViewport";
+import { INITIAL_VIEWPORT } from "@/domain/map/mapViewport";
 import type { PointerSample } from "@/components/map/pixi/pointerGesture";
 import { createTouchLongPressGesture } from "@/components/map/pixi/touchLongPressGesture";
 import { TOUCH_LONG_PRESS_CONTEXT_MS } from "@/domain/map/touchTabletConstants";

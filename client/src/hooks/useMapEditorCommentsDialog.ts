@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import type { MapCommentsDialogFilter } from "@/components/layout/MapCommentsDialog";
+import type { MapCommentsDialogFilter } from "@/types/mapCommentsDialog";
 
 export type UseMapEditorCommentsDialogOptions = {
   mapId: string;

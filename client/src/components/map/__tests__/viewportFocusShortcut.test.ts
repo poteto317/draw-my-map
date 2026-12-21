@@ -1,7 +1,7 @@
 import {
   isViewportFocusShortcut,
   resolveViewportFocusRequest,
-} from "@/components/map/viewportFocusShortcut";
+} from "@/hooks/viewportFocusShortcut";
 import type { Node } from "@/types/node";
 import { createTestNode } from "@/testing/createTestNode";
 

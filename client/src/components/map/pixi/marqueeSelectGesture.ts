@@ -1,4 +1,4 @@
-import type { Point } from "@/components/map/mapGeometry";
+import type { Point } from "@/domain/map/mapGeometry";
 import { createDragActivation } from "@/components/map/pixi/dragActivation";
 import type {
   LatestValue,

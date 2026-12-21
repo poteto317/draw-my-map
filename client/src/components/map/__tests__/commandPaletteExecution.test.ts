@@ -1,6 +1,6 @@
-import { executeCommandPaletteActive } from "@/components/map/commandPaletteExecution";
+import { executeCommandPaletteActive } from "@/hooks/commandPaletteExecution";
 import type { CommandAvailabilityContext } from "@/domain/commands/commandTypes";
-import type { CommandPaletteExecutionDeps } from "@/components/map/commandPaletteExecution";
+import type { CommandPaletteExecutionDeps } from "@/hooks/commandPaletteExecution";
 
 function context(overrides: Partial<CommandAvailabilityContext> = {}): CommandAvailabilityContext {
   return {

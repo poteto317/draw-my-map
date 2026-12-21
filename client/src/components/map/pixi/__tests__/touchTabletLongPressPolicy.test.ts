@@ -1,7 +1,7 @@
 import type { PointerSample } from "@/components/map/pixi/pointerGesture";
 import { createTouchGestureCoordinator } from "@/components/map/pixi/touchGestureCoordinator";
 import { canStartTouchLongPressContext } from "@/components/map/pixi/touchTabletLongPressPolicy";
-import { INITIAL_VIEWPORT } from "@/components/map/mapViewport";
+import { INITIAL_VIEWPORT } from "@/domain/map/mapViewport";
 
 function touch(pointerId: number, x: number, y: number): PointerSample {
   return {

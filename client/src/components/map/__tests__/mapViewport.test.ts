@@ -9,7 +9,7 @@ import {
   screenToWorld,
   worldToScreen,
   zoomViewportAt,
-} from "@/components/map/mapViewport";
+} from "@/domain/map/mapViewport";
 
 describe("fitViewportToNodes", () => {
   const screen = { width: 800, height: 600 };

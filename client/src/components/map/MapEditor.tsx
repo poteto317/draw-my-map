@@ -162,7 +162,7 @@ import { resolveOutlineParentCandidate } from "@/components/layout/outlineParent
 import { NodeSearchBox } from "@/components/layout/NodeSearchBox";
 import { NodeDetailPanel } from "@/components/layout/NodeDetailPanel";
 import { useMapEditorCommandPalette } from "@/hooks/useMapEditorCommandPalette";
-import { resolveOutlineInitialFocusTarget } from "@/components/map/resolveOutlineInitialFocusTarget";
+import { resolveOutlineInitialFocusTarget } from "@/hooks/resolveOutlineInitialFocusTarget";
 import { MapStage, type MapStageViewportHandle } from "@/components/map/MapStage";
 import { PresenceLayer } from "@/components/map/PresenceLayer";
 import { ViewportFrameMinimap } from "@/components/map/ViewportFrameMinimap";
@@ -171,9 +171,9 @@ import {
   clampViewportScale,
   INITIAL_VIEWPORT,
   zoomViewportAt,
-} from "@/components/map/mapViewport";
-import { createViewportFrameStore, useHasViewportFrame } from "@/components/map/viewportFrameStore";
-import { focusViewportOnWorldPoint } from "@/components/map/nodeViewportFocus";
+} from "@/domain/map/mapViewport";
+import { createViewportFrameStore, useHasViewportFrame } from "@/hooks/viewportFrameStore";
+import { focusViewportOnWorldPoint } from "@/domain/map/nodeViewportFocus";
 import { useCrossMapSearchShortcut } from "@/components/map/useCrossMapSearchShortcut";
 import { useIllustrationGeneration } from "@/hooks/useIllustrationGeneration";
 import { useMapHeaderLayoutControls } from "@/hooks/useMapHeaderLayoutControls";

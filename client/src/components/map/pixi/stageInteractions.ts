@@ -1,4 +1,4 @@
-import type { Viewport } from "@/components/map/mapViewport";
+import type { Viewport } from "@/domain/map/mapViewport";
 import { createCanvasPanGesture } from "@/components/map/pixi/canvasPanGesture";
 import {
   createMarqueeSelectGesture,
@@ -24,7 +24,7 @@ import {
 import { canStartTouchLongPressContext } from "@/components/map/pixi/touchTabletLongPressPolicy";
 import { createTouchGestureCoordinator } from "@/components/map/pixi/touchGestureCoordinator";
 import { wrapBackgroundGesture } from "@/components/map/pixi/wrapBackgroundGesture";
-import type { SiblingReorderPreview } from "@/components/map/siblingReorderDropSlot";
+import type { SiblingReorderPreview } from "@/domain/map/siblingReorderDropSlot";
 import type { MapHistoryGroupLease } from "@/domain/history/mapHistory";
 import type { ResizeHandle } from "@/domain/nodes/nodeResize";
 import type { SiblingReorderRequest } from "@/domain/nodes/nodeSiblingOrder";

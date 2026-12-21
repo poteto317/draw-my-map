@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import type { ViewportFrameStore } from "@/components/map/viewportFrameStore";
+import type { ViewportFrameStore } from "@/hooks/viewportFrameStore";
 import {
   createCollabAwarenessPublishThrottle,
   type CollabAwarenessPublishThrottle,

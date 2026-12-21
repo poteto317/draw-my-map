@@ -4,7 +4,7 @@ import {
   runCommandPaletteImmediateCore,
   type CommandPaletteDialogHandlers,
   type CommandPaletteImmediateCoreHandlers,
-} from "@/components/map/commandPaletteCoreDispatch";
+} from "@/hooks/commandPaletteCoreDispatch";
 
 function immediateHandlers(
   overrides: Partial<CommandPaletteImmediateCoreHandlers> = {},

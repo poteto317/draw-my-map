@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import type { Viewport } from "@/components/map/mapViewport";
+import type { Viewport } from "@/domain/map/mapViewport";
 import { getNodeLabelEditorLayout } from "@/components/map/nodeLabelEditorLayout";
 import type { Node } from "@/types/node";
 

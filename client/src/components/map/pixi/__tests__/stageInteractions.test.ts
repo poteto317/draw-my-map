@@ -1,10 +1,10 @@
-import { INITIAL_VIEWPORT } from "@/components/map/mapViewport";
-import type { Viewport } from "@/components/map/mapViewport";
+import { INITIAL_VIEWPORT } from "@/domain/map/mapViewport";
+import type { Viewport } from "@/domain/map/mapViewport";
 import { createStageInteractions } from "@/components/map/pixi/stageInteractions";
 import type { Node } from "@/types/node";
 import { createTestNode } from "@/testing/createTestNode";
 import type { MapHistoryGroupLease } from "@/domain/history/mapHistory";
-import type { SiblingReorderPreview } from "@/components/map/siblingReorderDropSlot";
+import type { SiblingReorderPreview } from "@/domain/map/siblingReorderDropSlot";
 import type { SiblingReorderRequest } from "@/domain/nodes/nodeSiblingOrder";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
 import {

@@ -1,4 +1,4 @@
-import { passesTreeEditShortcutGuard, type TreeEditShortcutInput } from "@/components/map/treeEditShortcutGuard";
+import { passesTreeEditShortcutGuard, type TreeEditShortcutInput } from "@/hooks/treeEditShortcutGuard";
 import type { SiblingReorderDirection } from "@/domain/nodes/nodeSiblingOrder";
 
 export type SiblingReorderShortcutInput = TreeEditShortcutInput;

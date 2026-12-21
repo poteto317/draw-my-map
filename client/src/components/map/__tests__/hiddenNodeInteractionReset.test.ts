@@ -1,7 +1,7 @@
 import {
   planHiddenNodeInteractionReset,
   sameHiddenInteractionSnapshot,
-} from "@/components/map/hiddenNodeInteractionReset";
+} from "@/domain/map/hiddenNodeInteractionReset";
 
 describe("planHiddenNodeInteractionReset", () => {
   it("主選択が隠れたら prune → gesture の順で返す", () => {

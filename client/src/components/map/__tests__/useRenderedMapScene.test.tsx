@@ -2,13 +2,13 @@ const inactiveLearnDisplay = { learningActive: false, revealedNodeIds: new Set<n
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderHook } from "@testing-library/react";
-import { INITIAL_VIEWPORT, type Viewport } from "@/components/map/mapViewport";
+import { INITIAL_VIEWPORT, type Viewport } from "@/domain/map/mapViewport";
 import { createMapSceneRenderer } from "@/components/map/pixi/renderMapScene";
 import { collectVisibleMapKeys } from "@/components/map/pixi/mapVisibilityKeys";
 import type { RenderMapSceneOptions } from "@/components/map/pixi/renderMapScene";
 import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
-import type { SiblingReorderIndicator } from "@/components/map/siblingReorderDropSlot";
-import { setViewportCullingEnabled } from "@/components/map/viewportCullingPolicy";
+import type { SiblingReorderIndicator } from "@/domain/map/siblingReorderDropSlot";
+import { setViewportCullingEnabled } from "@/domain/map/viewportCullingPolicy";
 import { useRenderedMapScene } from "@/components/map/useRenderedMapScene";
 import { createTestNode } from "@/testing/createTestNode";
 import type { ResolutionFilterMode } from "@/types/nodeResolution";

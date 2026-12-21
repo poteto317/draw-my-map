@@ -5,7 +5,7 @@ import {
   planHiddenNodeInteractionReset,
   sameHiddenInteractionSnapshot,
   type HiddenInteractionSnapshot,
-} from "@/components/map/hiddenNodeInteractionReset";
+} from "@/domain/map/hiddenNodeInteractionReset";
 
 type UseHiddenNodeInteractionResetOptions = {
   selectedNodeIds: readonly number[];

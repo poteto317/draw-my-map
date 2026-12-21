@@ -1,4 +1,4 @@
-import type { Point } from "@/components/map/mapGeometry";
+import type { Point } from "@/domain/map/mapGeometry";
 
 export type LatestValue<T> = {
   readonly current: T;

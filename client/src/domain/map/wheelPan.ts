@@ -1,4 +1,4 @@
-import { normalizeWheelDelta } from "@/components/map/wheelZoom";
+import { normalizeWheelDelta } from "@/domain/map/wheelZoom";
 
 export type WheelPanRequest = {
   dx: number;

@@ -233,9 +233,9 @@ export function lastWorldContainer(): MockContainer | undefined {
   return mockStage.addChild.mock.lastCall?.[0];
 }
 
-import { setViewportCullingEnabled } from "@/components/map/viewportCullingPolicy";
+import { setViewportCullingEnabled } from "@/domain/map/viewportCullingPolicy";
 
-export { setViewportCullingEnabled } from "@/components/map/viewportCullingPolicy";
+export { setViewportCullingEnabled } from "@/domain/map/viewportCullingPolicy";
 
 export function resetMapStageTestRuntime() {
   jest.clearAllMocks();

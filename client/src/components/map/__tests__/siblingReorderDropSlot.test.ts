@@ -1,4 +1,4 @@
-import { resolveSiblingReorderDrop } from "@/components/map/siblingReorderDropSlot";
+import { resolveSiblingReorderDrop } from "@/domain/map/siblingReorderDropSlot";
 import type { Node } from "@/types/node";
 import { createTestNode } from "@/testing/createTestNode";
 

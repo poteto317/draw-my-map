@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { ViewportFrameMinimap } from "@/components/map/ViewportFrameMinimap";
 import type { ViewportFrame } from "@/components/map/useViewportFrameNotification";
-import { createViewportFrameStore } from "@/components/map/viewportFrameStore";
+import { createViewportFrameStore } from "@/hooks/viewportFrameStore";
 import { createTestNode } from "@/testing/createTestNode";
 
 function frame(offsetX: number): ViewportFrame {

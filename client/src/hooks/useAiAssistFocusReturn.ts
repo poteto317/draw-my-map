@@ -1,8 +1,8 @@
 "use client";
 
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { isRestorableFocusTarget } from "@/components/map/isRestorableFocusTarget";
-import { resolveOutlineInitialFocusTarget } from "@/components/map/resolveOutlineInitialFocusTarget";
+import { isRestorableFocusTarget } from "@/hooks/isRestorableFocusTarget";
+import { resolveOutlineInitialFocusTarget } from "@/hooks/resolveOutlineInitialFocusTarget";
 import type { EditorViewMode } from "@/domain/view/editorViewMode";
 import type { AiAssistFocusRequest } from "@/hooks/aiAssistDialogState";
 import type { AiAssistKind } from "@/domain/aiAssist/aiAssistEntryAvailability";

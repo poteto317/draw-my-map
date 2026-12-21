@@ -1,4 +1,4 @@
-import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/components/map/treeEditShortcutGuard";
+import { TREE_EDIT_SHORTCUT_BUTTON_ATTRIBUTE } from "@/hooks/treeEditShortcutGuard";
 
 // 兄弟の順序と階層のショートカットの判定（共通ガードの target の条件）を確かめるための、キー入力の送り先の要素
 

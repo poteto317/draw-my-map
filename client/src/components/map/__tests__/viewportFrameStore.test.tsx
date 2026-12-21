@@ -4,7 +4,7 @@ import {
   createViewportFrameStore,
   useHasViewportFrame,
   useViewportFrame,
-} from "@/components/map/viewportFrameStore";
+} from "@/hooks/viewportFrameStore";
 
 function frame(offsetX = 0, width = 800): ViewportFrame {
   return {

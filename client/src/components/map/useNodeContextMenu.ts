@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import type { Point } from "@/components/map/mapGeometry";
-import type { Viewport } from "@/components/map/mapViewport";
-import { isNodeContextMenuStale } from "@/components/map/nodeContextMenuStaleness";
+import type { Point } from "@/domain/map/mapGeometry";
+import type { Viewport } from "@/domain/map/mapViewport";
+import { isNodeContextMenuStale } from "@/domain/map/nodeContextMenuStaleness";
 import { useNodeContextMenuDismissal } from "@/components/map/useNodeContextMenuDismissal";
 import type { Node } from "@/types/node";
 

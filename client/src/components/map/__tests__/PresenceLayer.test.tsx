@@ -7,7 +7,7 @@ import type { ViewportFrame } from "@/components/map/useViewportFrameNotificatio
 import {
   createViewportFrameStore,
   type ViewportFrameStore,
-} from "@/components/map/viewportFrameStore";
+} from "@/hooks/viewportFrameStore";
 import type { Node } from "@/types/node";
 
 const REQUIRED_PRESENCE_LAYER_PROP_KEYS = [

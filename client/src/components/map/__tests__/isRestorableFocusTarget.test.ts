@@ -1,4 +1,4 @@
-import { isRestorableFocusTarget } from "@/components/map/isRestorableFocusTarget";
+import { isRestorableFocusTarget } from "@/hooks/isRestorableFocusTarget";
 
 describe("isRestorableFocusTarget", () => {
   it("接続済みの通常要素は true", () => {

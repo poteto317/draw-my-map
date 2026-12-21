@@ -3,8 +3,8 @@
 import { preloadRelationPartnerPicker } from "@/components/layout/preloadDialogs";
 import { preloadBranchExtract } from "@/components/layout/preloadDialogs";
 import { getIllustrationActionLabel } from "@/domain/illustration/illustrationActionLabel";
-import type { Point } from "@/components/map/mapGeometry";
-import { NODE_CONTEXT_MENU_ATTRIBUTE } from "@/components/map/nodeContextMenuDom";
+import type { Point } from "@/domain/map/mapGeometry";
+import { NODE_CONTEXT_MENU_ATTRIBUTE } from "@/hooks/nodeContextMenuDom";
 import {
   measureNodeContextMenuHeight,
   NODE_CONTEXT_MENU_WIDTH,

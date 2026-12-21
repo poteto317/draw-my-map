@@ -1,5 +1,6 @@
 "use client";
 
+import type { MapCommentsDialogFilter } from "@/types/mapCommentsDialog";
 import {
   useCallback,
   useId,
@@ -31,7 +32,7 @@ import type { ShareSession } from "@/domain/share/shareSession";
 import type { MapEditorComments } from "@/hooks/useMapEditorComments";
 import { useShareMentionCandidates } from "@/hooks/useShareMentionCandidates";
 
-export type MapCommentsDialogFilter = "selected" | "all";
+export type { MapCommentsDialogFilter };
 
 export type MapCommentsDialogProps = {
   comments: MapEditorComments;

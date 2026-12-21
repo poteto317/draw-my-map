@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   type ScreenSize,
   type Viewport,
-} from "@/components/map/mapViewport";
+} from "@/domain/map/mapViewport";
 import {
   createMapSceneRenderer,
   type RenderedMapScene,

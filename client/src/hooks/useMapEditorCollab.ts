@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { collabOperationFailureMessage } from "@/domain/collab/collabOperationMessages";
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
 import { collabReconnectDelayMs } from "@/domain/collab/collabRoomPolicy";
-import type { ViewportFrameStore } from "@/components/map/viewportFrameStore";
+import type { ViewportFrameStore } from "@/hooks/viewportFrameStore";
 import {
   collabStartBlockedMessage,
   resolveCollabStartBlocked,

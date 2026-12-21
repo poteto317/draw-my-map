@@ -1,4 +1,4 @@
-import { calculateWheelPanRequest } from "@/components/map/wheelPan";
+import { calculateWheelPanRequest } from "@/domain/map/wheelPan";
 
 describe("calculateWheelPanRequest", () => {
   it("正規化後の delta を反転した dx/dy を返す", () => {

@@ -1,4 +1,4 @@
-import type { Point } from "@/components/map/mapGeometry";
+import type { Point } from "@/domain/map/mapGeometry";
 
 export function createDragActivation(start: Point, threshold: number) {
   const origin = { ...start };

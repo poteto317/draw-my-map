@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { INITIAL_VIEWPORT } from "@/components/map/mapViewport";
+import { INITIAL_VIEWPORT } from "@/domain/map/mapViewport";
 import { NodeLabelEditor } from "@/components/map/NodeLabelEditor";
 import type { Node } from "@/types/node";
 import { createTestNode } from "@/testing/createTestNode";
