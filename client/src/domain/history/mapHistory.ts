@@ -3,8 +3,8 @@ import { areGroupsEqual, areRelationsEqual } from "@/domain/map/relationGroupMod
 import { areLayoutSpacingEqual } from "@/domain/persistence/mapDocumentLayoutSpacing";
 import { areBranchLayoutsEqual } from "@/types/branchLayout";
 import { areLayoutStylesEqual } from "@/types/layoutStyle";
-import { areMapLearnsEqual } from "@/types/mapLearn";
-import { areMapToursEqual } from "@/types/mapTour";
+import { areMapLearnsEqual } from "@/domain/map/mapLearn";
+import { areMapToursEqual } from "@/domain/map/mapTour";
 import type { NodeMapState } from "@/types/nodeMapState";
 
 export const MAP_HISTORY_LIMIT = 100;

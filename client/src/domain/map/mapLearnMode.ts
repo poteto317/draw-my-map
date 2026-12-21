@@ -1,4 +1,5 @@
-import { MAP_LEARN_VERSION, projectLearn, type MapLearnState } from "@/types/mapLearn";
+import { projectLearn } from "@/domain/map/mapLearn";
+import { MAP_LEARN_VERSION, type MapLearnState } from "@/types/mapLearn";
 import type { Node } from "@/types/node";
 import type { NodeMapState } from "@/types/nodeMapState";
 import { getNodeDisplayLabel } from "@/domain/nodes/nodeDisplayLabel";

@@ -23,8 +23,8 @@ import {
 } from "@/domain/persistence/mapDocumentTreeDirection";
 import { normalizeBranchLayouts, projectBranchLayouts } from "@/types/branchLayout";
 import { normalizeLayoutStyle, projectLayoutStyle } from "@/types/layoutStyle";
-import { normalizeLearn, projectLearn } from "@/types/mapLearn";
-import { normalizeTour, projectTour } from "@/types/mapTour";
+import { normalizeLearn, projectLearn } from "@/domain/map/mapLearn";
+import { normalizeTour, projectTour } from "@/domain/map/mapTour";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 import type { Node } from "@/types/node";
 import type { NodeLayoutMode } from "@/types/nodeLayout";

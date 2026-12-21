@@ -24,8 +24,8 @@ export type NodeMapState = {
   relations?: readonly MapRelation[];
   // ノード集合のグループ枠。欠落キー＝空。空配列はエンコード時にキー省略
   groups?: readonly MapGroup[];
-  // プレゼンテーションツアー（Phase 31・072/073）。欠落キー＝ツアーなし。steps が空の下書きは永続化時にキー省略（`types/mapTour.ts` の `normalizeTour` / `projectTour`）
+  // プレゼンテーションツアー（Phase 31・072/073）。欠落キー＝ツアーなし。steps が空の下書きは永続化時にキー省略（`domain/map/mapTour.ts` の `normalizeTour` / `projectTour`）
   tour?: MapTour;
-  // 学習・復習（Phase 35・088/089）。欠落キー＝学習状態なし。空の進捗は永続化時にキー省略（`types/mapLearn.ts` の `normalizeLearn` / `projectLearn`）
+  // 学習・復習（Phase 35・088/089）。欠落キー＝学習状態なし。空の進捗は永続化時にキー省略（`domain/map/mapLearn.ts` の `normalizeLearn` / `projectLearn`）
   learn?: MapLearnState;
 };

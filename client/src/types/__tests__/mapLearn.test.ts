@@ -1,8 +1,4 @@
-import {
-  areMapLearnsEqual,
-  normalizeLearn,
-  projectLearn,
-} from "@/types/mapLearn";
+import { areMapLearnsEqual, normalizeLearn, projectLearn } from "@/domain/map/mapLearn";
 
 const validCard = {
   id: "card-1",
