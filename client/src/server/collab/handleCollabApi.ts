@@ -17,7 +17,8 @@ import {
   createCloudflareCollabStore,
   type CollabStore,
 } from "@/server/collab/collabStore";
-import { readJsonBody, readShareBytesWithinLimit, SHARE_MAX_BODY_BYTES } from "@/server/share/shareBody";
+import { readBytesWithinLimit } from "@/server/common/requestBody";
+import { readJsonBody, DEFAULT_MAX_JSON_BODY_BYTES } from "@/server/common/jsonBody";
 import {
   createCloudflareShareStore,
   type ShareStore,
@@ -83,9 +84,9 @@ export async function handleCreateCollabSession(
 ): Promise<Response> {
   const session = await deps.getSession();
   return withRateLimit(deps, session, async () => {
-    const body = await readJsonBody(request, deps.maxBodyBytes ?? SHARE_MAX_BODY_BYTES);
+    const body = await readJsonBody(request, deps.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES);
     if (!body.ok) {
-      // shareBody の応答にも no-store を付与
+      // JSON 読取エラーの応答にも no-store を付与
       const response = body.response;
       response.headers.set("Cache-Control", "private, no-store");
       return response;
@@ -123,7 +124,7 @@ export async function handleCollabJoin(
 ): Promise<Response> {
   const session = await deps.getSession();
   return withRateLimit(deps, session, async () => {
-    const body = await readJsonBody(request, deps.maxBodyBytes ?? SHARE_MAX_BODY_BYTES);
+    const body = await readJsonBody(request, deps.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES);
     if (!body.ok) {
       const response = body.response;
       response.headers.set("Cache-Control", "private, no-store");
@@ -172,7 +173,7 @@ export async function handleEndCollabSessionWithUpdate(
     if (request.headers.get("content-type") !== "application/octet-stream") {
       return collabResultResponse({ ok: false, reason: "invalid-request" });
     }
-    const body = await readShareBytesWithinLimit(request, deps.maxBodyBytes ?? COLLAB_MAX_END_UPDATE_BYTES);
+    const body = await readBytesWithinLimit(request, deps.maxBodyBytes ?? COLLAB_MAX_END_UPDATE_BYTES);
     if (body.kind === "too-large") return collabResultResponse({ ok: false, reason: "too-large" });
     if (body.kind === "error" || body.bytes.byteLength === 0) {
       return collabResultResponse({ ok: false, reason: "invalid-request" });
@@ -205,7 +206,7 @@ export async function handleCollabEvacuate(
     return collabResultResponse({ ok: false, reason: "unauthenticated" });
   }
   const sessionId = request.headers.get("x-collab-session-id") ?? "";
-  const body = await readShareBytesWithinLimit(request, COLLAB_MAX_DOC_BYTES);
+  const body = await readBytesWithinLimit(request, COLLAB_MAX_DOC_BYTES);
   if (body.kind === "too-large") return collabResultResponse({ ok: false, reason: "too-large" });
   if (body.kind === "error") return collabResultResponse({ ok: false, reason: "invalid-request" });
   const result = await resolveService(deps).ingestEvacuate(sessionId, body.bytes);
@@ -248,7 +249,7 @@ export async function handleReissueCollabTicket(
 ): Promise<Response> {
   const session = await deps.getSession();
   return withRateLimit(deps, session, async () => {
-    const body = await readJsonBody(request, deps.maxBodyBytes ?? SHARE_MAX_BODY_BYTES);
+    const body = await readJsonBody(request, deps.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES);
     if (!body.ok) {
       body.response.headers.set("Cache-Control", "private, no-store");
       return body.response;

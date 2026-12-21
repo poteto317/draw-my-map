@@ -17,7 +17,12 @@ import {
 } from "@/server/share/handleShareNotificationsApi";
 import { handleDeleteShareMap, handleListShareMaps } from "@/server/share/handleShareApi";
 import { wrapShareProvidersWithEmailUpsert } from "@/server/share/shareEmailUpsertProviders";
-import { createShareRateLimiter, SHARE_COMMENT_WRITE_RATE_LIMIT, SHARE_OWNER_RATE_LIMIT, SHARE_VIEW_RATE_LIMIT } from "@/server/share/shareRateLimit";
+import { createFixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
+import {
+  SHARE_COMMENT_WRITE_RATE_LIMIT,
+  SHARE_OWNER_RATE_LIMIT,
+  SHARE_VIEW_RATE_LIMIT,
+} from "@/server/share/shareRatePolicy";
 import { createShareService } from "@/server/share/shareService";
 import { createMemoryShareCommentStore } from "@/server/share/testing/memoryShareCommentStore";
 import { createMemoryShareNotificationStore } from "@/server/share/testing/memoryShareNotificationStore";
@@ -133,9 +138,9 @@ describe("createShareApiDeps wiring（email）", () => {
         emailStore,
         prefsStore,
         emailSender,
-        ownerRateLimiter: createShareRateLimiter(SHARE_OWNER_RATE_LIMIT),
-        viewRateLimiter: createShareRateLimiter(SHARE_VIEW_RATE_LIMIT),
-        commentWriteRateLimiter: createShareRateLimiter(
+        ownerRateLimiter: createFixedWindowRateLimiter(SHARE_OWNER_RATE_LIMIT),
+        viewRateLimiter: createFixedWindowRateLimiter(SHARE_VIEW_RATE_LIMIT),
+        commentWriteRateLimiter: createFixedWindowRateLimiter(
           SHARE_COMMENT_WRITE_RATE_LIMIT,
         ),
         createId: () => `c-${++idSeq}`,

@@ -1,9 +1,9 @@
-import { createShareRateLimiter } from "@/server/share/shareRateLimit";
+import { createFixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
 import { createOpenAIWhisperTranscriber } from "@/server/stt/openaiWhisperTranscriber";
 import type { SttRouteDeps } from "@/server/stt/handleSttRequest";
 import { readSttConfig, STT_DEFAULT_MODEL, STT_RATE_LIMIT } from "@/server/stt/sttConfig";
 
-const sttRateLimiter = createShareRateLimiter(STT_RATE_LIMIT);
+const sttRateLimiter = createFixedWindowRateLimiter(STT_RATE_LIMIT);
 
 export function createSttRouteDeps(env: Record<string, string | undefined>): SttRouteDeps {
   const config = readSttConfig(env);

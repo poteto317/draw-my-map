@@ -22,14 +22,10 @@ import {
   handleViewShare,
   type ShareApiDeps,
 } from "@/server/share/handleShareApi";
-import { SHARE_MAX_BODY_BYTES } from "@/server/share/shareBody";
+import { DEFAULT_MAX_JSON_BODY_BYTES } from "@/server/common/jsonBody";
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
-import {
-  createShareRateLimiter,
-  SHARE_OWNER_RATE_LIMIT,
-  SHARE_VIEW_RATE_LIMIT,
-  type ShareRateLimiter,
-} from "@/server/share/shareRateLimit";
+import { createFixedWindowRateLimiter, type FixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
+import { SHARE_OWNER_RATE_LIMIT, SHARE_VIEW_RATE_LIMIT } from "@/server/share/shareRatePolicy";
 import { createShareService } from "@/server/share/shareService";
 import { shareResultResponse, SHARE_VIEW_CACHE_CONTROL } from "@/server/share/shareResponses";
 import { createMemoryShareCommentStore } from "@/server/share/testing/memoryShareCommentStore";
@@ -48,8 +44,8 @@ const SECRET = "test-token-secret";
 const TRUST_CF: TrustedClientIpConfig = { kind: "single", header: "cf-connecting-ip" };
 
 /** take に渡ったキーを記録し、判定は元の制限器（1 分 limit 回）へ委ねる */
-function recordingViewLimiter(limit: number): ShareRateLimiter & { keys: string[] } {
-  const inner = createShareRateLimiter({ limit, windowMs: 60_000 });
+function recordingViewLimiter(limit: number): FixedWindowRateLimiter & { keys: string[] } {
+  const inner = createFixedWindowRateLimiter({ limit, windowMs: 60_000 });
   const keys: string[] = [];
   return {
     keys,
@@ -108,8 +104,8 @@ function deps(overrides: Partial<ShareApiDeps> & { session?: ShareSession } = {}
     commentStore: createMemoryShareCommentStore(),
     notificationStore: createMemoryShareNotificationStore(),
     // テストごとに新しい窓にする（プロセス共有の limiter をテスト間で使い切らない）
-    ownerRateLimiter: createShareRateLimiter(SHARE_OWNER_RATE_LIMIT),
-    viewRateLimiter: createShareRateLimiter(SHARE_VIEW_RATE_LIMIT),
+    ownerRateLimiter: createFixedWindowRateLimiter(SHARE_OWNER_RATE_LIMIT),
+    viewRateLimiter: createFixedWindowRateLimiter(SHARE_VIEW_RATE_LIMIT),
     createId: (() => {
       let n = 0;
       return () => `id-${++n}`;
@@ -484,7 +480,7 @@ describe("Share API 契約", () => {
     const response = await handleCreateShareMap(
       new Request("http://localhost/api/share/maps", {
         method: "POST",
-        headers: { "content-type": "application/json", "content-length": String(SHARE_MAX_BODY_BYTES + 1) },
+        headers: { "content-type": "application/json", "content-length": String(DEFAULT_MAX_JSON_BODY_BYTES + 1) },
         body: "x".repeat(100),
       }),
       d,
@@ -494,7 +490,7 @@ describe("Share API 契約", () => {
   });
 
   it("所有者 API のレート制限超過は 429", async () => {
-    const limiter = createShareRateLimiter({ limit: 1, windowMs: 60_000 });
+    const limiter = createFixedWindowRateLimiter({ limit: 1, windowMs: 60_000 });
     const d = deps({ ownerRateLimiter: limiter });
     const first = await handleListShareMaps(jsonRequest("http://localhost/api/share/maps", "GET"), d);
     expect(first.status).toBe(200);
@@ -504,7 +500,7 @@ describe("Share API 契約", () => {
   });
 
   it("view API のレート制限超過は 429（viewRateLimiter）", async () => {
-    const viewRateLimiter = createShareRateLimiter({ limit: 1, windowMs: 60_000 });
+    const viewRateLimiter = createFixedWindowRateLimiter({ limit: 1, windowMs: 60_000 });
     const d = deps({ viewRateLimiter });
     const first = await handleViewShare(
       jsonRequest("http://localhost/api/share/view/tok", "GET"),

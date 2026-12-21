@@ -1,10 +1,7 @@
 import type { ShareSession } from "@/domain/share/shareSession";
-import {
-  createShareRateLimiter,
-  type ShareRateLimiter,
-} from "@/server/share/shareRateLimit";
+import { createFixedWindowRateLimiter, type FixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
 
-export type CollabRateLimiter = ShareRateLimiter;
+export type CollabRateLimiter = FixedWindowRateLimiter;
 
 export type CollabRateLimitOptions = {
   limit: number;
@@ -18,7 +15,7 @@ export const COLLAB_RATE_LIMIT = { limit: 60, windowMs: 60_000 } as const;
 export function createCollabRateLimiter(
   options: CollabRateLimitOptions,
 ): CollabRateLimiter {
-  return createShareRateLimiter(options);
+  return createFixedWindowRateLimiter(options);
 }
 
 /** 未ログインは共有キー。平文 token / ticket はキーに載せない */

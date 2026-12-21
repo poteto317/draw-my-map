@@ -26,13 +26,12 @@ import {
 } from "@/server/share/shareCommentService";
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
 import { createShareNotificationService } from "@/server/share/shareNotificationService";
+import { createFixedWindowRateLimiter, type FixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
 import {
-  createShareRateLimiter,
   SHARE_COMMENT_WRITE_RATE_LIMIT,
   SHARE_OWNER_RATE_LIMIT,
   SHARE_VIEW_RATE_LIMIT,
-  type ShareRateLimiter,
-} from "@/server/share/shareRateLimit";
+} from "@/server/share/shareRatePolicy";
 import { createShareService } from "@/server/share/shareService";
 import type { ShareStore } from "@/server/share/shareStore";
 import {
@@ -163,9 +162,9 @@ async function setup(): Promise<Fixture> {
       commentStore,
       notificationStore,
       // テストごとに新しい窓にする（プロセス共有の limiter をテスト間で使い切らない）
-      ownerRateLimiter: createShareRateLimiter(SHARE_OWNER_RATE_LIMIT),
-      viewRateLimiter: createShareRateLimiter(SHARE_VIEW_RATE_LIMIT),
-      commentWriteRateLimiter: createShareRateLimiter(
+      ownerRateLimiter: createFixedWindowRateLimiter(SHARE_OWNER_RATE_LIMIT),
+      viewRateLimiter: createFixedWindowRateLimiter(SHARE_VIEW_RATE_LIMIT),
+      commentWriteRateLimiter: createFixedWindowRateLimiter(
         SHARE_COMMENT_WRITE_RATE_LIMIT,
       ),
       createId: () => `c-${++idSeq}`,
@@ -218,7 +217,7 @@ function rawRequest(
 /** take の引数を記録し、deny が真のキーだけ拒否するリミッタ */
 function recordingLimiter(
   deny: (key: string) => boolean = () => false,
-): ShareRateLimiter & {
+): FixedWindowRateLimiter & {
   keys: string[];
 } {
   const keys: string[] = [];
@@ -569,7 +568,7 @@ describe("コメント API: 判定順", () => {
 
   it("別ユーザーでも同じ IPv6 /64 はコメント枠を共有し、別 /64 は独立する", async () => {
     const f = await setup();
-    const commentWriteRateLimiter = createShareRateLimiter({ limit: 1, windowMs: 60_000 });
+    const commentWriteRateLimiter = createFixedWindowRateLimiter({ limit: 1, windowMs: 60_000 });
     const post = (actor: Actor, ip: string) => handleCreateCommentThread(
       new Request(URL_BASE, {
         method: "POST",

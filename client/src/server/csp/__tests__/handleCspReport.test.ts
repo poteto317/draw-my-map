@@ -7,7 +7,7 @@ import {
   handleCspReport,
   type CspReportDeps,
 } from "@/server/csp/handleCspReport";
-import { createShareRateLimiter } from "@/server/share/shareRateLimit";
+import { createFixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
 
 const TOKEN = "SECRET_TOKEN";
 const URL_PATH = "http://localhost/api/csp-report";
@@ -40,8 +40,8 @@ function request(body: string | null = reportBody(), headers: Record<string, str
 function createDeps(env: Record<string, string | undefined> = {}): CspReportDeps {
   return {
     env,
-    ipLimiter: createShareRateLimiter(CSP_REPORT_IP_RATE_LIMIT),
-    totalLimiter: createShareRateLimiter(CSP_REPORT_TOTAL_RATE_LIMIT),
+    ipLimiter: createFixedWindowRateLimiter(CSP_REPORT_IP_RATE_LIMIT),
+    totalLimiter: createFixedWindowRateLimiter(CSP_REPORT_TOTAL_RATE_LIMIT),
   };
 }
 

@@ -4,13 +4,13 @@ import { SHARE_COMMENT_MAX_BODY_BYTES } from "@/domain/share/shareCommentLimits"
 import type { ShareResult } from "@/domain/share/shareResult";
 import { clientIpFromRequest } from "@/server/clientIp/trustedClientIp";
 import type { ShareApiDeps } from "@/server/share/handleShareApi";
-import { readJsonBody } from "@/server/share/shareBody";
+import { readJsonBody } from "@/server/common/jsonBody";
 import { createShareCommentServiceFromApiDeps } from "@/server/share/createShareApiDeps";
 import type {
   CommentAccess,
   ShareCommentService,
 } from "@/server/share/shareCommentService";
-import { processShareCommentWriteRateLimiter } from "@/server/share/shareRateLimit";
+import { processShareCommentWriteRateLimiter } from "@/server/share/shareRatePolicy";
 import { shareResultResponse } from "@/server/share/shareResponses";
 import {
   isJsonContentType,

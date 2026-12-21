@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { createShareRateLimiter, type ShareRateLimiter } from "@/server/share/shareRateLimit";
+import { createFixedWindowRateLimiter, type FixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
 import { handleSttStatusRequest, handleSttTranscribeRequest } from "@/server/stt/handleSttRequest";
 import { STT_MAX_AUDIO_BYTES, STT_RATE_LIMIT } from "@/server/stt/sttConfig";
 import { SttError } from "@/server/stt/sttErrors";
@@ -20,7 +20,7 @@ function multipart(audio: Blob | null, headers: Record<string, string> = {}): Re
 function deps(transcriber: jest.MockedFunction<WhisperTranscriber> = jest.fn().mockResolvedValue("認識結果")) {
   return {
     env: ENV,
-    rateLimiter: createShareRateLimiter(STT_RATE_LIMIT),
+    rateLimiter: createFixedWindowRateLimiter(STT_RATE_LIMIT),
     transcriber,
   };
 }
@@ -138,7 +138,7 @@ describe("handleSttTranscribeRequest", () => {
   });
 
   it("レート制限超過は 429 rate-limited", async () => {
-    const limiter = createShareRateLimiter({ ...STT_RATE_LIMIT, limit: 1 });
+    const limiter = createFixedWindowRateLimiter({ ...STT_RATE_LIMIT, limit: 1 });
     const transcribe = jest.fn().mockResolvedValue("ok");
     const audio = new Blob([new Uint8Array([1])], { type: "audio/webm" });
     const base = deps(transcribe);
@@ -211,7 +211,7 @@ describe("Host の許可リスト", () => {
 });
 describe("handleSttTranscribeRequest のレート制限のキー（#104）", () => {
   /** take に渡ったキーを記録し、常に許可する */
-  function recordingLimiter(): ShareRateLimiter & { keys: string[] } {
+  function recordingLimiter(): FixedWindowRateLimiter & { keys: string[] } {
     const keys: string[] = [];
     return {
       keys,
