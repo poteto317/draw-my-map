@@ -246,7 +246,7 @@ Draw My Map では、コードの信頼性と保守性を維持するため、�
 - **共通テストフィクスチャ & Pixi テストハーネス**:
   - `src/testing/createTestNode.ts` / `src/testing/jpegFixture.ts`: テスト用 `Node` ファクトリおよび有効な JPEG SOF0 バイナリ・Data URL フィクスチャ。
   - `src/testing/createTestStorageSession.ts` / `src/testing/mapLibraryTestStorage.ts`: フックのテスト用の偽の `MapStorageSession`、ページのテスト用にインデックスと本体を書き込む `seedMapLibrary`・現在のマップの本体を読む `readActiveMapJson`・書き込みの順序を記録する偽の `Storage`。
-  - `src/components/map/pixi/testing/pixiTestHarness.ts`: WebGL 非対応の JSDOM 上で Pixi.js シーン構築・ストローク・イベント発火を検証するフェイク Pixi ランタイム。
+  - `src/services/pixi/testing/pixiTestHarness.ts`: WebGL 非対応の JSDOM 上で Pixi.js シーン構築・ストローク・イベント発火を検証するフェイク Pixi ランタイム。
   - `src/components/map/testing/mapStageTestRuntime.tsx` / `AutoLayoutMapStageHarness.tsx`: `MapStage` コンポーネント結合テスト用のランタイム注入・自動レイアウト検証ハーネス。
   - `src/components/map/testing/treeEditShortcutTargets.ts`: 兄弟の順序・階層のショートカットの共通ガードの target の条件を確かめるテストで共有する、キー入力の送り先の要素の補助（`insideOf`・`buttonInsideMarkedElement`）。
   - `src/app/testing/pageTestHelpers.tsx`: `Home` を本物の `MapEditor`・`MapStage` まで通すページの結合テストで共有する補助。描画してキャンバスの枠を固定する `renderPage`、`stageContainer`・`undoButton`・`redoButton`・`dialog`・`headerButton`、ノードを選択する `selectNode`、JSON 書き出しと保存の本体を読む `exportedMap`（`downloadMapJson` のモックを引数で受け取る）・`storedMap`、V3 の JSON を作る `v3Json`・`v3JsonFromLabels` と型 `ExportedNode`・`ExportedMap`。

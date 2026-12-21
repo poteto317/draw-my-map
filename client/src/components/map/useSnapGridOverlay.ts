@@ -2,13 +2,13 @@
 
 import { useLayoutEffect, useRef } from "react";
 import { getViewportWorldRect } from "@/domain/map/mapViewport";
-import type { RenderedMapScene } from "@/components/map/pixi/renderMapScene";
+import type { RenderedMapScene } from "@/services/pixi/renderMapScene";
 import {
   computeSnapGridLineRange,
   createSnapGridGraphics,
   drawSnapGrid,
-} from "@/components/map/pixi/renderSnapGrid";
-import type { PixiRuntime } from "@/components/map/pixi/pixiTypes";
+} from "@/services/pixi/renderSnapGrid";
+import type { PixiRuntime } from "@/services/pixi/pixiTypes";
 import type { LayoutSnapPrefs } from "@/domain/nodes/snapGrid";
 import type { ScreenSize, Viewport } from "@/types/viewport";
 import type { Graphics } from "pixi.js";

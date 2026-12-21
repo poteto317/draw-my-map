@@ -1,8 +1,8 @@
 import { renderHook } from "@testing-library/react";
 import { useMapVisibilityTransition } from "@/components/map/useMapVisibilityTransition";
-import { createMapVisibilityAnimator } from "@/components/map/pixi/mapVisibilityAnimator";
-import type { RenderedMapScene } from "@/components/map/pixi/renderMapScene";
-import type { MapVisibilityTarget } from "@/components/map/pixi/mapVisibilityAnimator";
+import { createMapVisibilityAnimator } from "@/services/pixi/mapVisibilityAnimator";
+import type { RenderedMapScene } from "@/services/pixi/renderMapScene";
+import type { MapVisibilityTarget } from "@/services/pixi/mapVisibilityAnimator";
 import { createTestNode } from "@/testing/createTestNode";
 
 function target(key: string) {

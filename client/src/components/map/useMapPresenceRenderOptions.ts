@@ -7,7 +7,7 @@ import {
   type ScreenSize,
   type Viewport,
 } from "@/domain/map/mapViewport";
-import type { RenderMapSceneOptions } from "@/components/map/pixi/renderMapScene";
+import type { RenderMapSceneOptions } from "@/services/pixi/renderMapScene";
 import { isViewportCullingEnabled } from "@/domain/map/viewportCullingPolicy";
 import {
   cullNodesInViewport,

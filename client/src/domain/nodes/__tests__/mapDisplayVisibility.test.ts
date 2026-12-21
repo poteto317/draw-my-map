@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { collectVisibleMapKeys } from "@/components/map/pixi/mapVisibilityKeys";
+import { collectVisibleMapKeys } from "@/services/pixi/mapVisibilityKeys";
 import { collectDepthVisibleNodeIds } from "@/domain/nodes/depthVisibility";
 import {
   collectDisplayVisibleNodeIds,

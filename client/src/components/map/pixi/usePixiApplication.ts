@@ -6,11 +6,11 @@ import type { ScreenSize } from "@/domain/map/mapViewport";
 import {
   resetFederatedPointerTypeForHitTest,
   setFederatedPointerTypeForHitTest,
-} from "@/components/map/pixi/federatedPointerTypeScope";
-import { preloadPixi } from "./preloadPixi";
-import type { PixiRuntime } from "./pixiTypes";
+} from "@/services/pixi/federatedPointerTypeScope";
+import { preloadPixi } from "@/services/pixi/preloadPixi";
+import type { PixiRuntime } from "@/services/pixi/pixiTypes";
 
-export type { PixiRuntime } from "./pixiTypes";
+export type { PixiRuntime } from "@/services/pixi/pixiTypes";
 
 export function usePixiApplication(
   containerRef: RefObject<HTMLDivElement | null>,
