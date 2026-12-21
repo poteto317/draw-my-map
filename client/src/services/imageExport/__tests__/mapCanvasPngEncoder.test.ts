@@ -1,3 +1,4 @@
+import { PngSizeLimitError } from "@/services/imageExport/mapPngDimensions";
 import { createMapPngEncoder } from "@/services/imageExport/mapCanvasPngEncoder";
 
 describe("createMapPngEncoder", () => {
@@ -20,6 +21,32 @@ describe("createMapPngEncoder", () => {
   });
 
   afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    [8192, 512, 2],
+    [512, 8192, 2],
+    [2048, 2048, 2],
+    [8192.1, 10, 1],
+    [10, 8192.1, 1],
+    [2048.1, 2047.9, 1],
+    [16384, 1024, 1],
+    [1024, 16384, 1],
+    [4096, 4096, 1],
+  ])("%d × %d の出力倍率は%d倍", async (width, height, scale) => {
+    await createMapPngEncoder(width, height)(image);
+    expect(canvas.width).toBe(Math.ceil(width * scale));
+    expect(canvas.height).toBe(Math.ceil(height * scale));
+    expect(context.scale).toHaveBeenCalledWith(scale, scale);
+    expect(context.drawImage).toHaveBeenCalledWith(image, 0, 0, width, height);
+  });
+
+  it.each([
+    [16384.1, 1], [1, 16384.1], [4096.1, 4095.9],
+    [0, 1], [1, -0.1], [NaN, 1], [1, Infinity],
+  ])("%d × %d はCanvas作成前に拒否する", (width, height) => {
+    expect(() => createMapPngEncoder(width, height)).toThrow(RangeError);
+    expect(document.createElement).not.toHaveBeenCalled();
+  });
 
   it("Canvasを2倍寸法で準備し、画像を論理寸法で描画してPNGを返す", async () => {
     const encode = createMapPngEncoder(320, 180);
@@ -45,6 +72,7 @@ describe("createMapPngEncoder", () => {
     [Number.MAX_VALUE, 180],
     [320, Number.MAX_VALUE],
   ])("2倍後のCanvas寸法が有限値でない場合は失敗する", (width, height) => {
+    expect(() => createMapPngEncoder(width, height)).toThrow(PngSizeLimitError);
     expect(() => createMapPngEncoder(width, height)).toThrow(
       new RangeError("PNG canvas dimensions must be finite"),
     );
