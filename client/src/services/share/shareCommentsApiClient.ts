@@ -5,7 +5,7 @@ import type {
   ShareCommentsScope,
 } from "@/domain/share/shareComment";
 import type { ShareResult } from "@/domain/share/shareResult";
-import { parseShareResult, resolveFetch } from "@/services/share/shareApiClient";
+import { createShareRequest, jsonRequest } from "@/services/http/shareRequest";
 
 /** コメント API の経路の基底パス（token: 閲覧リンク、owner: 所有者セッション＋sharedMapId） */
 export function shareCommentsBasePath(scope: ShareCommentsScope): string {
@@ -37,26 +37,8 @@ function threadPath(scope: ShareCommentsScope, threadId: string, action: string)
   return `${shareCommentsBasePath(scope)}/comment-threads/${encodeURIComponent(threadId)}/${action}`;
 }
 
-function jsonPost(body: unknown): RequestInit {
-  return {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  };
-}
-
 export function createShareCommentsApiClient(fetchImpl?: typeof fetch): ShareCommentsApiClient {
-  const doFetch = resolveFetch(fetchImpl);
-
-  // fetch の例外（オフラインなど）は network-error に正規化する
-  async function request<T>(url: string, init: RequestInit): Promise<ShareResult<T>> {
-    try {
-      const response = await doFetch(url, init);
-      return await parseShareResult<T>(response);
-    } catch {
-      return { ok: false, reason: "network-error" };
-    }
-  }
+  const request = createShareRequest(fetchImpl);
 
   return {
     list(scope) {
@@ -65,11 +47,11 @@ export function createShareCommentsApiClient(fetchImpl?: typeof fetch): ShareCom
     createThread(scope, input) {
       return request(
         `${shareCommentsBasePath(scope)}/comment-threads`,
-        jsonPost({ nodeId: input.nodeId, body: input.body }),
+        jsonRequest("POST", { nodeId: input.nodeId, body: input.body }),
       );
     },
     reply(scope, threadId, input) {
-      return request(threadPath(scope, threadId, "replies"), jsonPost({ body: input.body }));
+      return request(threadPath(scope, threadId, "replies"), jsonRequest("POST", { body: input.body }));
     },
     resolve(scope, threadId) {
       return request(threadPath(scope, threadId, "resolve"), { method: "POST" });

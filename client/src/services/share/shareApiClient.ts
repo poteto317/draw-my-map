@@ -3,38 +3,12 @@ import type { ShareLinkPermission } from "@/domain/share/shareLinkPermission";
 import type { ShareListItem } from "@/domain/share/shareLocalMetaProjection";
 import type { DeleteShareValue, ShareResult } from "@/domain/share/shareResult";
 
+import { createShareRequest, jsonRequest } from "@/services/http/shareRequest";
+
+export { parseShareResult, resolveFetch } from "@/services/http/shareRequest";
+
 /** API client 側の別名（正本は domain ShareListItem） */
 export type ShareListItemClient = ShareListItem;
-
-type FetchLike = typeof fetch;
-
-/** API 応答本文を ShareResult へ正規化する（JSON でない・ok が無い応答は invalid-response） */
-export async function parseShareResult<T>(response: Response): Promise<ShareResult<T>> {
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    return { ok: false, reason: "invalid-response" };
-  }
-  if (
-    typeof body !== "object"
-    || body === null
-    || !("ok" in body)
-    || typeof (body as { ok: unknown }).ok !== "boolean"
-  ) {
-    return { ok: false, reason: "invalid-response" };
-  }
-  const result = body as ShareResult<T>;
-  if (result.ok) {
-    return result;
-  }
-  return {
-    ok: false,
-    ...(result.reason === "invalid-document" && Number.isSafeInteger(result.omittedNodeCount) && (result.omittedNodeCount ?? 0) > 0
-      ? { omittedNodeCount: result.omittedNodeCount } : {}),
-    reason: typeof result.reason === "string" ? result.reason : "unknown",
-  };
-}
 
 export type ShareApiClient = {
   listMaps: () => Promise<ShareResult<ShareListItemClient[]>>;
@@ -60,74 +34,32 @@ export type ShareApiClient = {
   ) => Promise<ShareResult<{ documentJson: string; permission: string }>>;
 };
 
-/** 注入された fetch、無ければ globalThis.fetch を返す */
-export function resolveFetch(fetchImpl: FetchLike | undefined): FetchLike {
-  if (fetchImpl) return fetchImpl;
-  const globalFetch = globalThis.fetch;
-  if (typeof globalFetch !== "function") {
-    throw new Error("fetch is not available");
-  }
-  return globalFetch.bind(globalThis);
-}
-
-export function createShareApiClient(fetchImpl?: FetchLike): ShareApiClient {
-  const doFetch = resolveFetch(fetchImpl);
+export function createShareApiClient(fetchImpl?: typeof fetch): ShareApiClient {
+  const request = createShareRequest(fetchImpl);
   return {
     async listMaps() {
-      const response = await doFetch("/api/share/maps", { method: "GET" });
-      return parseShareResult<ShareListItemClient[]>(response);
+      return request("/api/share/maps", { method: "GET" });
     },
     async createShare(input) {
-      const response = await doFetch("/api/share/maps", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      return parseShareResult<CreateShareValue>(response);
+      return request("/api/share/maps", jsonRequest("POST", input));
     },
     async publish(sharedMapId, input) {
-      const response = await doFetch(`/api/share/maps/${encodeURIComponent(sharedMapId)}/publish`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      return parseShareResult<{ revisionId: string }>(response);
+      return request(`/api/share/maps/${encodeURIComponent(sharedMapId)}/publish`, jsonRequest("POST", input));
     },
     async createLink(sharedMapId, permission) {
-      const response = await doFetch(`/api/share/maps/${encodeURIComponent(sharedMapId)}/links`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ permission }),
-      });
-      return parseShareResult<ShareLinkIssued>(response);
+      return request(`/api/share/maps/${encodeURIComponent(sharedMapId)}/links`, jsonRequest("POST", { permission }));
     },
     async revokeLink(linkId) {
-      const response = await doFetch(`/api/share/links/${encodeURIComponent(linkId)}/revoke`, {
-        method: "POST",
-      });
-      return parseShareResult<void>(response);
+      return request(`/api/share/links/${encodeURIComponent(linkId)}/revoke`, { method: "POST" });
     },
     async reissueLink(linkId) {
-      const response = await doFetch(`/api/share/links/${encodeURIComponent(linkId)}/reissue`, {
-        method: "POST",
-      });
-      return parseShareResult<ShareLinkIssued>(response);
+      return request(`/api/share/links/${encodeURIComponent(linkId)}/reissue`, { method: "POST" });
     },
     async deleteShare(sharedMapId) {
-      const response = await doFetch(`/api/share/maps/${encodeURIComponent(sharedMapId)}`, {
-        method: "DELETE",
-      });
-      return parseShareResult<DeleteShareValue>(response);
+      return request(`/api/share/maps/${encodeURIComponent(sharedMapId)}`, { method: "DELETE" });
     },
     async viewByToken(token) {
-      try {
-        const response = await doFetch(`/api/share/view/${encodeURIComponent(token)}`, {
-          method: "GET",
-        });
-        return await parseShareResult<{ documentJson: string; permission: string }>(response);
-      } catch {
-        return { ok: false, reason: "network-error" };
-      }
+      return request(`/api/share/view/${encodeURIComponent(token)}`, { method: "GET" });
     },
   };
 }
