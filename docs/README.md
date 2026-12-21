@@ -121,7 +121,8 @@ docs/
 ├── development/                        # 開発者向け
 │   └── developer-guide.md              # 新しく参加する開発者向けガイド
 ├── architecture/                       # システムアーキテクチャ
-│   └── overview.md                     # アーキテクチャ概要・協調設計
+│   ├── overview.md                     # 概要・依存関係・詳細への案内
+│   └── …                               # レイヤー別・横断・機能別の設計
 ├── specifications/                     # 機能・データ・API 仕様書
 │   ├── features.md                     # 全機能仕様・操作マニュアル
 │   ├── data-model.md                   # データモデル・永続化仕様
@@ -143,5 +144,5 @@ docs/
 
 - [機能仕様19章](specifications/features.md#19-アウトライン表示編集): 行・キー・履歴・保存の契約。
 - [クライアントAPI10章](specifications/api.md#10-アウトライン編集と共有フォーカスのクライアントapi): 表示モデル、draft/actions、canvas復帰と検索の共通issuer。
-- [アーキテクチャ](architecture/overview.md#アウトライン編集phase-15候補004): 単一正本と排他マウント。
+- [アーキテクチャ](architecture/outline.md#アウトライン編集phase-15候補004): 単一正本と排他マウント。
 - [ブラウザ確認V節](testing/browser-test-cases.md#v-アウトライン表示編集phase-15候補004): 手順と実施範囲。実IME・狭幅・10,000行の実画面は未確認。
