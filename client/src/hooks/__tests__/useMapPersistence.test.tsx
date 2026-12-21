@@ -172,6 +172,7 @@ describe("useMapPersistence", () => {
       }),
       { initialProps: { nodes: [] as Node[] } },
     );
+    expect(storage.registeredFlushCount()).toBe(1);
     expect(storage.session.readBackupSnapshot()).toMatchObject({
       hydrated: true, restoreOrigin: "failed", hasSavedBodyThisMount: false,
     });
@@ -195,6 +196,8 @@ describe("useMapPersistence", () => {
     act(() => { expect(storage.callRegisteredFlush().status).toBe("failed"); });
     expect(storage.session.readBackupSnapshot()?.hasSavedBodyThisMount).toBe(true);
     unmount();
+    expect(storage.registeredFlushCount()).toBe(0);
+    expect(storage.callRegisteredFlush()).toEqual({ status: "unchanged" });
     expect(storage.session.readBackupSnapshot()).toBeNull();
   });
 
@@ -226,8 +229,26 @@ describe("useMapPersistence", () => {
       expect(storage.writes).toEqual([]);
     });
 
-    it("本体なしのsaveStatusを返す", () => {
+    it.each([
+      ["persistent", "beforeSave"],
+      ["protected", "protected"],
+    ] as const)("本体なしで %s の保存状態を返す", (storageMode, expected) => {
       const storage = createTestStorageSession({ initialJson: null });
+      const { result } = renderHook(() => useMapPersistence({
+        nodes: [],
+        layoutMode: "manual",
+        replaceMap: jest.fn(),
+        storageSession: storage.session,
+        storageMode,
+        mapName: "旅行",
+      }));
+      expect(result.current.saveStatus).toBe(expected);
+    });
+
+    it("V2保存値の表記差だけでは書き戻さない", () => {
+      const storage = createTestStorageSession({
+        initialJson: '{"nodes":[],"layoutMode":"manual","version":2}',
+      });
       const { result } = renderHook(() => useMapPersistence({
         nodes: [],
         layoutMode: "manual",
@@ -236,7 +257,10 @@ describe("useMapPersistence", () => {
         storageMode: "persistent",
         mapName: "旅行",
       }));
-      expect(result.current.saveStatus).toBe("beforeSave");
+
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
+      expect(storage.writes).toEqual([]);
+      expect(result.current.saveStatus).toBe("saved");
     });
 
     it("検証済みの保存値を一度だけ復元する", () => {
@@ -273,14 +297,20 @@ describe("useMapPersistence", () => {
 
     it("壊れた保存値を空マップで上書きしない", () => {
       const storage = createTestStorageSession({ initialJson: "{broken" });
+      const replaceMap = jest.fn();
       const { result } = renderHook(() => useMapPersistence({
         nodes: [],
         layoutMode: "manual",
-        replaceMap: jest.fn(),
+        replaceMap,
         storageSession: storage.session,
         storageMode: "persistent",
         mapName: "旅行",
       }));
+      expect(result.current.hydrated).toBe(true);
+      expect(result.current.saveStatus).toBe("restoreFailed");
+      expect(replaceMap).not.toHaveBeenCalled();
+      expect(storage.callRegisteredFlush()).toEqual({ status: "unchanged" });
+      expect(storage.writes).toEqual([]);
       act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
 
       expect(storage.writes).toEqual([]);
@@ -329,7 +359,7 @@ describe("useMapPersistence", () => {
       });
     });
 
-    it("V1復元済みスナップショットを300ms後にV2で書き戻す", () => {
+    it("V1復元済みスナップショットを300ms後にV3で書き戻す", () => {
       const storage = createTestStorageSession({ initialJson: storedMapJson });
 
       const { rerender } = renderHook(
@@ -338,7 +368,7 @@ describe("useMapPersistence", () => {
           layoutMode: nodes.length === 0 ? "manual" : "auto",
           replaceMap: jest.fn(),
           storageSession: storage.session,
-        storageMode: "persistent",
+          storageMode: "persistent",
           mapName: "旅行",
         }),
         { initialProps: { nodes: [] as Node[] } },
@@ -353,7 +383,9 @@ describe("useMapPersistence", () => {
         label: "保存済み",
         importance: "medium" as const,
       }] });
-      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS - 1));
+      expect(storage.writes).toEqual([]);
+      act(() => jest.advanceTimersByTime(1));
 
       expect(storage.writes).toEqual([`{
   "version": 3,
@@ -475,6 +507,28 @@ describe("useMapPersistence", () => {
   });
 
   describe("保存待ちの flush", () => {
+    it("登録した flush は保存待ちを同期保存し、再実行やタイマーで重複保存しない", () => {
+      const storage = createTestStorageSession();
+      const { rerender } = renderHook(
+        ({ label }) => useMapPersistence({
+          nodes: [node(label)],
+          layoutMode: "manual",
+          replaceMap: jest.fn(),
+          storageSession: storage.session,
+          storageMode: "persistent",
+          mapName: "旅行",
+        }),
+        { initialProps: { label: "A" } },
+      );
+
+      rerender({ label: "B" });
+      act(() => { expect(storage.callRegisteredFlush()).toEqual({ status: "saved" }); });
+      expect(storage.writes).toEqual([mapBJson]);
+      expect(storage.callRegisteredFlush()).toEqual({ status: "unchanged" });
+      act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
+      expect(storage.writes).toEqual([mapBJson]);
+    });
+
     it("flush の保存に成功したら自動保存の失敗の通知を消す", () => {
       const storage = createTestStorageSession({ initialJson: null });
       storage.setWriteOutcome("failed");
