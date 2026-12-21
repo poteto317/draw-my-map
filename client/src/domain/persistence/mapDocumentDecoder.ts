@@ -6,8 +6,8 @@ import { normalizeMapDocumentTreeDirection } from "@/domain/persistence/mapDocum
 import { isRecord } from "@/domain/shared/unknownRecord";
 import { normalizeBranchLayouts } from "@/types/branchLayout";
 import { normalizeLayoutStyle, projectLayoutStyle } from "@/types/layoutStyle";
-import { normalizeLearn, projectLearn } from "@/types/mapLearn";
-import { normalizeTour, projectTour } from "@/types/mapTour";
+import { normalizeLearn, projectLearn } from "@/domain/map/mapLearn";
+import { normalizeTour, projectTour } from "@/domain/map/mapTour";
 import type { MapDocumentResult, MapDocumentV3, MapDocumentVersion } from "@/types/mapDocument";
 import type { Node } from "@/types/node";
 

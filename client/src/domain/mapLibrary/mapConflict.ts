@@ -4,8 +4,8 @@ import { areLayoutSpacingEqual } from "@/domain/persistence/mapDocumentLayoutSpa
 import { MAX_MAP_NAME_LENGTH } from "@/domain/mapLibrary/mapName";
 import { areBranchLayoutsEqual } from "@/types/branchLayout";
 import { areLayoutStylesEqual } from "@/types/layoutStyle";
-import { areMapLearnsEqual } from "@/types/mapLearn";
-import { areMapToursEqual } from "@/types/mapTour";
+import { areMapLearnsEqual } from "@/domain/map/mapLearn";
+import { areMapToursEqual } from "@/domain/map/mapTour";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 
 export type ConflictState =

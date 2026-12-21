@@ -1,8 +1,4 @@
-import {
-  areMapToursEqual,
-  normalizeTour,
-  projectTour,
-} from "@/types/mapTour";
+import { areMapToursEqual, normalizeTour, projectTour } from "@/domain/map/mapTour";
 import { createTestNode } from "@/testing/createTestNode";
 import type { MapViewSnapshot } from "@/types/mapViewSnapshot";
 import type { Node } from "@/types/node";
