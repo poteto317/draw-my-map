@@ -1430,7 +1430,7 @@ view リンクや未ログインの書込みは 2 で止まるので、書込み
 
 - `<ip>` は `clientIpFromRequest`（`client/src/server/clientIp/trustedClientIp.ts`）が `TRUSTED_IP_HEADER` に従って取り出す値です。未設定なら `unknown`（全員で 1 つの枠。7.3 節）。
 - 平文トークンをレートキー・ログ・エラー文言に載せない（`tokenHash` を使う）。
-- 本文サイズは `readShareBodyWithinLimit(request, SHARE_COMMENT_MAX_BODY_BYTES)`（16 KiB）。
+- 本文サイズは `readJsonBody(request, SHARE_COMMENT_MAX_BODY_BYTES)`（16 KiB）。
 
 ### 22.7 クライアント
 
@@ -1454,9 +1454,9 @@ export function createShareCommentsApiClient(fetchImpl?: typeof fetch): ShareCom
 ### 22.8 関連ソース
 
 - `client/src/server/clientIp/trustedClientIp.ts`（レート制限のクライアント IP の取り出し。#104）
-- `client/src/server/share/`（`shareCommentStore.ts`・`shareCommentService.ts`・`shareNotificationStore.ts`・`shareNotificationService.ts`・`shareNotificationPrefsStore.ts`・`handleShareCommentsApi.ts`・`handleShareNotificationsApi.ts`・`handleShareNotificationPrefsApi.ts`・`resolveShareLinkByToken.ts`・`loadCurrentShareDocument.ts`・`testing/memoryShareCommentStore.ts`・`testing/memoryShareNotificationStore.ts`・`testing/memoryShareNotificationPrefsStore.ts`、変更 `shareService.ts`・`handleShareApi.ts`・`shareResponses.ts`・`shareRateLimit.ts`・`createShareApiDeps.ts`）
+- `client/src/server/share/`（`shareCommentStore.ts`・`shareCommentService.ts`・`shareNotificationStore.ts`・`shareNotificationService.ts`・`shareNotificationPrefsStore.ts`・`handleShareCommentsApi.ts`・`handleShareNotificationsApi.ts`・`handleShareNotificationPrefsApi.ts`・`resolveShareLinkByToken.ts`・`loadCurrentShareDocument.ts`・`testing/memoryShareCommentStore.ts`・`testing/memoryShareNotificationStore.ts`・`testing/memoryShareNotificationPrefsStore.ts`、変更 `shareService.ts`・`handleShareApi.ts`・`shareResponses.ts`・`shareRatePolicy.ts`・`createShareApiDeps.ts`）
 - `client/src/app/api/share/view/[token]/comment-threads/**`・`view/[token]/comments/[commentId]/route.ts`・`view/[token]/comment-participants/route.ts`・`view/[token]/notifications/**`・`view/[token]/notification-prefs/route.ts`・`maps/[id]/comment-threads/**`・`maps/[id]/comments/[commentId]/route.ts`・`maps/[id]/comment-participants/route.ts`・`maps/[id]/notifications/**`・`maps/[id]/notification-prefs/route.ts`
-- `client/src/services/share/shareCommentsApiClient.ts`・`shareNotificationsApiClient.ts`、変更 `shareApiClient.ts`・`d1Client.ts`
+- `client/src/services/share/shareCommentsApiClient.ts`・`shareNotificationsApiClient.ts`、変更 `shareApiClient.ts`・`client/src/server/common/d1Client.ts`
 - `client/src/domain/share/`（`shareLinkPermission.ts`・`shareComment.ts`・`shareCommentLimits.ts`・`normalizeShareCommentBody.ts`・`normalizeShareCommentAuthorName.ts`・`shareCommentCapabilities.ts`・`classifyShareCommentThreads.ts`・`shareCommentListMutations.ts`・`shareCommentMessages.ts`・`shareCommentOperationMessages.ts`・`shareCommentsOpenGuards.ts`・`shareNotification.ts`・`shareNotificationPrefs.ts`・`parseShareMentions.ts`・`shareNotificationSummary.ts`・`shareNotificationMessages.ts`）
 
 ### 22.9 変更通知・メンション（候補098）・ミュート（#90）
