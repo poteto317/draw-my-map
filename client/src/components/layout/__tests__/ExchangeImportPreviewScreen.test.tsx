@@ -1,5 +1,5 @@
 import { createRef } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { ExchangeImportPreviewScreen } from "@/components/layout/ExchangeImportPreviewScreen";
 import { buildExchangePreview } from "@/domain/exchange/exchangePreview";
 import {
@@ -63,5 +63,20 @@ describe("ExchangeImportPreviewScreen", () => {
     expect(screen.queryByText(`注意: ${EXCHANGE_OPML_LOSSY_NOTICE}`)).not.toBeInTheDocument();
     expect(screen.queryByText(`注意: ${EXCHANGE_XMIND_LOSSY_NOTICE}`)).not.toBeInTheDocument();
     expect(screen.queryByText(`注意: ${EXCHANGE_FREEMIND_LOSSY_NOTICE}`)).not.toBeInTheDocument();
+  });
+
+  it("lossy 案内、warnings の順に並べ、同じ文の警告が続いても key を重複させない", () => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      renderPreview("xmind", { items: [...items], warnings: ["警告A", "警告A"] });
+
+      const warnings = document.getElementById("w") as HTMLElement;
+      expect(
+        within(warnings).getAllByRole("listitem").map((item) => item.textContent),
+      ).toEqual([`注意: ${EXCHANGE_XMIND_LOSSY_NOTICE}`, "注意: 警告A", "注意: 警告A"]);
+      expect(consoleError).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });

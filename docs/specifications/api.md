@@ -1020,7 +1020,7 @@ exportTsv(): void;
 
 ### 18.4 UI 連携
 
-- 取込: `ExchangeImportControl.tsx` → `ExchangeImportDialog.tsx`（`ExchangeImportInputScreen` / `ExchangeImportPreviewScreen`）。
+- 取込: `ExchangeImportControl.tsx` → `ExchangeImportDialog.tsx`（`ExchangeImportInputScreen` / `ExchangeImportPreviewScreen`）。プレビューの画面の構造は、箇条書きの取り込みと共通の `ForestImportPreviewScreen.tsx` にあります。
 - 書出: `ExchangeExportControls.tsx`（`ExportScopeControl` と同列。`resolveExportFormatControls` に従う disabled）。
 
 ## 19. プレゼンテーションと案内のクライアントAPI

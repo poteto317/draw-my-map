@@ -3,7 +3,7 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import { ExchangeImportInputScreen } from "@/components/layout/ExchangeImportInputScreen";
 import { ExchangeImportPreviewScreen } from "@/components/layout/ExchangeImportPreviewScreen";
-import type { OutlineParentCandidate } from "@/components/layout/OutlineImportPreviewScreen";
+import type { OutlineParentCandidate } from "@/components/layout/outlineParentCandidate";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";

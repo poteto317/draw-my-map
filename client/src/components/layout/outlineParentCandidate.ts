@@ -1,6 +1,10 @@
-import type { OutlineParentCandidate } from "@/components/layout/OutlineImportPreviewScreen";
 import { getNodeDisplayLabel } from "@/domain/nodes/nodeDisplayLabel";
 import type { Node } from "@/types/node";
+
+export type OutlineParentCandidate =
+  | { kind: "none" } // 開いた時点で未選択
+  | { kind: "found"; label: string } // getNodeDisplayLabel の値の先頭40コードポイント（MapEditor が resolveOutlineParentCandidate で作る）
+  | { kind: "missing" }; // 控えた親が今のマップに無い
 
 const OUTLINE_PARENT_LABEL_MAX_CODE_POINTS = 40;
 
