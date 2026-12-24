@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { createDefaultDockLayout } from "@/domain/dock/defaultDockLayout";
 import { DEFAULT_WHEEL_ZOOM_SENSITIVITY } from "@/domain/uiPrefs/uiPrefsModel";
 import { createRecordingStorage } from "@/testing/mapLibraryTestStorage";
+import { resolveLocalPrefsStorage } from "@/services/persistence/localPrefsStorage";
 import { UI_PREFS_STORAGE_KEY } from "@/services/persistence/uiPrefsStorage";
 import { useUiPrefs } from "@/hooks/useUiPrefs";
 
@@ -216,5 +217,28 @@ describe("useUiPrefs", () => {
         dockLayout: { visibleSlotIds: ["undoRedo", "collab"] },
       }),
     });
+  });
+
+  it("localStorage が使えないときも、変えた感度が描画し直した後に残る", () => {
+    const getter = jest
+      .spyOn(window, "localStorage", "get")
+      .mockImplementation(() => {
+        throw new DOMException("blocked", "SecurityError");
+      });
+
+    try {
+      const first = renderHook(() => useUiPrefs());
+      act(() => {
+        first.result.current.setWheelZoomSensitivity(0.005);
+      });
+      first.unmount();
+
+      const second = renderHook(() => useUiPrefs());
+      expect(second.result.current.prefs.wheelZoomSensitivity).toBe(0.005);
+    } finally {
+      // 代替はモジュールに残るので、getter を戻す前に消す
+      resolveLocalPrefsStorage().removeItem(UI_PREFS_STORAGE_KEY);
+      getter.mockRestore();
+    }
   });
 });
