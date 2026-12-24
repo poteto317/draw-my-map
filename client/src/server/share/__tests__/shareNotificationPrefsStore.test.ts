@@ -17,6 +17,7 @@ import {
   createMemoryShareNotificationPrefsStore,
   type MemoryShareNotificationPrefsStore,
 } from "@/server/share/testing/memoryShareNotificationPrefsStore";
+import { createSqliteShareD1 } from "@/server/share/testing/sqliteShareD1";
 
 /*
  * D1 モックの応答形の根拠（L-059）:
@@ -118,6 +119,40 @@ describe.each([
   });
 });
 
+describe.each([
+  [
+    "memory",
+    () => createMemoryShareNotificationPrefsStore() as ShareNotificationPrefsStore,
+  ],
+  [
+    "sqlite",
+    () =>
+      createCloudflareShareNotificationPrefsStore(
+        createSqliteShareD1(["share_notification_prefs"]).d1,
+      ),
+  ],
+] as const)("getPrefsForUsers 契約 (%s)", (_label, createStore) => {
+  it("渡した利用者の設定だけを返し、行の無い人は含めない", async () => {
+    const store = createStore();
+    await store.upsertPrefs("u1", { mutedAll: true }, T0);
+    await store.upsertPrefs("u2", { emailEnabled: false }, T0);
+    await store.upsertPrefs("other", { mutedAll: true }, T0);
+
+    await expect(
+      store.getPrefsForUsers(["u1", "missing", "u2"]),
+    ).resolves.toEqual(
+      new Map([
+        ["u1", { ...DEFAULT_SHARE_NOTIFICATION_PREFS, mutedAll: true }],
+        ["u2", { ...DEFAULT_SHARE_NOTIFICATION_PREFS, emailEnabled: false }],
+      ]),
+    );
+  });
+
+  it("空の配列なら空の Map を返す", async () => {
+    await expect(createStore().getPrefsForUsers([])).resolves.toEqual(new Map());
+  });
+});
+
 describe("createMemoryShareNotificationPrefsStore", () => {
   it("failOnce は指定メソッドの次の 1 回だけ failed を投げる", async () => {
     const store = createMemoryShareNotificationPrefsStore({
@@ -145,11 +180,14 @@ describe("createMemoryShareNotificationPrefsStore", () => {
     });
   });
 
-  it("missingTables なら getPrefs / upsertPrefs は D1QueryError(no-such-table) を投げる", async () => {
+  it("missingTables なら getPrefs / getPrefsForUsers / upsertPrefs は D1QueryError(no-such-table) を投げる", async () => {
     const store = createMemoryShareNotificationPrefsStore({
       missingTables: true,
     });
     await expect(store.getPrefs("u1")).rejects.toMatchObject({
+      kind: "no-such-table",
+    });
+    await expect(store.getPrefsForUsers(["u1"])).rejects.toMatchObject({
       kind: "no-such-table",
     });
     await expect(
@@ -192,6 +230,34 @@ describe("createCloudflareShareNotificationPrefsStore", () => {
     const missing = createMockD1([{ results: [], meta: {} }]);
     const missingStore = createCloudflareShareNotificationPrefsStore(missing.d1);
     await expect(missingStore.getPrefs("u1")).resolves.toBeNull();
+  });
+
+  it("getPrefsForUsers は 101 人分を D1 の 1 回の呼び出しで返し、値の壊れた人だけを除く", async () => {
+    const { d1, db, calls } = createSqliteShareD1(["share_notification_prefs"]);
+    const store = createCloudflareShareNotificationPrefsStore(d1);
+    const userIds = Array.from({ length: 101 }, (_, i) => `u${i}`);
+    const insert = db.prepare(
+      "INSERT INTO share_notification_prefs (user_id, muted_all, updated_at) VALUES (?, ?, ?)",
+    );
+    for (const userId of userIds) {
+      insert.run(userId, userId === "u50" ? 2 : 1, T0);
+    }
+
+    const prefs = await store.getPrefsForUsers(userIds);
+
+    expect(calls).toHaveLength(1);
+    expect([...prefs.keys()].sort()).toEqual(
+      userIds.filter((id) => id !== "u50").sort(),
+    );
+    expect([...prefs.values()].every((p) => p.mutedAll)).toBe(true);
+    // 設定の API が使う単件の取得は、壊れた値を今までどおり例外にする
+    await expect(store.getPrefs("u50")).rejects.toMatchObject({ kind: "failed" });
+  });
+
+  it("getPrefsForUsers は空の配列では D1 を呼ばない", async () => {
+    const { d1, calls } = createMockD1();
+    await createCloudflareShareNotificationPrefsStore(d1).getPrefsForUsers([]);
+    expect(calls).toHaveLength(0);
   });
 
   it("upsertPrefs は送られた列だけ更新する ON CONFLICT SQL を発行し、SELECT で返す", async () => {
@@ -253,6 +319,9 @@ describe("createCloudflareShareNotificationPrefsStore", () => {
     };
     const store = createCloudflareShareNotificationPrefsStore(d1);
     await expect(store.getPrefs("u1")).rejects.toMatchObject({
+      kind: "no-such-table",
+    });
+    await expect(store.getPrefsForUsers(["u1"])).rejects.toMatchObject({
       kind: "no-such-table",
     });
     await expect(

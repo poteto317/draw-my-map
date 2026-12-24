@@ -259,18 +259,20 @@ async function seedNotification(
     createdAt?: string;
   },
 ): Promise<void> {
-  await f.notificationStore.insert({
-    id: args.id,
-    sharedMapId: args.sharedMapId,
-    recipientUserId: args.recipientUserId,
-    actorUserId: args.actorUserId ?? BOB_ID,
-    actorName: args.actorName ?? "Bob",
-    kind: args.kind ?? "reply",
-    threadId: args.threadId ?? "thread-1",
-    commentId: args.commentId ?? "comment-1",
-    summary: args.summary ?? "Bob が返信しました",
-    createdAt: args.createdAt ?? "2026-11-28T00:00:00.000Z",
-  });
+  await f.notificationStore.insertMany([
+    {
+      id: args.id,
+      sharedMapId: args.sharedMapId,
+      recipientUserId: args.recipientUserId,
+      actorUserId: args.actorUserId ?? BOB_ID,
+      actorName: args.actorName ?? "Bob",
+      kind: args.kind ?? "reply",
+      threadId: args.threadId ?? "thread-1",
+      commentId: args.commentId ?? "comment-1",
+      summary: args.summary ?? "Bob が返信しました",
+      createdAt: args.createdAt ?? "2026-11-28T00:00:00.000Z",
+    },
+  ]);
 }
 
 describe("通知 API: comment-participants", () => {

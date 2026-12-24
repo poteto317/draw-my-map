@@ -1,4 +1,4 @@
-import { D1QueryError, type D1Client } from "@/server/common/d1Client";
+import type { D1Client } from "@/server/common/d1Client";
 
 export type ShareUserEmailUpsert = {
   userId: string;
@@ -11,11 +11,13 @@ export type ShareUserEmailRecord = ShareUserEmailUpsert;
 
 export type ShareUserEmailStore = {
   upsert(row: ShareUserEmailUpsert): Promise<void>;
-  getEmail(userId: string): Promise<string | null>;
+  /** 行が無い・値が壊れている利用者は含めない */
+  getEmails(userIds: readonly string[]): Promise<Map<string, string>>;
 };
 
 type EmailRow = {
-  email: string;
+  user_id: string;
+  email: unknown;
 };
 
 /** D1 REST の share_user_emails 永続化（1 リクエスト 1 文。L-862） */
@@ -30,17 +32,17 @@ export function createCloudflareShareUserEmailStore(
       );
     },
 
-    async getEmail(userId) {
+    async getEmails(userIds) {
+      const emails = new Map<string, string>();
+      if (userIds.length === 0) return emails;
       const result = await d1.exec(
-        "SELECT email FROM share_user_emails WHERE user_id = ?",
-        [userId],
+        "SELECT user_id, email FROM share_user_emails WHERE user_id IN (SELECT value FROM json_each(?))",
+        [JSON.stringify(userIds)],
       );
-      const first = result.results[0] as EmailRow | undefined;
-      if (!first) return null;
-      if (typeof first.email !== "string") {
-        throw new D1QueryError("failed");
+      for (const row of result.results as EmailRow[]) {
+        if (typeof row.email === "string") emails.set(row.user_id, row.email);
       }
-      return first.email;
+      return emails;
     },
   };
 }

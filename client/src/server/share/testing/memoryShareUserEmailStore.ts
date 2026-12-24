@@ -42,10 +42,13 @@ export function createMemoryShareUserEmailStore(
       }
     },
 
-    async getEmail(userId) {
-      guard("getEmail");
-      const found = rows.find((r) => r.userId === userId);
-      return found?.email ?? null;
+    async getEmails(userIds) {
+      guard("getEmails");
+      return new Map(
+        rows
+          .filter((r) => userIds.includes(r.userId))
+          .map((r) => [r.userId, r.email]),
+      );
     },
   };
 }

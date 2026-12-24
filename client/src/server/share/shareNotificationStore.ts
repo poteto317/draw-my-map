@@ -27,8 +27,8 @@ export type ShareNotificationRecord = ShareNotificationInsert & {
 };
 
 export type ShareNotificationStore = {
-  /** 成功パスの永続化は単件 insert のみ（insertMany は作らない） */
-  insert(row: ShareNotificationInsert): Promise<void>;
+  /** 全件が入るか 1 件も入らないかのどちらか。空なら何もしない */
+  insertMany(rows: readonly ShareNotificationInsert[]): Promise<void>;
   deleteByIds(ids: readonly string[]): Promise<void>;
   listForRecipient(
     sharedMapId: string,
@@ -43,9 +43,10 @@ export type ShareNotificationStore = {
     /** 省略または空 = 当該 map の自分宛すべて */
     ids?: readonly string[];
   }): Promise<{ readIds: string[]; unreadCount: number }>;
-  trimToLimit(
+  /** 渡した受信者ごとに、新しい順で limit 件を超える通知を消す。空なら何もしない */
+  trimRecipientsToLimit(
     sharedMapId: string,
-    recipientUserId: string,
+    recipientUserIds: readonly string[],
     limit?: number,
   ): Promise<void>;
   /** no such table は呼び出し側で成功扱い（store 自体は例外を伝播） */
@@ -63,8 +64,38 @@ type NotificationRow = {
   read_at: string | null;
 };
 
-const INSERT_COLUMNS =
-  "id, shared_map_id, recipient_user_id, actor_user_id, actor_name, kind, thread_id, comment_id, summary, created_at, read_at";
+// D1 は 1 文のバインド変数が 100 個までなので、可変長の値は JSON 1 個で渡して展開する
+const INSERT_MANY_SQL = `
+  INSERT INTO share_notifications
+    (id, shared_map_id, recipient_user_id, actor_user_id, actor_name, kind, thread_id, comment_id, summary, created_at, read_at)
+  SELECT
+    json_extract(value, '$.id'),
+    json_extract(value, '$.sharedMapId'),
+    json_extract(value, '$.recipientUserId'),
+    json_extract(value, '$.actorUserId'),
+    json_extract(value, '$.actorName'),
+    json_extract(value, '$.kind'),
+    json_extract(value, '$.threadId'),
+    json_extract(value, '$.commentId'),
+    json_extract(value, '$.summary'),
+    json_extract(value, '$.createdAt'),
+    NULL
+  FROM json_each(?)
+`;
+
+const TRIM_RECIPIENTS_SQL = `
+  DELETE FROM share_notifications WHERE id IN (
+    SELECT id FROM (
+      SELECT id, ROW_NUMBER() OVER (
+        PARTITION BY recipient_user_id ORDER BY created_at DESC, id DESC
+      ) AS position
+      FROM share_notifications
+      WHERE shared_map_id = ?
+        AND recipient_user_id IN (SELECT value FROM json_each(?))
+    )
+    WHERE position > ?
+  )
+`;
 
 function viewFromRow(row: NotificationRow): ShareNotificationView {
   return {
@@ -93,30 +124,22 @@ export function createCloudflareShareNotificationStore(
   d1: D1Client,
 ): ShareNotificationStore {
   return {
-    async insert(row) {
-      await d1.exec(
-        `INSERT INTO share_notifications (${INSERT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-        [
-          row.id,
-          row.sharedMapId,
-          row.recipientUserId,
-          row.actorUserId,
-          row.actorName,
-          row.kind,
-          row.threadId,
-          row.commentId,
-          row.summary,
-          row.createdAt,
-        ],
-      );
+    async insertMany(rows) {
+      if (rows.length === 0) return;
+      // 対にならないサロゲートは json_each を通すと不正な UTF-8 で保存されるため、先に置き換える
+      const wellFormed = rows.map((row) => ({
+        ...row,
+        actorName: row.actorName.toWellFormed(),
+        summary: row.summary.toWellFormed(),
+      }));
+      await d1.exec(INSERT_MANY_SQL, [JSON.stringify(wellFormed)]);
     },
 
     async deleteByIds(ids) {
       if (ids.length === 0) return;
-      const placeholders = ids.map(() => "?").join(", ");
       await d1.exec(
-        `DELETE FROM share_notifications WHERE id IN (${placeholders})`,
-        [...ids],
+        "DELETE FROM share_notifications WHERE id IN (SELECT value FROM json_each(?))",
+        [JSON.stringify(ids)],
       );
     },
 
@@ -164,22 +187,17 @@ export function createCloudflareShareNotificationStore(
       return { readIds, unreadCount: readCount(unread.results) };
     },
 
-    async trimToLimit(
+    async trimRecipientsToLimit(
       sharedMapId,
-      recipientUserId,
+      recipientUserIds,
       limit = SHARE_NOTIFICATION_MAX_PER_RECIPIENT_MAP,
     ) {
-      const counted = await d1.exec(
-        "SELECT COUNT(*) AS c FROM share_notifications WHERE shared_map_id = ? AND recipient_user_id = ?",
-        [sharedMapId, recipientUserId],
-      );
-      const total = readCount(counted.results);
-      const excess = total - limit;
-      if (excess <= 0) return;
-      await d1.exec(
-        "DELETE FROM share_notifications WHERE id IN (SELECT id FROM share_notifications WHERE shared_map_id = ? AND recipient_user_id = ? ORDER BY created_at ASC, id ASC LIMIT ?)",
-        [sharedMapId, recipientUserId, excess],
-      );
+      if (recipientUserIds.length === 0) return;
+      await d1.exec(TRIM_RECIPIENTS_SQL, [
+        sharedMapId,
+        JSON.stringify(recipientUserIds),
+        limit,
+      ]);
     },
 
     async deleteBySharedMapId(sharedMapId) {

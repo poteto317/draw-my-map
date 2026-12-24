@@ -381,18 +381,20 @@ describe("createShareApiDeps wiring（email）", () => {
       { mutedAll: true, emailEnabled: false },
       "2026-12-01T00:00:00.000Z",
     );
-    await f.notificationStore.insert({
-      id: "n1",
-      sharedMapId: f.sharedMapId,
-      recipientUserId: ALICE_ID,
-      actorUserId: OWNER_ID,
-      actorName: "所有者",
-      kind: "reply",
-      threadId: "t1",
-      commentId: "c1",
-      summary: "要約",
-      createdAt: "2026-12-01T00:00:00.000Z",
-    });
+    await f.notificationStore.insertMany([
+      {
+        id: "n1",
+        sharedMapId: f.sharedMapId,
+        recipientUserId: ALICE_ID,
+        actorUserId: OWNER_ID,
+        actorName: "所有者",
+        kind: "reply",
+        threadId: "t1",
+        commentId: "c1",
+        summary: "要約",
+        createdAt: "2026-12-01T00:00:00.000Z",
+      },
+    ]);
 
     const response = await handleDeleteShareMap(
       new Request(`http://localhost/api/share/maps/${f.sharedMapId}`, {

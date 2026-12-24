@@ -468,6 +468,9 @@ describe("通知 prefs API: view 権限・IDOR・ストア失敗", () => {
       getPrefs: async () => {
         throw leaky;
       },
+      getPrefsForUsers: async () => {
+        throw leaky;
+      },
       upsertPrefs: async () => {
         throw leaky;
       },

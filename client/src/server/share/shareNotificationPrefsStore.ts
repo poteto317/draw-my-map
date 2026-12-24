@@ -4,6 +4,10 @@ import { D1QueryError, type D1Client } from "@/server/common/d1Client";
 
 export type ShareNotificationPrefsStore = {
   getPrefs(userId: string): Promise<ShareNotificationPrefs | null>;
+  /** 行が無い・値が壊れている利用者は含めない */
+  getPrefsForUsers(
+    userIds: readonly string[],
+  ): Promise<Map<string, ShareNotificationPrefs>>;
   upsertPrefs(
     userId: string,
     patch: Partial<ShareNotificationPrefs>,
@@ -29,6 +33,9 @@ type PrefsRow = {
 
 const SELECT_PREFS_SQL =
   "SELECT muted_all, email_enabled, reply_enabled, resolve_enabled, reopen_enabled, mention_enabled FROM share_notification_prefs WHERE user_id = ?";
+
+const SELECT_PREFS_FOR_USERS_SQL =
+  "SELECT user_id, muted_all, email_enabled, reply_enabled, resolve_enabled, reopen_enabled, mention_enabled FROM share_notification_prefs WHERE user_id IN (SELECT value FROM json_each(?))";
 
 const UPSERT_PREFS_SQL =
   "INSERT INTO share_notification_prefs (user_id, muted_all, email_enabled, reply_enabled, resolve_enabled, reopen_enabled, mention_enabled, updated_at) VALUES (?, COALESCE(?, 0), COALESCE(?, 1), COALESCE(?, 1), COALESCE(?, 1), COALESCE(?, 1), COALESCE(?, 1), ?) ON CONFLICT(user_id) DO UPDATE SET muted_all = COALESCE(?, share_notification_prefs.muted_all), email_enabled = COALESCE(?, share_notification_prefs.email_enabled), reply_enabled = COALESCE(?, share_notification_prefs.reply_enabled), resolve_enabled = COALESCE(?, share_notification_prefs.resolve_enabled), reopen_enabled = COALESCE(?, share_notification_prefs.reopen_enabled), mention_enabled = COALESCE(?, share_notification_prefs.mention_enabled), updated_at = excluded.updated_at";
@@ -92,6 +99,24 @@ export function createCloudflareShareNotificationPrefsStore(
   return {
     async getPrefs(userId) {
       return selectPrefs(d1, userId);
+    },
+
+    async getPrefsForUsers(userIds) {
+      const prefsByUser = new Map<string, ShareNotificationPrefs>();
+      if (userIds.length === 0) return prefsByUser;
+      const result = await d1.exec(SELECT_PREFS_FOR_USERS_SQL, [
+        JSON.stringify(userIds),
+      ]);
+      for (const row of result.results as Array<
+        PrefsRow & { user_id: string }
+      >) {
+        try {
+          prefsByUser.set(row.user_id, prefsFromRow(row));
+        } catch {
+          // 1 人の壊れた値で、ほかの人の設定まで失わない
+        }
+      }
+      return prefsByUser;
     },
 
     async upsertPrefs(userId, patch, updatedAt) {

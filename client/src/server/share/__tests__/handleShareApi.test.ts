@@ -1050,30 +1050,34 @@ describe("Share API 共有解除とコメント", () => {
     const created = await createShare(d);
     seedComments(commentStore, created.value.sharedMapId);
     seedComments(commentStore, "other-map");
-    await notificationStore.insert({
-      id: "n-target",
-      sharedMapId: created.value.sharedMapId,
-      recipientUserId: "u1",
-      actorUserId: "u2",
-      actorName: "行為者",
-      kind: "reply",
-      threadId: "t1",
-      commentId: "c1",
-      summary: "要約",
-      createdAt: "2026-11-30T00:00:00.000Z",
-    });
-    await notificationStore.insert({
-      id: "n-other",
-      sharedMapId: "other-map",
-      recipientUserId: "u1",
-      actorUserId: "u2",
-      actorName: "行為者",
-      kind: "reply",
-      threadId: "t1",
-      commentId: "c1",
-      summary: "要約",
-      createdAt: "2026-11-30T00:00:00.000Z",
-    });
+    await notificationStore.insertMany([
+      {
+        id: "n-target",
+        sharedMapId: created.value.sharedMapId,
+        recipientUserId: "u1",
+        actorUserId: "u2",
+        actorName: "行為者",
+        kind: "reply",
+        threadId: "t1",
+        commentId: "c1",
+        summary: "要約",
+        createdAt: "2026-11-30T00:00:00.000Z",
+      },
+    ]);
+    await notificationStore.insertMany([
+      {
+        id: "n-other",
+        sharedMapId: "other-map",
+        recipientUserId: "u1",
+        actorUserId: "u2",
+        actorName: "行為者",
+        kind: "reply",
+        threadId: "t1",
+        commentId: "c1",
+        summary: "要約",
+        createdAt: "2026-11-30T00:00:00.000Z",
+      },
+    ]);
 
     const response = await deleteShare(d, created.value.sharedMapId);
     expect(response.status).toBe(200);

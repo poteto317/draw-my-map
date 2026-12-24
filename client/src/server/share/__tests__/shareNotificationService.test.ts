@@ -107,7 +107,7 @@ function commentRecord(
 /** createShareNotificationService の prefsStore 型と揃える */
 type ShareNotificationServiceDepsPrefs = Pick<
   ShareNotificationPrefsStore,
-  "getPrefs"
+  "getPrefs" | "getPrefsForUsers"
 > &
   Partial<Pick<ShareNotificationPrefsStore, "upsertPrefs">>;
 
@@ -116,7 +116,7 @@ function createNotificationService(args: {
   notificationStore: ShareNotificationStore;
   createId?: () => string;
   nowIso?: () => string;
-  emailDirectory?: Pick<ShareUserEmailStore, "getEmail">;
+  emailDirectory?: Pick<ShareUserEmailStore, "getEmails">;
   emailSender?: EmailSender;
   prefsStore?: ShareNotificationServiceDepsPrefs;
 }): ShareNotificationService {
@@ -194,17 +194,15 @@ async function seedReplyRecipients(
   return { sharedMapId, threadId };
 }
 
-/** 2 件目の insert で失敗するラッパ（途中失敗の再現） */
-function failOnSecondInsert(
+/** 全件を書いてから失敗するラッパ（D1 側で確定した後の時間切れの再現） */
+function failAfterInsertMany(
   store: MemoryShareNotificationStore,
 ): ShareNotificationStore {
-  let inserts = 0;
   return {
     ...store,
-    async insert(row) {
-      inserts += 1;
-      if (inserts === 2) throw new Error("simulated-insert-failure");
-      return store.insert(row);
+    async insertMany(rows) {
+      await store.insertMany(rows);
+      throw new Error("simulated-insert-failure");
     },
   };
 }
@@ -287,10 +285,10 @@ describe("ShareNotificationService.notifyForReply", () => {
     expect(kinds).toHaveLength(2);
   });
 
-  it("複数宛先の途中失敗で書いた通知を deleteByIds し storage-error を返す", async () => {
+  it("複数宛先の insert が書いた後に失敗しても通知を deleteByIds し storage-error を返す", async () => {
     const commentStore = createMemoryShareCommentStore();
     const base = createMemoryShareNotificationStore();
-    const notificationStore = failOnSecondInsert(base);
+    const notificationStore = failAfterInsertMany(base);
     const sharedMapId = "m1";
     const threadId = "t1";
     commentStore.threads.push(
@@ -338,18 +336,20 @@ describe("ShareNotificationService.notifyForReply", () => {
     expect(base.rows).toEqual([]);
   });
 
-  it("INSERT 成功後に受信者ごとに trimToLimit を呼ぶ", async () => {
+  it("INSERT 成功後に受信者をまとめて trimRecipientsToLimit を呼ぶ", async () => {
     const commentStore = createMemoryShareCommentStore();
     const notificationStore = createMemoryShareNotificationStore();
-    const trimmed: Array<{ sharedMapId: string; recipientUserId: string }> =
-      [];
+    const trimmed: Array<{
+      sharedMapId: string;
+      recipientUserIds: readonly string[];
+    }> = [];
     const wrapping: ShareNotificationStore = {
       ...notificationStore,
-      async trimToLimit(sharedMapId, recipientUserId, limit) {
-        trimmed.push({ sharedMapId, recipientUserId });
-        return notificationStore.trimToLimit(
+      async trimRecipientsToLimit(sharedMapId, recipientUserIds, limit) {
+        trimmed.push({ sharedMapId, recipientUserIds });
+        return notificationStore.trimRecipientsToLimit(
           sharedMapId,
-          recipientUserId,
+          recipientUserIds,
           limit,
         );
       },
@@ -387,7 +387,7 @@ describe("ShareNotificationService.notifyForReply", () => {
       body: "返信",
     });
 
-    expect(trimmed).toEqual([{ sharedMapId, recipientUserId: ALICE_ID }]);
+    expect(trimmed).toEqual([{ sharedMapId, recipientUserIds: [ALICE_ID] }]);
   });
 });
 
@@ -489,9 +489,9 @@ describe("ShareNotificationService.notifyForResolve / notifyForReopen", () => {
     let trimCalls = 0;
     const wrapping: ShareNotificationStore = {
       ...notificationStore,
-      async trimToLimit(...args) {
+      async trimRecipientsToLimit(...args) {
         trimCalls += 1;
-        return notificationStore.trimToLimit(...args);
+        return notificationStore.trimRecipientsToLimit(...args);
       },
     };
     commentStore.threads.push(threadRecord({ id: "t1", sharedMapId: "m1" }));
@@ -627,18 +627,20 @@ describe("ShareNotificationService.listParticipants / listNotifications / markRe
   it("listNotifications は一覧と未読数を返し、ストア例外は storage-error", async () => {
     const commentStore = createMemoryShareCommentStore();
     const notificationStore = createMemoryShareNotificationStore();
-    await notificationStore.insert({
-      id: "n1",
-      sharedMapId: "m1",
-      recipientUserId: ALICE_ID,
-      actorUserId: BOB_ID,
-      actorName: "Bob",
-      kind: "reply",
-      threadId: "t1",
-      commentId: "c1",
-      summary: "Bob が返信しました",
-      createdAt: "2026-11-28T00:00:00.000Z",
-    });
+    await notificationStore.insertMany([
+      {
+        id: "n1",
+        sharedMapId: "m1",
+        recipientUserId: ALICE_ID,
+        actorUserId: BOB_ID,
+        actorName: "Bob",
+        kind: "reply",
+        threadId: "t1",
+        commentId: "c1",
+        summary: "Bob が返信しました",
+        createdAt: "2026-11-28T00:00:00.000Z",
+      },
+    ]);
     const service = createNotificationService({
       commentStore,
       notificationStore,
@@ -673,18 +675,20 @@ describe("ShareNotificationService.listParticipants / listNotifications / markRe
   it("markRead は既読結果を返し、ストア例外は storage-error", async () => {
     const commentStore = createMemoryShareCommentStore();
     const notificationStore = createMemoryShareNotificationStore();
-    await notificationStore.insert({
-      id: "n1",
-      sharedMapId: "m1",
-      recipientUserId: ALICE_ID,
-      actorUserId: BOB_ID,
-      actorName: "Bob",
-      kind: "reply",
-      threadId: "t1",
-      commentId: "c1",
-      summary: "Bob が返信しました",
-      createdAt: "2026-11-28T00:00:00.000Z",
-    });
+    await notificationStore.insertMany([
+      {
+        id: "n1",
+        sharedMapId: "m1",
+        recipientUserId: ALICE_ID,
+        actorUserId: BOB_ID,
+        actorName: "Bob",
+        kind: "reply",
+        threadId: "t1",
+        commentId: "c1",
+        summary: "Bob が返信しました",
+        createdAt: "2026-11-28T00:00:00.000Z",
+      },
+    ]);
     const fixedNow = "2026-11-30T15:30:00.000Z";
     const service = createNotificationService({
       commentStore,
@@ -783,6 +787,9 @@ describe("ShareNotificationService.getPrefs / upsertPrefs", () => {
       getPrefs: async () => {
         throw leaky;
       },
+      getPrefsForUsers: async () => {
+        throw leaky;
+      },
       upsertPrefs: async () => {
         throw leaky;
       },
@@ -868,13 +875,13 @@ describe("ShareNotificationService メール best-effort 送信", () => {
     expect(bobCall.text).not.toContain("alice@example.com");
   });
 
-  it("getEmail null → send しない", async () => {
+  it("宛先の行が無い人には send しない", async () => {
     const commentStore = createMemoryShareCommentStore();
     const notificationStore = createMemoryShareNotificationStore();
     const emailDirectory = createMemoryShareUserEmailStore();
     const sender = createRecordingSender();
     const { sharedMapId, threadId } = await seedReplyRecipients(commentStore);
-    // Alice のみ登録。Bob は null
+    // Alice のみ登録。Bob は行なし
     await emailDirectory.upsert({
       userId: ALICE_ID,
       email: "alice@example.com",
@@ -1097,7 +1104,7 @@ describe("ShareNotificationService メール best-effort 送信", () => {
   it("INSERT 失敗→補償後は send を呼ばない", async () => {
     const commentStore = createMemoryShareCommentStore();
     const base = createMemoryShareNotificationStore();
-    const notificationStore = failOnSecondInsert(base);
+    const notificationStore = failAfterInsertMany(base);
     const emailDirectory = createMemoryShareUserEmailStore();
     const sender = createRecordingSender();
     const { sharedMapId, threadId } = await seedReplyRecipients(commentStore);
@@ -1252,7 +1259,9 @@ describe("ShareNotificationService prefs ゲート", () => {
     const reserveEmail = jest.fn(async () => remaining-- > 0);
     const service = createShareNotificationService({
       ...fx, emailSender: fx.sender, reserveEmail,
-      emailDirectory: { getEmail: async () => "shared@example.com" },
+      emailDirectory: {
+        getEmails: async (ids) => new Map(ids.map((id) => [id, "shared@example.com"])),
+      },
     });
     const actor = { actorUserId: CAROL_ID, actorName: "Carol", didTransition: true };
     await service.notifyForResolve({ ...actor, sharedMapId: "m1", threadId: "t1" });
@@ -1300,20 +1309,16 @@ describe("ShareNotificationService prefs ゲート", () => {
 
   it("INSERT 後・send 前に prefs を再取得し、muted／kind off なら send しない", async () => {
     const fx = await setupReplyWithEmail();
-    const getPrefsCalls: string[] = [];
-    let aliceCalls = 0;
-    const prefsStore: Pick<ShareNotificationPrefsStore, "getPrefs"> = {
-      async getPrefs(userId) {
-        getPrefsCalls.push(userId);
-        if (userId === ALICE_ID) {
-          aliceCalls += 1;
-          // INSERT 前は配信可、メール直前の再取得では muted
-          if (aliceCalls === 1) {
-            return { ...DEFAULT_SHARE_NOTIFICATION_PREFS };
-          }
-          return { ...DEFAULT_SHARE_NOTIFICATION_PREFS, mutedAll: true };
-        }
-        return { ...DEFAULT_SHARE_NOTIFICATION_PREFS };
+    const getPrefsCalls: Array<readonly string[]> = [];
+    const prefsStore = {
+      ...fx.prefsStore,
+      async getPrefsForUsers(userIds: readonly string[]) {
+        getPrefsCalls.push(userIds);
+        // INSERT 前は配信可、メール直前の再取得では Alice が muted
+        if (getPrefsCalls.length === 1) return new Map();
+        return new Map([
+          [ALICE_ID, { ...DEFAULT_SHARE_NOTIFICATION_PREFS, mutedAll: true }],
+        ]);
       },
     };
     const service = createNotificationService({
@@ -1339,18 +1344,16 @@ describe("ShareNotificationService prefs ゲート", () => {
     expect(fx.sender.calls).toEqual([
       expect.objectContaining({ to: "bob@example.com" }),
     ]);
-    // INSERT 前とメール直前の両方で getPrefs（再取得をモックで検証）
-    expect(getPrefsCalls.filter((id) => id === ALICE_ID).length).toBeGreaterThanOrEqual(
-      2,
-    );
-    expect(getPrefsCalls.filter((id) => id === BOB_ID).length).toBeGreaterThanOrEqual(
-      2,
-    );
+    // INSERT 前とメール直前の両方で取得する（再取得をモックで検証）
+    expect(getPrefsCalls).toEqual([
+      [ALICE_ID, BOB_ID],
+      [ALICE_ID, BOB_ID],
+    ]);
   });
 
-  it("prefs null → 従来どおり両方（INSERT・send）", async () => {
+  it("prefs の行無し → 従来どおり両方（INSERT・send）", async () => {
     const fx = await setupReplyWithEmail();
-    // 行無し = getPrefs null。DEFAULT 相当で両方配信
+    // 行無しは DEFAULT 相当で両方配信
     const service = createNotificationService({
       commentStore: fx.commentStore,
       notificationStore: fx.notificationStore,
@@ -1376,10 +1379,11 @@ describe("ShareNotificationService prefs ゲート", () => {
     expect(fx.sender.calls).toHaveLength(2);
   });
 
-  it("getPrefs throw → 両方配信（L-001）", async () => {
+  it("getPrefsForUsers throw → 両方配信（L-001）", async () => {
     const fx = await setupReplyWithEmail();
-    const prefsStore: Pick<ShareNotificationPrefsStore, "getPrefs"> = {
-      async getPrefs() {
+    const prefsStore = {
+      ...fx.prefsStore,
+      async getPrefsForUsers() {
         throw new Error("prefs-db-down");
       },
     };
@@ -1411,7 +1415,7 @@ describe("ShareNotificationService prefs ゲート", () => {
   it("INSERT 失敗補償後は send なし（prefs 注入時も回帰）", async () => {
     const commentStore = createMemoryShareCommentStore();
     const base = createMemoryShareNotificationStore();
-    const notificationStore = failOnSecondInsert(base);
+    const notificationStore = failAfterInsertMany(base);
     const prefsStore = createMemoryShareNotificationPrefsStore();
     const emailDirectory = createMemoryShareUserEmailStore();
     const sender = createRecordingSender();
@@ -1444,6 +1448,228 @@ describe("ShareNotificationService prefs ゲート", () => {
     });
 
     expect(result).toEqual({ ok: false, reason: "storage-error" });
+    expect(sender.calls).toEqual([]);
+  });
+});
+
+describe("ShareNotificationService 複数の受信者のまとめた処理", () => {
+  /** 受信者 count 人（user-00 から順）とメールの宛先を用意し、保存先の呼び出しを記録する */
+  async function setupRecipients(count: number) {
+    const commentStore = createMemoryShareCommentStore();
+    const base = createMemoryShareNotificationStore();
+    const prefsStore = createMemoryShareNotificationPrefsStore();
+    const emailDirectory = createMemoryShareUserEmailStore();
+    const userIds = Array.from(
+      { length: count },
+      (_, i) => `user-${String(i).padStart(2, "0")}`,
+    );
+    commentStore.threads.push(threadRecord({ id: "t1", sharedMapId: "m1" }));
+    for (const [i, userId] of userIds.entries()) {
+      commentStore.comments.push(
+        commentRecord({
+          id: `c-${userId}`,
+          threadId: "t1",
+          sharedMapId: "m1",
+          authorUserId: userId,
+          authorName: userId,
+          createdAt: `2026-11-20T00:00:${String(i).padStart(2, "0")}.000Z`,
+        }),
+      );
+      await emailDirectory.upsert({
+        userId,
+        email: `${userId}@example.com`,
+        updatedAt: "2026-11-30T12:00:00.000Z",
+      });
+    }
+    const spies = {
+      insertMany: jest.spyOn(base, "insertMany"),
+      trim: jest.spyOn(base, "trimRecipientsToLimit"),
+      deleteByIds: jest.spyOn(base, "deleteByIds"),
+      getPrefsForUsers: jest.spyOn(prefsStore, "getPrefsForUsers"),
+      getEmails: jest.spyOn(emailDirectory, "getEmails"),
+    };
+    return { commentStore, base, prefsStore, emailDirectory, userIds, spies };
+  }
+
+  type Setup = Awaited<ReturnType<typeof setupRecipients>>;
+
+  function notify(
+    fx: Setup,
+    options: {
+      send?: EmailSender["send"];
+      reserveEmail?: (address: string) => Promise<boolean>;
+    } = {},
+  ) {
+    let seq = 0;
+    return createShareNotificationService({
+      commentStore: fx.commentStore,
+      notificationStore: fx.base,
+      prefsStore: fx.prefsStore,
+      emailDirectory: fx.emailDirectory,
+      emailSender: options.send && { send: options.send },
+      reserveEmail: options.reserveEmail ?? (async () => true),
+      createId: () => `n-${++seq}`,
+      nowIso: () => "2026-11-30T12:00:00.000Z",
+    }).notifyForReply({
+      sharedMapId: "m1",
+      threadId: "t1",
+      commentId: "c-new",
+      actorUserId: CAROL_ID,
+      actorName: "Carol",
+      body: "返信です",
+    });
+  }
+
+  const addressOf = (userId: string) => `${userId}@example.com`;
+  const idsFor = (count: number) =>
+    Array.from({ length: count }, (_, i) => `n-${i + 1}`);
+
+  it("受信者 20 人でも、通知の保存先と設定の呼び出しは計 3 回", async () => {
+    const fx = await setupRecipients(20);
+    const result = await notify(fx);
+
+    expect(result).toEqual({ ok: true, value: { notificationIds: idsFor(20) } });
+    expect(fx.base.rows.map((r) => r.recipientUserId)).toEqual(fx.userIds);
+    expect(fx.base.rows.every((r) => r.actorUserId === CAROL_ID)).toBe(true);
+    expect(fx.spies.getPrefsForUsers.mock.calls).toEqual([[fx.userIds]]);
+    expect(fx.spies.insertMany).toHaveBeenCalledTimes(1);
+    expect(fx.spies.trim.mock.calls).toEqual([["m1", fx.userIds]]);
+    expect(fx.spies.deleteByIds).not.toHaveBeenCalled();
+  });
+
+  it("メールの枠の確保と送信は最大 2 件ずつ並列で、全員に 1 回ずつ送る", async () => {
+    const fx = await setupRecipients(20);
+    let active = 0;
+    let maxActive = 0;
+    const sent: string[] = [];
+    const wait = () => new Promise((resolve) => setImmediate(resolve));
+    await notify(fx, {
+      async reserveEmail() {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        await wait();
+        return true;
+      },
+      async send({ to }) {
+        await wait();
+        sent.push(to);
+        active -= 1;
+        return { ok: true };
+      },
+    });
+    expect(maxActive).toBe(2);
+    expect(sent.sort()).toEqual(fx.userIds.map(addressOf));
+  });
+
+  it("1 人の枠の確保・送信の失敗と例外は、ほかの人の送信を止めない", async () => {
+    const fx = await setupRecipients(6);
+    const attempted: string[] = [];
+    const result = await notify(fx, {
+      async reserveEmail(address) {
+        if (address === addressOf("user-00")) throw new Error("reserve-down");
+        return address !== addressOf("user-01");
+      },
+      // async にせず、同期的な例外も含める
+      send({ to }) {
+        attempted.push(to);
+        if (to === addressOf("user-02")) throw new Error("sync-boom");
+        if (to === addressOf("user-03")) return Promise.reject(new Error("boom"));
+        if (to === addressOf("user-04")) {
+          return Promise.resolve({ ok: false, reason: "resend-http-429" });
+        }
+        return Promise.resolve({ ok: true });
+      },
+    });
+    expect(result.ok).toBe(true);
+    expect(attempted.sort()).toEqual(fx.userIds.slice(2).map(addressOf));
+    expect(fx.base.rows).toHaveLength(6);
+  });
+
+  it("まとめた設定の取得が失敗したら全員に配信する", async () => {
+    const fx = await setupRecipients(3);
+    for (const userId of fx.userIds) {
+      await seedPrefs(fx.prefsStore, userId, { mutedAll: true });
+    }
+    fx.spies.getPrefsForUsers.mockRejectedValue(new Error("prefs-down"));
+    const sender = createRecordingSender();
+    const result = await notify(fx, { send: sender.send });
+    expect(result.ok).toBe(true);
+    expect(fx.base.rows).toHaveLength(3);
+    expect(sender.calls).toHaveLength(3);
+  });
+
+  it("1 組目の宛先の取得だけが失敗したら、残りの組には送り、投稿は成功する", async () => {
+    const fx = await setupRecipients(21);
+    fx.spies.getEmails.mockRejectedValueOnce(new Error("emails-down"));
+    const sender = createRecordingSender();
+    const result = await notify(fx, { send: sender.send });
+    expect(result).toEqual({ ok: true, value: { notificationIds: idsFor(21) } });
+    expect(sender.calls.map((c) => c.to).sort()).toEqual(
+      fx.userIds.slice(10).map(addressOf),
+    );
+  });
+
+  it("設定と宛先は 10 人ごとに送信の直前に取得し、前の組の送信中に止めた人には送らない", async () => {
+    const fx = await setupRecipients(21);
+    const sent: string[] = [];
+    await notify(fx, {
+      async send({ to }) {
+        if (sent.length === 0) {
+          await seedPrefs(fx.prefsStore, "user-15", { emailEnabled: false });
+        }
+        sent.push(to);
+        return { ok: true };
+      },
+    });
+    const groups = [
+      [fx.userIds.slice(0, 10)],
+      [fx.userIds.slice(10, 20)],
+      [fx.userIds.slice(20)],
+    ];
+    // 先頭は insert の前の取得
+    expect(fx.spies.getPrefsForUsers.mock.calls).toEqual([
+      [fx.userIds],
+      ...groups,
+    ]);
+    expect(fx.spies.getEmails.mock.calls).toEqual(groups);
+    expect(sent.sort()).toEqual(
+      fx.userIds.filter((id) => id !== "user-15").map(addressOf),
+    );
+  });
+
+  it.each(["insertMany", "trim"] as const)(
+    "%s が失敗したら用意した全 id を補償削除し、行を残さずメールも送らない",
+    async (method) => {
+      const fx = await setupRecipients(3);
+      if (method === "insertMany") {
+        fx.spies.insertMany.mockImplementation(async (rows) => {
+          fx.base.rows.push(...rows.map((row) => ({ ...row, readAt: null })));
+          throw new Error("insert-timeout");
+        });
+      } else {
+        fx.spies.trim.mockRejectedValue(new Error("trim-down"));
+      }
+      const sender = createRecordingSender();
+      const result = await notify(fx, { send: sender.send });
+      expect(result).toEqual({ ok: false, reason: "storage-error" });
+      expect(fx.spies.insertMany).toHaveBeenCalledTimes(1);
+      expect(fx.spies.deleteByIds.mock.calls).toEqual([[idsFor(3)]]);
+      expect(fx.base.rows).toEqual([]);
+      expect(sender.calls).toEqual([]);
+    },
+  );
+
+  it("全員が設定で止めていれば insert・整理・メールを呼ばない", async () => {
+    const fx = await setupRecipients(3);
+    for (const userId of fx.userIds) {
+      await seedPrefs(fx.prefsStore, userId, { replyEnabled: false });
+    }
+    const sender = createRecordingSender();
+    const result = await notify(fx, { send: sender.send });
+    expect(result).toEqual({ ok: true, value: { notificationIds: [] } });
+    expect(fx.spies.insertMany).not.toHaveBeenCalled();
+    expect(fx.spies.trim).not.toHaveBeenCalled();
+    expect(fx.spies.getEmails).not.toHaveBeenCalled();
     expect(sender.calls).toEqual([]);
   });
 });
@@ -1512,7 +1738,12 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
           emailSender: options.emailSender,
           reserveEmail: async () => true,
           emailDirectory: {
-            getEmail: async (id) => id === ALICE_ID ? "alice@example.com" : null,
+            getEmails: async (ids) =>
+              new Map(
+                ids
+                  .filter((id) => id === ALICE_ID)
+                  .map((id) => [id, "alice@example.com"]),
+              ),
           },
           createId: () => `n-${++idSeq}`,
           nowIso: () =>
@@ -1598,7 +1829,7 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
 
     const failing: ShareNotificationStore = {
       ...fx.notificationStore,
-      async insert() {
+      async insertMany() {
         throw new Error("no-notify");
       },
     };
@@ -1705,8 +1936,8 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
     });
     if (!thread.ok) throw new Error(thread.reason);
 
-    const failing = failOnSecondInsert(fx.notificationStore);
-    // 先に Alice 宛のダミーを書いて 2 件目失敗に持ち込むため、受信者を 2 人にする
+    const failing = failAfterInsertMany(fx.notificationStore);
+    // 複数の通知が書かれた後の失敗にするため、受信者を 2 人にする
     const carolSeed = await accessAs(fx, CAROL);
     await carolSeed.service.reply(carolSeed.access, thread.value.id, {
       body: "参加",
@@ -1746,9 +1977,11 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
     // reply INSERT は通すが mention INSERT だけ落とす（reply→mention の片側失敗）
     const failing: ShareNotificationStore = {
       ...fx.notificationStore,
-      async insert(row) {
-        if (row.kind === "mention") throw new Error("mention-fail");
-        return fx.notificationStore.insert(row);
+      async insertMany(rows) {
+        if (rows.some((row) => row.kind === "mention")) {
+          throw new Error("mention-fail");
+        }
+        return fx.notificationStore.insertMany(rows);
       },
     };
     const bobService = fx.service({
@@ -1812,7 +2045,7 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
 
     const failing: ShareNotificationStore = {
       ...fx.notificationStore,
-      async insert() {
+      async insertMany() {
         throw new Error("notify-fail");
       },
     };
@@ -1862,7 +2095,7 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
 
     const failing: ShareNotificationStore = {
       ...fx.notificationStore,
-      async insert() {
+      async insertMany() {
         throw new Error("reopen-notify-fail");
       },
     };

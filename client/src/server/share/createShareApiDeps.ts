@@ -76,7 +76,7 @@ export function createShareNotificationServiceFromApiDeps(
     emailDirectory: emailStore,
     emailSender: deps.emailSender,
     reserveEmail: createEmailReservation(deps.d1),
-    // フル型（get+upsert）。ゲートは getPrefs のみ。無ければゲート no-op
+    // フル型（get+upsert）。ゲートは getPrefsForUsers のみ。無ければゲート no-op
     prefsStore: deps.prefsStore,
   });
 }
@@ -122,7 +122,7 @@ export function createShareApiDepsFromEnv(
   const emailConfig = readShareEmailEnvConfig(env);
   const emailStore = createCloudflareShareUserEmailStore(d1);
   const prefsStore = createCloudflareShareNotificationPrefsStore(d1);
-  // 未設定時は emailSender を未注入にし、通知側は getEmail ループごと skip（設計 §依存の欠落）
+  // 未設定時は emailSender を未注入にし、通知側は宛先の取得ごと skip（設計 §依存の欠落）
   const emailSender: EmailSender | undefined = isShareEmailDeliveryEnabled(
     emailConfig,
   )
