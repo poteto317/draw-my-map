@@ -1,5 +1,5 @@
 import type { DockSlotId } from "@/domain/dock/dockSlotCatalog";
-import { useCallback, type ReactNode, type RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { useBranchCollapse } from "@/hooks/useBranchCollapse";
 import type { useBranchMoveDialog } from "@/hooks/useBranchMoveDialog";
 import type { useCommandPalette } from "@/hooks/useCommandPalette";
@@ -559,21 +559,18 @@ type ExportInput = {
   printSettingsOpen: boolean;
   setPrintSettingsOpen: (open: boolean) => void;
   print: ReturnType<typeof useMapPrintExport>;
-  dialogMouseClickedAtRef: RefObject<number | null>;
+  onPrintMouseClick: () => void;
   outlineExport: ReturnType<typeof useOutlineExport>;
   exchangeExport: ReturnType<typeof useExchangeExport>;
 };
 
-function useExportSlots({
+function buildExportSlots({
   MapPrintControls,
   editorShortcutsEnabled, persistence, exportScope, setExportScope, selectionScopeAvailable,
   handleExportJson, exportButtonRef, effectiveExportFormatControls, collabJsonImportBlocked,
-  imageExport, exportNodes, printSettingsOpen, setPrintSettingsOpen, print, dialogMouseClickedAtRef,
+  imageExport, exportNodes, printSettingsOpen, setPrintSettingsOpen, print, onPrintMouseClick,
   outlineExport, exchangeExport,
 }: ExportInput) {
-  const onPrintMouseClick = useCallback(() => {
-    dialogMouseClickedAtRef.current = Date.now();
-  }, [dialogMouseClickedAtRef]);
   return {
     exportTarget: (
       <ExportScopeControl
@@ -731,7 +728,7 @@ export function useMapEditorDockNodes(input: MapEditorDockInput) {
     ...buildLearningSlots(input.learning),
     ...buildVoiceSlots(input.voice),
     ...buildImportSlots(input.import),
-    ...useExportSlots(input.export),
+    ...buildExportSlots(input.export),
     ...buildSharingSlots(input.sharing),
   } satisfies Record<DockSlotId, ReactNode>;
 }
