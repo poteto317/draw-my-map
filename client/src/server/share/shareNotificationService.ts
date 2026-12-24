@@ -15,6 +15,7 @@ import {
 import { buildNotificationSummary } from "@/domain/share/shareNotificationSummary";
 import type { ShareResult } from "@/domain/share/shareResult";
 import type { EmailSender } from "@/server/share/emailSender";
+import { guardStorage, STORAGE_ERROR } from "@/server/share/guardStorage";
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
 import type { ShareNotificationPrefsStore } from "@/server/share/shareNotificationPrefsStore";
 import type { ShareNotificationStore } from "@/server/share/shareNotificationStore";
@@ -98,22 +99,10 @@ export type ShareNotificationServiceDeps = {
     Partial<Pick<ShareNotificationPrefsStore, "upsertPrefs">>;
 };
 
-const STORAGE_ERROR = { ok: false, reason: "storage-error" } as const;
 const EMPTY_OK = {
   ok: true,
   value: { notificationIds: [] as string[] },
 } as const;
-
-/** ストアの例外を storage-error に揃える（生メッセージは外へ出さない） */
-async function guardStorage<T>(
-  run: () => Promise<ShareResult<T>>,
-): Promise<ShareResult<T>> {
-  try {
-    return await run();
-  } catch {
-    return STORAGE_ERROR;
-  }
-}
 
 /** ストア読取＋純関数。著者集合の計算は domain に閉じる */
 async function distinctThreadAuthorIds(

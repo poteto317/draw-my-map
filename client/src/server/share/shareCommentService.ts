@@ -13,6 +13,7 @@ import { normalizeShareCommentAuthorName } from "@/domain/share/normalizeShareCo
 import { normalizeShareCommentNodeLabel } from "@/domain/share/normalizeShareCommentNodeLabel";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { requireCommenter, type ShareCommenter, type ShareSession } from "@/domain/share/shareSession";
+import { guardStorage, STORAGE_ERROR } from "@/server/share/guardStorage";
 import { loadCurrentShareDocument } from "@/server/share/loadCurrentShareDocument";
 import { resolveShareLinkByToken } from "@/server/share/resolveShareLinkByToken";
 import type {
@@ -82,7 +83,6 @@ type Actor = NonNullable<CommentAccess["actor"]>;
 
 const NOT_FOUND = { ok: false, reason: "not-found" } as const;
 const UNAUTHENTICATED = { ok: false, reason: "unauthenticated" } as const;
-const STORAGE_ERROR = { ok: false, reason: "storage-error" } as const;
 const COMMENT_LIMIT = { ok: false, reason: "comment-limit" } as const;
 const INVALID_COMMENT = { ok: false, reason: "invalid-comment" } as const;
 
@@ -92,17 +92,6 @@ function toActor(commenter: ShareCommenter | null): CommentAccess["actor"] {
     userId: commenter.userId,
     displayName: normalizeShareCommentAuthorName(commenter.displayName),
   };
-}
-
-/** ストアの例外を storage-error に揃える（生メッセージは外へ出さない） */
-async function guardStorage<T>(
-  run: () => Promise<ShareResult<T>>,
-): Promise<ShareResult<T>> {
-  try {
-    return await run();
-  } catch {
-    return STORAGE_ERROR;
-  }
 }
 
 function viewerUserId(access: CommentAccess): string | null {
