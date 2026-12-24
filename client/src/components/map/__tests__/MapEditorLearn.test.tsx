@@ -1,4 +1,5 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { MAP_LEARN_MESSAGES } from "@/domain/map/mapLearnGuards";
 import { LEARN_LABEL_PLACEHOLDER } from "@/domain/map/mapLearnMode";
 import userEvent from "@testing-library/user-event";
 import type { RefObject } from "react";
@@ -32,6 +33,14 @@ const baseNodesJson = JSON.stringify({
   nodes: [
     { id: 1, parentId: null, label: "ルート", importance: "high", x: 100, y: 100, width: 100, height: 60 },
     { id: 2, parentId: 1, label: "子", importance: "low", x: 220, y: 100, width: 100, height: 60 },
+  ],
+});
+
+const rootOnlyNodesJson = JSON.stringify({
+  version: 3,
+  layoutMode: "manual",
+  nodes: [
+    { id: 1, parentId: null, label: "ルート", importance: "high", x: 100, y: 100, width: 100, height: 60 },
   ],
 });
 
@@ -300,5 +309,42 @@ describe("MapEditor learn mode", () => {
     expect(within(dialog).getByText("子1")).toBeInTheDocument();
     await user.keyboard(" ");
     expect(within(dialog).getByText("「ルート」の下にある項目は？")).toBeInTheDocument();
+  });
+
+  it("復習カードの生成に失敗した文言を、inert の外のパネル内の status に出す", async () => {
+    const user = userEvent.setup();
+    await renderEditor({ storage: createTestStorageSession({ initialJson: rootOnlyNodesJson }) });
+    await user.click(learnButton());
+    await user.click(screen.getByRole("button", { name: "復習カード" }));
+    const dialog = screen.getByRole("dialog", { name: "復習カード" });
+    const status = within(dialog).getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+
+    const generate = within(dialog).getByRole("button", { name: "復習カードを生成" });
+    await user.click(generate);
+    await waitFor(() => expect(status).toHaveTextContent(MAP_LEARN_MESSAGES.noReviewCards));
+    expect(status.closest("[inert]")).toBeNull();
+
+    // 続けて失敗しても読み上げられるよう、一度空にして入れ直す
+    fireEvent.click(generate);
+    expect(status).toBeEmptyDOMElement();
+    await waitFor(() => expect(status).toHaveTextContent(MAP_LEARN_MESSAGES.noReviewCards));
+  });
+
+  it("復習カードを開く前の通知は、パネルに出さない", async () => {
+    const user = userEvent.setup();
+    await renderEditor({ storage: createTestStorageSession({ initialJson: rootOnlyNodesJson }) });
+    await user.click(learnButton());
+    await user.click(screen.getByRole("button", { name: "復習カードを生成" }));
+    expect(screen.getByText(MAP_LEARN_MESSAGES.noReviewCards)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "復習カード" }));
+    const dialog = screen.getByRole("dialog", { name: "復習カード" });
+    // パネルの文言は次のフレームで入るので、1フレーム待ってから確かめる
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+    expect(within(dialog).getByRole("status")).toBeEmptyDOMElement();
+    expect(screen.queryByText(MAP_LEARN_MESSAGES.noReviewCards)).not.toBeInTheDocument();
   });
 });

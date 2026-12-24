@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { LearnLabelDisplayContext } from "@/domain/map/mapLearnMode";
 import {
   learnGenerateBlockedMessage,
@@ -23,6 +23,7 @@ import { useMapLearnMode } from "@/hooks/useMapLearnMode";
 import { useLearnReviewCardsKeyboard } from "@/hooks/useLearnReviewCardsKeyboard";
 import { useRevisionScopedNotice } from "@/hooks/useRevisionScopedNotice";
 import type { MapLearnState } from "@/types/mapLearn";
+import type { OperationNotice } from "@/types/operationNotice";
 
 export type UseMapEditorLearnOptions = {
   learn: MapLearnState | undefined;
@@ -47,6 +48,8 @@ export type UseMapEditorLearnReturn = {
   learningActive: boolean;
   learnModeButtonRef: RefObject<HTMLButtonElement | null>;
   learnNotice: ReturnType<typeof useRevisionScopedNotice>["notice"];
+  /** 通知を出すたびに増える番号。同じ文言が続いても読み上げ直すために使う */
+  learnNoticeSequence: number;
   learnDisplay: LearnLabelDisplayContext;
   learnStartBlockedReason: string | null;
   learnResetBlockedReason: string | null;
@@ -89,8 +92,13 @@ export function useMapEditorLearn({
   });
   const { learningActive } = learnMode;
   const learnModeButtonRef = useRef<HTMLButtonElement>(null);
-  const { notice: learnNotice, publishNotice: publishLearnNotice, clearNotice: clearLearnNotice } =
+  const { notice: learnNotice, publishNotice, clearNotice: clearLearnNotice } =
     useRevisionScopedNotice(documentRevision);
+  const [learnNoticeSequence, setLearnNoticeSequence] = useState(0);
+  const publishLearnNotice = useCallback((next: OperationNotice) => {
+    publishNotice(next);
+    setLearnNoticeSequence((sequence) => sequence + 1);
+  }, [publishNotice]);
   const revealedNodeIdsSet = useMemo(
     () => new Set(learn?.revealedNodeIds ?? []),
     [learn?.revealedNodeIds],
@@ -227,8 +235,9 @@ export function useMapEditorLearn({
       });
       return false;
     }
+    clearLearnNotice();
     return true;
-  }, [learnMode, publishLearnNotice]);
+  }, [clearLearnNotice, learnMode, publishLearnNotice]);
   useEffect(() => {
     learnMode.syncReviewCardsDeck(learn?.cards);
   }, [learn?.cards, learnMode]);
@@ -261,6 +270,7 @@ export function useMapEditorLearn({
     learningActive,
     learnModeButtonRef,
     learnNotice,
+    learnNoticeSequence,
     learnDisplay,
     learnStartBlockedReason,
     learnResetBlockedReason,

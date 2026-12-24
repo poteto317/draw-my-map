@@ -5,6 +5,7 @@ import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
 import { useDialogReturnFocus } from "@/components/layout/useDialogReturnFocus";
+import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import type { MapReviewCard } from "@/types/mapLearn";
 
 type LearnReviewCardsPanelProps = {
@@ -19,6 +20,8 @@ type LearnReviewCardsPanelProps = {
   onGenerate?: () => void;
   canGenerate: boolean;
   generateDisabledReason: string | null;
+  notice: string | null;
+  noticeSequence: number;
   onMouseClick: () => void;
   returnFocusFallbackRef: RefObject<HTMLElement | null>;
 };
@@ -41,6 +44,8 @@ function LearnReviewCardsPanelModal({
   onGenerate,
   canGenerate,
   generateDisabledReason,
+  notice,
+  noticeSequence,
   onMouseClick,
   captureReturnFocus,
 }: LearnReviewCardsPanelModalProps) {
@@ -57,6 +62,9 @@ function LearnReviewCardsPanelModal({
     // カードが無ければ「表裏をめくる」は描かれない
     (flipRef.current ?? closeRef.current)?.focus();
   }, [captureReturnFocus]);
+
+  // 番号が同じ間は値を入れ直さないので、通知が消えたら番号も null にして古い文言を残さない
+  const shownNotice = useReannouncedNotice(notice === null ? null : noticeSequence, notice);
 
   const current = cards[cardIndex];
   const hasCards = cards.length > 0;
@@ -93,55 +101,64 @@ function LearnReviewCardsPanelModal({
             {showingAnswer ? "答え" : "問題"} — Space で表裏、← → で前後
           </p>
         )}
-        <span className="flex flex-wrap justify-end gap-2">
-          {onGenerate && (
-            <button
-              type="button"
-              className="rounded-md bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={!canGenerate}
-              title={generateDisabledReason ?? undefined}
-              onClick={onGenerate}
-            >
-              復習カードを生成
-            </button>
-          )}
-          {hasCards && (
-            <>
-              <button
-                type="button"
-                className="rounded-md px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                disabled={!canGoBack}
-                onClick={onPrevious}
-              >
-                前へ
-              </button>
-              <button
-                ref={flipRef}
-                type="button"
-                className="rounded-md px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                onClick={onFlip}
-              >
-                表裏をめくる
-              </button>
-              <button
-                type="button"
-                className="rounded-md px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                disabled={!canGoForward}
-                onClick={onNext}
-              >
-                次へ
-              </button>
-            </>
-          )}
-          <button
-            ref={closeRef}
-            type="button"
-            className="rounded-md px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-            onClick={onClose}
+        <div>
+          {/* 読み上げのため、文言が無くても置いたままにする */}
+          <p
+            role="status"
+            className={notice === null ? undefined : "mb-4 min-h-5 text-sm text-zinc-700 dark:text-zinc-200"}
           >
-            閉じる
-          </button>
-        </span>
+            {shownNotice}
+          </p>
+          <span className="flex flex-wrap justify-end gap-2">
+            {onGenerate && (
+              <button
+                type="button"
+                className="rounded-md bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={!canGenerate}
+                title={generateDisabledReason ?? undefined}
+                onClick={onGenerate}
+              >
+                復習カードを生成
+              </button>
+            )}
+            {hasCards && (
+              <>
+                <button
+                  type="button"
+                  className="rounded-md px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  disabled={!canGoBack}
+                  onClick={onPrevious}
+                >
+                  前へ
+                </button>
+                <button
+                  ref={flipRef}
+                  type="button"
+                  className="rounded-md px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  onClick={onFlip}
+                >
+                  表裏をめくる
+                </button>
+                <button
+                  type="button"
+                  className="rounded-md px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  disabled={!canGoForward}
+                  onClick={onNext}
+                >
+                  次へ
+                </button>
+              </>
+            )}
+            <button
+              ref={closeRef}
+              type="button"
+              className="rounded-md px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              onClick={onClose}
+            >
+              閉じる
+            </button>
+          </span>
+        </div>
       </div>
     </div>
   );
