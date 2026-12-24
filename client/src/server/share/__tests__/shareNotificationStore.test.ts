@@ -19,6 +19,7 @@ import {
   createMemoryShareNotificationStore,
   type MemoryShareNotificationStore,
 } from "@/server/share/testing/memoryShareNotificationStore";
+import { createSqliteShareD1 } from "@/server/share/testing/sqliteShareD1";
 
 /*
  * D1 モックの応答形の根拠（L-059）:
@@ -91,9 +92,7 @@ async function seed(
   store: ShareNotificationStore,
   rows: ShareNotificationInsert[],
 ): Promise<void> {
-  for (const row of rows) {
-    await store.insert(row);
-  }
+  await store.insertMany(rows);
 }
 
 describe.each([
@@ -101,8 +100,15 @@ describe.each([
     "memory",
     () => createMemoryShareNotificationStore() as ShareNotificationStore,
   ],
+  [
+    "sqlite",
+    () =>
+      createCloudflareShareNotificationStore(
+        createSqliteShareD1(["share_notifications"]).d1,
+      ),
+  ],
 ] as const)("ShareNotificationStore 契約 (%s)", (_label, createStore) => {
-  it("insert は単件で追加し listForRecipient は当該受信者・マップだけ返す", async () => {
+  it("insertMany で入れた行のうち listForRecipient は当該受信者・マップだけ返す", async () => {
     const store = createStore();
     const a = insertRow({ id: "n1", recipientUserId: "u1", createdAt: "2026-11-30T00:00:01.000Z" });
     const b = insertRow({ id: "n2", recipientUserId: "u1", createdAt: "2026-11-30T00:00:02.000Z", kind: "mention" });
@@ -253,7 +259,7 @@ describe.each([
     expect(listed).toHaveLength(SHARE_NOTIFICATION_MAX_PER_RECIPIENT_MAP);
   });
 
-  it("trimToLimit は (recipient, map) ごとに古い順に削って limit 件に収める（既定 500）", async () => {
+  it("trimRecipientsToLimit は (recipient, map) ごとに古い順に削って limit 件に収める（既定 500）", async () => {
     const store = createStore();
     const rows: ShareNotificationInsert[] = [];
     for (let i = 0; i < 5; i += 1) {
@@ -280,7 +286,7 @@ describe.each([
     );
     await seed(store, rows);
 
-    await store.trimToLimit("m1", "u1", 3);
+    await store.trimRecipientsToLimit("m1", ["u1"], 3);
     expect((await store.listForRecipient("m1", "u1")).map((n) => n.id)).toEqual([
       "n4",
       "n3",
@@ -290,6 +296,128 @@ describe.each([
     await expect(store.countUnread("m2", "u1")).resolves.toBe(1);
 
     expect(SHARE_NOTIFICATION_MAX_PER_RECIPIENT_MAP).toBe(500);
+  });
+
+  it("insertMany は 101 件を全件入れ、NULL・日本語・引用符・改行をそのまま残す", async () => {
+    const store = createStore();
+    const rows = Array.from({ length: 101 }, (_, i) =>
+      insertRow({
+        id: `n-${String(i).padStart(3, "0")}`,
+        recipientUserId: "u1",
+        kind: i % 2 === 0 ? "reply" : "resolve",
+        commentId: i % 2 === 0 ? "c1" : null,
+        actorName: `行為者 "O'Neil" ${i}`,
+        summary: `1 行目 '引用' "二重" \\ 😀\n2 行目 ${i}`,
+      }),
+    );
+
+    await store.insertMany(rows);
+
+    expect(await store.listForRecipient("m1", "u1")).toEqual(
+      [...rows].reverse().map((row) => viewOf(row)),
+    );
+  });
+
+  it("insertMany は actorName と summary の対にならないサロゲートを U+FFFD 1 文字にする", async () => {
+    const store = createStore();
+    await store.insertMany([
+      insertRow({
+        id: "n1",
+        recipientUserId: "u1",
+        actorName: "名\udc00前",
+        summary: "概要😀\ud83d",
+      }),
+    ]);
+    expect(await store.listForRecipient("m1", "u1")).toEqual([
+      expect.objectContaining({
+        actorName: "名\ufffd前",
+        summary: "概要😀\ufffd",
+      }),
+    ]);
+  });
+
+  it.each([
+    ["既存の行と", ["n2", "n1"]],
+    ["渡した行どうしで", ["n2", "n2"]],
+  ])("insertMany は%s id が重複すれば 1 件も入れない", async (_, ids) => {
+    const store = createStore();
+    await store.insertMany([insertRow({ id: "n1", recipientUserId: "u1" })]);
+    await expect(
+      store.insertMany(ids.map((id) => insertRow({ id, recipientUserId: "u2" }))),
+    ).rejects.toMatchObject({ kind: "failed" });
+    expect(await store.listForRecipient("m1", "u2")).toEqual([]);
+    expect(await store.listForRecipient("m1", "u1")).toHaveLength(1);
+  });
+
+  it("trimRecipientsToLimit は既定の上限ちょうどでは消さず、1 件超えたら最も古い 1 件を消す", async () => {
+    const store = createStore();
+    const rows = Array.from(
+      { length: SHARE_NOTIFICATION_MAX_PER_RECIPIENT_MAP },
+      (_, i) =>
+        insertRow({
+          id: `n-${String(i).padStart(3, "0")}`,
+          recipientUserId: "u1",
+          createdAt: new Date(Date.UTC(2026, 10, 30) + i).toISOString(),
+        }),
+    );
+    await store.insertMany(rows);
+    await store.trimRecipientsToLimit("m1", ["u1"]);
+    await expect(store.countUnread("m1", "u1")).resolves.toBe(rows.length);
+
+    // id の順では最も新しく、時刻では最も古い
+    await store.insertMany([
+      insertRow({
+        id: "z-oldest",
+        recipientUserId: "u1",
+        createdAt: "2026-11-29T00:00:00.000Z",
+      }),
+    ]);
+    await store.trimRecipientsToLimit("m1", ["u1"]);
+    await expect(store.countUnread("m1", "u1")).resolves.toBe(rows.length);
+    const left = await store.listForRecipient("m1", "u1");
+    expect(left.map((n) => n.id)).toEqual(rows.map((r) => r.id).reverse());
+  });
+
+  it("trimRecipientsToLimit は同じ時刻なら id の小さい方から消す", async () => {
+    const store = createStore();
+    await store.insertMany(
+      ["n2", "n1", "n3"].map((id) => insertRow({ id, recipientUserId: "u1" })),
+    );
+    await store.trimRecipientsToLimit("m1", ["u1"], 2);
+    expect((await store.listForRecipient("m1", "u1")).map((n) => n.id)).toEqual([
+      "n3",
+      "n2",
+    ]);
+  });
+
+  it("trimRecipientsToLimit は超過した人だけをそれぞれ上限まで減らし、ほかのマップ・渡していない受信者は残す", async () => {
+    const store = createStore();
+    const rowsFor = (sharedMapId: string, userId: string, count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        insertRow({
+          id: `${sharedMapId}-${userId}-${i}`,
+          sharedMapId,
+          recipientUserId: userId,
+          createdAt: `2026-11-30T00:00:0${i}.000Z`,
+        }),
+      );
+    await store.insertMany([
+      ...rowsFor("m1", "u1", 4),
+      ...rowsFor("m1", "u2", 5),
+      ...rowsFor("m1", "u3", 2),
+      ...rowsFor("m1", "u4", 5),
+      ...rowsFor("m2", "u1", 5),
+    ]);
+
+    await store.trimRecipientsToLimit("m1", ["u1", "u2", "u3"], 3);
+
+    const idsOf = async (mapId: string, userId: string) =>
+      (await store.listForRecipient(mapId, userId)).map((n) => n.id);
+    expect(await idsOf("m1", "u1")).toEqual(["m1-u1-3", "m1-u1-2", "m1-u1-1"]);
+    expect(await idsOf("m1", "u2")).toEqual(["m1-u2-4", "m1-u2-3", "m1-u2-2"]);
+    expect(await idsOf("m1", "u3")).toEqual(["m1-u3-1", "m1-u3-0"]);
+    expect(await idsOf("m1", "u4")).toHaveLength(5);
+    expect(await idsOf("m2", "u1")).toHaveLength(5);
   });
 
   it("deleteBySharedMapId はそのマップの通知だけ消し、テーブル欠落は成功扱いできる実装側で許容する", async () => {
@@ -321,19 +449,29 @@ describe("createMemoryShareNotificationStore", () => {
   });
 
   it("failOnce は指定メソッドの次の 1 回だけ failed を投げる", async () => {
-    const store = createMemoryShareNotificationStore({ failOnce: ["insert"] });
+    const store = createMemoryShareNotificationStore({ failOnce: ["insertMany"] });
     await expect(
-      store.insert(insertRow({ id: "n1", recipientUserId: "u1" })),
+      store.insertMany([insertRow({ id: "n1", recipientUserId: "u1" })]),
     ).rejects.toMatchObject({ kind: "failed" });
     await expect(
-      store.insert(insertRow({ id: "n1", recipientUserId: "u1" })),
+      store.insertMany([insertRow({ id: "n1", recipientUserId: "u1" })]),
     ).resolves.toBeUndefined();
+  });
+
+  it("missingTables なら insertMany / trimRecipientsToLimit は no-such-table を投げる", async () => {
+    const store = createMemoryShareNotificationStore({ missingTables: true });
+    await expect(
+      store.insertMany([insertRow({ id: "n1", recipientUserId: "u1" })]),
+    ).rejects.toMatchObject({ kind: "no-such-table" });
+    await expect(
+      store.trimRecipientsToLimit("m1", ["u1"]),
+    ).rejects.toMatchObject({ kind: "no-such-table" });
   });
 
   it("rows をテストから直接確認できる", async () => {
     const store: MemoryShareNotificationStore =
       createMemoryShareNotificationStore();
-    await store.insert(insertRow({ id: "n1", recipientUserId: "u1" }));
+    await store.insertMany([insertRow({ id: "n1", recipientUserId: "u1" })]);
     expect(store.rows).toHaveLength(1);
     expect(store.rows[0].recipientUserId).toBe("u1");
     expect(store.rows[0].readAt).toBeNull();
@@ -341,31 +479,81 @@ describe("createMemoryShareNotificationStore", () => {
 });
 
 describe("createCloudflareShareNotificationStore", () => {
-  const NOTIFICATION_COLUMNS =
-    "id, shared_map_id, recipient_user_id, actor_user_id, actor_name, kind, thread_id, comment_id, summary, created_at, read_at";
-
-  it("insert は単件 INSERT のみ（insertMany 無し）", async () => {
-    const { d1, calls } = createMockD1([{ results: [], meta: { changes: 1 } }]);
+  it("insertMany・trimRecipientsToLimit・deleteByIds は 101 件でも D1 を 1 回だけ呼ぶ", async () => {
+    const { d1, db, calls } = createSqliteShareD1(["share_notifications"]);
     const store = createCloudflareShareNotificationStore(d1);
-    const row = insertRow({ id: "n1", recipientUserId: "u1" });
-
-    await store.insert(row);
-
-    expect(normalizeSql(calls[0].sql)).toBe(
-      `INSERT INTO share_notifications (${NOTIFICATION_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+    const rows = Array.from({ length: 101 }, (_, i) =>
+      insertRow({ id: `n${i}`, recipientUserId: `u${i}` }),
     );
-    expect(calls[0].params).toEqual([
-      "n1",
+    const countRows = () =>
+      db.prepare("SELECT COUNT(*) AS c FROM share_notifications").get()?.c;
+
+    await store.insertMany(rows);
+    expect(calls).toHaveLength(1);
+    expect(countRows()).toBe(101);
+
+    // 全員を 2 件にして、1 件ずつ超過させる
+    await store.insertMany(
+      rows.map((row) => ({
+        ...row,
+        id: `${row.id}-new`,
+        createdAt: "2026-11-30T00:00:01.000Z",
+      })),
+    );
+    await store.trimRecipientsToLimit(
       "m1",
-      "u1",
-      "actor-1",
-      "行為者",
-      "reply",
-      "t1",
-      "c1",
-      "行為者が返信しました",
-      "2026-11-30T00:00:00.000Z",
+      rows.map((row) => row.recipientUserId),
+      1,
+    );
+    expect(calls).toHaveLength(3);
+    expect(countRows()).toBe(101);
+
+    await store.deleteByIds(rows.map((row) => `${row.id}-new`));
+    expect(calls).toHaveLength(4);
+    expect(countRows()).toBe(0);
+  });
+
+  it("insertMany は各値を対応する列に入れ、read_at は NULL にする", async () => {
+    const { d1, db } = createSqliteShareD1(["share_notifications"]);
+    await createCloudflareShareNotificationStore(d1).insertMany([
+      {
+        id: "n1",
+        sharedMapId: "m1",
+        recipientUserId: "recipient-1",
+        actorUserId: "actor-1",
+        actorName: "行為者",
+        kind: "mention",
+        threadId: "t1",
+        commentId: "c1",
+        summary: "要約",
+        createdAt: "2026-11-30T00:00:00.000Z",
+      },
     ]);
+    const rows = db.prepare("SELECT * FROM share_notifications").all();
+    expect(rows.map((row) => ({ ...row }))).toEqual([
+      {
+        id: "n1",
+        shared_map_id: "m1",
+        recipient_user_id: "recipient-1",
+        actor_user_id: "actor-1",
+        actor_name: "行為者",
+        kind: "mention",
+        thread_id: "t1",
+        comment_id: "c1",
+        summary: "要約",
+        created_at: "2026-11-30T00:00:00.000Z",
+        read_at: null,
+      },
+    ]);
+  });
+
+  it("空の配列では D1 を呼ばない", async () => {
+    const { d1, calls } = createMockD1();
+    const store = createCloudflareShareNotificationStore(d1);
+    await store.insertMany([]);
+    await store.trimRecipientsToLimit("m1", []);
+    await store.deleteByIds([]);
+    expect(calls).toHaveLength(0);
   });
 
   it("listForRecipient は recipient と map で絞り created_at, id 降順で View に写す", async () => {
@@ -486,39 +674,6 @@ describe("createCloudflareShareNotificationStore", () => {
     ]);
   });
 
-  it("deleteByIds は空なら no-op、非空なら IN で消す", async () => {
-    const empty = createMockD1();
-    const emptyStore = createCloudflareShareNotificationStore(empty.d1);
-    await emptyStore.deleteByIds([]);
-    expect(empty.calls).toHaveLength(0);
-
-    const { d1, calls } = createMockD1([{ results: [], meta: { changes: 2 } }]);
-    const store = createCloudflareShareNotificationStore(d1);
-    await store.deleteByIds(["n1", "n2"]);
-    expect(normalizeSql(calls[0].sql)).toBe(
-      "DELETE FROM share_notifications WHERE id IN (?, ?)",
-    );
-    expect(calls[0].params).toEqual(["n1", "n2"]);
-  });
-
-  it("trimToLimit は古い行から削る DELETE ... ORDER BY created_at ASC, id ASC LIMIT", async () => {
-    const { d1, calls } = createMockD1([
-      { results: [{ c: 503 }], meta: {} },
-      { results: [], meta: { changes: 3 } },
-    ]);
-    const store = createCloudflareShareNotificationStore(d1);
-
-    await store.trimToLimit("m1", "u1");
-
-    expect(normalizeSql(calls[0].sql)).toBe(
-      "SELECT COUNT(*) AS c FROM share_notifications WHERE shared_map_id = ? AND recipient_user_id = ?",
-    );
-    expect(normalizeSql(calls[1].sql)).toBe(
-      "DELETE FROM share_notifications WHERE id IN (SELECT id FROM share_notifications WHERE shared_map_id = ? AND recipient_user_id = ? ORDER BY created_at ASC, id ASC LIMIT ?)",
-    );
-    expect(calls[1].params).toEqual(["m1", "u1", 3]);
-  });
-
   it("deleteBySharedMapId は shared_map_id で一括削除する", async () => {
     const { d1, calls } = createMockD1([{ results: [], meta: { changes: 2 } }]);
     const store = createCloudflareShareNotificationStore(d1);
@@ -536,6 +691,15 @@ describe("createCloudflareShareNotificationStore", () => {
     };
     const store = createCloudflareShareNotificationStore(d1);
     await expect(store.deleteBySharedMapId("m1")).rejects.toMatchObject({
+      kind: "no-such-table",
+    });
+    await expect(
+      store.insertMany([insertRow({ id: "n1", recipientUserId: "u1" })]),
+    ).rejects.toMatchObject({ kind: "no-such-table" });
+    await expect(
+      store.trimRecipientsToLimit("m1", ["u1"]),
+    ).rejects.toMatchObject({ kind: "no-such-table" });
+    await expect(store.deleteByIds(["n1"])).rejects.toMatchObject({
       kind: "no-such-table",
     });
   });

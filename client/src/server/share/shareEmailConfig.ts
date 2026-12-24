@@ -9,7 +9,7 @@ export type ShareEmailEnvConfig = {
   enabled?: boolean;
 };
 
-/** 本番配線で emailSender を注入するかを決める（未設定時は未注入→getEmail ループごと skip） */
+/** 本番配線で emailSender を注入するかを決める（未設定時は未注入→宛先の取得ごと skip） */
 export function isShareEmailDeliveryEnabled(
   config: ShareEmailEnvConfig,
 ): boolean {

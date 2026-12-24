@@ -13,6 +13,7 @@ import {
   createMemoryShareUserEmailStore,
   type MemoryShareUserEmailStore,
 } from "@/server/share/testing/memoryShareUserEmailStore";
+import { createSqliteShareD1 } from "@/server/share/testing/sqliteShareD1";
 
 /*
  * D1 モックの応答形の根拠（L-059）:
@@ -45,8 +46,15 @@ describe.each([
     "memory",
     () => createMemoryShareUserEmailStore() as ShareUserEmailStore,
   ],
+  [
+    "sqlite",
+    () =>
+      createCloudflareShareUserEmailStore(
+        createSqliteShareD1(["share_user_emails"]).d1,
+      ),
+  ],
 ] as const)("ShareUserEmailStore 契約 (%s)", (_label, createStore) => {
-  it("upsert 後 getEmail は保存した email を返す", async () => {
+  it("upsert 後 getEmails は保存した email を返す", async () => {
     const store = createStore();
     await store.upsert({
       userId: "u1",
@@ -54,16 +62,22 @@ describe.each([
       updatedAt: "2026-12-01T00:00:00.000Z",
     });
 
-    await expect(store.getEmail("u1")).resolves.toBe("u1@example.com");
+    await expect(store.getEmails(["u1"])).resolves.toEqual(
+      new Map([["u1", "u1@example.com"]]),
+    );
   });
 
-  it("未登録の userId は getEmail が null を返す", async () => {
+  it("未登録の userId は getEmails の結果に含めない", async () => {
     const store = createStore();
-    await expect(store.getEmail("missing")).resolves.toBeNull();
+    await expect(store.getEmails(["missing"])).resolves.toEqual(new Map());
   });
 
-  it("同じ userId の upsert は email と updatedAt を上書きする", async () => {
-    const store = createStore() as MemoryShareUserEmailStore;
+  it("空の配列なら getEmails は空の Map を返す", async () => {
+    await expect(createStore().getEmails([])).resolves.toEqual(new Map());
+  });
+
+  it("同じ userId の upsert は email を上書きする", async () => {
+    const store = createStore();
     await store.upsert({
       userId: "u1",
       email: "old@example.com",
@@ -75,9 +89,9 @@ describe.each([
       updatedAt: "2026-12-01T01:00:00.000Z",
     });
 
-    await expect(store.getEmail("u1")).resolves.toBe("new@example.com");
-    expect(store.rows).toHaveLength(1);
-    expect(store.rows[0]?.updatedAt).toBe("2026-12-01T01:00:00.000Z");
+    await expect(store.getEmails(["u1"])).resolves.toEqual(
+      new Map([["u1", "new@example.com"]]),
+    );
   });
 
   it("別 userId の行は互いに独立する", async () => {
@@ -93,12 +107,36 @@ describe.each([
       updatedAt: "2026-12-01T00:00:00.000Z",
     });
 
-    await expect(store.getEmail("u1")).resolves.toBe("u1@example.com");
-    await expect(store.getEmail("u2")).resolves.toBe("u2@example.com");
+    await expect(store.getEmails(["u1", "u2"])).resolves.toEqual(
+      new Map([
+        ["u1", "u1@example.com"],
+        ["u2", "u2@example.com"],
+      ]),
+    );
+    await expect(store.getEmails(["u2"])).resolves.toEqual(
+      new Map([["u2", "u2@example.com"]]),
+    );
   });
 });
 
 describe("createMemoryShareUserEmailStore", () => {
+  it("同じ userId の upsert は 行を増やさず updatedAt も上書きする", async () => {
+    const store = createMemoryShareUserEmailStore();
+    await store.upsert({
+      userId: "u1",
+      email: "old@example.com",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    await store.upsert({
+      userId: "u1",
+      email: "new@example.com",
+      updatedAt: "2026-12-01T01:00:00.000Z",
+    });
+
+    expect(store.rows).toHaveLength(1);
+    expect(store.rows[0]?.updatedAt).toBe("2026-12-01T01:00:00.000Z");
+  });
+
   it("failOnce は指定メソッドの次の 1 回だけ failed を投げる", async () => {
     const store = createMemoryShareUserEmailStore({ failOnce: ["upsert"] });
     await expect(
@@ -132,7 +170,7 @@ describe("createMemoryShareUserEmailStore", () => {
     });
   });
 
-  it("missingTables なら upsert / getEmail は D1QueryError(no-such-table) を投げる", async () => {
+  it("missingTables なら upsert / getEmails は D1QueryError(no-such-table) を投げる", async () => {
     const store = createMemoryShareUserEmailStore({ missingTables: true });
     await expect(
       store.upsert({
@@ -141,7 +179,7 @@ describe("createMemoryShareUserEmailStore", () => {
         updatedAt: "2026-12-01T00:00:00.000Z",
       }),
     ).rejects.toMatchObject({ kind: "no-such-table" });
-    await expect(store.getEmail("u1")).rejects.toMatchObject({
+    await expect(store.getEmails(["u1"])).rejects.toMatchObject({
       kind: "no-such-table",
     });
   });
@@ -168,20 +206,38 @@ describe("createCloudflareShareUserEmailStore", () => {
     ]);
   });
 
-  it("getEmail は行があれば email を返し、無ければ null", async () => {
-    const found = createMockD1([
-      { results: [{ email: "u1@example.com" }], meta: {} },
-    ]);
-    const foundStore = createCloudflareShareUserEmailStore(found.d1);
-    await expect(foundStore.getEmail("u1")).resolves.toBe("u1@example.com");
-    expect(normalizeSql(found.calls[0].sql)).toBe(
-      "SELECT email FROM share_user_emails WHERE user_id = ?",
+  it("getEmails は 101 人分を D1 の 1 回の呼び出しで返し、文字列でない宛先だけを除く", async () => {
+    const { d1, db, calls } = createSqliteShareD1(["share_user_emails"]);
+    const store = createCloudflareShareUserEmailStore(d1);
+    const userIds = Array.from({ length: 101 }, (_, i) => `u${i}`);
+    const insert = db.prepare(
+      "INSERT INTO share_user_emails (user_id, email, updated_at) VALUES (?, ?, ?)",
     );
-    expect(found.calls[0].params).toEqual(["u1"]);
+    for (const userId of userIds) {
+      insert.run(
+        userId,
+        // TEXT 列でも BLOB はそのまま入る
+        userId === "u50" ? new Uint8Array([1]) : `${userId}@example.com`,
+        "2026-12-01T00:00:00.000Z",
+      );
+    }
 
-    const missing = createMockD1([{ results: [], meta: {} }]);
-    const missingStore = createCloudflareShareUserEmailStore(missing.d1);
-    await expect(missingStore.getEmail("u1")).resolves.toBeNull();
+    const emails = await store.getEmails(userIds);
+
+    expect(calls).toHaveLength(1);
+    expect(emails).toEqual(
+      new Map(
+        userIds
+          .filter((id) => id !== "u50")
+          .map((id) => [id, `${id}@example.com`]),
+      ),
+    );
+  });
+
+  it("getEmails は空の配列では D1 を呼ばない", async () => {
+    const { d1, calls } = createMockD1();
+    await createCloudflareShareUserEmailStore(d1).getEmails([]);
+    expect(calls).toHaveLength(0);
   });
 
   it("D1 の例外はそのまま伝える", async () => {
@@ -196,5 +252,8 @@ describe("createCloudflareShareUserEmailStore", () => {
         updatedAt: "2026-12-01T00:00:00.000Z",
       }),
     ).rejects.toMatchObject({ kind: "no-such-table" });
+    await expect(store.getEmails(["u1"])).rejects.toMatchObject({
+      kind: "no-such-table",
+    });
   });
 });

@@ -70,10 +70,20 @@ export function createMemoryShareNotificationStore(
   return {
     rows,
 
-    async insert(row: ShareNotificationInsert) {
-      guard("insert");
-      if (rows.some((r) => r.id === row.id)) throw new D1QueryError("failed");
-      rows.push({ ...row, readAt: null });
+    async insertMany(newRows: readonly ShareNotificationInsert[]) {
+      guard("insertMany");
+      const ids = new Set([...rows, ...newRows].map((r) => r.id));
+      if (ids.size !== rows.length + newRows.length) {
+        throw new D1QueryError("failed");
+      }
+      rows.push(
+        ...newRows.map((row) => ({
+          ...row,
+          actorName: row.actorName.toWellFormed(),
+          summary: row.summary.toWellFormed(),
+          readAt: null,
+        })),
+      );
     },
 
     async deleteByIds(ids) {
@@ -133,27 +143,25 @@ export function createMemoryShareNotificationStore(
       return { readIds, unreadCount };
     },
 
-    async trimToLimit(
+    async trimRecipientsToLimit(
       sharedMapId,
-      recipientUserId,
+      recipientUserIds,
       limit = SHARE_NOTIFICATION_MAX_PER_RECIPIENT_MAP,
     ) {
-      guard("trimToLimit");
-      const scoped = rows
-        .filter(
-          (r) =>
-            r.sharedMapId === sharedMapId &&
-            r.recipientUserId === recipientUserId,
-        )
-        .sort((a, b) => {
-          if (a.createdAt !== b.createdAt)
-            return a.createdAt < b.createdAt ? -1 : 1;
-          if (a.id !== b.id) return a.id < b.id ? -1 : 1;
-          return 0;
-        });
-      const excess = scoped.length - limit;
-      if (excess <= 0) return;
-      const dropIds = new Set(scoped.slice(0, excess).map((r) => r.id));
+      guard("trimRecipientsToLimit");
+      const dropIds = new Set(
+        recipientUserIds.flatMap((recipientUserId) =>
+          rows
+            .filter(
+              (r) =>
+                r.sharedMapId === sharedMapId &&
+                r.recipientUserId === recipientUserId,
+            )
+            .sort(byCreatedAtDescThenIdDesc)
+            .slice(limit)
+            .map((r) => r.id),
+        ),
+      );
       removeWhere(rows, (r) => dropIds.has(r.id));
     },
 

@@ -41,6 +41,15 @@ export function createMemoryShareNotificationPrefsStore(
       return found ? { ...found.prefs } : null;
     },
 
+    async getPrefsForUsers(userIds) {
+      guard("getPrefsForUsers");
+      return new Map(
+        rows
+          .filter((r) => userIds.includes(r.userId))
+          .map((r) => [r.userId, { ...r.prefs }]),
+      );
+    },
+
     async upsertPrefs(userId, patch, updatedAt) {
       guard("upsertPrefs");
       const index = rows.findIndex((r) => r.userId === userId);
