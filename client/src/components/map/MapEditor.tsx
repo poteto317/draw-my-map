@@ -20,24 +20,15 @@ import {
   type RefObject,
 } from "react";
 import {
-  BrokenMapLinksDialog,
   RelationPartnerPickerDialog,
-  BranchMoveDialog,
-  BranchExtractDialog,
-  LabelReplaceDialog,
-  NodeMergeDialog,
-  NodeSplitDialog,
   PartsLibraryDialog,
   AppSettingsDialog,
   DockCustomizeDialog,
-  OutlineImportDialog,
-  TourEditorDialog,
 } from "./LazyEditorDialogs";
 import dynamic from "next/dynamic";
 import { dynamicChunkLoading } from "@/components/layout/dynamicChunkLoading";
 import { CollabEditLock } from "@/components/map/CollabEditLock";
 import { CollabLockStatus } from "@/components/map/CollabLockStatus";
-import { CrossMapSearchDialog } from "@/components/layout/CrossMapSearchDialog";
 import { isNodeTargetOperationBlocked } from "@/domain/map/mapCanvasSelectionGuards";
 import { resolveGroupLabelEditAvailability } from "@/domain/map/mapGroupAvailability";
 import { resolveLayoutPinnedDetailPanel } from "@/domain/map/mapLayoutPinnedAvailability";
@@ -111,8 +102,6 @@ import { MapConflictConfirmDialog } from "@/components/layout/MapConflictConfirm
 import { CollabPublishConfirmDialog } from "@/components/layout/CollabPublishConfirmDialog";
 import type { MapCommentsDialogFilter } from "@/components/layout/MapCommentsDialog";
 import { PresentationPlaybackBar } from "@/components/layout/PresentationPlaybackBar";
-import { LearnResetProgressDialog } from "@/components/layout/LearnResetProgressDialog";
-import { LearnReviewCardsPanel } from "@/components/layout/LearnReviewCardsPanel";
 import { resolveMapEditorCrossFeatureLocks } from "@/domain/map/mapEditorCrossFeatureLocks";
 import { resolveMapEditorModalsBlockEditing } from "@/domain/map/mapEditorModalBlocking";
 import {
@@ -159,11 +148,15 @@ import {
   resolveVoiceInputControlDisabled,
 } from "@/domain/map/mapVoiceGuards";
 import { useLearnRevealKeyboard } from "@/hooks/useLearnRevealKeyboard";
-import { resolveOutlineParentCandidate } from "@/components/layout/outlineParentCandidate";
 import { NodeSearchBox } from "@/components/layout/NodeSearchBox";
 import { NodeDetailPanel } from "@/components/layout/NodeDetailPanel";
 import { useMapEditorCommandPalette } from "@/hooks/useMapEditorCommandPalette";
 import { resolveOutlineInitialFocusTarget } from "@/hooks/resolveOutlineInitialFocusTarget";
+import { MapEditorCrossMapDialogs } from "@/components/map/MapEditorCrossMapDialogs";
+import { MapEditorImportDialogs } from "@/components/map/MapEditorImportDialogs";
+import { MapEditorLearnDialogs } from "@/components/map/MapEditorLearnDialogs";
+import { MapEditorNodeDialogs } from "@/components/map/MapEditorNodeDialogs";
+import { MapEditorTourDialog } from "@/components/map/MapEditorTourDialog";
 import { MapStage, type MapStageViewportHandle } from "@/components/map/MapStage";
 import { PresenceLayer } from "@/components/map/PresenceLayer";
 import { ViewportFrameMinimap } from "@/components/map/ViewportFrameMinimap";
@@ -227,10 +220,6 @@ const EMPTY_COMMENT_NODES = [] as const;
 const skipCommentLabels = () => null;
 const MapCommentsDialog = dynamic(
   () => import("@/components/layout/MapCommentsDialog").then((m) => m.MapCommentsDialog),
-  { ssr: false, loading: dynamicChunkLoading },
-);
-const ExchangeImportDialog = dynamic(
-  () => import("@/components/layout/ExchangeImportDialog").then((m) => m.ExchangeImportDialog),
   { ssr: false, loading: dynamicChunkLoading },
 );
 
@@ -312,6 +301,9 @@ export function MapEditor({
   onShareLogin,
   collabJoinToken = null,
 }: MapEditorProps) {
+  const recordDialogMouseClick = useCallback(() => {
+    dialogMouseClickedAtRef.current = Date.now();
+  }, [dialogMouseClickedAtRef]);
   // 文書 push の方針は hook 側。collab は useNodes より後なので session で gate を渡す
   const {
     onContentCommitted,
@@ -910,13 +902,10 @@ export function MapEditor({
     learnMode,
     learningActive,
     learnNotice,
-    learnNoticeSequence,
     learnDisplay,
     learnStartBlockedReason,
     learnResetBlockedReason,
     learnGenerateBlockedReason,
-    reviewCards,
-    handleConfirmLearnReset,
     handleSelectNodeWithLearn,
     handleGenerateLearnReviewCards,
     handleOpenLearnReviewCards,
@@ -1808,7 +1797,7 @@ export function MapEditor({
       MapPrintControls,
       editorShortcutsEnabled, persistence, exportScope, setExportScope, selectionScopeAvailable, handleExportJson,
       exportButtonRef, effectiveExportFormatControls, collabJsonImportBlocked, imageExport, exportNodes,
-      printSettingsOpen, setPrintSettingsOpen, print, dialogMouseClickedAtRef, outlineExport, exchangeExport,
+      printSettingsOpen, setPrintSettingsOpen, print, onPrintMouseClick: recordDialogMouseClick, outlineExport, exchangeExport,
     },
     sharing: {
       collab, collabJoinToken, shareSession, shareDialogOpen, shareOpenBlockedReason, handleShareControlOpen,
@@ -2196,107 +2185,17 @@ export function MapEditor({
         dialogMouseClickedAtRef={dialogMouseClickedAtRef}
         initialFocusRef={dockCustomizeInitialFocusRef}
       />
-      {branchExtract.screen === "open" && (
-        <BranchExtractDialog
-          displayLabel={branchExtract.displayLabel}
-          canSubmit={branchExtract.canSubmit}
-          error={branchExtract.error}
-          focusRequest={branchExtract.focusRequest}
-          onFocusRequestApplied={branchExtract.consumeFocusRequest}
-          onCancel={branchExtract.close}
-          onSubmit={branchExtract.submit}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
-        />
-      )}
-      {branchMove.screen === "open" && (
-        <BranchMoveDialog
-          mapMoveTargets={mapMoveTargets}
-          targetMapId={branchMove.targetMapId}
-          currentMapId={mapId}
-          sameMap={branchMove.sameMap}
-          parentCandidates={branchMove.parentCandidates}
-          nodes={nodes}
-          allowRoot={branchMove.allowRoot}
-          parentTarget={branchMove.parentTarget}
-          canSubmit={branchMove.canSubmit}
-          error={branchMove.error}
-          focusRequest={branchMove.focusRequest}
-          onFocusRequestApplied={branchMove.consumeFocusRequest}
-          onTargetMapChange={branchMove.setTargetMapId}
-          onParentTargetChange={branchMove.setParentTarget}
-          onCancel={branchMove.close}
-          onSubmit={branchMove.submit}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
-        />
-      )}
-      {labelReplace.screen === "open" && (
-        <LabelReplaceDialog
-          query={labelReplace.query}
-          replacement={labelReplace.replacement}
-          scopeSelectedOnly={labelReplace.scopeSelectedOnly}
-          scopeCount={labelReplace.scopeCount}
-          previewRows={labelReplace.previewRows}
-          hiddenReplaceCount={labelReplace.hiddenReplaceCount}
-          previewLimit={labelReplace.previewLimit}
-          statusText={labelReplace.statusText}
-          submitLabel={labelReplace.submitLabel}
-          error={labelReplace.error}
-          canSubmit={labelReplace.canSubmit}
-          focusRequest={labelReplace.focusRequest}
-          onFocusRequestApplied={labelReplace.consumeFocusRequest}
-          onQueryChange={labelReplace.setQuery}
-          onReplacementChange={labelReplace.setReplacement}
-          onScopeSelectedOnlyChange={labelReplace.setScopeSelectedOnly}
-          onCancel={labelReplace.close}
-          onSubmit={labelReplace.submit}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
-        />
-      )}
-      {nodeSplit.screen === "open" && (
-        <NodeSplitDialog
-          targetLabel={nodeSplit.targetLabel}
-          separatorPreset={nodeSplit.separatorPreset}
-          customSeparator={nodeSplit.customSeparator}
-          fragments={nodeSplit.fragments}
-          statusText={nodeSplit.statusText}
-          error={nodeSplit.error}
-          canSubmit={nodeSplit.canSubmit}
-          focusRequest={nodeSplit.focusRequest}
-          onFocusRequestApplied={nodeSplit.consumeFocusRequest}
-          onSeparatorPresetChange={nodeSplit.setSeparatorPreset}
-          onCustomSeparatorChange={nodeSplit.setCustomSeparator}
-          onCancel={nodeSplit.close}
-          onSubmit={nodeSplit.submit}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
-        />
-      )}
-      {nodeMerge.screen === "open" && (
-        <NodeMergeDialog
-          preview={nodeMerge.preview}
-          separatorPreset={nodeMerge.separatorPreset}
-          customSeparator={nodeMerge.customSeparator}
-          statusText={nodeMerge.statusText}
-          error={nodeMerge.error}
-          canSubmit={nodeMerge.canSubmit}
-          focusRequest={nodeMerge.focusRequest}
-          onFocusRequestApplied={nodeMerge.consumeFocusRequest}
-          onSeparatorPresetChange={nodeMerge.setSeparatorPreset}
-          onCustomSeparatorChange={nodeMerge.setCustomSeparator}
-          onCancel={nodeMerge.close}
-          onSubmit={nodeMerge.submit}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
-        />
-      )}
+      <MapEditorNodeDialogs
+        branchExtract={branchExtract}
+        branchMove={branchMove}
+        labelReplace={labelReplace}
+        nodeSplit={nodeSplit}
+        nodeMerge={nodeMerge}
+        mapId={mapId}
+        mapMoveTargets={mapMoveTargets}
+        nodes={nodes}
+        onMouseClick={recordDialogMouseClick}
+      />
       {aiAssist.view !== null && (
         <AiAssistDialog
           view={aiAssist.view}
@@ -2306,9 +2205,7 @@ export function MapEditor({
           onDecide={aiAssist.decide}
           onNoteModeChange={aiAssist.setNoteMode}
           onApply={aiAssist.apply}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
+          onMouseClick={recordDialogMouseClick}
         />
       )}
       {partsDialogMode !== null && (
@@ -2332,9 +2229,7 @@ export function MapEditor({
               setPartsDialogMode(null);
             }
           }}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
+          onMouseClick={recordDialogMouseClick}
         />
       )}
       {/* data-map-id を付けず、根の inert の外に置く */}
@@ -2348,9 +2243,7 @@ export function MapEditor({
             setRelationPartnerFromId(null);
           }}
           onCancel={() => setRelationPartnerFromId(null)}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
+          onMouseClick={recordDialogMouseClick}
         />
       )}
       {commandPalette.screen === "open" && (
@@ -2368,158 +2261,36 @@ export function MapEditor({
           }}
           onExecuteActive={handleExecutePaletteActive}
           onDismiss={() => commandPalette.close("dismiss")}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
+          onMouseClick={recordDialogMouseClick}
         />
       )}
-      {exchangeImport.screen !== "closed" && exchangeImport.entry !== null && (
-        <ExchangeImportDialog
-          screen={exchangeImport.screen === "preview" ? "preview" : "input"}
-          entry={exchangeImport.entry}
-          fileName={exchangeImport.fileName}
-          delimiter={exchangeImport.delimiter}
-          inputError={exchangeImport.inputError}
-          parsed={exchangeImport.parsed}
-          preview={exchangeImport.preview}
-          parentCandidate={resolveOutlineParentCandidate(
-            nodes,
-            exchangeImport.parentCandidateId,
-            exchangeImport.parentCandidateStale,
-          )}
-          target={exchangeImport.target}
-          dialogNotices={exchangeImport.dialogNotices}
-          focusRequest={exchangeImport.focusRequest}
-          onFocusRequestApplied={exchangeImport.consumeFocusRequest}
-          onFileLoad={exchangeImport.setFile}
-          onFileBytesLoad={exchangeImport.setFileBytes}
-          onLoadError={exchangeImport.reportInputError}
-          onDelimiterChange={exchangeImport.setDelimiter}
-          onPreview={exchangeImport.requestPreview}
-          onCancel={exchangeImport.close}
-          onBack={exchangeImport.back}
-          onTargetChange={exchangeImport.setTarget}
-          onSubmit={exchangeImport.submit}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
-        />
-      )}
-      <LearnResetProgressDialog
-        open={learnMode.resetDialogOpen}
-        onConfirm={handleConfirmLearnReset}
-        onCancel={learnMode.closeResetDialog}
-        onMouseClick={() => {
-          dialogMouseClickedAtRef.current = Date.now();
-        }}
-        returnFocusFallbackRef={learning.learnModeButtonRef}
+      <MapEditorImportDialogs
+        outlineImport={outlineImport}
+        exchangeImport={exchangeImport}
+        nodes={nodes}
+        onMouseClick={recordDialogMouseClick}
       />
-      <LearnReviewCardsPanel
-        open={learnMode.reviewCardsPanelOpen}
-        cards={reviewCards}
-        cardIndex={learnMode.reviewCardIndex}
-        showingAnswer={learnMode.reviewCardShowingAnswer}
-        onClose={learnMode.closeReviewCardsPanel}
-        onFlip={learnMode.flipReviewCard}
-        onPrevious={() => learnMode.goReviewCardPrevious(reviewCards.length)}
-        onNext={() => learnMode.goReviewCardNext(reviewCards.length)}
-        onGenerate={() => handleGenerateLearnReviewCards()}
-        canGenerate={learnGenerateBlockedReason === null}
-        generateDisabledReason={learnGenerateBlockedReason}
-        notice={learnNotice?.message ?? null}
-        noticeSequence={learnNoticeSequence}
-        onMouseClick={() => {
-          dialogMouseClickedAtRef.current = Date.now();
-        }}
-        returnFocusFallbackRef={learning.learnModeButtonRef}
+      <MapEditorLearnDialogs learning={learning} onMouseClick={recordDialogMouseClick} />
+      <MapEditorTourDialog
+        tour={tour}
+        tourEditor={tourEditor}
+        tourHeaderDisabled={tourHeaderDisabled}
+        previewTourStep={previewTourStep}
+        onMouseClick={recordDialogMouseClick}
       />
-      {tourEditor.screen === "open" && (
-        <TourEditorDialog
-          tour={tour}
-          selectedStepId={tourEditor.selectedStepId}
-          titleDraft={tourEditor.titleDraft}
-          captionDraft={tourEditor.captionDraft}
-          editDisabled={tourHeaderDisabled}
-          dialogNotices={tourEditor.dialogNotices}
-          focusRequest={tourEditor.focusRequest}
-          onFocusRequestApplied={tourEditor.consumeFocusRequest}
-          onTitleDraftChange={tourEditor.setTitleDraft}
-          onCaptionDraftChange={tourEditor.setCaptionDraft}
-          onSelectStep={tourEditor.selectStep}
-          onPreviewStep={previewTourStep}
-          onCreateTour={tourEditor.submitCreateTour}
-          onSetTitle={tourEditor.submitSetTitle}
-          onRemoveTour={tourEditor.submitRemoveTour}
-          onAddStep={tourEditor.submitAddStep}
-          onRemoveStep={tourEditor.submitRemoveSelectedStep}
-          onMoveStepUp={tourEditor.submitMoveSelectedStepUp}
-          onMoveStepDown={tourEditor.submitMoveSelectedStepDown}
-          onOverwriteStep={tourEditor.submitOverwriteSelectedStep}
-          onSetCaption={tourEditor.submitSetCaption}
-          onClose={tourEditor.close}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
-        />
-      )}
-      {outlineImport.screen !== "closed" && (
-        <OutlineImportDialog
-          screen={outlineImport.screen}
-          text={outlineImport.text}
-          textLength={outlineImport.textLength}
-          inputError={outlineImport.inputError}
-          outline={outlineImport.outline}
-          preview={outlineImport.preview}
-          parentCandidate={resolveOutlineParentCandidate(
-            nodes,
-            outlineImport.parentCandidateId,
-            outlineImport.parentCandidateStale,
-          )}
-          target={outlineImport.target}
-          dialogNotices={outlineImport.dialogNotices}
-          focusRequest={outlineImport.focusRequest}
-          onFocusRequestApplied={outlineImport.consumeFocusRequest}
-          onTextChange={outlineImport.setText}
-          onPreview={outlineImport.requestPreview}
-          onCancel={outlineImport.close}
-          onBack={outlineImport.back}
-          onTargetChange={outlineImport.setTarget}
-          onSubmit={outlineImport.submit}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
-        />
-      )}
-      {crossMapDialogs.crossMapSearchOpen && (
-        <CrossMapSearchDialog
-          corpus={corpus}
-          storageMode={storageMode}
-          onSelectMatch={crossMapDialogs.selectCrossMapSearchMatch}
-          onClose={crossMapDialogs.closeCrossMapSearch}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
-        />
-      )}
-      {crossMapDialogs.brokenLinksDialogOpen && (
-        <BrokenMapLinksDialog
-          corpus={corpus}
-          onNavigateToSource={crossMapDialogs.navigateToBrokenLinkSource}
-          onRemoveCurrentMapLink={removeNodeMapLink}
-          onClose={crossMapDialogs.closeBrokenLinksDialog}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
-        />
-      )}
+      <MapEditorCrossMapDialogs
+        crossMapDialogs={crossMapDialogs}
+        corpus={corpus}
+        storageMode={storageMode}
+        removeNodeMapLink={removeNodeMapLink}
+        onMouseClick={recordDialogMouseClick}
+      />
       {persistence.isConfirmOpen && (
         <MapConflictConfirmDialog
           isOpen={persistence.isConfirmOpen}
           onConfirm={persistence.handleConfirmReload}
           onCancel={persistence.handleCancelConfirm}
-          onMouseClick={() => {
-            dialogMouseClickedAtRef.current = Date.now();
-          }}
+          onMouseClick={recordDialogMouseClick}
         />
       )}
       {shareDialogOpen && (

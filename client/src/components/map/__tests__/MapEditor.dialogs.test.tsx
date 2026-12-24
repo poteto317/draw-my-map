@@ -14,12 +14,12 @@ import { writeShareLocalMetaForMap } from "@/services/persistence/shareLocalMeta
 import { createTestStorageSession } from "@/testing/createTestStorageSession";
 import { hasRuntimeImport } from "@/testing/hasRuntimeImport";
 
-const REQUIRED_DIALOG_MODULES = [
+const EDITOR_DIALOG_MODULES = [
   "@/components/layout/AiAssistDialog",
   "@/components/layout/ShareDialog",
   "@/components/layout/MapCommentsDialog",
-  "@/components/layout/ExchangeImportDialog",
 ] as const;
+const EXCHANGE_IMPORT_DIALOG_MODULE = "@/components/layout/ExchangeImportDialog";
 
 function dismissDialog(dialog: HTMLElement) {
   const cancel = within(dialog).queryByRole("button", { name: "キャンセル" });
@@ -34,6 +34,7 @@ function expectDynamicOptions(exportName: string) {
 
 describe("必須 Dialog の dynamic", () => {
   const editorSource = fs.readFileSync(path.join(__dirname, "../MapEditor.tsx"), "utf8");
+  const importDialogsPath = path.join(__dirname, "../MapEditorImportDialogs.tsx");
   const originalFetch = globalThis.fetch;
 
   afterEach(() => {
@@ -48,13 +49,18 @@ describe("必須 Dialog の dynamic", () => {
     expect(editorSource).toContain("{aiAssist.view !== null &&");
     expect(editorSource).toContain("{shareDialogOpen &&");
     expect(editorSource).toContain("{commentsDialog.open &&");
-    expect(editorSource).toContain(
+    const importDialogsSource = fs.readFileSync(importDialogsPath, "utf8");
+    expect(importDialogsSource).toContain(
       '{exchangeImport.screen !== "closed" && exchangeImport.entry !== null &&',
     );
-    for (const specifier of REQUIRED_DIALOG_MODULES) {
+    for (const specifier of EDITOR_DIALOG_MODULES) {
       expect(hasRuntimeImport(editorSource, specifier)).toBe(false);
       expect(editorSource).toContain(`import("${specifier}")`);
     }
+    for (const source of [editorSource, importDialogsSource]) {
+      expect(hasRuntimeImport(source, EXCHANGE_IMPORT_DIALOG_MODULE)).toBe(false);
+    }
+    expect(importDialogsSource).toContain(`import("${EXCHANGE_IMPORT_DIALOG_MODULE}")`);
     expect(editorSource).toContain(
       'import type { MapCommentsDialogFilter } from "@/components/layout/MapCommentsDialog"',
     );
