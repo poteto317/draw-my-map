@@ -85,6 +85,10 @@ export function ShareNotificationsControl({
     };
   }, [expanded, onClose]);
 
+  // 開閉の状態は呼び出し側にあるので、開いたまま外れると、次に描いたときに勝手に開く。
+  // 参照が変わっても呼ばれるので、onClose は同じ参照を渡す
+  useEffect(() => () => onClose(), [onClose]);
+
   return (
     <div ref={rootRef} className="relative" data-testid="share-notifications-control">
       <button

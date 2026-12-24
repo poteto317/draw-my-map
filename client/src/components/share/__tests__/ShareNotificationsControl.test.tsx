@@ -104,4 +104,34 @@ describe("ShareNotificationsControl", () => {
     expect(onMarkRead).not.toHaveBeenCalled();
     expect(screen.getByTestId("share-notifications-panel")).toBeInTheDocument();
   });
+
+  it("開閉の変化では onClose を呼ばず、外れると呼ぶ", () => {
+    const onClose = jest.fn();
+    const control = (expanded: boolean) => (
+      <ShareNotificationsControl
+        expanded={expanded}
+        unreadCount={0}
+        onOpen={jest.fn()}
+        onClose={onClose}
+        listState="ready"
+        notifications={[]}
+        notice={null}
+        noticeSequence={0}
+        onMarkRead={jest.fn()}
+        onMarkAllRead={jest.fn()}
+        onSelectThread={jest.fn()}
+        prefs={DEFAULT_SHARE_NOTIFICATION_PREFS}
+        prefsLoading={false}
+        onChangePrefs={jest.fn()}
+      />
+    );
+    const { rerender, unmount } = render(control(false));
+    rerender(control(true));
+    rerender(control(false));
+    rerender(control(true));
+    expect(onClose).not.toHaveBeenCalled();
+
+    unmount();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
