@@ -57,12 +57,13 @@ export function classifyMessage(data: Uint8Array): InboundMessageKind {
 export function handleSyncMessage(
   doc: Y.Doc,
   data: Uint8Array,
+  origin: unknown = null,
 ): Uint8Array | null {
   const decoder = decoding.createDecoder(data);
   decoding.readVarUint(decoder); // type
   const encoder = encoding.createEncoder();
   encoding.writeVarUint(encoder, MSG_SYNC);
-  const messageType = syncProtocol.readSyncMessage(decoder, encoder, doc, null);
+  const messageType = syncProtocol.readSyncMessage(decoder, encoder, doc, origin);
   // step2 や update の応答が空なら送らない
   if (encoding.length(encoder) > 1) {
     return encoding.toUint8Array(encoder);
@@ -70,6 +71,11 @@ export function handleSyncMessage(
   // messageType 未使用だが read 副作用のため参照
   void messageType;
   return null;
+}
+
+/** 前提の内容が届くのを待っている更新（構造・削除）が文書にあるか */
+export function hasPendingUpdate(doc: Y.Doc): boolean {
+  return doc.store.pendingStructs !== null || doc.store.pendingDs !== null;
 }
 
 /**
@@ -93,13 +99,14 @@ export function readSyncUpdatePayload(data: Uint8Array): Uint8Array | null {
 export function handleAwarenessMessage(
   awareness: awarenessProtocol.Awareness,
   data: Uint8Array,
+  origin: unknown = null,
 ): void {
   const decoder = decoding.createDecoder(data);
   decoding.readVarUint(decoder);
   awarenessProtocol.applyAwarenessUpdate(
     awareness,
     decoding.readVarUint8Array(decoder),
-    null,
+    origin,
   );
 }
 

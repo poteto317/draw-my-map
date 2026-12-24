@@ -6,6 +6,7 @@ import {
   encodeSyncStep1,
   encodeSyncUpdate,
   handleAwarenessMessage,
+  handleSyncMessage,
   readAwarenessEntries,
   readSyncUpdatePayload,
 } from "../src/yjsProtocol";
@@ -193,5 +194,38 @@ describe("readAwarenessEntries・encodeAwarenessEntries", () => {
 
   it("状態が不正な UTF-8 のメッセージで例外を投げる", () => {
     expect(() => readAwarenessEntries(rawStateMessage(3, [0x22, 0xff, 0x22]))).toThrow();
+  });
+});
+
+describe("適用の origin", () => {
+  it("handleSyncMessage は渡した origin で文書に適用する", () => {
+    const source = new Y.Doc();
+    source.getMap("m").set("k", 1);
+    const doc = new Y.Doc();
+    const origins: unknown[] = [];
+    doc.on("update", (_update: Uint8Array, origin: unknown) => origins.push(origin));
+    const origin = {};
+
+    handleSyncMessage(doc, encodeSyncUpdate(Y.encodeStateAsUpdate(source)), origin);
+    source.destroy();
+    doc.destroy();
+
+    expect(origins).toHaveLength(1);
+    expect(origins[0]).toBe(origin);
+  });
+
+  it("handleAwarenessMessage は渡した origin で awareness に適用する", () => {
+    const awareness = createAwareness(new Y.Doc());
+    const origins: unknown[] = [];
+    awareness.on("update", (_changes: unknown, origin: unknown) => origins.push(origin));
+    const origin = {};
+
+    try {
+      handleAwarenessMessage(awareness, awarenessMessage([{ clientID: 1, clock: 1, state: { name: "a" } }]), origin);
+      expect(origins).toHaveLength(1);
+      expect(origins[0]).toBe(origin);
+    } finally {
+      awareness.doc.destroy();
+    }
   });
 });

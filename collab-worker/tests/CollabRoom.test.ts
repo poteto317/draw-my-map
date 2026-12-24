@@ -408,7 +408,7 @@ describe("CollabRoom の WebSocket", () => {
     const replica = new Y.Doc();
     Y.applyUpdate(replica, seed);
     const broadcast = receiver.send.mock.calls[0][0];
-    expect(sender.send).toHaveBeenCalledWith(broadcast);
+    expect(sender.send).not.toHaveBeenCalled();
     expect(handleSyncMessage(replica, broadcast)).toBeNull();
     expect(replica.getMap("map").get("name")).toBe("Socket");
     replica.destroy();
@@ -420,7 +420,7 @@ describe("CollabRoom の WebSocket", () => {
     sender.message(encodeAwarenessUpdate(awareness, [source.clientID]));
     expect(receiver.send).toHaveBeenCalledTimes(2);
     const presence = receiver.send.mock.calls[1][0];
-    expect(sender.send).toHaveBeenCalledWith(presence);
+    expect(sender.send).not.toHaveBeenCalled();
     handleAwarenessMessage(peerAwareness, presence);
     expect(peerAwareness.getStates().get(source.clientID)).toEqual({ name: "Editor" });
 
@@ -1046,14 +1046,15 @@ describe("CollabRoom の文書の上限", () => {
   });
 
   it("拒否の後も他の接続は続き、その接続の update は適用・配信される", async () => {
-    const { admin, sender, receiver } = await openPair();
+    const { admin, open, sender, receiver } = await openPair();
+    const observer = await openAs(open, "observer");
     sender.message(encodeSyncUpdate(overStructLimit()));
     expectTooLarge(sender);
 
     receiver.message(encodeSyncUpdate(makeUpdate("Peer")));
 
     expect(readName(await exportBytes(admin))).toBe("Peer");
-    expect(receiver.send).toHaveBeenCalled();
+    expect(observer.send).toHaveBeenCalledTimes(1);
     expect(receiver.close).not.toHaveBeenCalled();
   });
 
@@ -1762,7 +1763,7 @@ describe("CollabRoom の awareness", () => {
     sender.message(awarenessMessage([{ clientID: 101, clock: 1, state: { name: "a" } }]));
     receiver.message(awarenessMessage([{ clientID: 101, clock: 5, state: { name: "evil" } }]));
 
-    expect(receivedStates(sender).get(101)).toEqual({ name: "a" });
+    expect(awarenessSends(sender)).toHaveLength(0);
     expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=awareness-client-limit");
     expect(receiver.close).not.toHaveBeenCalled();
   });
@@ -1804,21 +1805,22 @@ describe("CollabRoom の awareness", () => {
   });
 
   it("持ち主が接続中の他人の clientID の null は、同じ clock で繰り返し送っても適用せず、ログも出さない", async () => {
-    const { sender, receiver } = await openPair("alice", "bob");
+    const { open, sender, receiver } = await openPair("alice", "bob");
+    const observer = await openAs(open, "carol");
     receiver.message(awarenessMessage([{ clientID: 201, clock: 1, state: { name: "b" } }]));
     expect(receivedStates(sender).get(201)).toEqual({ name: "b" });
-    const sendsBefore = awarenessSends(receiver).length;
+    const sendsBefore = awarenessSends(observer).length;
 
     sender.message(awarenessMessage([{ clientID: 201, clock: 1, state: null }]));
-    expect(awarenessSends(receiver)).toHaveLength(sendsBefore);
-    expect(receivedStates(receiver).get(201)).toEqual({ name: "b" });
+    expect(awarenessSends(observer)).toHaveLength(sendsBefore);
+    expect(receivedStates(observer).get(201)).toEqual({ name: "b" });
 
     // 持ち主が次の clock で更新するたびに、同じ clock の null を送り返す攻撃でも消えない
     receiver.message(awarenessMessage([{ clientID: 201, clock: 2, state: { name: "b2" } }]));
-    const sendsAfterUpdate = awarenessSends(receiver).length;
+    const sendsAfterUpdate = awarenessSends(observer).length;
     sender.message(awarenessMessage([{ clientID: 201, clock: 2, state: null }]));
-    expect(awarenessSends(receiver)).toHaveLength(sendsAfterUpdate);
-    expect(receivedStates(receiver).get(201)).toEqual({ name: "b2" });
+    expect(awarenessSends(observer)).toHaveLength(sendsAfterUpdate);
+    expect(receivedStates(observer).get(201)).toEqual({ name: "b2" });
     expect(receivedStates(sender).get(201)).toEqual({ name: "b2" });
 
     expect(sender.close).not.toHaveBeenCalled();
@@ -1937,6 +1939,21 @@ describe("CollabRoom の切断時の awareness", () => {
     expect(awarenessSends(sender)).toHaveLength(senderAwarenessBefore);
   });
 
+  it("閉じた接続の awareness の削除が、残っている全員に届く", async () => {
+    const { open, sender, receiver } = await openPair("alice", "bob");
+    const observer = await openAs(open, "carol");
+    const a = clientAwareness();
+    a.setLocalState({ name: "A" });
+    sender.message(ownState(a));
+
+    sender.dispatchEvent(new Event("close"));
+
+    for (const socket of [receiver, observer]) {
+      expect(awarenessSends(socket)).toHaveLength(2);
+      expect(receivedStates(socket).has(a.clientID)).toBe(false);
+    }
+  });
+
   it("再接続した同じ userId の接続は、clock を進めた名乗りで presence をすぐ戻せる", async () => {
     const { open, sender, receiver } = await openPair("alice", "bob");
     const a = clientAwareness();
@@ -1974,7 +1991,7 @@ describe("CollabRoom の切断時の awareness", () => {
     expect(receivedStates(receiver).get(a.clientID)).toEqual({ name: "A3" });
 
     receiver.message(awarenessMessage([{ clientID: a.clientID, clock: 100, state: { name: "evil" } }]));
-    expect(receivedStates(alice2).get(a.clientID)).toEqual({ name: "A3" });
+    expect(awarenessSends(alice2)).toHaveLength(0);
     expect(console.log).toHaveBeenCalledWith("ws-message-rejected reason=awareness-client-limit");
   });
 
@@ -2034,6 +2051,151 @@ describe("CollabRoom の切断時の awareness", () => {
 
     expect(awarenessSends(receiver)).toHaveLength(0);
     expect(receivedStates(receiver).has(a.clientID)).toBe(false);
+  });
+});
+
+describe("CollabRoom の送信元を除く配信", () => {
+  const docs: Y.Doc[] = [];
+
+  function newDoc(): Y.Doc {
+    const doc = new Y.Doc();
+    docs.push(doc);
+    return doc;
+  }
+
+  afterEach(() => {
+    for (const doc of docs) doc.destroy();
+    docs.length = 0;
+  });
+
+  /** 溜まっている文書の配信（step2 の応答を含む）を doc に適用し、送信の記録を消す */
+  function receiveSync(socket: TestSocket, doc: Y.Doc): void {
+    for (const [data] of socket.send.mock.calls) {
+      if (data[0] === MSG_SYNC) handleSyncMessage(doc, data);
+    }
+    socket.send.mockClear();
+  }
+
+  /** doc に edit を加え、その差分だけの sync メッセージを返す */
+  function editMessage(doc: Y.Doc, edit: () => void): Uint8Array {
+    let update: Uint8Array | undefined;
+    doc.once("update", (data: Uint8Array) => {
+      update = data;
+    });
+    doc.transact(edit);
+    return encodeSyncUpdate(update!);
+  }
+
+  function contents(doc: Y.Doc) {
+    return { list: doc.getArray("list").toJSON(), map: doc.getMap("map").toJSON() };
+  }
+
+  /** サーバーの文書（private なのでテストだけ型で開ける） */
+  function serverDoc(room: CollabRoom): Y.Doc {
+    return (room as unknown as { doc: Y.Doc }).doc;
+  }
+
+  it("文書の update と awareness は送信元に届かず、ほかの全員に 1 通ずつ届き、step1 の応答は送信元だけに届く", async () => {
+    const { open, sender, receiver } = await openPair();
+    const other = await openAs(open, "other");
+    const doc = newDoc();
+
+    sender.message(editMessage(doc, () => doc.getMap("map").set("name", "A")));
+    expect(sender.send).not.toHaveBeenCalled();
+    for (const socket of [receiver, other]) {
+      expect(socket.send).toHaveBeenCalledTimes(1);
+      const replica = newDoc();
+      receiveSync(socket, replica);
+      expect(replica.getMap("map").get("name")).toBe("A");
+    }
+
+    sender.message(awarenessMessage([{ clientID: 101, clock: 1, state: { name: "a" } }]));
+    expect(sender.send).not.toHaveBeenCalled();
+    for (const socket of [receiver, other]) {
+      expect(socket.send).toHaveBeenCalledTimes(1);
+      expect(receivedStates(socket).get(101)).toEqual({ name: "a" });
+      socket.send.mockClear();
+    }
+
+    sender.message(encodeSyncStep1(newDoc()));
+    expect(sender.send).toHaveBeenCalledTimes(1);
+    expect(receiver.send).not.toHaveBeenCalled();
+    expect(other.send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      label: "構造",
+      prepare: (doc: Y.Doc) => doc.getArray("list").push(["B"]),
+      depend: (doc: Y.Doc) => doc.getArray("list").push(["A"]),
+      pending: { structs: true, ds: false },
+      expected: { list: ["B", "A"], map: {} },
+    },
+    {
+      label: "削除",
+      prepare: (doc: Y.Doc) => doc.getMap("map").set("key", "B"),
+      depend: (doc: Y.Doc) => doc.getMap("map").delete("key"),
+      pending: { structs: false, ds: true },
+      expected: { list: [], map: {} },
+    },
+  ])("依存待ちの$labelが解けた update は送信元にも届き、全員の文書が一致する", async ({ prepare, depend, pending, expected }) => {
+    const { room, open } = createRoom();
+    const a = await openAs(open, "a");
+    const b = await openAs(open, "b");
+    const c = await openAs(open, "c");
+    const docA = newDoc();
+    const docB = newDoc();
+    const docC = newDoc();
+    const server = serverDoc(room);
+
+    // A は B の内容を持っているが、サーバーは失っている
+    const premise = editMessage(docB, () => prepare(docB));
+    handleSyncMessage(docA, premise);
+    a.message(editMessage(docA, () => depend(docA)));
+    expect(server.store.pendingStructs !== null).toBe(pending.structs);
+    expect(server.store.pendingDs !== null).toBe(pending.ds);
+    for (const socket of [a, b, c]) expect(socket.send).not.toHaveBeenCalled();
+
+    b.message(premise);
+    expect(server.store.pendingStructs).toBeNull();
+    expect(server.store.pendingDs).toBeNull();
+    for (const socket of [a, b, c]) expect(socket.send).toHaveBeenCalledTimes(1);
+    receiveSync(a, docA);
+    receiveSync(b, docB);
+    receiveSync(c, docC);
+    for (const doc of [docA, docB, docC, server]) expect(contents(doc)).toEqual(expected);
+
+    b.message(editMessage(docB, () => docB.getMap("map").set("after", 1)));
+    expect(b.send).not.toHaveBeenCalled();
+    expect(a.send).toHaveBeenCalledTimes(1);
+    expect(c.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("切断中に別の参加者が編集しても、再接続して step1・step2 を交わすと文書が一致する", async () => {
+    const { room, open } = createRoom();
+    const a = await openAs(open, "a");
+    const b = await openAs(open, "b");
+    const docA = newDoc();
+    const docB = newDoc();
+    a.message(editMessage(docA, () => docA.getMap("map").set("first", "A")));
+    receiveSync(b, docB);
+
+    a.dispatchEvent(new Event("close"));
+    b.message(editMessage(docB, () => docB.getMap("map").set("while-away", "B")));
+    docA.getMap("map").set("offline", "A");
+
+    const again = await open("a");
+    await again.authenticate("a");
+    // サーバーの step1 に step2 で答え、自分の step1 も送る
+    const step2 = handleSyncMessage(docA, again.send.mock.calls[0]![0]);
+    again.send.mockClear();
+    again.message(step2!);
+    again.message(encodeSyncStep1(docA));
+    receiveSync(again, docA);
+    receiveSync(b, docB);
+
+    const expected = { list: [], map: { first: "A", "while-away": "B", offline: "A" } };
+    for (const doc of [docA, docB, serverDoc(room)]) expect(contents(doc)).toEqual(expected);
   });
 });
 
