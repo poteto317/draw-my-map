@@ -268,6 +268,22 @@ describe("MapEditor learn mode", () => {
     expect(learnEndButton).toHaveFocus();
   });
 
+  it.each([
+    ["復習カード", "復習カード", "閉じる"],
+    ["進捗をリセット", "学習の進捗をリセット", "キャンセル"],
+  ])("「%s」で開いた「%s」を表示している間だけ、根を inert にする", async (openerName, dialogName, closeName) => {
+    const user = userEvent.setup();
+    await renderEditor();
+    await user.click(learnButton());
+    expect(editorRoot()).not.toHaveAttribute("inert");
+    await user.click(screen.getByRole("button", { name: openerName }));
+    const dialog = screen.getByRole("dialog", { name: dialogName });
+    expect(editorRoot()).toHaveAttribute("inert");
+    expect(dialog.closest("[inert]")).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: closeName }));
+    expect(editorRoot()).not.toHaveAttribute("inert");
+  });
+
   it.each(["復習カード", "進捗をリセット"])(
     "「%s」のボタンは、押し続けた Enter・Space だけを止める",
     async (openerName) => {
