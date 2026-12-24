@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { RefObject } from "react";
 import { MapEditor } from "@/components/map/MapEditor";
@@ -8,9 +8,11 @@ import {
 } from "@/components/map/testing/mapStageTestRuntime";
 import { createEmptyMapLibraryMeta } from "@/domain/mapLibrary/mapLibraryMeta";
 import { createDefaultDockVisibleSlotIds } from "@/domain/dock/defaultDockLayout";
-import { DOCK_SLOT_IDS } from "@/domain/dock/dockSlotCatalog";
+import { DOCK_SLOT_IDS, type DockSlotId } from "@/domain/dock/dockSlotCatalog";
+import type { ShareSession } from "@/domain/share/shareSession";
 import type { BrowserSpeechRecognition } from "@/domain/voice/speechRecognitionAdapter";
 import { UI_PREFS_STORAGE_KEY } from "@/services/persistence/uiPrefsStorage";
+import { writeShareLocalMetaForMap } from "@/services/persistence/shareLocalMetaStorage";
 import { createTestStorageSession, type TestStorageSession } from "@/testing/createTestStorageSession";
 import {
   seedUiPrefsDockAllVisible,
@@ -106,11 +108,13 @@ const baseNodesJson = JSON.stringify({
 type RenderEditorOptions = {
   storage?: TestStorageSession;
   dialogMouseClickedAtRef?: RefObject<number | null>;
+  shareSession?: ShareSession;
 };
 
 function buildEditorProps({
   storage = createTestStorageSession({ initialJson: baseNodesJson }),
   dialogMouseClickedAtRef = { current: null },
+  shareSession = null,
 }: RenderEditorOptions) {
   return {
     mapId: storage.session.mapId,
@@ -143,7 +147,7 @@ function buildEditorProps({
     onSwitchToMapTarget: () => {},
     brokenLinksDialogRequest: 0,
     onBrokenLinksDialogClosed: () => {},
-    shareSession: null,
+    shareSession,
     shareSessionStatus: "ready" as const,
     shareDialogOpen: false,
     onShareDialogOpenChange: () => {},
@@ -397,5 +401,164 @@ describe("MapEditor Dock listening", () => {
     expect(screen.getByTestId("editor-dock").closest("[inert]")).toBeNull();
     await user.click(stop);
     expect(screen.getByRole("button", { name: "音声入力" })).toBeInTheDocument();
+  });
+});
+
+describe("MapEditor Dock 別のタブの変更", () => {
+  function changeDockInOtherTab(visibleSlotIds: readonly DockSlotId[]) {
+    seedUiPrefsDockAllVisible(window.localStorage, visibleSlotIds);
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: UI_PREFS_STORAGE_KEY }));
+    });
+  }
+
+  function shownSlotIds() {
+    return Array.from(
+      screen.getByTestId("editor-dock").querySelectorAll("[data-slot-id]"),
+      (el) => el.getAttribute("data-slot-id"),
+    );
+  }
+
+  function editorRoot() {
+    return document.querySelector<HTMLElement>("[data-map-id]")!;
+  }
+
+  it("何も開いていなければすぐに反映する", async () => {
+    seedUiPrefsDockAllVisible(window.localStorage, ["undoRedo", "commandPalette", "printPdf"]);
+    await renderEditor();
+
+    changeDockInOtherTab(["commandPalette", "undoRedo"]);
+    expect(shownSlotIds()).toEqual(["commandPalette", "undoRedo"]);
+  });
+
+  it("印刷設定を開いている間に「PDF・印刷」が外れてもダイアログが残り、閉じると最新の並びになる", async () => {
+    seedUiPrefsDockAllVisible(window.localStorage, ["undoRedo", "commandPalette", "printPdf"]);
+    const user = userEvent.setup();
+    await renderEditor();
+    await user.click(screen.getByRole("button", { name: "PDF・印刷設定" }));
+
+    changeDockInOtherTab(["commandPalette", "undoRedo"]);
+    const dialog = screen.getByRole("dialog");
+    expect(editorRoot()).toHaveAttribute("inert");
+    expect(shownSlotIds()).toEqual(["undoRedo", "commandPalette", "printPdf"]);
+
+    await user.click(within(dialog).getByRole("button", { name: "閉じる" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(editorRoot()).not.toHaveAttribute("inert");
+    expect(shownSlotIds()).toEqual(["commandPalette", "undoRedo"]);
+  });
+
+  it("「その他」の中から印刷設定を開いている間に別のスロットが外れてもダイアログが残る", async () => {
+    // jsdom では幅の計測が止まるので、計測を有効にして 4 つ目以降が「その他」に入る幅を返す
+    jest.spyOn(window.navigator, "userAgent", "get").mockReturnValue("test-browser");
+    jest.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        return new DOMRect(0, 0, this.classList.contains("editor-dock__slots") ? 250 : 100, 10);
+      },
+    );
+    const waitForMeasurement = () => act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    seedUiPrefsDockAllVisible(
+      window.localStorage,
+      ["undoRedo", "commandPalette", "printPdf", "collab"],
+    );
+    const user = userEvent.setup();
+    await renderEditor();
+    await user.click(await screen.findByRole("button", { name: "その他" }));
+    const printButton = screen.getByRole("button", { name: "PDF・印刷設定" });
+    expect(screen.getByRole("group", { name: "その他の操作" })).toContainElement(printButton);
+    await user.click(printButton);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    changeDockInOtherTab(["undoRedo", "commandPalette", "printPdf"]);
+    await waitForMeasurement();
+    const dialog = screen.getByRole("dialog");
+    expect(editorRoot()).toHaveAttribute("inert");
+
+    await user.click(within(dialog).getByRole("button", { name: "閉じる" }));
+    await waitForMeasurement();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(editorRoot()).not.toHaveAttribute("inert");
+    expect(shownSlotIds()).not.toContain("collab");
+  });
+
+  it("カスタマイズを開いている間は下書きが残り、キャンセルすると別のタブの並びになる", async () => {
+    seedUiPrefsDockAllVisible(window.localStorage, ["undoRedo", "commandPalette"]);
+    const user = userEvent.setup();
+    await renderEditor();
+    await user.click(screen.getByRole("button", { name: "カスタマイズ" }));
+    const dialog = screen.getByTestId("dock-customize-dialog");
+    await user.click(within(dialog).getByRole("checkbox", { name: "音声入力" }));
+
+    changeDockInOtherTab(["commandPalette", "printPdf"]);
+    expect(shownSlotIds()).toEqual(["undoRedo", "commandPalette"]);
+    expect(within(dialog).getByRole("checkbox", { name: "音声入力" })).toBeChecked();
+    expect(within(dialog).getByRole("checkbox", { name: "元に戻す／やり直す" })).toBeChecked();
+
+    await user.click(within(dialog).getByRole("button", { name: "キャンセル" }));
+    expect(shownSlotIds()).toEqual(["commandPalette", "printPdf"]);
+  });
+
+  it("音声入力の間は停止ボタンが残り、止めると最新の並びになる", async () => {
+    seedUiPrefsDockAllVisible(window.localStorage, ["undoRedo", "voiceInput"]);
+    const user = userEvent.setup();
+    await renderEditor();
+    await user.click(screen.getByRole("button", { name: "音声入力" }));
+    await screen.findByRole("button", { name: "音声入力を停止" });
+
+    changeDockInOtherTab(["undoRedo", "commandPalette"]);
+    await user.click(screen.getByRole("button", { name: "音声入力を停止" }));
+    expect(shownSlotIds()).toEqual(["undoRedo", "commandPalette"]);
+  });
+
+  it("学習モードの間はすぐに反映する", async () => {
+    seedUiPrefsDockAllVisible(window.localStorage, ["undoRedo", "learnMode"]);
+    const user = userEvent.setup();
+    await renderEditor();
+    await user.click(screen.getByRole("button", { name: "学習を開始" }));
+    expect(screen.getByRole("button", { name: "進捗をリセット" })).toBeInTheDocument();
+
+    changeDockInOtherTab(["learnMode", "commandPalette"]);
+    expect(shownSlotIds()).toEqual(["learnMode", "commandPalette"]);
+  });
+
+  describe("通知の受信箱", () => {
+    const originalFetch = globalThis.fetch;
+
+    beforeEach(() => {
+      globalThis.fetch = jest.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, value: [] }),
+      })) as unknown as typeof fetch;
+    });
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+    });
+
+    it("開いている間に「コメント」が外れるとすぐに反映し、「コメント」を戻しても開かない", async () => {
+      const storage = createTestStorageSession({ initialJson: baseNodesJson });
+      writeShareLocalMetaForMap(window.localStorage, storage.session.mapId, {
+        sharedMapId: "sm-1",
+        lastPublishedAt: "2026-11-27T00:00:00.000Z",
+        linkActive: true,
+      });
+      seedUiPrefsDockAllVisible(window.localStorage, ["undoRedo", "comments"]);
+      const user = userEvent.setup();
+      await renderEditor({
+        storage,
+        shareSession: { userId: "u-1", email: "owner@example.com", displayName: "所有者" },
+      });
+      await user.click(screen.getByRole("button", { name: /^通知/ }));
+      expect(screen.getByRole("dialog", { name: "通知" })).toBeInTheDocument();
+
+      changeDockInOtherTab(["undoRedo"]);
+      expect(shownSlotIds()).toEqual(["undoRedo"]);
+      changeDockInOtherTab(["undoRedo", "comments"]);
+      expect(screen.getByRole("button", { name: /^通知/ })).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "通知" })).not.toBeInTheDocument();
+    });
   });
 });
