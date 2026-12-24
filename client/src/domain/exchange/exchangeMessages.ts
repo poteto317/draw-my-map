@@ -6,7 +6,6 @@ import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
 import {
   formatOutlineImportSuccess,
   formatOutlineInsertFailure,
-  OUTLINE_ROOT_TARGET_LABEL,
   OUTLINE_TOO_LONG_MESSAGE,
 } from "@/domain/outline/outlineMessages";
 import type { ForestInsertionFailureReason } from "@/domain/nodes/nodeForestInsertion";
@@ -24,8 +23,6 @@ export const EXCHANGE_XMIND_LOSSY_NOTICE =
 
 export const EXCHANGE_FREEMIND_LOSSY_NOTICE =
   "FreeMind ではアイコン・色・タグ・座標・クラウド・矢印リンクなどは取り込まれません。ラベルとノートのみがマップに追加されます。";
-
-export const EXCHANGE_ROOT_TARGET_LABEL = OUTLINE_ROOT_TARGET_LABEL;
 
 export function formatExchangeDecodeError(reason: string): string {
   switch (reason) {

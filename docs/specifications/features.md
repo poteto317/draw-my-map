@@ -1134,7 +1134,7 @@ sequenceDiagram
   - 名前の入力欄は `<label>`「マップ名」付きです。50文字を超えたときは、入力欄の下に `role="alert"` でエラーを表示し、入力欄に `aria-invalid="true"` と、エラーを参照する `aria-describedby` を付けます。新規作成の画面では、補足文「空欄のときは「無題のマップ」になります。」も `aria-describedby` で参照します。`maxLength` 属性は使いません。
   - ダイアログの中には、どの画面でも同じ位置に `role="status"`（`aria-live="polite"`）と `role="alert"`（`aria-live="assertive"`）の領域を空のまま常設し、文言だけを差し替えます。新しい通知を出すたびに同じ要素を一度空にしてから次の描画で文言を入れるため、同じ失敗が続いても読み上げられます（シェルの通知と共通の仕組みです）。
   - ダイアログを開いている間は、`MapEditor` の根の要素に `inert` を付けます。キャンバス、ヘッダーのほかのボタン、操作通知バーへフォーカスやクリックが届かず、支援技術からも隠れます。シェルの通知は `MapEditor` の外にあるため `inert` になりません。
-- **箇条書きからの追加 (`OutlineImportControl.tsx`, `OutlineImportDialog.tsx`, `OutlineImportInputScreen.tsx`, `OutlineImportPreviewScreen.tsx`, `OutlinePreviewTree.tsx`)**:
+- **箇条書きからの追加 (`OutlineImportControl.tsx`, `OutlineImportDialog.tsx`, `OutlineImportInputScreen.tsx`, `OutlineImportPreviewScreen.tsx`, `ForestImportPreviewScreen.tsx`, `OutlinePreviewTree.tsx`)**:
   - ヘッダーの「箇条書きから追加」ボタンに `aria-haspopup="dialog"` と、ダイアログを開いている間だけ `true` になる `aria-expanded` を付けます。`keydown` の `event.repeat` が真の Enter・Space で `preventDefault()` します。
   - ダイアログの要素に `role="dialog"`、`aria-modal="true"`、画面によらない名前 `aria-label="箇条書きから追加"` と `tabIndex={-1}` を付けます。各画面の中身は画面ごとに作り直す `role="group"` で包み、`aria-labelledby` で見出しを、プレビューの画面では `aria-describedby` で要約と警告を参照します。
   - 入力欄は `<label>`「テキスト」付きで、`aria-describedby` で説明文を参照し、エラーがある間だけ `aria-invalid="true"` とエラーの欄（常設の `role="alert"`）の参照を加えます。プレビューの木は `role="region"`・`aria-label="変換結果のプレビュー"`・`tabIndex={0}` の領域の中の入れ子の `<ul>` です。追加する位置は `<fieldset>`・`<legend>` とネイティブのラジオボタンです。
@@ -3306,7 +3306,7 @@ Phase 30 の候補068（OPML 入出力）・069（CSV/TSV 入出力）・070（�
 | 入口 | ヘッダー「OPML取り込み」「CSV・TSV取り込み」（`ExchangeImportControl.tsx`）。箇条書きからの追加と同位置・同可視（マップ・アウトライン） |
 | 流れ | ファイル選択 → プレビュー（件数・警告）→ 確定。`useExchangeImport` が状態を持ち、`ExchangeImportDialog` が描画 |
 | ガード | 保護・競合でも開ける（13 章と同型）。関連線／グループ選択中はボタンは有効だが、ルート追加の確定は `placement-failed` になり得る。ラベル編集中は確定してから開く |
-| 追加先 | 新しいルート（森）または開いた時点の主選択の子（13.6 節と同型） |
+| 追加先 | 新しいルート（森）または開いた時点の主選択の子（13.6 節と同型）。控えた親が見つからないときも「子として追加」は選べるままで、「マップに追加」でダイアログ内のエラーになる |
 | 挿入 | `decodeOpml` / `decodeCsv` が `ForestItem[]` を作り、`useNodes.insertForest` → `insertNodeForest` が `importance`・`note`・`tags` を載せる。ファイル内の id は親子解決のみで、マップ上は新規採番 |
 | OPML lossy | `text`→`label`、`_note`→`note`。tags・links・座標・layout 等は読み書きしない。プレビューに案内を表示 |
 | CSV/TSV | `.csv`／`.tsv`。既定区切りは拡張子（タブ／カンマ）、ダイアログで上書き可。`importance` 不明は `medium` にフォールバックし警告（行はスキップしない）。未知列は無視 |

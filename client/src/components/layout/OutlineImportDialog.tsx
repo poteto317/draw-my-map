@@ -3,10 +3,8 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
 import { OutlineImportInputScreen } from "@/components/layout/OutlineImportInputScreen";
-import {
-  OutlineImportPreviewScreen,
-  type OutlineParentCandidate,
-} from "@/components/layout/OutlineImportPreviewScreen";
+import { OutlineImportPreviewScreen } from "@/components/layout/OutlineImportPreviewScreen";
+import type { OutlineParentCandidate } from "@/components/layout/outlineParentCandidate";
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import type { ParsedOutline } from "@/domain/outline/outlineParser";
