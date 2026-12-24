@@ -41,31 +41,36 @@ jest.mock("@/domain/voice/speechRecognitionAdapter", () => ({
 const mockIdleSession: CollabSessionUi = { status: "idle" };
 let capturedOnAskPublishAfterEnd: (() => void) | undefined;
 
-jest.mock("@/hooks/useMapEditorCollab", () => ({
-  useMapEditorCollab: (options: { onAskPublishAfterEnd?: () => void }) => {
-    capturedOnAskPublishAfterEnd = options.onAskPublishAfterEnd;
-    return {
-      collabSession: mockIdleSession,
-      participants: [],
-      participantsState: "ready" as const,
-      remoteSelections: new Map<string, readonly number[]>(),
-      remoteViewports: new Map<string, { x: number; y: number }>(),
-      notice: null,
-      noticeSequence: 0,
-      startDisabledReason: null,
-      canYjsUndo: false,
-      canYjsRedo: false,
-      yjsUndo: () => false,
-      yjsRedo: () => false,
-      pushLocalDocumentJson: () => true,
-      onStartCollab: async () => ({ ok: true as const, value: { sessionId: "s1" } }),
-      onLeaveCollab: async () => ({ ok: true as const, value: undefined }),
-      onEndCollab: async () => ({ ok: true as const, value: undefined }),
-      onRetryCollab: async () => ({ ok: true as const, value: { sessionId: "s1" } }),
-      clearNotice: jest.fn(),
-    };
-  },
-}));
+jest.mock("@/hooks/useMapEditorCollab", () => {
+  const { createCollabPresenceStore } = jest.requireActual<
+    typeof import("@/hooks/collabPresenceStore")
+  >("@/hooks/collabPresenceStore");
+  const presenceStore = createCollabPresenceStore();
+  return {
+    useMapEditorCollab: (options: { onAskPublishAfterEnd?: () => void }) => {
+      capturedOnAskPublishAfterEnd = options.onAskPublishAfterEnd;
+      return {
+        collabSession: mockIdleSession,
+        participants: [],
+        participantsState: "ready" as const,
+        presenceStore,
+        notice: null,
+        noticeSequence: 0,
+        startDisabledReason: null,
+        canYjsUndo: false,
+        canYjsRedo: false,
+        yjsUndo: () => false,
+        yjsRedo: () => false,
+        pushLocalDocumentJson: () => true,
+        onStartCollab: async () => ({ ok: true as const, value: { sessionId: "s1" } }),
+        onLeaveCollab: async () => ({ ok: true as const, value: undefined }),
+        onEndCollab: async () => ({ ok: true as const, value: undefined }),
+        onRetryCollab: async () => ({ ok: true as const, value: { sessionId: "s1" } }),
+        clearNotice: jest.fn(),
+      };
+    },
+  };
+});
 
 const baseNodesJson = JSON.stringify({
   version: 3,

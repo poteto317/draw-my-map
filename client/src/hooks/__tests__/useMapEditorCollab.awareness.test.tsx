@@ -1,5 +1,6 @@
 import {
   mockSetLocalAwareness,
+  mockReadPresenceMaps,
   mockReadDocument,
   mockFlushPendingUpdates,
   createApi,
@@ -7,10 +8,13 @@ import {
   baseGuard,
   restoreTimersAfterEach,
   resetRemotePresence,
+  setRemoteUsers,
+  type RemoteUser,
 } from "../testing/useMapEditorCollabSetup";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useMapEditorCollab, type UseMapEditorCollabOptions } from "@/hooks/useMapEditorCollab";
 import { COLLAB_AWARENESS_UPDATE_LIMIT, COLLAB_LOCAL_AWARENESS_PUBLISH_INTERVAL_MS } from "@/domain/collab/collabRoomPolicy";
+import { classifyCollabMessage, encodeSyncUpdate } from "@/services/collab/collabYjsProtocol";
 import { StrictMode } from "react";
 
 describe("useMapEditorCollab の awareness 送信の間引き", () => {
@@ -279,5 +283,118 @@ describe("useMapEditorCollab の awareness 送信の間引き", () => {
       });
       expect(mockSetLocalAwareness).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe("useMapEditorCollab の受信ごとの再レンダー", () => {
+  const AWARENESS = Uint8Array.of(1);
+  const SYNC = encodeSyncUpdate(Uint8Array.of(0, 0));
+  const u2: RemoteUser = { userId: "u2", displayName: "相手", selected: [1], center: { x: 10, y: 20 } };
+  const u3: RemoteUser = { userId: "u3", displayName: "三人目", selected: [], center: { x: 0, y: 0 } };
+
+  beforeEach(() => {
+    setRemoteUsers([u2]);
+  });
+
+  afterEach(() => {
+    resetRemotePresence();
+  });
+
+  async function setupActive(extra: Partial<UseMapEditorCollabOptions> = {}) {
+    const transport = createTransport();
+    const api = createApi();
+    const viewportFrameStore = { subscribe: () => () => {} };
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useMapEditorCollab({
+        mapId: "m1",
+        shareSession: { userId: "u1", email: "a@example.com", displayName: null },
+        getDocumentJson: () => "{}",
+        getSharedMapId: () => null,
+        getStartGuard: () => baseGuard,
+        createTransport: () => transport,
+        api,
+        viewportFrameStore,
+        ...extra,
+      });
+    });
+    const receive = (data: Uint8Array) => act(() => {
+      transport.handlers.onMessage?.(data);
+    });
+    await act(async () => result.current.onStartCollab());
+    act(() => {
+      transport.handlers.onOpen?.();
+    });
+    receive(AWARENESS);
+    expect(result.current.collabSession.status).toBe("active");
+    // state が変わった直後の 1 回だけ React が hook を余分に実行しうるので、変化のない受信を挟んでから数える
+    receive(AWARENESS);
+    const onPresence = jest.fn();
+    result.current.presenceStore.subscribe(onPresence);
+    const base = renders;
+    return { result, receive, onPresence, rendersSince: () => renders - base };
+  }
+
+  it("使うバイト列は awareness と sync に判定される", () => {
+    expect(classifyCollabMessage(AWARENESS)).toBe("awareness");
+    expect(classifyCollabMessage(SYNC)).toBe("sync");
+  });
+
+  it("他者の選択・表示位置だけの変化は、ストアだけを更新して再レンダーしない", async () => {
+    const { result, receive, onPresence, rendersSince } = await setupActive();
+    setRemoteUsers([{ ...u2, selected: [1, 2] }]);
+    receive(AWARENESS);
+    expect(result.current.presenceStore.getSnapshot().remoteSelections.get("u2")).toEqual([1, 2]);
+    setRemoteUsers([{ ...u2, selected: [1, 2], center: { x: 11, y: 20 } }]);
+    receive(AWARENESS);
+    expect(result.current.presenceStore.getSnapshot().remoteViewports.get("u2")).toEqual({ x: 11, y: 20 });
+    expect(onPresence).toHaveBeenCalledTimes(2);
+    expect(rendersSince()).toBe(0);
+  });
+
+  it.each([["awareness", AWARENESS], ["sync", SYNC]])(
+    "内容の変わらない %s の受信では、再レンダーもストアの通知もしない",
+    async (_name, data) => {
+      const { receive, onPresence, rendersSince } = await setupActive();
+      receive(data);
+      receive(data);
+      expect(rendersSince()).toBe(0);
+      expect(onPresence).not.toHaveBeenCalled();
+    },
+  );
+
+  it("presence を読むときに自分の userId を渡して除外する", async () => {
+    const { receive } = await setupActive({
+      getAwarenessProfile: () => ({ userId: "u1", displayName: "自分" }),
+    });
+    mockReadPresenceMaps.mockClear();
+    receive(AWARENESS);
+    expect(mockReadPresenceMaps).toHaveBeenCalledTimes(1);
+    expect(mockReadPresenceMaps).toHaveBeenCalledWith("u1");
+  });
+
+  it("参加・離脱・改名で一覧が更新される", async () => {
+    const { result, receive } = await setupActive();
+    const names = () => result.current.participants.map((p) => p.displayName);
+    expect(names()).toEqual(["相手"]);
+    setRemoteUsers([u2, u3]);
+    receive(AWARENESS);
+    expect(names()).toEqual(["相手", "三人目"]);
+    setRemoteUsers([{ ...u2, displayName: "改名" }, u3]);
+    receive(AWARENESS);
+    expect(names()).toEqual(["改名", "三人目"]);
+    setRemoteUsers([u3]);
+    receive(AWARENESS);
+    expect(names()).toEqual(["三人目"]);
+  });
+
+  it("期限切れで消えた参加者は、次の sync の受信で一覧と presence から消える", async () => {
+    const { result, receive } = await setupActive();
+    setRemoteUsers([]);
+    receive(SYNC);
+    expect(result.current.participants).toEqual([]);
+    expect(result.current.presenceStore.getSnapshot().remoteSelections.size).toBe(0);
+    expect(result.current.presenceStore.getSnapshot().remoteViewports.size).toBe(0);
   });
 });

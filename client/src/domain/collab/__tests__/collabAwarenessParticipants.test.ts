@@ -1,5 +1,6 @@
 import {
   collabParticipantsFromAwarenessStates,
+  isSameCollabParticipants,
   parseCollabAwarenessParticipant,
 } from "@/domain/collab/collabAwarenessParticipants";
 import { collabParticipantColor } from "@/domain/collab/collabParticipantColor";
@@ -50,5 +51,26 @@ describe("collabParticipantsFromAwarenessStates", () => {
       { userId: "u1", displayName: "A", color: "#111" },
       { userId: "u2", displayName: "B", color: "#222" },
     ]);
+  });
+});
+
+describe("isSameCollabParticipants", () => {
+  const a = { userId: "u1", displayName: "A", color: "#111" };
+  const b = { userId: "u2", displayName: "B", color: "#222" };
+
+  it("参照が違っても内容と並び順が同じなら同じ", () => {
+    expect(isSameCollabParticipants([a, b], [{ ...a }, { ...b }])).toBe(true);
+    expect(isSameCollabParticipants([], [])).toBe(true);
+  });
+
+  it.each([
+    ["userId", [a, { ...b, userId: "u3" }]],
+    ["displayName", [a, { ...b, displayName: "C" }]],
+    ["color", [a, { ...b, color: "#333" }]],
+    ["並び順", [b, a]],
+    ["人数", [a]],
+  ])("%s の違いを違うと判定する", (_name, other) => {
+    expect(isSameCollabParticipants([a, b], other)).toBe(false);
+    expect(isSameCollabParticipants(other, [a, b])).toBe(false);
   });
 });

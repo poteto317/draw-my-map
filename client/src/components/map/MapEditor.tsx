@@ -1948,8 +1948,7 @@ export function MapEditor({
                 </div>
               )}
               <PresenceLayer
-                remoteSelections={collab.remoteSelections}
-                remoteViewports={collab.remoteViewports}
+                presenceStore={collab.presenceStore}
                 participants={collab.participants}
                 nodes={displayState.displayNodes}
                 viewportFrameStore={viewportFrameStore}

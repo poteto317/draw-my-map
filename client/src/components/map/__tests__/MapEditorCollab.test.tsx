@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps, RefObject } from "react";
 import { MapEditor } from "@/components/map/MapEditor";
 import {
@@ -8,6 +8,7 @@ import {
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
 import { createEmptyMapLibraryMeta } from "@/domain/mapLibrary/mapLibraryMeta";
 import type { ShareSession } from "@/domain/share/shareSession";
+import { createCollabPresenceStore, type CollabPresenceStore } from "@/hooks/collabPresenceStore";
 import { createTestStorageSession, type TestStorageSession } from "@/testing/createTestStorageSession";
 
 jest.mock("pixi.js", () => {
@@ -25,6 +26,22 @@ jest.mock("@/services/illustration/illustrationGeneration", () => {
 jest.mock("@/services/imageExport/mapTextMeasurement", () => ({
   createMapTextMeasurer: () => (text: string) => text.length * 8,
 }));
+
+// 指定したときだけ、本物の hook の戻り値の presenceStore を差し替える
+let mockPresenceStore: CollabPresenceStore | null = null;
+
+jest.mock("@/hooks/useMapEditorCollab", () => {
+  const actual = jest.requireActual<typeof import("@/hooks/useMapEditorCollab")>(
+    "@/hooks/useMapEditorCollab",
+  );
+  return {
+    ...actual,
+    useMapEditorCollab: (options: Parameters<typeof actual.useMapEditorCollab>[0]) => {
+      const result = actual.useMapEditorCollab(options);
+      return mockPresenceStore === null ? result : { ...result, presenceStore: mockPresenceStore };
+    },
+  };
+});
 
 const baseNodesJson = JSON.stringify({
   version: 3,
@@ -91,6 +108,7 @@ async function renderEditor(options?: RenderOptions) {
 }
 
 beforeEach(() => {
+  mockPresenceStore = null;
   resetMapStageTestRuntime();
   globalThis.fetch = jest.fn(async () => ({
     ok: true,
@@ -132,6 +150,19 @@ describe("MapEditor の共同編集配線（Phase 39・L-060）", () => {
     const layer = screen.getByTestId("presence-layer");
     expect(layer).toHaveAttribute("data-remote-selections-size", "0");
     expect(layer).toHaveAttribute("data-remote-viewports-size", "0");
+  });
+
+  it("hook の presenceStore を PresenceLayer へ渡し、publish だけで表示が変わる", async () => {
+    const store = createCollabPresenceStore();
+    mockPresenceStore = store;
+    await renderEditor();
+    expect(screen.queryByTestId("presence-selection")).not.toBeInTheDocument();
+    act(() => store.publish({
+      remoteSelections: new Map([["u2", [1]]]),
+      remoteViewports: new Map([["u2", { x: 10, y: 20 }]]),
+    }));
+    expect(screen.getByTestId("presence-selection")).toHaveAttribute("data-user-id", "u2");
+    expect(screen.getByTestId("presence-viewport")).toHaveAttribute("data-user-id", "u2");
   });
 
   it("L-060 外し変異: Control + Presence 必須配線が揃っている（片側だけ成功に倒さない）", async () => {

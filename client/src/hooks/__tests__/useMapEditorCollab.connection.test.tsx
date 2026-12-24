@@ -2,16 +2,19 @@ import {
   emptyViewportFrameStore,
   mockDocumentSessionDestroy,
   mockSetLocalAwareness,
-  mockReadParticipants,
-  mockReadPresenceMaps,
   endUpdate,
   createApi,
   createTransport,
   baseGuard,
   resetRemotePresence,
+  setRemoteUsers,
 } from "../testing/useMapEditorCollabSetup";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { useMapEditorCollab } from "@/hooks/useMapEditorCollab";
+import {
+  collabDocumentSessionImporter,
+  useMapEditorCollab,
+  type UseMapEditorCollabOptions,
+} from "@/hooks/useMapEditorCollab";
 import type { CollabWsTransport } from "@/services/collab/collabWsSession";
 import { COLLAB_RECONNECT_GRACE_MS } from "@/domain/collab/collabConnectionTypes";
 
@@ -688,13 +691,9 @@ describe("useMapEditorCollab（L-166）", () => {
     expect(api.endSession).toHaveBeenCalledWith("s1", endUpdate);
   });
 
-  it("awareness の remote Maps が hook 結果へ伝播する", async () => {
-    mockReadPresenceMaps.mockReturnValue({
-      remoteSelections: new Map([["u2", [1, 2]]]),
-      remoteViewports: new Map([["u2", { x: 40, y: 50 }]]),
-    });
-    mockReadParticipants.mockReturnValue([
-      { userId: "u2", displayName: "相手", color: "#c2410c" },
+  it("awareness の remote Maps が presenceStore へ伝播する", async () => {
+    setRemoteUsers([
+      { userId: "u2", displayName: "相手", selected: [1, 2], center: { x: 40, y: 50 } },
     ]);
     const api = createApi();
     const transport = createTransport();
@@ -726,9 +725,10 @@ describe("useMapEditorCollab（L-166）", () => {
     await waitFor(() => {
       expect(result.current.collabSession.status).toBe("active");
     });
-    expect(result.current.remoteSelections.get("u2")).toEqual([1, 2]);
-    expect(result.current.remoteViewports.get("u2")).toEqual({ x: 40, y: 50 });
-    expect(result.current.remoteSelections.has("missing")).toBe(false);
+    const presence = result.current.presenceStore.getSnapshot();
+    expect(presence.remoteSelections.get("u2")).toEqual([1, 2]);
+    expect(presence.remoteViewports.get("u2")).toEqual({ x: 40, y: 50 });
+    expect(presence.remoteSelections.has("missing")).toBe(false);
   });
 
   it("再接続して active に戻ったとき local awareness を送る", async () => {
@@ -814,5 +814,138 @@ describe("useMapEditorCollab（L-166）", () => {
       expect(result.current.collabSession.status).toBe("active");
     });
     expect(mockSetLocalAwareness).not.toHaveBeenCalled();
+  });
+});
+
+describe("useMapEditorCollab の presence の消去", () => {
+  beforeEach(() => {
+    setRemoteUsers([
+      { userId: "u2", displayName: "相手", selected: [1], center: { x: 40, y: 50 } },
+    ]);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+    resetRemotePresence();
+  });
+
+  async function setupActive(extra: Partial<UseMapEditorCollabOptions> = {}) {
+    const transport = createTransport();
+    const api = extra.api ?? createApi();
+    const { result, rerender } = renderHook(
+      ({ mapId }) =>
+        useMapEditorCollab({
+          viewportFrameStore: emptyViewportFrameStore,
+          mapId,
+          shareSession: { userId: "u1", email: "a@example.com", displayName: null },
+          getDocumentJson: () => "{}",
+          getSharedMapId: () => null,
+          getStartGuard: () => baseGuard,
+          createTransport: () => transport,
+          ...extra,
+          api,
+        }),
+      { initialProps: { mapId: "m1" } },
+    );
+    const accept = () => act(() => {
+      transport.handlers.onOpen?.();
+      transport.handlers.onMessage?.(new Uint8Array([1]));
+    });
+    const expectPresence = (present: boolean) => {
+      const { remoteSelections, remoteViewports } = result.current.presenceStore.getSnapshot();
+      const ids = present ? ["u2"] : [];
+      expect(result.current.participants.map((p) => p.userId)).toEqual(ids);
+      expect([...remoteSelections.keys()]).toEqual(ids);
+      expect([...remoteViewports.keys()]).toEqual(ids);
+    };
+    // joinToken があれば、参加はマウント時に自動で始まる
+    await act(async () => {
+      if (!extra.joinToken) await result.current.onStartCollab();
+    });
+    accept();
+    expect(result.current.collabSession.status).toBe("active");
+    expectPresence(true);
+    return { result, rerender, transport, accept, expectPresence };
+  }
+
+  it("退出で空になり、同じ参加者で始め直すと一覧と presence が戻る", async () => {
+    const { result, accept, expectPresence } = await setupActive();
+    await act(async () => {
+      await result.current.onLeaveCollab();
+    });
+    expectPresence(false);
+    await act(async () => {
+      await result.current.onStartCollab();
+    });
+    accept();
+    expectPresence(true);
+  });
+
+  it("終了で空になる", async () => {
+    const { result, expectPresence } = await setupActive();
+    await act(async () => {
+      await result.current.onEndCollab();
+    });
+    expectPresence(false);
+  });
+
+  it("マップの切り替えで空になる", async () => {
+    const { rerender, expectPresence } = await setupActive();
+    rerender({ mapId: "m2" });
+    expectPresence(false);
+  });
+
+  it("active の後の接続エラーで空になる", async () => {
+    const { result, transport, expectPresence } = await setupActive();
+    act(() => {
+      transport.handlers.onClose?.({ code: 4413, reason: "document-too-large" });
+    });
+    expect(result.current.collabSession.status).toBe("error");
+    expectPresence(false);
+  });
+
+  it("自動の再接続中は残り、猶予切れで空になる", async () => {
+    jest.useFakeTimers();
+    let now = 1_000_000;
+    const { result, transport, expectPresence } = await setupActive({
+      nowMs: () => now,
+      api: createApi({
+        reissueTicket: jest.fn(async () => ({ ok: false as const, reason: "storage-error" })),
+      }),
+    });
+    act(() => {
+      transport.handlers.onClose?.();
+    });
+    expect(result.current.collabSession.status).toBe("reconnecting");
+    expectPresence(true);
+    now += COLLAB_RECONNECT_GRACE_MS + 1;
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(result.current.collabSession.status).toBe("error");
+    expectPresence(false);
+  });
+
+  it("参加のやり直しで空になり、受理されると戻る", async () => {
+    const { result, accept, expectPresence } = await setupActive({ joinToken: "token" });
+    await act(async () => {
+      await result.current.onRetryCollab();
+    });
+    expect(result.current.collabSession.status).toBe("connecting");
+    expectPresence(false);
+    accept();
+    expectPresence(true);
+  });
+
+  it("切断（closed）だけでも空になる", async () => {
+    const { result, expectPresence } = await setupActive({ joinToken: "token" });
+    // 前の接続を切った後の読み込みを失敗させ、新しい接続の開始による消去を通らないようにする
+    jest.spyOn(collabDocumentSessionImporter, "load").mockRejectedValueOnce(new Error("offline"));
+    await act(async () => {
+      await result.current.onRetryCollab();
+    });
+    expect(result.current.collabSession.status).toBe("error");
+    expectPresence(false);
   });
 });

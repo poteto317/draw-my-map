@@ -1,8 +1,10 @@
 import { collabParticipantColor } from "@/domain/collab/collabParticipantColor";
 import {
   buildPresenceMaps,
+  isSamePresenceMaps,
   parseRemotePresence,
   remotePresencesFromAwarenessStates,
+  type PresenceMaps,
   type RemotePresence,
 } from "@/domain/collab/collabRemotePresence";
 
@@ -172,5 +174,34 @@ describe("remotePresencesFromAwarenessStates / buildPresenceMaps", () => {
     expect(maps.remoteViewports.has("bad")).toBe(false);
     expect(maps.remoteSelections.get("ok")).toEqual([2]);
     expect(maps.remoteViewports.get("ok")).toEqual({ x: 3, y: 4 });
+  });
+});
+
+describe("isSamePresenceMaps", () => {
+  function maps(
+    selections: [string, readonly number[]][] = [["a", [1, 2]], ["b", []]],
+    viewports: [string, { x: number; y: number }][] = [["a", { x: 1, y: 2 }], ["b", { x: 3, y: 4 }]],
+  ): PresenceMaps {
+    return { remoteSelections: new Map(selections), remoteViewports: new Map(viewports) };
+  }
+
+  it("参照が違っても内容が同じなら同じ", () => {
+    expect(isSamePresenceMaps(maps(), maps())).toBe(true);
+    expect(isSamePresenceMaps(maps([], []), maps([], []))).toBe(true);
+  });
+
+  it.each<[string, PresenceMaps]>([
+    ["x だけ", maps(undefined, [["a", { x: 9, y: 2 }], ["b", { x: 3, y: 4 }]])],
+    ["y だけ", maps(undefined, [["a", { x: 1, y: 9 }], ["b", { x: 3, y: 4 }]])],
+    ["表示位置の利用者の入れ替わり", maps(undefined, [["a", { x: 1, y: 2 }], ["c", { x: 3, y: 4 }]])],
+    ["表示位置の利用者の減少", maps(undefined, [["a", { x: 1, y: 2 }]])],
+    ["選択の利用者の入れ替わり（空の選択）", maps([["a", [1, 2]], ["c", []]])],
+    ["同じ長さで中身が違う選択", maps([["a", [1, 3]], ["b", []]])],
+    ["同じ長さで順序が違う選択", maps([["a", [2, 1]], ["b", []]])],
+    ["選択の長さ", maps([["a", [1]], ["b", []]])],
+    ["[] とキーなし", maps([["a", [1, 2]]])],
+  ])("%s の違いを違うと判定する", (_name, other) => {
+    expect(isSamePresenceMaps(maps(), other)).toBe(false);
+    expect(isSamePresenceMaps(other, maps())).toBe(false);
   });
 });

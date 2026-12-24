@@ -210,10 +210,24 @@ export function restoreTimersAfterEach() {
   });
 }
 
+export type RemoteUser = {
+  userId: string;
+  displayName: string;
+  selected: readonly number[];
+  center: { x: number; y: number };
+};
+
+/** 本物と同じく、読むたびに新しい配列・Map を返す（固定の参照だと内容の比較が無くても通ってしまう） */
+export function setRemoteUsers(users: readonly RemoteUser[]) {
+  mockReadParticipants.mockReset().mockImplementation(() =>
+    users.map(({ userId, displayName }) => ({ userId, displayName, color: "#c2410c" })),
+  );
+  mockReadPresenceMaps.mockReset().mockImplementation(() => ({
+    remoteSelections: new Map(users.map((u) => [u.userId, [...u.selected]])),
+    remoteViewports: new Map(users.map((u) => [u.userId, { ...u.center }])),
+  }));
+}
+
 export function resetRemotePresence() {
-  mockReadParticipants.mockReset().mockReturnValue([]);
-  mockReadPresenceMaps.mockReset().mockReturnValue({
-    remoteSelections: new Map(),
-    remoteViewports: new Map(),
-  });
+  setRemoteUsers([]);
 }
