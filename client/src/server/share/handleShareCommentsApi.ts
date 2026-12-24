@@ -1,19 +1,18 @@
-import { hasOnlyKeys, isRecord } from "@/domain/shared/unknownRecord";
 import type { ShareCommentsScope } from "@/domain/share/shareComment";
-import { SHARE_COMMENT_MAX_BODY_BYTES } from "@/domain/share/shareCommentLimits";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { clientIpFromRequest } from "@/server/clientIp/trustedClientIp";
 import type { ShareApiDeps } from "@/server/share/handleShareApi";
-import { readJsonBody } from "@/server/common/jsonBody";
 import { createShareCommentServiceFromApiDeps } from "@/server/share/createShareApiDeps";
 import type {
   CommentAccess,
   ShareCommentService,
 } from "@/server/share/shareCommentService";
 import { processShareCommentWriteRateLimiter } from "@/server/share/shareRatePolicy";
-import { shareResultResponse } from "@/server/share/shareResponses";
 import {
-  isJsonContentType,
+  INVALID_REQUEST,
+  RATE_LIMITED,
+  UNAUTHENTICATED,
+  readScopeJsonRecord,
   respond,
   takeScopeRateLimit,
   withScopeHeaders,
@@ -24,10 +23,7 @@ const CREATE_THREAD_KEYS: ReadonlySet<string> = new Set(["nodeId", "body"]);
 /** 返信で許すキー */
 const REPLY_KEYS: ReadonlySet<string> = new Set(["body"]);
 
-const RATE_LIMITED = { ok: false, reason: "rate-limited" } as const;
-const INVALID_REQUEST = { ok: false, reason: "invalid-request" } as const;
 const NOT_FOUND = { ok: false, reason: "not-found" } as const;
-const UNAUTHENTICATED = { ok: false, reason: "unauthenticated" } as const;
 
 function resolveCommentService(deps: ShareApiDeps): ShareCommentService {
   return createShareCommentServiceFromApiDeps(deps);
@@ -82,26 +78,6 @@ async function handleCommentRequest<T>(
     : respond(scope, outcome);
 }
 
-/** 判定順 4: Content-Type → サイズ（413）→ JSON オブジェクト・許すキー（400） */
-async function readCommentBody(
-  request: Request,
-  allowedKeys: ReadonlySet<string>,
-): Promise<
-  | { ok: true; record: Record<string, unknown> }
-  | { ok: false; response: Response }
-> {
-  if (!isJsonContentType(request)) {
-    return { ok: false, response: shareResultResponse(INVALID_REQUEST) };
-  }
-  const body = await readJsonBody(request, SHARE_COMMENT_MAX_BODY_BYTES);
-  if (!body.ok) return body;
-  const record = body.value;
-  if (!isRecord(record) || !hasOnlyKeys(record, allowedKeys)) {
-    return { ok: false, response: shareResultResponse(INVALID_REQUEST) };
-  }
-  return { ok: true, record };
-}
-
 /** 文字列の数字・0・小数・巨大値は拒否する（L-046） */
 function isNodeId(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
@@ -132,10 +108,10 @@ export function handleCreateCommentThread(
     deps,
     { write: true },
     async (service, access) => {
-      const body = await readCommentBody(request, CREATE_THREAD_KEYS);
+      const body = await readScopeJsonRecord(request, CREATE_THREAD_KEYS);
       if (!body.ok) return body.response;
       // 必須キーの有無は型検査で見る（hasOnlyKeys は余計なキーだけを見る）。本文の正規化はサービス
-      const { nodeId, body: text } = body.record;
+      const { nodeId, body: text } = body.value;
       if (!isNodeId(nodeId) || typeof text !== "string") return INVALID_REQUEST;
       return service.createThread(access, { nodeId, body: text });
     },
@@ -154,9 +130,9 @@ export function handleReplyCommentThread(
     deps,
     { write: true },
     async (service, access) => {
-      const body = await readCommentBody(request, REPLY_KEYS);
+      const body = await readScopeJsonRecord(request, REPLY_KEYS);
       if (!body.ok) return body.response;
-      const text = body.record.body;
+      const text = body.value.body;
       if (typeof text !== "string") return INVALID_REQUEST;
       if (threadId.length === 0) return NOT_FOUND;
       return service.reply(access, threadId, { body: text });
