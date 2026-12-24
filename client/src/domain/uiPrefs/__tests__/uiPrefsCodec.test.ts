@@ -3,6 +3,7 @@ import {
   createDefaultUiPrefs,
   DEFAULT_WHEEL_ZOOM_SENSITIVITY,
   MAX_WHEEL_ZOOM_SENSITIVITY,
+  type UiPrefsV1,
 } from "@/domain/uiPrefs/uiPrefsModel";
 import { decodeUiPrefs, encodeUiPrefs } from "@/domain/uiPrefs/uiPrefsCodec";
 
@@ -166,5 +167,31 @@ describe("decodeUiPrefs", () => {
     expect(result.repaired).toBe(false);
     expect(result.prefs.wheelZoomSensitivity).toBe(0.01);
     expect(result.document.wheelZoomSensitivity).toBe(0.01);
+  });
+
+  describe("fallback を渡したとき", () => {
+    const fallback: UiPrefsV1 = {
+      version: 1,
+      wheelZoomSensitivity: 0.004,
+      dockLayout: { visibleSlotIds: ["undoRedo", "collab"] },
+      showMinimap: false,
+    };
+
+    it.each([
+      ["null", null, false],
+      ["壊れた JSON", "{", true],
+      ["オブジェクトでない JSON", "[1]", true],
+    ])("%s では fallback の値になる", (_label, raw, repaired) => {
+      expect(decodeUiPrefs(raw, fallback)).toEqual({
+        prefs: fallback,
+        repaired,
+        document: fallback,
+      });
+    });
+
+    it("読めた文書では、欠けた項目にも fallback を使わない", () => {
+      const raw = JSON.stringify({ version: 1 });
+      expect(decodeUiPrefs(raw, fallback).prefs).toEqual(createDefaultUiPrefs());
+    });
   });
 });

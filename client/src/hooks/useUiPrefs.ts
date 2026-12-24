@@ -1,22 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   normalizeDockLayout,
   type DockLayoutPrefs,
 } from "@/domain/dock/defaultDockLayout";
 import {
   clampWheelZoomSensitivity,
-  resolveShowMinimap,
   type UiPrefsV1,
 } from "@/domain/uiPrefs/uiPrefs";
-import {
-  readUiPrefs,
-  writeUiPrefs,
-  type UiPrefsWriteResult,
-} from "@/services/persistence/uiPrefsStorage";
 import { resolveLocalPrefsStorage } from "@/services/persistence/localPrefsStorage";
 import type { MapLibraryStorage } from "@/services/persistence/mapLibraryStorage";
+import { subscribeStorageEvent } from "@/services/persistence/storageEventHub";
+import {
+  readUiPrefs,
+  UI_PREFS_STORAGE_KEY,
+  updateUiPrefs,
+} from "@/services/persistence/uiPrefsStorage";
 
 export type SetDockLayoutResult =
   | { readonly ok: true }
@@ -29,151 +29,49 @@ type UseUiPrefsResult = {
   readonly setShowMinimap: (value: boolean) => void;
 };
 
-type UiPrefsFields = {
-  readonly wheelZoomSensitivity: number;
-  readonly dockLayout: DockLayoutPrefs;
-  readonly showMinimap: boolean;
-};
-
-function writeResultToDockResult(result: UiPrefsWriteResult): SetDockLayoutResult {
-  if (result.ok) return { ok: true };
-  return {
-    ok: false,
-    message: "Dock の設定を保存できませんでした。",
-  };
-}
-
-/** document から兄弟フィールドを読み、欠けた値は prefs fallback で補う（L-669） */
-function readUiPrefsFieldsFromDocument(
-  document: Record<string, unknown>,
-  fallback: UiPrefsV1,
-): UiPrefsFields {
-  return {
-    wheelZoomSensitivity: clampWheelZoomSensitivity(
-      typeof document.wheelZoomSensitivity === "number"
-        ? document.wheelZoomSensitivity
-        : fallback.wheelZoomSensitivity,
-    ),
-    dockLayout: normalizeDockLayout(document.dockLayout),
-    showMinimap: resolveShowMinimap(document.showMinimap, fallback.showMinimap),
-  };
-}
-
-/**
- * prefs / document の組み立てとストレージ反映を一箇所に寄せる。
- * 感度・showMinimap 更新は書き込み失敗でもメモリ上 prefs を進める（既存契約／即時反映）。
- * dockLayout 更新は成功時のみ state を進める。
- */
-function buildUiPrefsDocument(input: {
-  readonly documentRef: MutableRefObject<Record<string, unknown>>;
-  readonly wheelZoomSensitivity: number;
-  readonly dockLayout: DockLayoutPrefs;
-  readonly showMinimap: boolean;
-}): { readonly nextPrefs: UiPrefsV1; readonly nextDocument: Record<string, unknown> } {
-  const nextPrefs: UiPrefsV1 = {
-    version: 1,
-    wheelZoomSensitivity: input.wheelZoomSensitivity,
-    dockLayout: input.dockLayout,
-    showMinimap: input.showMinimap,
-  };
-  const nextDocument: Record<string, unknown> = {
-    ...input.documentRef.current,
-    version: 1,
-    wheelZoomSensitivity: input.wheelZoomSensitivity,
-    dockLayout: {
-      visibleSlotIds: [...input.dockLayout.visibleSlotIds],
-    },
-    showMinimap: input.showMinimap,
-  };
-  return { nextPrefs, nextDocument };
-}
-
-function commitOptimisticUiPrefs(input: {
-  readonly documentRef: MutableRefObject<Record<string, unknown>>;
-  readonly storage: MapLibraryStorage;
-  readonly setPrefs: (prefs: UiPrefsV1) => void;
-  readonly wheelZoomSensitivity: number;
-  readonly dockLayout: DockLayoutPrefs;
-  readonly showMinimap: boolean;
-}): void {
-  const { nextPrefs, nextDocument } = buildUiPrefsDocument(input);
-  // 感度・ミニマップは書き込み成否に関わらず UI へ即反映する
-  input.documentRef.current = nextDocument;
-  input.setPrefs(nextPrefs);
-  writeUiPrefs(input.storage, nextDocument);
-}
-
-function commitDockLayout(input: {
-  readonly documentRef: MutableRefObject<Record<string, unknown>>;
-  readonly storage: MapLibraryStorage;
-  readonly setPrefs: (prefs: UiPrefsV1) => void;
-  readonly wheelZoomSensitivity: number;
-  readonly dockLayout: DockLayoutPrefs;
-  readonly showMinimap: boolean;
-}): UiPrefsWriteResult {
-  const { nextPrefs, nextDocument } = buildUiPrefsDocument(input);
-  const result = writeUiPrefs(input.storage, nextDocument);
-  if (!result.ok) return result;
-  input.documentRef.current = nextDocument;
-  input.setPrefs(nextPrefs);
-  return result;
-}
-
 export function useUiPrefs(
   storage: MapLibraryStorage = resolveLocalPrefsStorage(),
 ): UseUiPrefsResult {
-  const initial = readUiPrefs(storage);
-  const [prefs, setPrefs] = useState<UiPrefsV1>(initial.prefs);
-  const documentRef = useRef(initial.document);
-  /** document 欠落時の prefs フォールバック。setter deps を [storage] に保つ */
+  const [prefs, setPrefs] = useState<UiPrefsV1>(() => readUiPrefs(storage).prefs);
   const prefsRef = useRef(prefs);
-  useEffect(() => {
-    prefsRef.current = prefs;
-  }, [prefs]);
 
+  // 再描画の前に続けて変えても前の変更を失わないよう、ref も同時に進める
+  const applyPrefs = useCallback((next: UiPrefsV1) => {
+    prefsRef.current = next;
+    setPrefs(next);
+  }, []);
+
+  useEffect(
+    () => subscribeStorageEvent((event) => {
+      // key が null なのは、別のタブが全消去したとき
+      if (event.key !== null && event.key !== UI_PREFS_STORAGE_KEY) return;
+      applyPrefs(readUiPrefs(storage, prefsRef.current).prefs);
+    }),
+    [storage, applyPrefs],
+  );
+
+  // 感度とミニマップは、保存に失敗しても画面に反映する
   const setWheelZoomSensitivity = useCallback((value: number) => {
-    const fields = readUiPrefsFieldsFromDocument(
-      documentRef.current,
-      prefsRef.current,
-    );
-    commitOptimisticUiPrefs({
-      documentRef,
-      storage,
-      setPrefs,
-      ...fields,
-      wheelZoomSensitivity: clampWheelZoomSensitivity(value),
-    });
-  }, [storage]);
+    const wheelZoomSensitivity = clampWheelZoomSensitivity(value);
+    applyPrefs({ ...prefsRef.current, wheelZoomSensitivity });
+    updateUiPrefs(storage, { wheelZoomSensitivity }, prefsRef.current);
+  }, [storage, applyPrefs]);
 
-  const setShowMinimap = useCallback((value: boolean) => {
-    const fields = readUiPrefsFieldsFromDocument(
-      documentRef.current,
-      prefsRef.current,
-    );
-    commitOptimisticUiPrefs({
-      documentRef,
-      storage,
-      setPrefs,
-      ...fields,
-      showMinimap: value,
-    });
-  }, [storage]);
+  const setShowMinimap = useCallback((showMinimap: boolean) => {
+    applyPrefs({ ...prefsRef.current, showMinimap });
+    updateUiPrefs(storage, { showMinimap }, prefsRef.current);
+  }, [storage, applyPrefs]);
 
+  // Dock は、保存に成功したときだけ画面に反映する
   const setDockLayout = useCallback((layout: DockLayoutPrefs): SetDockLayoutResult => {
-    const fields = readUiPrefsFieldsFromDocument(
-      documentRef.current,
-      prefsRef.current,
-    );
-    return writeResultToDockResult(
-      commitDockLayout({
-        documentRef,
-        storage,
-        setPrefs,
-        ...fields,
-        dockLayout: normalizeDockLayout(layout),
-      }),
-    );
-  }, [storage]);
+    const dockLayout = normalizeDockLayout(layout);
+    const result = updateUiPrefs(storage, { dockLayout }, prefsRef.current);
+    if (!result.ok) {
+      return { ok: false, message: "Dock の設定を保存できませんでした。" };
+    }
+    applyPrefs({ ...prefsRef.current, dockLayout });
+    return { ok: true };
+  }, [storage, applyPrefs]);
 
   return { prefs, setWheelZoomSensitivity, setDockLayout, setShowMinimap };
 }

@@ -9,31 +9,27 @@ export const UI_PREFS_STORAGE_KEY = "draw-my-map.ui-prefs.v1";
 export type UiPrefsReadResult = {
   readonly prefs: UiPrefsV1;
   readonly repaired: boolean;
-  readonly document: Record<string, unknown>;
 };
 
 export type UiPrefsWriteResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: "quota" | "write-error" };
+  | { readonly ok: false; readonly reason: "quota" | "write-error" | "read-error" };
 
-export function readUiPrefs(storage: MapLibraryStorage): UiPrefsReadResult {
-  let raw: string | null;
+export type UiPrefsPatch = Partial<Omit<UiPrefsV1, "version">>;
+
+/** 無い・壊れている・読めないときは fallback（省略時は既定値）を返す */
+export function readUiPrefs(
+  storage: MapLibraryStorage,
+  fallback?: UiPrefsV1,
+): UiPrefsReadResult {
+  let raw: string | null = null;
   try {
     raw = storage.getItem(UI_PREFS_STORAGE_KEY);
   } catch {
-    const decoded = decodeUiPrefs(null);
-    return {
-      prefs: decoded.prefs,
-      repaired: decoded.repaired,
-      document: decoded.document,
-    };
+    // 読めないときは、無いときと同じに扱う
   }
-  const decoded = decodeUiPrefs(raw);
-  return {
-    prefs: decoded.prefs,
-    repaired: decoded.repaired,
-    document: decoded.document,
-  };
+  const { prefs, repaired } = decodeUiPrefs(raw, fallback);
+  return { prefs, repaired };
 }
 
 export function writeUiPrefs(
@@ -49,4 +45,20 @@ export function writeUiPrefs(
       reason: isQuotaExceededError(error) ? "quota" : "write-error",
     };
   }
+}
+
+/** 書く直前に最新を読み、patch の項目だけを差し替えて書く。読み取りの例外では書かない */
+export function updateUiPrefs(
+  storage: MapLibraryStorage,
+  patch: UiPrefsPatch,
+  fallback: UiPrefsV1,
+): UiPrefsWriteResult {
+  let raw: string | null;
+  try {
+    raw = storage.getItem(UI_PREFS_STORAGE_KEY);
+  } catch {
+    // 中身が分からないまま上書きしない（L-669）
+    return { ok: false, reason: "read-error" };
+  }
+  return writeUiPrefs(storage, { ...decodeUiPrefs(raw, fallback).document, ...patch });
 }
