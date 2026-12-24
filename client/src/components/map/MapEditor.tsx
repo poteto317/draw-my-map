@@ -1505,6 +1505,7 @@ export function MapEditor({
     && !learningActive
     && !listening
     && collabInputBlocked === null;
+  const learnDialogOpen = learnMode.resetDialogOpen || learnMode.reviewCardsPanelOpen;
   const storageBlocked = isDocumentBlocked({
     isProtectedMode,
     hasConflict: hasMapConflict,
@@ -1667,8 +1668,7 @@ export function MapEditor({
   useLearnRevealKeyboard({
     enabled: learningActive
       && commandPalette.screen === "closed"
-      && !learnMode.reviewCardsPanelOpen
-      && !learnMode.resetDialogOpen,
+      && !learnDialogOpen,
     onReveal: () => {
       if (selectedNodeId !== null) attemptRevealLearnNode(selectedNodeId);
     },
@@ -1832,7 +1832,8 @@ export function MapEditor({
       <div
         className="flex min-h-0 flex-1 flex-col"
         data-map-id={mapId}
-        inert={!editorShortcutsEnabled && !playingPresentation && !learningActive && !listening}
+        inert={learnDialogOpen
+          || (!editorShortcutsEnabled && !playingPresentation && !learningActive && !listening)}
       >
         <AppHeader
           layoutMode={layoutMode}
