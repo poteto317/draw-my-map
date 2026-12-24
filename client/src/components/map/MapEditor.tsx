@@ -969,6 +969,7 @@ export function MapEditor({
     buttonRef: exportButtonRef,
     fallbackRefs: branchExtractFocusFallbacks,
   });
+  const exportFocusFallbacks = useMemo(() => [exportButtonRef], [exportButtonRef]);
   const branchMove = useBranchMoveDialog({
     mapId,
     mapMoveTargets,
@@ -990,14 +991,13 @@ export function MapEditor({
     publishNotice: publishTreeEditNotice,
   });
   const branchMoveButtonRef = useRef<HTMLButtonElement>(null);
-  const { focusRequest: branchMoveFocusRequest, consumeFocusRequest: consumeBranchMoveFocusRequest } = branchMove;
-  useLayoutEffect(() => {
-    if (branchMoveFocusRequest !== "header") return;
-    // 開いている間の置換で選択が外れるとボタンは無効になるので、常に押せる「JSON書き出し」へ送る
-    const button = branchMoveButtonRef.current;
-    (button?.disabled ? exportButtonRef.current : button)?.focus();
-    consumeBranchMoveFocusRequest();
-  }, [branchMoveFocusRequest, consumeBranchMoveFocusRequest, exportButtonRef]);
+  // 開いている間の置換で選択が外れるとボタンは無効になる。ボタンが無効か表示されていないときは「JSON書き出し」（ドックに出しているとき）へ送る
+  useHeaderFocusReturn({
+    focusRequest: branchMove.focusRequest,
+    consumeFocusRequest: branchMove.consumeFocusRequest,
+    buttonRef: branchMoveButtonRef,
+    fallbackRefs: exportFocusFallbacks,
+  });
   const labelReplace = useLabelReplaceDialog({
     mapId,
     nodes,
@@ -1007,14 +1007,13 @@ export function MapEditor({
     publishNotice: publishTreeEditNotice,
   });
   const labelReplaceButtonRef = useRef<HTMLButtonElement>(null);
-  const { focusRequest: labelReplaceFocusRequest, consumeFocusRequest: consumeLabelReplaceFocusRequest } = labelReplace;
-  useLayoutEffect(() => {
-    if (labelReplaceFocusRequest !== "header") return;
-    // ノードが無くなるとボタンは無効になるので、常に押せる「JSON書き出し」へ送る
-    const button = labelReplaceButtonRef.current;
-    (button?.disabled ? exportButtonRef.current : button)?.focus();
-    consumeLabelReplaceFocusRequest();
-  }, [labelReplaceFocusRequest, consumeLabelReplaceFocusRequest, exportButtonRef]);
+  // ノードが無くなるとボタンは無効になる。ボタンが無効か表示されていないときは「JSON書き出し」（ドックに出しているとき）へ送る
+  useHeaderFocusReturn({
+    focusRequest: labelReplace.focusRequest,
+    consumeFocusRequest: labelReplace.consumeFocusRequest,
+    buttonRef: labelReplaceButtonRef,
+    fallbackRefs: exportFocusFallbacks,
+  });
   const nodeSplit = useNodeSplitDialog({
     mapId,
     nodes,
@@ -1025,13 +1024,12 @@ export function MapEditor({
     publishNotice: publishTreeEditNotice,
   });
   const nodeSplitButtonRef = useRef<HTMLButtonElement>(null);
-  // 確定でボタンが無効になったときは、常に押せる「JSON書き出し」へ送る
-  const splitFocusFallbacks = useMemo(() => [exportButtonRef], [exportButtonRef]);
+  // 確定でボタンが無効になることがある。ボタンが無効か表示されていないときは「JSON書き出し」（ドックに出しているとき）へ送る
   useHeaderFocusReturn({
     focusRequest: nodeSplit.focusRequest,
     consumeFocusRequest: nodeSplit.consumeFocusRequest,
     buttonRef: nodeSplitButtonRef,
-    fallbackRefs: splitFocusFallbacks,
+    fallbackRefs: exportFocusFallbacks,
   });
   const nodeMerge = useNodeMergeDialog({
     mapId,
@@ -1246,18 +1244,30 @@ export function MapEditor({
   const { changeSelected: changeSelectedIndent } = nodeIndent;
   const outdentSelected = useCallback(() => changeSelectedIndent("outdent"), [changeSelectedIndent]);
   const indentSelected = useCallback(() => changeSelectedIndent("indent"), [changeSelectedIndent]);
-  // 下の effect の依存配列に入れるため、値と関数を取り出しておく
-  const { focusRequest: outlineFocusRequest, consumeFocusRequest: consumeOutlineFocusRequest } = outlineImport;
   const outlineImportButtonRef = useRef<HTMLButtonElement>(null);
-  const {
-    focusRequest: exchangeFocusRequest,
-    consumeFocusRequest: consumeExchangeFocusRequest,
-    lastEntry: exchangeLastEntry,
-  } = exchangeImport;
+  useHeaderFocusReturn({
+    focusRequest: outlineImport.focusRequest,
+    consumeFocusRequest: outlineImport.consumeFocusRequest,
+    buttonRef: outlineImportButtonRef,
+    fallbackRefs: exportFocusFallbacks,
+  });
   const exchangeOpmlButtonRef = useRef<HTMLButtonElement>(null);
   const exchangeCsvButtonRef = useRef<HTMLButtonElement>(null);
   const exchangeXmindButtonRef = useRef<HTMLButtonElement>(null);
   const exchangeFreemindButtonRef = useRef<HTMLButtonElement>(null);
+  const exchangeButtonRefByEntry: Record<ExchangeFormatEntry, RefObject<HTMLButtonElement | null>> = {
+    opml: exchangeOpmlButtonRef,
+    "csv-tsv": exchangeCsvButtonRef,
+    xmind: exchangeXmindButtonRef,
+    freemind: exchangeFreemindButtonRef,
+  };
+  useHeaderFocusReturn({
+    focusRequest: exchangeImport.focusRequest,
+    consumeFocusRequest: exchangeImport.consumeFocusRequest,
+    // 一度も開いていない間は戻す要求が出ないので、null のときの ref は使われない
+    buttonRef: exchangeButtonRefByEntry[exchangeImport.lastEntry ?? "opml"],
+    fallbackRefs: exportFocusFallbacks,
+  });
   const commandPalette = useCommandPalette({ mapId, documentRevision });
   const nodeSearchInputRef = useRef<HTMLInputElement>(null);
   const {
@@ -1707,27 +1717,6 @@ export function MapEditor({
     voiceNotice,
     persistence.conflictActionNotice,
   ];
-
-  // 閉じる描画で根の inert が外れた後に当てる（L-155）。"input"・"preview" はダイアログが当てる
-  useLayoutEffect(() => {
-    if (outlineFocusRequest !== "header") return;
-    outlineImportButtonRef.current?.focus();
-    consumeOutlineFocusRequest();
-  }, [outlineFocusRequest, consumeOutlineFocusRequest]);
-
-  useLayoutEffect(() => {
-    if (exchangeFocusRequest !== "header") return;
-    if (exchangeLastEntry !== null) {
-      const focusByEntry: Record<ExchangeFormatEntry, HTMLButtonElement | null> = {
-        opml: exchangeOpmlButtonRef.current,
-        "csv-tsv": exchangeCsvButtonRef.current,
-        xmind: exchangeXmindButtonRef.current,
-        freemind: exchangeFreemindButtonRef.current,
-      };
-      focusByEntry[exchangeLastEntry]?.focus();
-    }
-    consumeExchangeFocusRequest();
-  }, [exchangeFocusRequest, consumeExchangeFocusRequest, exchangeLastEntry]);
 
   const pendingPresentationStartRef = useRef(false);
   const handleNodeSearchSelect = useCallback((nodeId: number) => {
