@@ -15,32 +15,8 @@ import {
   writeUiPrefs,
   type UiPrefsWriteResult,
 } from "@/services/persistence/uiPrefsStorage";
+import { resolveLocalPrefsStorage } from "@/services/persistence/localPrefsStorage";
 import type { MapLibraryStorage } from "@/services/persistence/mapLibraryStorage";
-
-function resolveUiPrefsStorage(): MapLibraryStorage {
-  try {
-    return window.localStorage;
-  } catch {
-    const memory = new Map<string, string>();
-    return {
-      get length() {
-        return memory.size;
-      },
-      key(index: number) {
-        return [...memory.keys()][index] ?? null;
-      },
-      getItem(key: string) {
-        return memory.get(key) ?? null;
-      },
-      setItem(key: string, value: string) {
-        memory.set(key, value);
-      },
-      removeItem(key: string) {
-        memory.delete(key);
-      },
-    };
-  }
-}
 
 export type SetDockLayoutResult =
   | { readonly ok: true }
@@ -144,7 +120,7 @@ function commitDockLayout(input: {
 }
 
 export function useUiPrefs(
-  storage: MapLibraryStorage = resolveUiPrefsStorage(),
+  storage: MapLibraryStorage = resolveLocalPrefsStorage(),
 ): UseUiPrefsResult {
   const initial = readUiPrefs(storage);
   const [prefs, setPrefs] = useState<UiPrefsV1>(initial.prefs);

@@ -12,35 +12,6 @@ import {
 
 export const LAYOUT_SNAP_STORAGE_KEY = "draw-my-map.layout-snap.v1";
 
-export function createInMemoryMapLibraryStorage(): MapLibraryStorage {
-  const memory = new Map<string, string>();
-  return {
-    get length() {
-      return memory.size;
-    },
-    key(index: number) {
-      return [...memory.keys()][index] ?? null;
-    },
-    getItem(key: string) {
-      return memory.get(key) ?? null;
-    },
-    setItem(key: string, value: string) {
-      memory.set(key, value);
-    },
-    removeItem(key: string) {
-      memory.delete(key);
-    },
-  };
-}
-
-export function resolveLayoutSnapStorage(): MapLibraryStorage {
-  try {
-    return window.localStorage;
-  } catch {
-    return createInMemoryMapLibraryStorage();
-  }
-}
-
 export type SnapPrefsReadResult =
   | { readonly status: "ok"; readonly prefs: LayoutSnapPrefs }
   | { readonly status: "corrupt" }

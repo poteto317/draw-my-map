@@ -5,6 +5,7 @@ import {
   LAYOUT_SNAP_STORAGE_KEY,
   readSnapPrefs,
 } from "@/services/layoutSnapStorage";
+import { resolveLocalPrefsStorage } from "@/services/persistence/localPrefsStorage";
 import { useLayoutSnapPrefs } from "@/hooks/useLayoutSnapPrefs";
 import { createRecordingStorage } from "@/testing/mapLibraryTestStorage";
 
@@ -69,5 +70,27 @@ describe("useLayoutSnapPrefs", () => {
     const { result } = renderHook(() => useLayoutSnapPrefs(storage));
 
     expect(result.current.prefs).toEqual(DEFAULT_LAYOUT_SNAP_PREFS);
+  });
+
+  it("localStorage が使えないときも、変えた値が画面に残る", () => {
+    const getter = jest
+      .spyOn(window, "localStorage", "get")
+      .mockImplementation(() => {
+        throw new DOMException("blocked", "SecurityError");
+      });
+
+    try {
+      const { result } = renderHook(() => useLayoutSnapPrefs());
+
+      act(() => {
+        result.current.setShowGrid(true);
+      });
+
+      expect(result.current.prefs.showGrid).toBe(true);
+    } finally {
+      // 代替はモジュールに残るので、getter を戻す前に消す
+      resolveLocalPrefsStorage().removeItem(LAYOUT_SNAP_STORAGE_KEY);
+      getter.mockRestore();
+    }
   });
 });

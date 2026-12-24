@@ -6,11 +6,11 @@ import {
   mergeLayoutSnapPrefs,
   type LayoutSnapPrefs,
 } from "@/domain/nodes/snapGrid";
+import { resolveLocalPrefsStorage } from "@/services/persistence/localPrefsStorage";
 import type { MapLibraryStorage } from "@/services/persistence/mapLibraryStorage";
 import {
   LAYOUT_SNAP_STORAGE_KEY,
   readSnapPrefs,
-  resolveLayoutSnapStorage,
   writeSnapPrefs,
 } from "@/services/layoutSnapStorage";
 
@@ -23,7 +23,7 @@ export type UseLayoutSnapPrefsResult = {
 };
 
 export function useLayoutSnapPrefs(
-  storage: MapLibraryStorage = resolveLayoutSnapStorage(),
+  storage: MapLibraryStorage = resolveLocalPrefsStorage(),
 ): UseLayoutSnapPrefsResult {
   const initial = readSnapPrefs(storage);
   const [prefs, setPrefs] = useState<LayoutSnapPrefs>(
