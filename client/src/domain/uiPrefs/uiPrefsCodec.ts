@@ -22,11 +22,6 @@ function cloneOwnKeys(source: Record<string, unknown>): Record<string, unknown> 
   return copy;
 }
 
-function defaultDocument(): Record<string, unknown> {
-  const defaults = createDefaultUiPrefs();
-  return { ...defaults };
-}
-
 function prefsFromDocument(document: Record<string, unknown>): UiPrefsV1 {
   const sensitivity = clampWheelZoomSensitivity(
     typeof document.wheelZoomSensitivity === "number"
@@ -41,20 +36,24 @@ function prefsFromDocument(document: Record<string, unknown>): UiPrefsV1 {
   };
 }
 
-export function decodeUiPrefs(raw: string | null): DecodeUiPrefsResult {
+/** fallback は、raw が無い・壊れているときだけ使う。読めた文書の欠けた項目は既定値で補う */
+export function decodeUiPrefs(
+  raw: string | null,
+  fallback: UiPrefsV1 = createDefaultUiPrefs(),
+): DecodeUiPrefsResult {
   if (raw === null) {
-    const document = defaultDocument();
+    const document = { ...fallback };
     return { prefs: prefsFromDocument(document), repaired: false, document };
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    const document = defaultDocument();
+    const document = { ...fallback };
     return { prefs: prefsFromDocument(document), repaired: true, document };
   }
   if (!isPlainRecord(parsed)) {
-    const document = defaultDocument();
+    const document = { ...fallback };
     return { prefs: prefsFromDocument(document), repaired: true, document };
   }
 
