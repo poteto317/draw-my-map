@@ -98,6 +98,7 @@ import { useMapEditorDockNodes } from "@/components/map/MapEditorDockSlots";
 import { buildEditorDockSlots } from "@/components/map/buildEditorDockSlots";
 import { useAppSettingsSession } from "@/hooks/useAppSettingsSession";
 import { useDockCustomizeSession } from "@/hooks/useDockCustomizeSession";
+import { useHeldWhile } from "@/hooks/useHeldWhile";
 import { DepthLimitEmptyHint } from "@/components/layout/DepthLimitEmptyHint";
 import { MapHeaderLayoutControls } from "@/components/layout/MapHeaderLayoutControls";
 import type { ExchangeFormatEntry } from "@/domain/exchange/parseExchangeContent";
@@ -1825,8 +1826,13 @@ export function MapEditor({
       shareButtonRef, commentsDialog, commentsControlDisabledReason, openComments, mapNotifications,
     },
   });
+  // 印刷設定のダイアログと音声入力の停止ボタンはスロットの中にあるので、途中で外さない
+  const shownDockSlotIds = useHeldWhile(
+    uiPrefs.dockLayout.visibleSlotIds,
+    editorModalsBlockEditing || listening,
+  );
   const dockSlots = buildEditorDockSlots({
-    visibleSlotIds: uiPrefs.dockLayout.visibleSlotIds,
+    visibleSlotIds: shownDockSlotIds,
     viewMode,
     nodesById: dockSlotNodes,
   });
