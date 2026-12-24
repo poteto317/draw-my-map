@@ -4,7 +4,7 @@ const ALLOWED_LINK_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 const ALLOWED_IMAGE_PROTOCOLS = new Set(["http:", "https:"]);
 const NOTE_MARKDOWN_IMAGE_FALLBACK_LABEL = "[画像]";
 
-// 制御文字（U+0000〜U+001F・U+007F〜U+009F）。no-control-regex 回避と nodeTag.ts との統一のためコード単位で判定する
+// 制御文字（U+0000〜U+001F・U+007F〜U+009F）。no-control-regex 回避と domain/shared/forbiddenNameCharacter.ts との統一のためコード単位で判定する
 function isControlCodeUnit(code: number): boolean {
   return code <= 0x1f || (code >= 0x7f && code <= 0x9f);
 }

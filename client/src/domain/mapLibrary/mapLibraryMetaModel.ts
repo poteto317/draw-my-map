@@ -1,3 +1,4 @@
+import { hasForbiddenNameCharacter } from "@/domain/shared/forbiddenNameCharacter";
 import type { MapFolder, MapUserMeta } from "@/types/mapLibrary";
 export type { MapFolder, MapUserMeta } from "@/types/mapLibrary";
 
@@ -12,8 +13,6 @@ const DEFAULT_MAX_FOLDER_ID_ATTEMPTS = 10;
 // 連続する空白（タブ・改行・全角空白 U+3000・NBSP・BOM を含む \s）
 const WHITESPACE_RUN = /\s+/g;
 
-// nodeTag.ts と同一の不可視書式文字集合（U+200D / U+FE0E / U+FE0F のみ例外許可）
-const INVISIBLE_FORMAT = /[\p{Default_Ignorable_Code_Point}\u{FFF9}-\u{FFFB}]/u;
 const IGNORED_IN_FOLDER_NAME_KEY = /[\u200d\ufe0e\ufe0f]/gu;
 
 export type MapLibraryMetaV1 = {
@@ -132,34 +131,6 @@ export function createEmptyMapLibraryMeta(): MapLibraryMetaV1 {
   };
 }
 
-function isAllowedInvisibleCodePoint(codePoint: number): boolean {
-  return codePoint === 0x200d || codePoint === 0xfe0e || codePoint === 0xfe0f;
-}
-
-function isControlCodeUnit(code: number): boolean {
-  return (
-    code <= 0x08 ||
-    (code >= 0x0e && code <= 0x1f) ||
-    (code >= 0x7f && code <= 0x9f)
-  );
-}
-
-function hasForbiddenCharacter(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    if (isControlCodeUnit(value.charCodeAt(index))) return true;
-  }
-  for (const character of value) {
-    const codePoint = character.codePointAt(0) ?? 0;
-    if (
-      INVISIBLE_FORMAT.test(character) &&
-      !isAllowedInvisibleCodePoint(codePoint)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // 重複判定鍵（U+200D/U+FE0E/U+FE0F を除く → NFKC → 連続空白まとめ・trim → 小文字化 → NFKC）
 export function mapFolderNameKey(name: string): string {
   return name
@@ -179,7 +150,7 @@ export function normalizeMapFolderName(raw: string): MapFolderNameResult {
     return { ok: false, reason: "too-long" };
   }
   const collapsed = trimmed.replace(WHITESPACE_RUN, " ");
-  if (hasForbiddenCharacter(collapsed)) return { ok: false, reason: "invalid" };
+  if (hasForbiddenNameCharacter(collapsed)) return { ok: false, reason: "invalid" };
   if (mapFolderNameKey(collapsed) === "") return { ok: false, reason: "invalid" };
   if (Array.from(collapsed).length > MAX_MAP_FOLDER_NAME_LENGTH) {
     return { ok: false, reason: "too-long" };
