@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useId, useLayoutEffect, useRef, type RefObject } from "react";
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
@@ -28,6 +28,7 @@ function CollabPublishConfirmDialogModal({
   dialogMouseClickedAtRef,
   captureReturnFocus,
 }: CollabPublishConfirmDialogModalProps) {
+  const descriptionId = useId();
   const overlayRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const dismissRef = useRef<HTMLButtonElement>(null);
@@ -55,6 +56,7 @@ function CollabPublishConfirmDialogModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="collab-publish-confirm-title"
+        aria-describedby={descriptionId}
         data-testid="collab-publish-confirm"
         tabIndex={-1}
         className="max-w-md rounded-lg bg-white p-5 shadow-lg dark:bg-zinc-800"
@@ -65,7 +67,7 @@ function CollabPublishConfirmDialogModal({
         >
           {COLLAB_MESSAGES.publishConfirmTitle}
         </h2>
-        <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
+        <p id={descriptionId} className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
           {COLLAB_MESSAGES.publishConfirmBody}
         </p>
         <div className="mt-4 flex justify-end gap-2">

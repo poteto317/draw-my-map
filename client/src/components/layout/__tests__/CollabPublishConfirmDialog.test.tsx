@@ -63,6 +63,11 @@ describe("CollabPublishConfirmDialog", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("本文をダイアログの説明として関連付ける", () => {
+    openDialog();
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(COLLAB_MESSAGES.publishConfirmBody);
+  });
+
   it("Tab・Shift+Tab がダイアログ内で循環する", () => {
     openDialog();
     fireEvent.keyDown(button(NO), { key: "Tab", shiftKey: true });
