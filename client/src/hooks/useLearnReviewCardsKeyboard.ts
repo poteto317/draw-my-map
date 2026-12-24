@@ -21,8 +21,10 @@ export function useLearnReviewCardsKeyboard({
       if (event.defaultPrevented || event.repeat) return;
       const target = event.target;
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
-      if (target instanceof HTMLElement && target.closest("button")) return;
       if (event.key === " " || event.code === "Space") {
+        // 有効なボタン上の Space は、そのボタンを押す操作（「閉じる」など）として任せる。
+        // 端のカードで無効になった「次へ」「前へ」は、フォーカスが残っていても反応しないため任せない
+        if (target instanceof HTMLElement && target.closest("button:not(:disabled)")) return;
         event.preventDefault();
         onFlip();
         return;
