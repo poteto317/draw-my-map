@@ -1,36 +1,64 @@
 "use client";
 
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
+import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
+import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
+import { useDialogReturnFocus } from "@/components/layout/useDialogReturnFocus";
 
 export type CollabPublishConfirmDialogProps = {
   open: boolean;
   onConfirm: () => void;
   onDismiss: () => void;
-  dialogMouseClickedAtRef: React.RefObject<number | null>;
+  dialogMouseClickedAtRef: RefObject<number | null>;
+  returnFocusFallbackRef: RefObject<HTMLElement | null>;
 };
 
-/** end 成功後の任意「公開を更新しますか？」（自動 publish しない） */
-export function CollabPublishConfirmDialog({
-  open,
+type CollabPublishConfirmDialogModalProps = Omit<
+  CollabPublishConfirmDialogProps,
+  "open" | "returnFocusFallbackRef"
+> & {
+  captureReturnFocus: () => void;
+};
+
+function CollabPublishConfirmDialogModal({
   onConfirm,
   onDismiss,
   dialogMouseClickedAtRef,
-}: CollabPublishConfirmDialogProps) {
-  if (!open) return null;
+  captureReturnFocus,
+}: CollabPublishConfirmDialogModalProps) {
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dismissRef = useRef<HTMLButtonElement>(null);
+
+  useDialogFocusTrap({ dialogRef, overlayRef, onEscape: onDismiss });
+
+  useLayoutEffect(() => {
+    captureReturnFocus();
+    dismissRef.current?.focus();
+  }, [captureReturnFocus]);
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="collab-publish-confirm-title"
-      data-testid="collab-publish-confirm"
+      ref={overlayRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onMouseDown={() => {
-        dialogMouseClickedAtRef.current = Date.now();
-      }}
+      onClickCapture={(event) =>
+        handleDialogClickCapture(event, () => {
+          dialogMouseClickedAtRef.current = Date.now();
+        })
+      }
+      onKeyDown={preventRepeatedActivationClick}
     >
-      <div className="max-w-md rounded-lg bg-white p-5 shadow-lg dark:bg-zinc-800">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="collab-publish-confirm-title"
+        data-testid="collab-publish-confirm"
+        tabIndex={-1}
+        className="max-w-md rounded-lg bg-white p-5 shadow-lg dark:bg-zinc-800"
+      >
         <h2
           id="collab-publish-confirm-title"
           className="text-lg font-semibold text-zinc-900 dark:text-zinc-100"
@@ -42,10 +70,10 @@ export function CollabPublishConfirmDialog({
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <button
+            ref={dismissRef}
             type="button"
             className="rounded-md bg-zinc-100 px-3 py-1.5 text-sm dark:bg-zinc-700"
             onClick={onDismiss}
-            onKeyDown={preventRepeatedActivationClick}
           >
             {COLLAB_MESSAGES.publishConfirmNo}
           </button>
@@ -53,12 +81,38 @@ export function CollabPublishConfirmDialog({
             type="button"
             className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900"
             onClick={onConfirm}
-            onKeyDown={preventRepeatedActivationClick}
           >
             {COLLAB_MESSAGES.publishConfirmYes}
           </button>
         </div>
       </div>
     </div>
+  );
+}
+
+/** end 成功後の任意「公開を更新しますか？」（自動 publish しない） */
+export function CollabPublishConfirmDialog({
+  open,
+  onConfirm,
+  returnFocusFallbackRef,
+  ...modalProps
+}: CollabPublishConfirmDialogProps) {
+  const { captureReturnFocus, skipReturnFocus } = useDialogReturnFocus({
+    open,
+    fallbackRef: returnFocusFallbackRef,
+  });
+
+  if (!open) return null;
+
+  return (
+    <CollabPublishConfirmDialogModal
+      {...modalProps}
+      // 続けて開く共有ダイアログの初期フォーカスを奪わない
+      onConfirm={() => {
+        skipReturnFocus();
+        onConfirm();
+      }}
+      captureReturnFocus={captureReturnFocus}
+    />
   );
 }

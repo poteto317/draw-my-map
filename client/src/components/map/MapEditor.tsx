@@ -1496,15 +1496,21 @@ export function MapEditor({
     || crossFeatureLocks.presentationStartBlockedByLearn
     || crossFeatureLocks.presentationStartBlockedByVoice
     || collabPresentationBlocked !== null;
-  // 入口をすべて同じ値で止める（L-061）。commandPalette.screen === "closed" を積に含める
+  // 編集画面の前に何も出ていないか。commandPalette.screen === "closed" は editorModalsBlockEditing に含まれる
   // 相手ピッカーは modal 束外（音声は専用 reason）だが inert／shortcuts は停止（設計 §10）
-  // reconnecting / connecting / error 中は共同編集の入力ブロック（キューしない）
-  const editorShortcutsEnabled = shortcutsEnabled
+  const editorUnobstructed = shortcutsEnabled
     && !editorModalsBlockEditing
     && relationPartnerFromId === null
     && !learningActive
-    && !listening
-    && collabInputBlocked === null;
+    && !listening;
+  // 終了処理は非同期に終わるので、その間に別のダイアログが開いていることがある。
+  // 同時に出すとフォーカスの閉じ込めが奪い合うため、要求は残したまま空くまで待つ
+  const collabPublishConfirmVisible = collabPublishConfirmOpen && editorUnobstructed;
+  // 入口をすべて同じ値で止める（L-061）
+  // reconnecting / connecting / error 中は共同編集の入力ブロック（キューしない）
+  const editorShortcutsEnabled = editorUnobstructed
+    && collabInputBlocked === null
+    && !collabPublishConfirmVisible;
   const learnDialogOpen = learnMode.resetDialogOpen || learnMode.reviewCardsPanelOpen;
   const storageBlocked = isDocumentBlocked({
     isProtectedMode,
@@ -2571,10 +2577,11 @@ export function MapEditor({
         />
       )}
       <CollabPublishConfirmDialog
-        open={collabPublishConfirmOpen}
+        open={collabPublishConfirmVisible}
         onDismiss={handleCollabPublishDismiss}
         onConfirm={handleCollabPublishConfirm}
         dialogMouseClickedAtRef={dialogMouseClickedAtRef}
+        returnFocusFallbackRef={exportButtonRef}
       />
       <CollabLockStatus
         status={collabStatus}
