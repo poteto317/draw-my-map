@@ -668,7 +668,7 @@ type OutlineRows = {
 
 `formatOutlineRows(model: OutlineRows, format: "md" | "txt"): OutlineExportResult` は純粋関数です。`invalidStructure` / `duplicateIds` または行の ID が見つからなければ `invalid-structure`、行がなければ `empty` を返します。各ラベルを正規化し、`2 * (row.depth - 1) + prefix.length + label.length + 1` で全行の UTF-16 長を安全整数と `MAX_OUTLINE_EXPORT_CODE_UNITS = 1_000_000` で検査します。超過または不正な深さは `too-large` です。検査がすべて通った後だけ `repeat` / `join` で文字列化し、`{ ok: true, text }` を返します。正本は変更しません。
 
-`downloadOutlineText(text, mapName, format, now?)` は `.md` を `text/markdown;charset=utf-8`、`.txt` を `text/plain;charset=utf-8` の Blob にし、既存 `createMapFileName` の無効文字・予約名・ローカル日時の規則で `<mapName>-YYYYMMDD-HHMMSS.md|txt` を作ります。`URL.createObjectURL` 後のアンカー `click()` と `finally` の `URL.revokeObjectURL` を担当し、失敗例外は呼出し元へ渡します。
+`downloadOutlineText(text, mapName, format, now?)` は `.md` を `text/markdown;charset=utf-8`、`.txt` を `text/plain;charset=utf-8` の Blob にし、既存 `createMapFileName` の無効文字・予約名・ローカル日時の規則で `<mapName>-YYYYMMDD-HHMMSS.md|txt` を作り、共通の `downloadBlob(blob, fileName)`（`services/download/downloadBlob.ts`）に渡します。`downloadBlob` は `URL.createObjectURL` 後のアンカー `click()` と `finally` の `URL.revokeObjectURL` を担当し、失敗例外は呼出し元へ渡します。
 
 `useOutlineExport({ model, mapName, downloadText? })` は `{ exportMarkdown, exportPlainText, notice }` を返します。空と上限は警告、不正構造・生成・ダウンロード例外は形式別のエラーを専用通知枠へ出します。正常復帰時だけ形式別の成功通知を出します。成功はブラウザへのダウンロード開始を指し、ディスクへの保存完了を示しません。`OutlineExportControls` は共通ヘッダーの2ボタンだけを持ち、map / outline のどちらでも使え、ダイアログ中は editor 根の `inert` に従います。保存・JSON・画像の通知、履歴、選択、V3保存形式は変更しません。
 

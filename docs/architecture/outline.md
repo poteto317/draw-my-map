@@ -22,4 +22,4 @@ canvasフォーカスは`MapEditor`内の1つの`useRevisionScopedNodeRequest(do
 
 `MapEditor` は map / outline 共通ヘッダーの `OutlineExportControls` から `useOutlineExport` を呼びます。入力は正本 `nodes` で構築済みの `buildOutlineRows` モデルと現在のマップ名です。表示用 `displayNodes`・`visibleNodeIds` は渡さず、保存失敗・保護モードでも正本全件を扱います。
 
-`formatOutlineRows` は構造異常と空を判定し、ラベル正規化後に全行の UTF-16 長を安全整数・100万の上限で検査します。合格後だけ2スペース字下げの `.md` / `.txt` 文字列を組み立てます。`downloadOutlineText` が UTF-8 Blob、既存の安全なマップ名とローカル日時を使ったファイル名、object URL・クリック・`finally` での URL 解放を受け持ちます。フックは書き出し専用通知を既存の保存・JSON・画像通知と独立して保持します。成功はダウンロード関数の正常復帰後だけで、ディスク保存完了ではありません。正本・履歴・選択・保存形式は変更しません。
+`formatOutlineRows` は構造異常と空を判定し、ラベル正規化後に全行の UTF-16 長を安全整数・100万の上限で検査します。合格後だけ2スペース字下げの `.md` / `.txt` 文字列を組み立てます。`downloadOutlineText` が UTF-8 Blob、既存の安全なマップ名とローカル日時を使ったファイル名を決め、object URL・クリック・`finally` での URL 解放は共通の `downloadBlob`（`services/download/`）が受け持ちます。フックは書き出し専用通知を既存の保存・JSON・画像通知と独立して保持します。成功はダウンロード関数の正常復帰後だけで、ディスク保存完了ではありません。正本・履歴・選択・保存形式は変更しません。

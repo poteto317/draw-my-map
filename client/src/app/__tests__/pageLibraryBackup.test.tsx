@@ -10,7 +10,7 @@ import { createJpegDataUrl } from "@/testing/jpegFixture";
 jest.mock("pixi.js", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createPagePixiModuleMock());
 jest.mock("@/services/illustration/illustrationGeneration", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").illustrationGeneration());
 jest.mock("@/services/imageExport/mapTextMeasurement", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createMapTextMeasurementModuleMock());
-jest.mock("@/services/imageExport/mapImageDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapImageDownload());
+jest.mock("@/services/download/downloadBlob", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").downloadBlob());
 jest.mock("@/services/imageExport/mapPngRasterizer", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapPngRasterizer());
 jest.mock("@/services/persistence/mapJsonDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapJsonDownload());
 const mockDownloadLibraryBackup = jest.fn();

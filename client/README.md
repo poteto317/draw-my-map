@@ -128,8 +128,9 @@ client/src/
 │   └── illustration/     # Cloudflare Workers AI クライアント、翻訳、プロンプト生成
 ├── services/             # 外部環境との入出力・副作用アダプター (ブラウザ / Web API)
 │   ├── aiAssist/         # AI 支援の Route Handler クライアント（打ち切り・誤りの種類と文言）
+│   ├── download/         # Blob のファイルダウンロード（書き出しとバックアップで共用）
 │   ├── illustration/     # Route Handler クライアント、サムネイル縮小処理
-│   ├── imageExport/      # DOM Canvas / SVG のラスタライズとファイルダウンロード
+│   ├── imageExport/      # DOM Canvas / SVG のラスタライズと SVG・HTML の生成
 │   ├── outlineExport/    # Markdown / 箇条書きテキストファイルダウンロード
 │   └── persistence/      # localStorage 読み書き（mapLibraryStorage.ts が中心）、storage イベント監視、バックアップ・復元、枝の移動、起動の実行、マップ id の生成、JSON ファイルリーダー/ダウンローダー
 ├── testing/              # テスト用ヘルパー、モック、フィクスチャ (createTestNode, jpegFixture, createTestStorageSession, mapLibraryTestStorage)。ページの結合テスト専用のものは app/testing/

@@ -30,7 +30,7 @@ jest.mock("@/services/persistence/mapJsonDownload", () => jest.requireActual<typ
 jest.mock("@/services/imageExport/mapTextMeasurement", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createMapTextMeasurementModuleMock());
 
 const mockDownloadMapImage = jest.fn();
-jest.mock("@/services/imageExport/mapImageDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapImageDownload(() => mockDownloadMapImage));
+jest.mock("@/services/download/downloadBlob", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").downloadBlob(() => mockDownloadMapImage));
 
 jest.mock("@/services/imageExport/mapPngRasterizer", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapPngRasterizer());
 

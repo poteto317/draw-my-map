@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { createStandaloneHtmlExport } from "@/services/imageExport/createStandaloneHtmlExport";
 import { createMapHtmlBlob } from "@/services/imageExport/mapHtmlArtifact";
 import { createMapImageFileName } from "@/services/imageExport/mapImageFileName";
-import { downloadMapImage } from "@/services/imageExport/mapImageDownload";
+import { downloadBlob } from "@/services/download/downloadBlob";
 import type { CreateHtmlExport, DownloadImage } from "@/types/mapImageExport";
 import type { Node } from "@/types/node";
 import type { OperationNotice } from "@/types/operationNotice";
@@ -22,7 +22,7 @@ export function useMapHtmlExport({
   mapName,
   publishNotice,
   createHtmlExport = createStandaloneHtmlExport,
-  downloadHtml = downloadMapImage,
+  downloadHtml = downloadBlob,
 }: UseMapHtmlExportOptions): () => void {
   return useCallback(() => {
     try {

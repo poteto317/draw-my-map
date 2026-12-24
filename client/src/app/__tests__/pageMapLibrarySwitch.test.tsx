@@ -42,8 +42,8 @@ jest.mock("@/services/persistence/mapJsonDownload", () => jest.requireActual<typ
 
 jest.mock("@/services/imageExport/mapTextMeasurement", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createMapTextMeasurementModuleMock());
 
-const mockDownloadMapImage = jest.fn();
-jest.mock("@/services/imageExport/mapImageDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapImageDownload(() => mockDownloadMapImage));
+const mockDownloadBlob = jest.fn();
+jest.mock("@/services/download/downloadBlob", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").downloadBlob(() => mockDownloadBlob));
 
 jest.mock("@/services/imageExport/mapPngRasterizer", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapPngRasterizer());
 
@@ -226,7 +226,7 @@ beforeEach(() => {
   resetMapStageTestRuntime();
   window.localStorage.clear();
   mockDownloadMapJson.mockReset();
-  mockDownloadMapImage.mockReset();
+  mockDownloadBlob.mockReset();
   mockGenerateIllustrationThumbnail.mockReset();
   mockRasterizeMapSvgToPng.mockReset();
   mockRasterizeMapSvgToPng.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
@@ -501,7 +501,7 @@ describe("マップの切り替えと混在の防止", () => {
     raster.resolve(new Blob(["png"], { type: "image/png" }));
     await settle();
 
-    expect(mockDownloadMapImage).not.toHaveBeenCalled();
+    expect(mockDownloadBlob).not.toHaveBeenCalled();
     expect(screen.queryByText("PNGファイルを書き出しました。")).not.toBeInTheDocument();
   });
 
@@ -552,29 +552,15 @@ describe("マップの切り替えと混在の防止", () => {
 });
 
 describe("名前の変更と書き出しのファイル名", () => {
-  const originalCreateObjectUrl = URL.createObjectURL;
-  const originalRevokeObjectUrl = URL.revokeObjectURL;
-
-  afterEach(() => {
-    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: originalCreateObjectUrl });
-    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: originalRevokeObjectUrl });
-  });
-
   it("名前を「旅行/計画」に変えると、JSON・SVG・PNG のファイル名が「旅行_計画-」で始まる", async () => {
     seedTwoMaps();
-    // JSON は実際のダウンロード処理を通し、a 要素の download 属性でファイル名を確かめる
+    // JSON は実際の downloadMapJson を通し、downloadBlob が受け取ったファイル名を確かめる
     const actualJsonDownload = jest.requireActual<typeof import("@/services/persistence/mapJsonDownload")>(
       "@/services/persistence/mapJsonDownload",
     );
     mockDownloadMapJson.mockImplementation((json: string, mapName: string) => (
       actualJsonDownload.downloadMapJson(json, mapName)
     ));
-    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: jest.fn(() => "blob:map-json") });
-    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: jest.fn() });
-    const jsonFileNames: string[] = [];
-    jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      jsonFileNames.push(this.download);
-    });
     const user = setupUser();
     await renderPage();
 
@@ -590,13 +576,12 @@ describe("名前の変更と書き出しのファイル名", () => {
     await user.click(screen.getByRole("button", { name: "JSON書き出し" }));
     await user.click(screen.getByRole("button", { name: "SVG書き出し" }));
     await user.click(screen.getByRole("button", { name: "PNG書き出し" }));
-    await waitFor(() => expect(mockDownloadMapImage).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockDownloadBlob).toHaveBeenCalledTimes(3));
 
-    expect(jsonFileNames).toHaveLength(1);
-    expect(jsonFileNames[0]).toMatch(/^旅行_計画-\d{8}-\d{6}\.json$/);
-    const imageFileNames = mockDownloadMapImage.mock.calls.map(([, fileName]) => fileName as string);
-    expect(imageFileNames[0]).toMatch(/^旅行_計画-\d{8}-\d{6}\.svg$/);
-    expect(imageFileNames[1]).toMatch(/^旅行_計画-\d{8}-\d{6}\.png$/);
+    const fileNames = mockDownloadBlob.mock.calls.map(([, fileName]) => fileName as string);
+    expect(fileNames[0]).toMatch(/^旅行_計画-\d{8}-\d{6}\.json$/);
+    expect(fileNames[1]).toMatch(/^旅行_計画-\d{8}-\d{6}\.svg$/);
+    expect(fileNames[2]).toMatch(/^旅行_計画-\d{8}-\d{6}\.png$/);
   });
 });
 

@@ -1,5 +1,6 @@
 import { createMapFileName } from "@/domain/mapLibrary/mapFileName";
 import type { OutlineExportFormat } from "@/domain/outline/outlineExport";
+import { downloadBlob } from "@/services/download/downloadBlob";
 
 export function downloadOutlineText(
   text: string,
@@ -10,13 +11,5 @@ export function downloadOutlineText(
   const blob = new Blob([text], {
     type: format === "md" ? "text/markdown;charset=utf-8" : "text/plain;charset=utf-8",
   });
-  const objectUrl = URL.createObjectURL(blob);
-  try {
-    const anchor = document.createElement("a");
-    anchor.href = objectUrl;
-    anchor.download = createMapFileName(mapName, format, now);
-    anchor.click();
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
+  downloadBlob(blob, createMapFileName(mapName, format, now));
 }

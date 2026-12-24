@@ -1,4 +1,4 @@
-export function downloadMapImage(blob: Blob, fileName: string): void {
+export function downloadBlob(blob: Blob, fileName: string): void {
   const objectUrl = URL.createObjectURL(blob);
   try {
     const anchor = document.createElement("a");

@@ -47,8 +47,8 @@ jest.mock("@/services/imageExport/mapTextMeasurement", () => ({
   createMapTextMeasurer: () => (text: string) => text.length * 8,
 }));
 
-jest.mock("@/services/imageExport/mapImageDownload", () => ({
-  downloadMapImage: jest.fn(),
+jest.mock("@/services/download/downloadBlob", () => ({
+  downloadBlob: jest.fn(),
 }));
 
 jest.mock("@/services/imageExport/mapPngRasterizer", () => ({

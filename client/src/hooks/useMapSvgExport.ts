@@ -3,7 +3,7 @@
 import { useCallback } from "react";
 import { createMapSvgExport } from "@/services/imageExport/createMapSvgExport";
 import { createMapImageFileName } from "@/services/imageExport/mapImageFileName";
-import { downloadMapImage } from "@/services/imageExport/mapImageDownload";
+import { downloadBlob } from "@/services/download/downloadBlob";
 import { createMapSvgBlob } from "@/services/imageExport/mapSvgArtifact";
 import type { CreateSvgExport, DownloadImage } from "@/types/mapImageExport";
 import type { Node } from "@/types/node";
@@ -22,7 +22,7 @@ export function useMapSvgExport({
   mapName,
   publishNotice,
   createSvgExport = createMapSvgExport,
-  downloadSvg = downloadMapImage,
+  downloadSvg = downloadBlob,
 }: UseMapSvgExportOptions): () => void {
   return useCallback(() => {
     try {
