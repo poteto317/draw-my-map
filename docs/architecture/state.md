@@ -86,7 +86,7 @@
 - **開く**: ヘッダーの `OutlineImportControl` が `useOutlineImport.open` を呼ぶ。`open` はその時点の `selectedNodeId`（追加先の候補）と `documentRevision` を控え、画面を `input`、追加する位置を `"root"` にする。`MapEditor` は `editorShortcutsEnabled`（`shortcutsEnabled && outlineImport.screen === "closed" && branchMove.screen === "closed" && labelReplace.screen === "closed" && nodeSplit.screen === "closed" && nodeMerge.screen === "closed" && !persistence.isConfirmOpen`）が `false` になるので、根に `inert` を付け、`useMapHistoryShortcuts` と `MapStage`（その先の `useNodeKeyboardShortcuts`・`useMapViewportShortcut`・`useMapClipboardEvents`・`useNodeContextMenuDismissal`）を止める。ダイアログは根の兄弟に描くので操作できる。
 - **プレビュー**: 「プレビュー」で `requestPreview` が `parseOutlineText(text)` を1回だけ呼ぶ（上限の判定 → BOM の除去と行の分割・行数の判定 → ラベルの取り出し → `W` の決定と階層の決定 → 警告の集計）。失敗（`too-long`・`too-many-lines`・`no-items`）なら `formatOutlineParseError` の文言を入力のエラーに出し、画面を変えない。成功なら解析の結果を状態に当て、画面を `preview` にしてプレビューの領域へフォーカスを当てる。プレビューの木（先頭の最大200件）は、`useOutlineImport` が解析の結果から `buildOutlinePreview` で作る（解析の結果が変わったときだけ作り直す）。
 - **追加**: 「マップに追加」で `submit` が追加先を決める。子として追加する場合に、開いた時点から `documentRevision` が変わっていれば（JSON 読み込みでマップが置き換わった）、`insertForest` を呼ばずに「親が見つからない」の失敗にする。それ以外は `useNodes.insertForest(outline.items, target)` を1回呼ぶ。`insertForest` は複製・貼り付けと共通の内部関数 `applySubtreeInsertion` を通じて `applyTreeChange` を1回だけ呼び、そのコールバックで最新の `layoutMode` と allocator の `nextAvailableIds` を渡して `insertNodeForest` を実行する。全ノードの追加と自動配置の再配置が1回の履歴になる。失敗（`parent-missing`・`invalid-items`・`placement-failed`。自動配置の失敗は `placement-failed`）ではノード・選択・履歴・Redo を変えない。成功したら先頭のルートを選択し、`{ ok: true, rootId, count }` を返す。`documentRevision` は増やさない。
-- **通知とフォーカス**: 成功したら、`submit` は子として追加した場合だけ `expandNodes([parentId])` で親を展開し、成功の通知（`formatOutlineImportSuccess`）を操作通知バーの8系統目へ出し、テキストを空にして閉じ、`focusRequest` を `"header"` にする。`MapEditor` は閉じた描画（根の `inert` が外れた後）の `useLayoutEffect` でヘッダーのボタンへフォーカスを当てる。失敗したら、ダイアログ内の通知（`role="alert"`）に理由（`formatOutlineInsertFailure`）を出し、画面とフォーカスを変えない。
+- **通知とフォーカス**: 成功したら、`submit` は子として追加した場合だけ `expandNodes([parentId])` で親を展開し、成功の通知（`formatOutlineImportSuccess`）を操作通知バーの8系統目へ出し、テキストを空にして閉じ、`focusRequest` を `"header"` にする。`MapEditor` は閉じた描画（根の `inert` が外れた後）に、`useHeaderFocusReturn` でヘッダーのボタンへフォーカスを当てる（ボタンが無効か、表示されていないときは「JSON書き出し」（ドックに出しているとき））。失敗したら、ダイアログ内の通知（`role="alert"`）に理由（`formatOutlineInsertFailure`）を出し、画面とフォーカスを変えない。
 - **ダブルクリックの続き**: ダイアログの `onClickCapture` が `detail > 0` のクリックごとに、シェルから受け取った `dialogMouseClickedAtRef` へ時刻を控える。`MapStage` はその時刻から 500ms 以内の `dblclick` を無視する（マップのダイアログと同じ仕組み）。
 
 ### 兄弟の順序変更の流れ
@@ -131,7 +131,7 @@
 - **同一マップ**: `useNodes.moveBranch` は `applyTreeChangeWithOutcome` で `moveNodeBranch` を1回の commit にする。成功の後に移動先の祖先を `expandNodes` で開き、移動元が表示レベルで隠れているときだけ全表示にし、操作通知バーへ通知する。
 - **別マップ**: `Home` は現在の `storageSession` を束ねた callback を `MapEditor` へ渡す。`useMapLibrary.moveBranchToMap` は flush の後に保存済みのインデックスを読み直して `transferStoredBranch` を呼び、確定の後にだけ `commitNewSession` する。古いセッションの呼び出しと再入は `session` の同一性で拒否する。
 - **失敗**: 原本へ戻せれば結果の `notice` をダイアログに表示する。戻せなければ `protectAfterBranchMove` が保護モードへ移し、`enteredProtectedMode` を返す。`MapEditor` の `key` が変わって作り直されるので、シェルの通知だけが残る。
-- **フォーカス**: 閉じるときの戻し先は「枝を移動」で、無効なら「JSON書き出し」へ送る。再マウントで旧 `MapEditor` の状態は失われるため、別マップの成功と保護モードの移行は `headerFocusRequest` を通して `Home` の `useLayoutEffect` で戻す。保護モードの戻し先は `MapEditor` の prop `exportButtonRef` が指す「JSON書き出し」。
+- **フォーカス**: 閉じるときの戻し先は「枝を移動」。ボタンが無効か、表示されていないときは「JSON書き出し」（ドックに出しているとき）へ送る。再マウントで旧 `MapEditor` の状態は失われるため、別マップの成功と保護モードの移行は `headerFocusRequest` を通して `Home` の `useLayoutEffect` で戻す。保護モードの戻し先は `MapEditor` の prop `exportButtonRef` が指す「JSON書き出し」。
 
 ### 枝の別マップへの切り出しの流れ（Phase 27・058）
 
@@ -166,7 +166,7 @@
 - **プレビュー**: 最新の `nodes` と遅延させた入力から `planLabelReplace` を `useMemo` で作る。表示は `emptied`（常に）と `replace`（先頭 200 件）で、`unchanged` は出さない。状態文言のライブリージョンは常に描画する。
 - **確定**: `submit` は `useLatestRef` の最新の値で、開いているか・確定できるか（対象あり・検索語あり・stale でない・入力に追いついている）を再判定し、計画を作り直して `replace` 行の `Map` を `updateNodeLabels` へ 1 回だけ渡す。`false` ならダイアログを閉じずにエラーを表示し、成功なら `publishNotice`（枝の構造の変更の通知の枠）へ成功の通知を出して閉じる。二重の確定は、確定を押した同じ処理で閉じることと `submittedRef` で防ぐ。
 - **外から閉じる**: マップの切り替えは `mapId` の不一致で検出し、フォーカスを奪わずに閉じる。開いた後の `documentRevision` の変化は stale として確定を止め、状態には残さず表示するエラーに替える。
-- **フォーカス**: 開くと検索語へ、閉じるとヘッダーの「一括置換」（無効なら「JSON書き出し」）へ戻す。
+- **フォーカス**: 開くと検索語へ、閉じるとヘッダーの「一括置換」へ戻す。ボタンが無効か、表示されていないときは「JSON書き出し」（ドックに出しているとき）へ戻す。
 
 ### ノードの分割・統合の流れ
 
