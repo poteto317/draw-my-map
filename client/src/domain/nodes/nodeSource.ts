@@ -5,6 +5,7 @@ import {
 } from "@/domain/nodes/nodeLink";
 import { nodeTagKey } from "@/domain/nodes/nodeTag";
 import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { hasForbiddenNameCharacter } from "@/domain/shared/forbiddenNameCharacter";
 import type { Node, NodeSource } from "@/types/node";
 
 export type { NodeSource };
@@ -68,28 +69,6 @@ export type NodeSourceInput = {
 // 連続する空白（タブ・改行・全角の空白 U+3000・NBSP・BOM を含む \s）
 const WHITESPACE_RUN = /\s+/g;
 
-// 見えない書式文字（タグと同じ集合。U+200D・U+FE0E・U+FE0F は許可）
-const INVISIBLE_FORMAT = /[\p{Default_Ignorable_Code_Point}\u{FFF9}-\u{FFFB}]/u;
-
-function isAllowedInvisibleCodePoint(codePoint: number): boolean {
-  return codePoint === 0x200d || codePoint === 0xfe0e || codePoint === 0xfe0f;
-}
-
-function isControlCodeUnit(code: number): boolean {
-  return code <= 0x08 || (code >= 0x0e && code <= 0x1f) || (code >= 0x7f && code <= 0x9f);
-}
-
-function hasForbiddenCharacter(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    if (isControlCodeUnit(value.charCodeAt(index))) return true;
-  }
-  for (const character of value) {
-    const codePoint = character.codePointAt(0) ?? 0;
-    if (INVISIBLE_FORMAT.test(character) && !isAllowedInvisibleCodePoint(codePoint)) return true;
-  }
-  return false;
-}
-
 function buildNodeSource(title: string, page: string | undefined, url: string | undefined): NodeSource {
   return {
     title,
@@ -104,7 +83,7 @@ export function normalizeNodeSourceTitle(input: string): NodeSourceTitleResult {
   if (trimmed === "") return { ok: false, reason: "empty-title" };
   if (trimmed.length > NODE_SOURCE_INPUT_MAX_LENGTH) return { ok: false, reason: "too-long-title" };
   const collapsed = trimmed.replace(WHITESPACE_RUN, " ");
-  if (hasForbiddenCharacter(collapsed)) return { ok: false, reason: "invalid-title" };
+  if (hasForbiddenNameCharacter(collapsed)) return { ok: false, reason: "invalid-title" };
   if (nodeTagKey(collapsed) === "") return { ok: false, reason: "invalid-title" };
   if (collapsed.length > NODE_SOURCE_TITLE_MAX_LENGTH) return { ok: false, reason: "too-long-title" };
   return { ok: true, title: collapsed };
@@ -117,7 +96,7 @@ export function normalizeNodeSourcePage(input: string | undefined): NodeSourcePa
   if (trimmed === "") return { ok: true, page: undefined };
   if (trimmed.length > NODE_SOURCE_INPUT_MAX_LENGTH) return { ok: false, reason: "too-long-page" };
   const collapsed = trimmed.replace(WHITESPACE_RUN, " ");
-  if (hasForbiddenCharacter(collapsed)) return { ok: false, reason: "invalid-page" };
+  if (hasForbiddenNameCharacter(collapsed)) return { ok: false, reason: "invalid-page" };
   if (nodeTagKey(collapsed) === "") return { ok: false, reason: "invalid-page" };
   if (collapsed.length > NODE_SOURCE_PAGE_MAX_LENGTH) return { ok: false, reason: "too-long-page" };
   return { ok: true, page: collapsed };
