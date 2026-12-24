@@ -4,12 +4,7 @@ import { readCollabEnvConfig } from "@/server/collab/collabConfig";
 import { createUnimplementedCollabRoomClient } from "@/server/collab/collabRoomClient";
 import { createCollabRoomClientFromConfig } from "@/server/collab/createCollabApiDeps";
 import { auth } from "@/auth";
-import {
-  toShareCommenter,
-  toShareSession,
-  type ShareCommenter,
-  type ShareSession,
-} from "@/domain/share/shareSession";
+import { toShareCommenter, type ShareCommenter } from "@/domain/share/shareSession";
 import { readTrustedClientIpConfig } from "@/server/clientIp/trustedClientIp";
 import type { ShareApiDeps } from "@/server/share/handleShareApi";
 import type { EmailSender } from "@/server/share/emailSender";
@@ -28,6 +23,7 @@ import {
   createShareClientsFromConfig,
   readShareEnvConfig,
 } from "@/server/common/shareConfig";
+import { sessionFromAuth } from "@/server/common/sessionFromAuth";
 import {
   createShareNotificationService,
   type ShareNotificationService,
@@ -42,11 +38,6 @@ import {
 import { createCloudflareShareStore } from "@/server/share/shareStore";
 import { createCloudflareShareUserEmailStore } from "@/server/share/shareUserEmailStore";
 import { wrapShareProvidersWithEmailUpsert } from "@/server/share/shareEmailUpsertProviders";
-
-export async function sessionFromAuth(): Promise<ShareSession> {
-  const session = await auth();
-  return toShareSession(session?.user);
-}
 
 /** コメント投稿者。email は使わない（toShareCommenter） */
 export async function commenterFromAuth(): Promise<ShareCommenter | null> {

@@ -491,3 +491,16 @@ it("共有 API の本番依存に共同編集管理を接続し、Worker 設定�
   await expect(deps?.collab?.room.revokeLink("session", "link"))
     .resolves.toEqual({ ok: false, reason: "revoke-failed" });
 });
+
+const mockSessionFromAuth = jest.fn();
+jest.mock("@/server/common/sessionFromAuth", () => ({
+  sessionFromAuth: () => mockSessionFromAuth(),
+}));
+
+it("getSession は sessionFromAuth を 1 回だけ経由する", async () => {
+  // 未ログインならメールアドレスを保存しないので、外部への通信も起きない
+  mockSessionFromAuth.mockResolvedValue(null);
+  const deps = createShareApiDepsFromEnv(configuredEnv);
+  await expect(deps?.getSession()).resolves.toBeNull();
+  expect(mockSessionFromAuth).toHaveBeenCalledTimes(1);
+});

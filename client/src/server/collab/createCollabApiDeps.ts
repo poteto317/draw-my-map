@@ -1,5 +1,3 @@
-import { auth } from "@/auth";
-import { toShareSession, type ShareSession } from "@/domain/share/shareSession";
 import {
   createCollabClientsFromConfig,
   readCollabEnvConfig,
@@ -11,11 +9,7 @@ import {
   type CollabRoomClient,
 } from "@/server/collab/collabRoomClient";
 import { createHttpCollabRoomClient } from "@/server/collab/httpCollabRoomClient";
-
-export async function sessionFromAuth(): Promise<ShareSession> {
-  const session = await auth();
-  return toShareSession(session?.user);
-}
+import { sessionFromAuth } from "@/server/common/sessionFromAuth";
 
 /** serviceSecret があるとき Worker HTTP、なければ未実装プレースホルダ */
 export function createCollabRoomClientFromConfig(config: {
