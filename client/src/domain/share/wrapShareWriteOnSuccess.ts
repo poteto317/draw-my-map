@@ -2,7 +2,7 @@ import type { ShareResult } from "@/domain/share/shareResult";
 
 /**
  * 書込みが ok のときだけ副作用（通知再取得など）を走らせる薄いラッパ。
- * パネル／ダイアログで同じパターンを重複させない。
+ * コメントの 5 つの操作へのつなぎ込みは useShareCommentWrites が行う。
  */
 export function wrapShareWriteOnSuccess<Args extends unknown[], T>(
   write: (...args: Args) => Promise<ShareResult<T>>,

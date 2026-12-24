@@ -7,18 +7,16 @@ import { ShareCommentThreadList } from "@/components/share/ShareCommentThreadLis
 import { ShareNotificationsInbox } from "@/components/share/ShareNotificationsInbox";
 import { toShareCommentThreadSections } from "@/components/share/shareCommentThreadSections";
 import { useNodeKeyedDrafts } from "@/components/share/useNodeKeyedDrafts";
-import { wrapShareWriteOnSuccess } from "@/components/share/wrapShareWriteOnSuccess";
 import type { ClassifiedShareCommentThreads } from "@/domain/share/classifyShareCommentThreads";
 import { normalizeShareCommentNodeLabel } from "@/domain/share/normalizeShareCommentNodeLabel";
 import type {
-  ShareCommentDeleteValue,
   ShareCommentListValue,
   ShareCommentsListState,
-  ShareCommentThreadView,
   ShareCommentsScope,
+  ShareCommentWrites,
 } from "@/domain/share/shareComment";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";
-import type { ShareResult } from "@/domain/share/shareResult";
+import { useShareCommentWrites } from "@/hooks/useShareCommentWrites";
 import { useShareMentionCandidates } from "@/hooks/useShareMentionCandidates";
 import { useSharePanelNotifications } from "@/hooks/useSharePanelNotifications";
 import type { OperationNotice } from "@/types/operationNotice";
@@ -28,16 +26,11 @@ import type { ShareNotificationsApiClient } from "@/services/share/shareNotifica
  * パネルが使うコメントの状態と操作（閲覧シェルの useShareViewerComments の戻り値が構造的に満たす）。
  * 書込みは成功時に一覧を差し替えてから解決する
  */
-export type ShareCommentsPanelComments = {
+export type ShareCommentsPanelComments = ShareCommentWrites & {
   readonly listState: ShareCommentsListState;
   /** ready のときだけ非 null */
   readonly value: ShareCommentListValue | null;
   readonly reload: () => Promise<void>;
-  readonly createThread: (nodeId: number, body: string) => Promise<ShareResult<ShareCommentThreadView>>;
-  readonly reply: (threadId: string, body: string) => Promise<ShareResult<ShareCommentThreadView>>;
-  readonly resolve: (threadId: string) => Promise<ShareResult<ShareCommentThreadView>>;
-  readonly reopen: (threadId: string) => Promise<ShareResult<ShareCommentThreadView>>;
-  readonly deleteComment: (threadId: string, commentId: string) => Promise<ShareResult<ShareCommentDeleteValue>>;
   readonly notice: OperationNotice | null;
   readonly noticeSequence: number;
   readonly busy: boolean;
@@ -98,7 +91,7 @@ export function ShareCommentsPanel({
 }: ShareCommentsPanelProps) {
   const headingId = useId();
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
-  const newThreadDrafts = useNodeKeyedDrafts();
+  const { draftFor, setDraft } = useNodeKeyedDrafts();
   const sections = useMemo(() => toShareCommentThreadSections(classified), [classified]);
   const shownNotice = useReannouncedNotice(comments.noticeSequence, comments.notice);
 
@@ -137,37 +130,17 @@ export function ShareCommentsPanel({
     void reloadNotifications();
     reloadMentions();
   }, [reloadNotifications, reloadMentions]);
-  const createThread = useMemo(
-    () => wrapShareWriteOnSuccess(comments.createThread, afterWriteSuccess),
-    [comments.createThread, afterWriteSuccess],
-  );
-  const reply = useMemo(
-    () => wrapShareWriteOnSuccess(comments.reply, afterWriteSuccess),
-    [comments.reply, afterWriteSuccess],
-  );
-  const resolve = useMemo(
-    () => wrapShareWriteOnSuccess(comments.resolve, afterWriteSuccess),
-    [comments.resolve, afterWriteSuccess],
-  );
-  const reopen = useMemo(
-    () => wrapShareWriteOnSuccess(comments.reopen, afterWriteSuccess),
-    [comments.reopen, afterWriteSuccess],
-  );
-  const deleteComment = useMemo(
-    () => wrapShareWriteOnSuccess(comments.deleteComment, afterWriteSuccess),
-    [comments.deleteComment, afterWriteSuccess],
-  );
+  const clearThreadDraft = useCallback((nodeId: number) => setDraft(nodeId, ""), [setDraft]);
+  const { createThread, reply, resolve, reopen, deleteComment } = useShareCommentWrites({
+    comments,
+    onWritten: afterWriteSuccess,
+    clearThreadDraft,
+  });
 
   const selectedLabel = selectedNodeId !== null && nodeLabelById.has(selectedNodeId)
     ? normalizeShareCommentNodeLabel(nodeLabelById.get(selectedNodeId) ?? "")
     : null;
   const threadCount = sections.open.length + sections.resolved.length + sections.orphaned.length;
-
-  const submitNewThread = async (nodeId: number, body: string) => {
-    const result = await createThread(nodeId, body);
-    if (result.ok) newThreadDrafts.setDraft(nodeId, "");
-    return result;
-  };
 
   const renderPostingArea = () => {
     if (sessionStatus === "loading") {
@@ -194,9 +167,9 @@ export function ShareCommentsPanel({
     if (!canPost || selectedNodeId === null || selectedLabel === null) return null;
     return (
       <ShareCommentComposer
-        value={newThreadDrafts.draftFor(selectedNodeId)}
-        onChange={(draft) => newThreadDrafts.setDraft(selectedNodeId, draft)}
-        onSubmit={(body) => submitNewThread(selectedNodeId, body)}
+        value={draftFor(selectedNodeId)}
+        onChange={(draft) => setDraft(selectedNodeId, draft)}
+        onSubmit={(body) => createThread(selectedNodeId, body)}
         submitLabel={SHARE_COMMENT_MESSAGES.submit}
         disabled={busy}
         ariaLabel={`${SHARE_COMMENT_MESSAGES.title}（${selectedLabel}）`}

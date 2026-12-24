@@ -1,3 +1,5 @@
+import type { ShareResult } from "@/domain/share/shareResult";
+
 /** コメント API の到達経路（comment リンクのトークン / 所有者セッション＋sharedMapId） */
 export type ShareCommentsScope =
   | { kind: "token"; token: string }
@@ -42,6 +44,15 @@ export type ShareCommentListValue = {
 export type ShareCommentDeleteValue = {
   readonly commentId: string;
   readonly threadDeleted: boolean;
+};
+
+/** コメントの 5 つの書込み操作（閲覧シェル・所有者で共用） */
+export type ShareCommentWrites = {
+  readonly createThread: (nodeId: number, body: string) => Promise<ShareResult<ShareCommentThreadView>>;
+  readonly reply: (threadId: string, body: string) => Promise<ShareResult<ShareCommentThreadView>>;
+  readonly resolve: (threadId: string) => Promise<ShareResult<ShareCommentThreadView>>;
+  readonly reopen: (threadId: string) => Promise<ShareResult<ShareCommentThreadView>>;
+  readonly deleteComment: (threadId: string, commentId: string) => Promise<ShareResult<ShareCommentDeleteValue>>;
 };
 
 /** 一覧の取得状態（閲覧シェル・所有者の hook が共用） */

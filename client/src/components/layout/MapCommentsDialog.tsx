@@ -23,13 +23,13 @@ import {
   toShareCommentThreadSectionsForNode,
 } from "@/components/share/shareCommentThreadSections";
 import { useNodeKeyedDrafts } from "@/components/share/useNodeKeyedDrafts";
-import { wrapShareWriteOnSuccess } from "@/components/share/wrapShareWriteOnSuccess";
 import type { ShareCommentsScope } from "@/domain/share/shareComment";
 import { normalizeShareCommentNodeLabel } from "@/domain/share/normalizeShareCommentNodeLabel";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";
 import { SHARE_MESSAGES } from "@/domain/share/shareMessages";
 import type { ShareSession } from "@/domain/share/shareSession";
 import type { MapEditorComments } from "@/hooks/useMapEditorComments";
+import { useShareCommentWrites } from "@/hooks/useShareCommentWrites";
 import { useShareMentionCandidates } from "@/hooks/useShareMentionCandidates";
 
 export type { MapCommentsDialogFilter };
@@ -90,7 +90,7 @@ export function MapCommentsDialog({
   if (focusThreadId !== null && filter !== "all") {
     setFilter("all");
   }
-  const newThreadDrafts = useNodeKeyedDrafts();
+  const { draftFor, setDraft } = useNodeKeyedDrafts();
   const { clearNotice } = comments;
 
   // 閉じる経路（Escape・「閉じる」）はどれも通知を消してから閉じる（L-166）
@@ -119,26 +119,12 @@ export function MapCommentsDialog({
     onNotificationsReload?.();
     reloadMentions();
   }, [onNotificationsReload, reloadMentions]);
-  const createThread = useMemo(
-    () => wrapShareWriteOnSuccess(comments.createThread, afterWriteSuccess),
-    [comments.createThread, afterWriteSuccess],
-  );
-  const reply = useMemo(
-    () => wrapShareWriteOnSuccess(comments.reply, afterWriteSuccess),
-    [comments.reply, afterWriteSuccess],
-  );
-  const resolve = useMemo(
-    () => wrapShareWriteOnSuccess(comments.resolve, afterWriteSuccess),
-    [comments.resolve, afterWriteSuccess],
-  );
-  const reopen = useMemo(
-    () => wrapShareWriteOnSuccess(comments.reopen, afterWriteSuccess),
-    [comments.reopen, afterWriteSuccess],
-  );
-  const deleteComment = useMemo(
-    () => wrapShareWriteOnSuccess(comments.deleteComment, afterWriteSuccess),
-    [comments.deleteComment, afterWriteSuccess],
-  );
+  const clearThreadDraft = useCallback((nodeId: number) => setDraft(nodeId, ""), [setDraft]);
+  const { createThread, reply, resolve, reopen, deleteComment } = useShareCommentWrites({
+    comments,
+    onWritten: afterWriteSuccess,
+    clearThreadDraft,
+  });
   const selectedLabel = selectedNodeId !== null && nodeLabelById.has(selectedNodeId)
     ? normalizeShareCommentNodeLabel(nodeLabelById.get(selectedNodeId) ?? "")
     : null;
@@ -150,19 +136,13 @@ export function MapCommentsDialog({
   }, [classified, filter, selectedNodeId]);
   const threadCount = sections.open.length + sections.resolved.length + sections.orphaned.length;
 
-  const submitNewThread = async (nodeId: number, body: string) => {
-    const result = await createThread(nodeId, body);
-    if (result.ok) newThreadDrafts.setDraft(nodeId, "");
-    return result;
-  };
-
   const renderComposer = () => {
     if (!canPost || filter !== "selected" || selectedNodeId === null || selectedLabel === null) return null;
     return (
       <ShareCommentComposer
-        value={newThreadDrafts.draftFor(selectedNodeId)}
-        onChange={(draft) => newThreadDrafts.setDraft(selectedNodeId, draft)}
-        onSubmit={(body) => submitNewThread(selectedNodeId, body)}
+        value={draftFor(selectedNodeId)}
+        onChange={(draft) => setDraft(selectedNodeId, draft)}
+        onSubmit={(body) => createThread(selectedNodeId, body)}
         submitLabel={SHARE_COMMENT_MESSAGES.submit}
         disabled={busy}
         ariaLabel={`${SHARE_COMMENT_MESSAGES.title}（${selectedLabel}）`}

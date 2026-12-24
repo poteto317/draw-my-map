@@ -11,7 +11,8 @@ export type NodeKeyedDrafts = {
 
 /**
  * 新規スレッドの下書きをノード ID キーで持つ（閲覧パネル・所有者ダイアログ共用）。
- * ノードを切り替えても一覧を差し替えても消さない。送信成功時は呼び出し元が空文字を入れる（L-859 / L-775）
+ * ノードを切り替えても一覧を差し替えても消さない。送信成功時は useShareCommentWrites が clearThreadDraft を呼び、
+ * 呼び出し元がそこで空文字を入れる（L-859 / L-775）
  */
 export function useNodeKeyedDrafts(): NodeKeyedDrafts {
   const [drafts, setDrafts] = useState<ReadonlyMap<number, string>>(() => new Map());
