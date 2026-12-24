@@ -39,6 +39,7 @@ npx wrangler secret put SERVICE_SECRET
 - 切断後 2 分以内は再接続猶予、超過で脱落
 - 全員切断後 5 分で成果物退避してルーム破棄
 - 所有者不在でも他参加者は継続
+- 文書の update と awareness は送信元を除く全員に送る。依存待ち（pending）の update がある間だけ、文書の update を送信元にも送る
 - ticket 平文はログに出さない
 - 文書の上限: struct の数 100,000（`COLLAB_MAX_DOC_STRUCTS`）、`encodeStateAsUpdate` の byte 数 2 MiB（`COLLAB_MAX_DOC_BYTES`）、入れ子の値（`ContentAny` の中の object・array と object のキー）の数 250,000（`COLLAB_MAX_DOC_NESTED_VALUES`）。sync の step2・update は適用の前に、Worker がすでに持っている部分を除いた残りで適用後の大きさを見積もり、超えるなら適用・配信せずにその接続だけを `4413`（理由 `document-too-large`）で閉じる。ログは `ws-message-rejected reason=document-too-large`。client は `4413` で再接続しない
   - `Y.diffUpdate` と decode の前に、新しい部分を実体化せずに数えた struct の数・byte 数・入れ子の値の数（下限）で判定し、超えるなら decode しない
