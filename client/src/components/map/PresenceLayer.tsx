@@ -7,17 +7,17 @@ import {
 } from "@/domain/collab/presenceLayout";
 import type { CollabParticipant } from "@/domain/collab/collabSessionUi";
 import type { Node } from "@/types/node";
+import { useCollabPresence, type CollabPresenceStore } from "@/hooks/collabPresenceStore";
 import { useViewportFrame, type ViewportFrameStore } from "@/hooks/viewportFrameStore";
 import { INITIAL_VIEWPORT } from "@/types/viewport";
 
 /**
  * presence 描画の必須 props（L-060）。
- * remoteSelections: キーあり + [] = 明示的に未選択。キー無し = 未取得／非共有。
- * remoteViewports: キー無し = 未取得／非共有（null 埋めしない）。
+ * presenceStore の remoteSelections: キーあり + [] = 明示的に未選択。キー無し = 未取得／非共有。
+ * presenceStore の remoteViewports: キー無し = 未取得／非共有（null 埋めしない）。
  */
 export type PresenceLayerProps = {
-  remoteSelections: ReadonlyMap<string, readonly number[]>;
-  remoteViewports: ReadonlyMap<string, { x: number; y: number }>;
+  presenceStore: CollabPresenceStore;
   participants: readonly CollabParticipant[];
   nodes: readonly Node[];
   viewportFrameStore: ViewportFrameStore;
@@ -28,12 +28,12 @@ export type PresenceLayerProps = {
  * pointer-events なしでキャンバス操作を妨げない。
  */
 export function PresenceLayer({
-  remoteSelections,
-  remoteViewports,
+  presenceStore,
   participants,
   nodes,
   viewportFrameStore,
 }: PresenceLayerProps) {
+  const { remoteSelections, remoteViewports } = useCollabPresence(presenceStore);
   const frame = useViewportFrame(viewportFrameStore);
   // フレーム未通知のあいだは初期 viewport で枠の位置を決める。
   const viewport = frame?.viewport ?? INITIAL_VIEWPORT;

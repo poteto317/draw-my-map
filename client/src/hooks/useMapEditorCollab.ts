@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { collabOperationFailureMessage } from "@/domain/collab/collabOperationMessages";
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
 import { collabReconnectDelayMs } from "@/domain/collab/collabRoomPolicy";
+import { createCollabPresenceStore, type CollabPresenceStore } from "@/hooks/collabPresenceStore";
 import type { ViewportFrameStore } from "@/hooks/viewportFrameStore";
 import {
   collabStartBlockedMessage,
@@ -43,10 +44,7 @@ import {
   type CollabApiClient,
 } from "@/services/collab/collabApiClient";
 import { createBrowserCollabWsTransport } from "@/services/collab/browserCollabWsTransport";
-import {
-  EMPTY_REMOTE_SELECTIONS,
-  EMPTY_REMOTE_VIEWPORTS,
-} from "@/domain/collab/collabRemotePresence";
+import { isSameCollabParticipants } from "@/domain/collab/collabAwarenessParticipants";
 import type {
   CollabDocumentSession,
   CollabLocalAwarenessInput,
@@ -100,10 +98,8 @@ export type UseMapEditorCollabResult = {
   collabSession: CollabSessionUi;
   participants: readonly CollabParticipant[];
   participantsState: CollabParticipantsState;
-  /** 他者選択。キーあり + [] = 明示未選択。空 Map = 誰もいない／未共有 */
-  remoteSelections: ReadonlyMap<string, readonly number[]>;
-  /** 他者ビューポート中心。キー無し = 未取得／非共有 */
-  remoteViewports: ReadonlyMap<string, { x: number; y: number }>;
+  /** 他者の選択と表示位置。変化しても hook は再レンダーしないので、描画する側が購読する */
+  presenceStore: CollabPresenceStore;
   notice: ShareNoticeState["notice"];
   noticeSequence: number;
   startDisabledReason: string | null;
@@ -154,10 +150,7 @@ export function useMapEditorCollab(
   const [collabSession, setCollabSession] = useState<CollabSessionUi>({ status: "idle" });
   const [participants, setParticipants] = useState<readonly CollabParticipant[]>([]);
   const [participantsState, setParticipantsState] = useState<CollabParticipantsState>("ready");
-  const [remoteSelections, setRemoteSelections] =
-    useState<ReadonlyMap<string, readonly number[]>>(EMPTY_REMOTE_SELECTIONS);
-  const [remoteViewports, setRemoteViewports] =
-    useState<ReadonlyMap<string, { x: number; y: number }>>(EMPTY_REMOTE_VIEWPORTS);
+  const [presenceStore] = useState(createCollabPresenceStore);
   const [noticeState, setNoticeState] = useState<ShareNoticeState>(createEmptyShareNotice);
   const [canYjsUndo, setCanYjsUndo] = useState(false);
   const [canYjsRedo, setCanYjsRedo] = useState(false);
@@ -181,20 +174,14 @@ export function useMapEditorCollab(
     setCanYjsRedo(document.undo.canRedo());
   }, []);
 
-  const clearPresenceMaps = useCallback(() => {
-    setRemoteSelections(EMPTY_REMOTE_SELECTIONS);
-    setRemoteViewports(EMPTY_REMOTE_VIEWPORTS);
-  }, []);
-
-  /** 参加者一覧 + remote presence Maps を awareness から同期 */
+  /** 参加者一覧 + remote presence Maps を awareness から同期。受信ごとに呼ばれるので、内容が同じなら前の値を保つ */
   const refreshAwarenessUi = useCallback((document: CollabDocumentSession) => {
-    setParticipants(document.readParticipants());
+    const next = document.readParticipants();
+    setParticipants((prev) => (isSameCollabParticipants(prev, next) ? prev : next));
     setParticipantsState("ready");
     const localUserId = getAwarenessProfileRef.current?.()?.userId;
-    const maps = document.readPresenceMaps(localUserId);
-    setRemoteSelections(maps.remoteSelections);
-    setRemoteViewports(maps.remoteViewports);
-  }, [getAwarenessProfileRef]);
+    presenceStore.publish(document.readPresenceMaps(localUserId));
+  }, [getAwarenessProfileRef, presenceStore]);
 
   const publishLocalAwareness = useCallback((document: CollabDocumentSession) => {
     const profile = getAwarenessProfileRef.current?.() ?? null;
@@ -231,7 +218,7 @@ export function useMapEditorCollab(
     setReconnectFailures,
     setParticipants,
     setParticipantsState,
-    clearPresenceMaps,
+    clearPresenceMaps: presenceStore.clear,
     refreshAwarenessUi,
     syncYjsHistoryFlags,
   }));
@@ -440,8 +427,7 @@ export function useMapEditorCollab(
     collabSession,
     participants,
     participantsState,
-    remoteSelections,
-    remoteViewports,
+    presenceStore,
     notice: noticeState.notice,
     noticeSequence: noticeState.sequence,
     startDisabledReason,

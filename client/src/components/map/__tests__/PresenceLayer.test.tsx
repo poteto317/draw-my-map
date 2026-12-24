@@ -4,6 +4,8 @@ import {
   type PresenceLayerProps,
 } from "@/components/map/PresenceLayer";
 import type { ViewportFrame } from "@/components/map/useViewportFrameNotification";
+import type { PresenceMaps } from "@/domain/collab/collabRemotePresence";
+import { createCollabPresenceStore, type CollabPresenceStore } from "@/hooks/collabPresenceStore";
 import {
   createViewportFrameStore,
   type ViewportFrameStore,
@@ -11,8 +13,7 @@ import {
 import type { Node } from "@/types/node";
 
 const REQUIRED_PRESENCE_LAYER_PROP_KEYS = [
-  "remoteSelections",
-  "remoteViewports",
+  "presenceStore",
   "participants",
   "nodes",
   "viewportFrameStore",
@@ -31,13 +32,18 @@ const sampleNode: Node = {
 
 function createProps(overrides: Partial<PresenceLayerProps> = {}): PresenceLayerProps {
   return {
-    remoteSelections: new Map(),
-    remoteViewports: new Map(),
+    presenceStore: createCollabPresenceStore(),
     participants: [],
     nodes: [sampleNode],
     viewportFrameStore: createViewportFrameStore(),
     ...overrides,
   };
+}
+
+function presenceStoreWith(maps: Partial<PresenceMaps>): CollabPresenceStore {
+  const store = createCollabPresenceStore();
+  store.publish({ remoteSelections: new Map(), remoteViewports: new Map(), ...maps });
+  return store;
 }
 
 function frameAt(offsetX: number): ViewportFrame {
@@ -52,7 +58,7 @@ function renderWithStore(store: ViewportFrameStore) {
     <PresenceLayer
       {...createProps({
         viewportFrameStore: store,
-        remoteViewports: new Map([["u1", { x: 160, y: 70 }]]),
+        presenceStore: presenceStoreWith({ remoteViewports: new Map([["u1", { x: 160, y: 70 }]]) }),
         participants: [{ userId: "u1", displayName: "太郎", color: "#c2410c" }],
       })}
     />,
@@ -79,35 +85,39 @@ describe("PresenceLayer（L-060 / presence）", () => {
     expect(screen.getByTestId("presence-layer")).toBeInTheDocument();
   });
 
-  it("L-060 外し変異: remoteSelections / remoteViewports 欠落は型エラー", () => {
+  it("L-060 外し変異: presenceStore 欠落は型エラー", () => {
     const full = createProps();
-    // @ts-expect-error L-060: remoteSelections は必須（空 Map 成功に省略しない）
-    const missingSelections: PresenceLayerProps = {
-      remoteViewports: full.remoteViewports,
+    // @ts-expect-error L-060: presenceStore は必須（空の presence に省略しない）
+    const missingStore: PresenceLayerProps = {
       participants: full.participants,
       nodes: full.nodes,
       viewportFrameStore: full.viewportFrameStore,
     };
-    // @ts-expect-error L-060: remoteViewports は必須
-    const missingViewports: PresenceLayerProps = {
-      remoteSelections: full.remoteSelections,
-      participants: full.participants,
-      nodes: full.nodes,
-      viewportFrameStore: full.viewportFrameStore,
-    };
-    void missingSelections;
-    void missingViewports;
-    expect(REQUIRED_PRESENCE_LAYER_PROP_KEYS).toEqual(
-      expect.arrayContaining(["remoteSelections", "remoteViewports"]),
-    );
+    void missingStore;
+    expect(REQUIRED_PRESENCE_LAYER_PROP_KEYS).toContain("presenceStore");
   });
 
-  it("L-060 外し変異: remoteSelections を実行時欠落させると render 失敗", () => {
+  it("L-060 外し変異: presenceStore を実行時欠落させると render 失敗", () => {
     const props = createProps();
-    delete (props as { remoteSelections?: unknown }).remoteSelections;
+    delete (props as { presenceStore?: unknown }).presenceStore;
     expect(() =>
       render(<PresenceLayer {...(props as PresenceLayerProps)} />),
     ).toThrow();
+  });
+
+  it("ストアの更新だけで表示が変わる", () => {
+    const presenceStore = createCollabPresenceStore();
+    render(<PresenceLayer {...createProps({ presenceStore })} />);
+    expect(screen.queryByTestId("presence-selection")).not.toBeInTheDocument();
+    act(() => presenceStore.publish({
+      remoteSelections: new Map([["u1", [1]]]),
+      remoteViewports: new Map([["u1", { x: 160, y: 70 }]]),
+    }));
+    expect(screen.getByTestId("presence-selection")).toHaveAttribute("data-node-id", "1");
+    expect(screen.getByTestId("presence-viewport")).toHaveAttribute("data-user-id", "u1");
+    act(() => presenceStore.clear());
+    expect(screen.queryByTestId("presence-selection")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("presence-viewport")).not.toBeInTheDocument();
   });
 
   it("空 Map では選択輪郭もビューポート枠も出さない（誰も選んでいない）", () => {
@@ -120,8 +130,10 @@ describe("PresenceLayer（L-060 / presence）", () => {
     render(
       <PresenceLayer
         {...createProps({
-          remoteSelections: new Map([["u1", []]]),
-          remoteViewports: new Map([["u1", { x: 160, y: 70 }]]),
+          presenceStore: presenceStoreWith({
+            remoteSelections: new Map([["u1", []]]),
+            remoteViewports: new Map([["u1", { x: 160, y: 70 }]]),
+          }),
           participants: [{ userId: "u1", displayName: "太郎", color: "#c2410c" }],
         })}
       />,
@@ -135,8 +147,10 @@ describe("PresenceLayer（L-060 / presence）", () => {
     render(
       <PresenceLayer
         {...createProps({
-          remoteSelections: new Map([["u1", [1]]]),
-          remoteViewports: new Map([["u1", { x: 160, y: 70 }]]),
+          presenceStore: presenceStoreWith({
+            remoteSelections: new Map([["u1", [1]]]),
+            remoteViewports: new Map([["u1", { x: 160, y: 70 }]]),
+          }),
           participants: [{ userId: "u1", displayName: "太郎", color: "#c2410c" }],
         })}
       />,
@@ -159,8 +173,10 @@ describe("PresenceLayer（L-060 / presence）", () => {
     render(
       <PresenceLayer
         {...createProps({
-          remoteSelections: new Map([["u1", [1]]]),
-          remoteViewports: new Map(),
+          presenceStore: presenceStoreWith({
+            remoteSelections: new Map([["u1", [1]]]),
+            remoteViewports: new Map(),
+          }),
           participants: [{ userId: "u1", displayName: "太郎", color: "#c2410c" }],
         })}
       />,
@@ -176,8 +192,10 @@ describe("PresenceLayer（L-060 / presence）", () => {
     render(
       <PresenceLayer
         {...createProps({
-          remoteSelections,
-          remoteViewports: new Map([["present", { x: 160, y: 70 }]]),
+          presenceStore: presenceStoreWith({
+            remoteSelections,
+            remoteViewports: new Map([["present", { x: 160, y: 70 }]]),
+          }),
           participants: [
             { userId: "present", displayName: "居る", color: "#0369a1" },
             { userId: "absent", displayName: "欠落", color: "#c2410c" },
@@ -196,8 +214,10 @@ describe("PresenceLayer（L-060 / presence）", () => {
     render(
       <PresenceLayer
         {...createProps({
-          remoteSelections: new Map([[googleSub, [1]]]),
-          remoteViewports: new Map([[googleSub, { x: 160, y: 70 }]]),
+          presenceStore: presenceStoreWith({
+            remoteSelections: new Map([[googleSub, [1]]]),
+            remoteViewports: new Map([[googleSub, { x: 160, y: 70 }]]),
+          }),
           participants: [{ userId: googleSub, displayName: "", color: "#c2410c" }],
         })}
       />,

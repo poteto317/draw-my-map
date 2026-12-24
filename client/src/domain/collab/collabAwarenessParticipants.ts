@@ -45,3 +45,21 @@ export function collabParticipantsFromAwarenessStates(
   }
   return [...byUser.values()];
 }
+
+/** 参加者の内容と並び順がすべて同じか */
+export function isSameCollabParticipants(
+  a: readonly CollabParticipant[],
+  b: readonly CollabParticipant[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every((participant, index) => {
+      const other = b[index];
+      return (
+        participant.userId === other.userId &&
+        participant.displayName === other.displayName &&
+        participant.color === other.color
+      );
+    })
+  );
+}

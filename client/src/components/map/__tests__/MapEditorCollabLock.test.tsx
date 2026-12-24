@@ -39,31 +39,36 @@ const mockPushLocalDocumentJson = jest.fn<boolean, [string]>(() => true);
 const mockOnLeaveCollab = jest.fn(async () => ({ ok: true as const, value: undefined }));
 let capturedOnYjsDocument: ((document: MapDocumentV3) => void) | undefined;
 
-jest.mock("@/hooks/useMapEditorCollab", () => ({
-  useMapEditorCollab: (options: { onYjsDocument?: (document: MapDocumentV3) => void }) => {
-    capturedOnYjsDocument = options.onYjsDocument;
-    return {
-      collabSession: mockCollabSession,
-      participants: [],
-      participantsState: "ready" as const,
-      remoteSelections: new Map<string, readonly number[]>(),
-      remoteViewports: new Map<string, { x: number; y: number }>(),
-      notice: null,
-      noticeSequence: 0,
-      startDisabledReason: null,
-      canYjsUndo: false,
-      canYjsRedo: false,
-      yjsUndo: () => false,
-      yjsRedo: () => false,
-      pushLocalDocumentJson: mockPushLocalDocumentJson,
-      onStartCollab: async () => ({ ok: true as const, value: { sessionId: "s1" } }),
-      onLeaveCollab: mockOnLeaveCollab,
-      onEndCollab: async () => ({ ok: true as const, value: undefined }),
-      onRetryCollab: async () => ({ ok: true as const, value: { sessionId: "s1" } }),
-      clearNotice: jest.fn(),
-    };
-  },
-}));
+jest.mock("@/hooks/useMapEditorCollab", () => {
+  const { createCollabPresenceStore } = jest.requireActual<
+    typeof import("@/hooks/collabPresenceStore")
+  >("@/hooks/collabPresenceStore");
+  const presenceStore = createCollabPresenceStore();
+  return {
+    useMapEditorCollab: (options: { onYjsDocument?: (document: MapDocumentV3) => void }) => {
+      capturedOnYjsDocument = options.onYjsDocument;
+      return {
+        collabSession: mockCollabSession,
+        participants: [],
+        participantsState: "ready" as const,
+        presenceStore,
+        notice: null,
+        noticeSequence: 0,
+        startDisabledReason: null,
+        canYjsUndo: false,
+        canYjsRedo: false,
+        yjsUndo: () => false,
+        yjsRedo: () => false,
+        pushLocalDocumentJson: mockPushLocalDocumentJson,
+        onStartCollab: async () => ({ ok: true as const, value: { sessionId: "s1" } }),
+        onLeaveCollab: mockOnLeaveCollab,
+        onEndCollab: async () => ({ ok: true as const, value: undefined }),
+        onRetryCollab: async () => ({ ok: true as const, value: { sessionId: "s1" } }),
+        clearNotice: jest.fn(),
+      };
+    },
+  };
+});
 
 const baseNodesJson = JSON.stringify({
   version: 3,

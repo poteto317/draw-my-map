@@ -20,8 +20,10 @@ export type PresenceMaps = {
   remoteViewports: ReadonlyMap<string, { x: number; y: number }>;
 };
 
-export const EMPTY_REMOTE_SELECTIONS: ReadonlyMap<string, readonly number[]> = new Map();
-export const EMPTY_REMOTE_VIEWPORTS: ReadonlyMap<string, { x: number; y: number }> = new Map();
+export const EMPTY_PRESENCE_MAPS: PresenceMaps = {
+  remoteSelections: new Map(),
+  remoteViewports: new Map(),
+};
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -105,4 +107,30 @@ export function buildPresenceMaps(presences: readonly RemotePresence[]): Presenc
     remoteViewports.set(presence.userId, presence.viewportCenter);
   }
   return { remoteSelections, remoteViewports };
+}
+
+function isSameMap<T>(
+  a: ReadonlyMap<string, T>,
+  b: ReadonlyMap<string, T>,
+  isSameValue: (a: T, b: T) => boolean,
+): boolean {
+  if (a.size !== b.size) return false;
+  for (const [key, value] of a) {
+    const other = b.get(key);
+    // 値は undefined にならないので、undefined はキーなし（空の選択 [] とは区別する）
+    if (other === undefined || !isSameValue(value, other)) return false;
+  }
+  return true;
+}
+
+/** 利用者の組・選択の並び・表示位置がすべて同じか */
+export function isSamePresenceMaps(a: PresenceMaps, b: PresenceMaps): boolean {
+  return (
+    isSameMap(
+      a.remoteSelections,
+      b.remoteSelections,
+      (x, y) => x.length === y.length && x.every((id, index) => id === y[index]),
+    ) &&
+    isSameMap(a.remoteViewports, b.remoteViewports, (p, q) => p.x === q.x && p.y === q.y)
+  );
 }
