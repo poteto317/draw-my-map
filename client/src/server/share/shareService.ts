@@ -14,7 +14,7 @@ import {
 import type { ShareListItem } from "@/domain/share/shareLocalMetaProjection";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { requireOwner, type ShareSession } from "@/domain/share/shareSession";
-import { guardStorage } from "@/server/share/guardStorage";
+import { guardStorage, STORAGE_ERROR } from "@/server/share/guardStorage";
 import { loadShareDocumentFromRevision } from "@/server/share/loadShareDocumentFromRevision";
 import { resolveShareViewByToken } from "@/server/share/resolveShareViewByToken";
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
@@ -152,7 +152,7 @@ export function createShareService(deps: ShareServiceDeps) {
     async listMaps(session: ShareSession): Promise<ShareResult<ShareListItem[]>> {
       const owner = requireOwner(session);
       if (!owner.ok) return owner;
-      try {
+      return guardStorage(async () => {
         const maps = await store.listMapsByOwner(owner.value.userId);
         const items: ShareListItem[] = [];
         for (const map of maps) {
@@ -174,9 +174,7 @@ export function createShareService(deps: ShareServiceDeps) {
           });
         }
         return { ok: true, value: items };
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+      });
     },
 
     async createShare(
@@ -212,7 +210,7 @@ export function createShareService(deps: ShareServiceDeps) {
         permission: "view",
       });
 
-      try {
+      return guardStorage(async () => {
         const ownerId = owner.value.userId;
         const outcome = await publishDocument(
           {
@@ -256,9 +254,7 @@ export function createShareService(deps: ShareServiceDeps) {
             link: toIssued(linkId, token, publicOrigin, linkPlan.permission),
           },
         };
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+      });
     },
 
     async publish(
@@ -276,7 +272,7 @@ export function createShareService(deps: ShareServiceDeps) {
       const r2Key = revisionR2Key(mapId, revisionId);
       const body = new TextEncoder().encode(doc.value);
       const contentSha256 = createHash("sha256").update(body).digest("hex");
-      try {
+      return guardStorage(async () => {
         const outcome = await publishDocument(
           {
             owner: owned.value.ownerUserId,
@@ -294,9 +290,7 @@ export function createShareService(deps: ShareServiceDeps) {
         );
         if (outcome !== "ok") return { ok: false, reason: outcome };
         return { ok: true, value: { revisionId } };
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+      });
     },
 
     async createLink(
@@ -323,7 +317,7 @@ export function createShareService(deps: ShareServiceDeps) {
         permission: permitted.value,
       });
 
-      try {
+      return guardStorage(async () => {
         const outcome = await store.commitShare({
           owner: owned.value.ownerUserId,
           mapId,
@@ -339,23 +333,19 @@ export function createShareService(deps: ShareServiceDeps) {
         });
         if (outcome !== "ok") return { ok: false, reason: outcome };
         return { ok: true, value: toIssued(linkId, token, publicOrigin, plan.permission) };
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+      });
     },
 
     async revokeLink(session: ShareSession, linkId: string): Promise<ShareResult<{ linkId: string }>> {
       const owned = await requireOwnedLink(store, session, linkId);
       if (!owned.ok) return owned;
-      try {
+      return guardStorage(async () => {
         await store.revokeLink(linkId, nowIso());
         if (owned.value.link.permission === "edit" && deps.collab) {
           await disconnectLink(deps.collab, owned.value.map.id, linkId);
         }
         return { ok: true, value: { linkId } };
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+      });
     },
 
     async reissueLink(session: ShareSession, linkId: string): Promise<ShareResult<ShareLinkIssued>> {
@@ -384,7 +374,7 @@ export function createShareService(deps: ShareServiceDeps) {
         permission,
       });
 
-      try {
+      const committed = await guardStorage<null>(async () => {
         const outcome = await store.commitShare({
           owner: owned.value.map.ownerUserId,
           mapId: owned.value.map.id,
@@ -400,9 +390,9 @@ export function createShareService(deps: ShareServiceDeps) {
           },
         });
         if (outcome !== "ok") return { ok: false, reason: outcome };
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+        return { ok: true, value: null };
+      });
+      if (!committed.ok) return committed;
 
       try {
         if (owned.value.link.permission === "edit" && deps.collab) {
@@ -415,7 +405,7 @@ export function createShareService(deps: ShareServiceDeps) {
         } catch {
           // 補償失敗時も storage-error（新が残る可能性は残リスク）
         }
-        return { ok: false, reason: "storage-error" };
+        return STORAGE_ERROR;
       }
 
       return { ok: true, value: toIssued(newLinkId, token, publicOrigin, plan.permission) };
@@ -429,7 +419,7 @@ export function createShareService(deps: ShareServiceDeps) {
       if (!owned.ok) return owned;
       const revokedAt = nowIso();
 
-      try {
+      return guardStorage(async () => {
         const closed = deps.collab
           ? await closeSharedRooms(deps.collab, mapId, owned.value.ownerUserId, nowIso)
           : undefined;
@@ -448,9 +438,7 @@ export function createShareService(deps: ShareServiceDeps) {
         await ignoreMissingOptionalShareTables(() => notificationStore.deleteBySharedMapId(mapId));
         await store.deleteMap(mapId);
         return { ok: true, value: { sharedMapId: mapId, ...closed?.value } };
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+      });
     },
 
     async viewByToken(
