@@ -5,6 +5,7 @@ import { GET as getGetCollabSession } from "../sessions/[id]/route";
 import { POST as postReissueCollabTicket } from "../sessions/[id]/ticket/route";
 import { POST as postLeaveCollabSession } from "../sessions/[id]/leave/route";
 import { POST as postEndCollabSession } from "../sessions/[id]/end/route";
+import { POST as postEndCollabSessionWithUpdate } from "../sessions/[id]/end-with-update/route";
 import { POST as postCollabJoin } from "../join/route";
 import { POST as postCollabEvacuate } from "../evacuate/route";
 import { POST as postCollabDropParticipant } from "../drop-participant/route";
@@ -205,4 +206,25 @@ it("共有リンク切断も本番の送信先制限を適用する", async () =
   expect(post).not.toHaveBeenCalled();
   await room("wss://room.test/path")?.revokeLink("s", "link");
   expect(post).toHaveBeenCalledWith("https://room.test/rooms/s/revoke-link", expect.objectContaining({ redirect: "error" }));
+});
+
+describe("変更のルートが受け付ける形式", () => {
+  it.each([
+    ["sessions", postCreateCollabSession, handleCreateCollabSession, "application/octet-stream"],
+    ["join", postCollabJoin, handleCollabJoin, "application/octet-stream"],
+    ["end", postEndCollabSession, handleEndCollabSession, "application/octet-stream"],
+    ["leave", postLeaveCollabSession, handleLeaveCollabSession, "application/octet-stream"],
+    ["ticket", postReissueCollabTicket, handleReissueCollabTicket, "application/octet-stream"],
+    ["end-with-update", postEndCollabSessionWithUpdate, handleEndCollabSessionWithUpdate, "application/json"],
+  ] as const)("%s は形式違いを 415 で拒否する", async (_name, route, handler, contentType) => {
+    jest.replaceProperty(process, "env", configuredEnv);
+    const request = new Request("https://maps.example.test/api/collab", {
+      method: "POST",
+      headers: { origin: "https://maps.example.test", "content-type": contentType },
+      body: "{}",
+    });
+
+    expect((await route(request, context)).status).toBe(415);
+    expect(handler).not.toHaveBeenCalled();
+  });
 });
