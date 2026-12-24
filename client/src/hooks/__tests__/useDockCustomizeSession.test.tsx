@@ -100,19 +100,13 @@ describe("useDockCustomizeSession", () => {
     );
   });
 
-  it("cancelCustomize は適用前スナップショットへ復元して閉じる", () => {
-    let liveVisible: DockLayoutPrefs["visibleSlotIds"] = ["undoRedo"];
-    const setDockLayout = jest.fn(
-      (layout: DockLayoutPrefs): SetDockLayoutResult => {
-        liveVisible = [...layout.visibleSlotIds];
-        return { ok: true };
-      },
-    );
-    const { result } = renderHook(() =>
-      useDockCustomizeSession({
-        visibleSlotIds: ["undoRedo"],
-        setDockLayout,
-      }),
+  it("cancelCustomize は保存せずに閉じる", () => {
+    const setDockLayout = jest.fn((): SetDockLayoutResult => ({ ok: true }));
+    const initialProps: DockLayoutPrefs = { visibleSlotIds: ["undoRedo"] };
+    const { result, rerender } = renderHook(
+      ({ visibleSlotIds }: DockLayoutPrefs) =>
+        useDockCustomizeSession({ visibleSlotIds, setDockLayout }),
+      { initialProps },
     );
 
     act(() => {
@@ -120,16 +114,21 @@ describe("useDockCustomizeSession", () => {
       result.current.setDraftVisibleSlotIds(["commandPalette"]);
     });
 
-    // prefs が open 後に変わっても、cancel は open 時スナップショットへ戻す
+    // 開いている間に、別のタブの変更が届いた状態
+    rerender({ visibleSlotIds: ["collab"] });
+    expect(result.current.draftVisibleSlotIds).toEqual(["commandPalette"]);
+
     act(() => {
-      setDockLayout({ visibleSlotIds: ["commandPalette"] });
       result.current.cancelCustomize();
     });
 
+    expect(setDockLayout).not.toHaveBeenCalled();
     expect(result.current.open).toBe(false);
-    expect(liveVisible).toEqual(["undoRedo"]);
-    expect(setDockLayout).toHaveBeenLastCalledWith({
-      visibleSlotIds: ["undoRedo"],
+
+    act(() => {
+      result.current.openCustomize();
     });
+
+    expect(result.current.draftVisibleSlotIds).toEqual(["collab"]);
   });
 });
