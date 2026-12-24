@@ -31,19 +31,21 @@
     - `protectedStorageSession.ts`: 保護モードの `MapStorageSession`（`createProtectedStorageSession`）。`readBody` は渡された初期内容を返し、`writeBody` は常に `inactive`。
     - `mapIdGenerator.ts`: マップ id の生成（`generateMapId`。`crypto.randomUUID()`、使えなければ時刻と乱数の 36 進数）。
     - `mapStorage.ts`: 旧キー `draw-my-map.map.v1`（`MAP_STORAGE_KEY`）の読み取り（`readStoredMapJson`）、削除（`removeStoredMapJson`）、移行のやり直しが失敗したときの書き戻し（`restoreStoredMapJson`）だけを持つ。移行専用で、`mapLibraryStorage.ts` だけが呼ぶ。
-    - `mapJsonDownload.ts`: JSON スナップショット文字列から `Blob` と一時 Object URL を生成し、`<マップ名>-YYYYMMDD-HHmmss.json`（`createMapJsonFileName(mapName, now)`）としてダウンロードさせる処理。
+    - `mapJsonDownload.ts`: JSON スナップショット文字列から `Blob` を作り、`<マップ名>-YYYYMMDD-HHmmss.json`（`createMapJsonFileName(mapName, now)`）として `downloadBlob` に渡す処理。
     - `mapJsonFileReader.ts`: **`await file.text()`（`Blob.prototype.text()` 非同期テキスト読み取り API）** を用いてローカル JSON ファイルの内容を読み取るアダプタ。
   - `services/illustration/`:
     - `illustrationClient.ts`: `POST /api/illustrations` への `fetch` 通信、HTTP ステータスコード別の `IllustrationRequestError`（エラー種別型 `IllustrationErrorKind`）分類、およびユーザー向けエラー文言変換（`describeIllustrationError`）。
     - `illustrationThumbnail.ts`: オフスクリーン `<canvas>` と `HTMLImageElement` を用いた中央正方形クロップ、128×128px リサイズ、JPEG（品質 `0.85`）圧縮。
     - `illustrationGeneration.ts`: API リクエスト（`requestIllustration`）とサムネイル生成（`createIllustrationThumbnail`）を連結する統合ファサード（`generateIllustrationThumbnail`）。
     - `prepareIllustrationUpload.ts`: ローカル画像の添付（`File.size` → 読取 → JPEG SOF／PNG IHDR 等のデコード前ヘッダ寸法検査 → サムネイル → illustration 受理判定）。上書き確認は UI 側。
+  - `services/download/`:
+    - `downloadBlob.ts`: `Blob` を指定した名前でダウンロードさせる共通の処理（`downloadBlob(blob, fileName)`）。一時 Object URL は、例外が起きても `finally` で解放する。書き出しと一括バックアップが使う。印刷と画像の読み込みは、URL を解放する時機が違うので使わない。
   - `services/imageExport/`:
-    - `createMapSvgExport.ts`, `mapSvgArtifact.ts`, `mapImageDownload.ts`, `mapImageFileName.ts`: テキスト計測とバウンディングボックス算出に基づく SVG ドキュメント生成、SVG XML の `Blob` 変換（`createMapSvgBlob`）、ファイル名生成（`createMapImageFileName(extension, mapName, now?)`。`<マップ名>-YYYYMMDD-HHmmss.png` / `.svg`）、およびブラウザダウンロード発火（`downloadMapImage`）。
+    - `createMapSvgExport.ts`, `mapSvgArtifact.ts`, `mapImageFileName.ts`: テキスト計測とバウンディングボックス算出に基づく SVG ドキュメント生成、SVG XML の `Blob` 変換（`createMapSvgBlob`）、ファイル名生成（`createMapImageFileName(extension, mapName, now?)`。`<マップ名>-YYYYMMDD-HHmmss.png` / `.svg`）。ダウンロードは `services/download/downloadBlob.ts` を使う。
     - `mapPngRasterizer.ts`, `loadMapSvgImage.ts`, `mapCanvasPngEncoder.ts`: `createMapPngEncoder` によるオフスクリーン Canvas 寸法の上限検証（`MAX_CANVAS_ATTRIBUTE_DIMENSION`）と 2倍スケール PNG エンコード、`withLoadedMapSvgImage` による SVG `Blob` Object URL の `HTMLImageElement` 読み込みと完了/失敗時の確実な `URL.revokeObjectURL` 解放。
     - `mapTextMeasurement.ts`: Canvas 2D コンテキストを用いたテキスト幅計測（`createMapTextMeasurer`。2D コンテキストが取得できない場合は `throw new Error("Canvas 2D context is unavailable")` を送出）。
   - `services/outlineExport/`:
-    - `outlineTextDownload.ts`: アウトラインテキスト（Markdown・インデント付きテキスト）の `Blob` / 一時 Object URL 生成とブラウザダウンロード処理（`downloadOutlineText`）。
+    - `outlineTextDownload.ts`: アウトラインテキスト（Markdown・インデント付きテキスト）の `Blob` を作り、`downloadBlob` に渡す処理（`downloadOutlineText`）。
   - `services/exchange/`:
-    - `exchangeTextDownload.ts`: OPML・CSV・TSV テキストの `Blob` と `downloadExchangeText`（既存のマップ名・日時ファイル名規則を共有）。
+    - `exchangeTextDownload.ts`: OPML・CSV・TSV テキストの `Blob` を作り、`downloadBlob` に渡す `downloadExchangeText`（既存のマップ名・日時ファイル名規則を共有）。
 - **依存可能レイヤー**: Domain, Config, Types

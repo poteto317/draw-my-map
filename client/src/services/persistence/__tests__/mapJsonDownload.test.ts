@@ -2,6 +2,7 @@ import {
   createMapJsonFileName,
   downloadMapJson,
 } from "@/services/persistence/mapJsonDownload";
+import { readBlobText } from "@/testing/readBlobText";
 
 const originalCreateObjectUrl = URL.createObjectURL;
 const originalRevokeObjectUrl = URL.revokeObjectURL;
@@ -61,6 +62,21 @@ describe("mapJsonDownload", () => {
     expect(anchor.href).toBe("blob:map-json");
     expect(anchor.download).toBe("旅行-20260920-123456.json");
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:map-json");
+  });
+
+  it("渡したJSONをそのままファイルの中身にする", async () => {
+    const createObjectURL = jest.fn((blob: Blob) => {
+      void blob;
+      return "blob:map-json";
+    });
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: jest.fn() });
+    jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const json = '{"label":"日本語😀"}\n';
+
+    downloadMapJson(json, "旅行", new Date(2026, 8, 20, 12, 34, 56));
+
+    expect(await readBlobText(createObjectURL.mock.calls[0][0])).toBe(json);
   });
 
   it("クリックが失敗してもobject URLを解放する", () => {

@@ -1,9 +1,9 @@
-import { downloadMapImage } from "@/services/imageExport/mapImageDownload";
+import { downloadBlob } from "@/services/download/downloadBlob";
 
 const originalCreateObjectUrl = URL.createObjectURL;
 const originalRevokeObjectUrl = URL.revokeObjectURL;
 
-describe("mapImageDownload", () => {
+describe("downloadBlob", () => {
   afterEach(() => {
     Object.defineProperty(URL, "createObjectURL", {
       configurable: true,
@@ -16,8 +16,8 @@ describe("mapImageDownload", () => {
     jest.restoreAllMocks();
   });
 
-  it("画像Blobを指定したファイル名でダウンロードしてURLを解放する", () => {
-    const createObjectURL = jest.fn(() => "blob:map-image");
+  it("Blobを指定したファイル名でダウンロードしてURLを解放する", () => {
+    const createObjectURL = jest.fn(() => "blob:download");
     const revokeObjectURL = jest.fn();
     Object.defineProperty(URL, "createObjectURL", {
       configurable: true,
@@ -31,21 +31,42 @@ describe("mapImageDownload", () => {
       .mockImplementation(() => undefined);
     const blob = new Blob(["<svg />"], { type: "image/svg+xml" });
 
-    downloadMapImage(blob, "draw-my-map-20260920-123456.svg");
+    downloadBlob(blob, "draw-my-map-20260920-123456.svg");
 
     expect(createObjectURL).toHaveBeenCalledWith(blob);
     expect(click).toHaveBeenCalledTimes(1);
     const anchor = click.mock.instances[0] as unknown as HTMLAnchorElement;
-    expect(anchor.href).toBe("blob:map-image");
+    expect(anchor.href).toBe("blob:download");
     expect(anchor.download).toBe("draw-my-map-20260920-123456.svg");
-    expect(revokeObjectURL).toHaveBeenCalledWith("blob:map-image");
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:download");
   });
 
-  it("クリックが失敗しても画像のobject URLを解放する", () => {
+  it("URLの作成、クリック、URLの解放の順に行う", () => {
+    const events: string[] = [];
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      value: jest.fn(() => {
+        events.push("create");
+        return "blob:download";
+      }),
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: jest.fn(() => { events.push("revoke"); }),
+    });
+    jest.spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => { events.push("click"); });
+
+    downloadBlob(new Blob(), "map.svg");
+
+    expect(events).toEqual(["create", "click", "revoke"]);
+  });
+
+  it("クリックが失敗してもobject URLを解放し、例外を呼び出し元へ伝える", () => {
     const revokeObjectURL = jest.fn();
     Object.defineProperty(URL, "createObjectURL", {
       configurable: true,
-      value: jest.fn(() => "blob:map-image"),
+      value: jest.fn(() => "blob:download"),
     });
     Object.defineProperty(URL, "revokeObjectURL", {
       configurable: true,
@@ -56,7 +77,7 @@ describe("mapImageDownload", () => {
         throw new Error("download failed");
       });
 
-    expect(() => downloadMapImage(new Blob(), "map.svg")).toThrow("download failed");
-    expect(revokeObjectURL).toHaveBeenCalledWith("blob:map-image");
+    expect(() => downloadBlob(new Blob(), "map.svg")).toThrow("download failed");
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:download");
   });
 });

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createMapSvgExport } from "@/services/imageExport/createMapSvgExport";
 import { createMapImageFileName } from "@/services/imageExport/mapImageFileName";
-import { downloadMapImage } from "@/services/imageExport/mapImageDownload";
+import { downloadBlob } from "@/services/download/downloadBlob";
 import { PngSizeLimitError } from "@/services/imageExport/mapPngDimensions";
 import { rasterizeMapSvgToPng } from "@/services/imageExport/mapPngRasterizer";
 import type {
@@ -31,7 +31,7 @@ export function useMapPngExport({
   publishNotice,
   createSvgExport = createSvgForPng,
   rasterizePng = rasterizeMapSvgToPng,
-  downloadPng = downloadMapImage,
+  downloadPng = downloadBlob,
 }: UseMapPngExportOptions): {
   exportPng: () => Promise<void>;
   isExportingPng: boolean;

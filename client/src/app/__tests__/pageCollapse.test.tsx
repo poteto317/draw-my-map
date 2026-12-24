@@ -27,7 +27,7 @@ const mockDownloadMapJson = jest.fn();
 jest.mock("@/services/persistence/mapJsonDownload", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapJsonDownloadOnly(() => mockDownloadMapJson));
 jest.mock("@/services/imageExport/mapTextMeasurement", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createMapTextMeasurementModuleMock());
 const mockDownloadImage = jest.fn();
-jest.mock("@/services/imageExport/mapImageDownload", () => ({ downloadMapImage: (...args: unknown[]) => mockDownloadImage(...args) }));
+jest.mock("@/services/download/downloadBlob", () => ({ downloadBlob: (...args: unknown[]) => mockDownloadImage(...args) }));
 const mockRasterizePng = jest.fn();
 jest.mock("@/services/imageExport/mapPngRasterizer", () => ({ rasterizeMapSvgToPng: (...args: unknown[]) => mockRasterizePng(...args) }));
 

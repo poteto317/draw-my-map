@@ -4,6 +4,7 @@ import {
   parseLibraryBackupJson,
   type LibraryBackupV1,
 } from "@/domain/mapLibrary/libraryBackupCodec";
+import { downloadBlob } from "@/services/download/downloadBlob";
 import type { MapDocumentResult } from "@/types/mapDocument";
 
 export async function readLibraryBackupFile(file: File): Promise<MapDocumentResult<LibraryBackupV1>> {
@@ -22,13 +23,5 @@ export async function readLibraryBackupFile(file: File): Promise<MapDocumentResu
 
 export function downloadLibraryBackup(json: string, now: Date): void {
   const blob = new Blob([json], { type: "application/json" });
-  const objectUrl = URL.createObjectURL(blob);
-  try {
-    const anchor = document.createElement("a");
-    anchor.href = objectUrl;
-    anchor.download = `draw-my-map-library-backup-${formatMapFileTimestamp(now)}.json`;
-    anchor.click();
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
+  downloadBlob(blob, `draw-my-map-library-backup-${formatMapFileTimestamp(now)}.json`);
 }

@@ -51,8 +51,8 @@ jest.mock("@/services/imageExport/mapTextMeasurement", () => ({
 }));
 
 const mockDownloadMapImage = jest.fn();
-jest.mock("@/services/imageExport/mapImageDownload", () => ({
-  downloadMapImage: (blob: Blob, fileName: string) => mockDownloadMapImage(blob, fileName),
+jest.mock("@/services/download/downloadBlob", () => ({
+  downloadBlob: (blob: Blob, fileName: string) => mockDownloadMapImage(blob, fileName),
 }));
 
 jest.mock("@/services/imageExport/mapPngRasterizer", () => ({

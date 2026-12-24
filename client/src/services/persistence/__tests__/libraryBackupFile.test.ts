@@ -1,5 +1,6 @@
 import { MAX_LIBRARY_BACKUP_BYTES } from "@/domain/mapLibrary/libraryBackupCodec";
 import { downloadLibraryBackup, readLibraryBackupFile } from "@/services/persistence/libraryBackupFile";
+import { readBlobText } from "@/testing/readBlobText";
 
 const backup = {
   format: "draw-my-map-library-backup",
@@ -64,6 +65,21 @@ it("ダウンロード名はマップ名を含めずローカル日時を使い�
   expect(anchor.href).toBe("blob:library-backup");
   expect(anchor.download).toBe("draw-my-map-library-backup-20261106-090507.json");
   expect(revokeObjectURL).toHaveBeenCalledWith("blob:library-backup");
+});
+
+it("渡した JSON をそのままファイルの中身にする", async () => {
+  const createObjectURL = jest.fn((blob: Blob) => {
+    void blob;
+    return "blob:library-backup";
+  });
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: jest.fn() });
+  jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+  const json = '{"name":"日本語😀"}\n';
+
+  downloadLibraryBackup(json, new Date(2026, 10, 6, 9, 5, 7));
+
+  expect(await readBlobText(createObjectURL.mock.calls[0][0])).toBe(json);
 });
 
 it("click が例外でも URL を解放し、例外を呼出側へ伝える", () => {

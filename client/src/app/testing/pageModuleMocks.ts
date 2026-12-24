@@ -56,9 +56,9 @@ export function illustrationGeneration(getMock?: GetMock) {
   };
 }
 
-export function mapImageDownload(getMock?: GetMock) {
+export function downloadBlob(getMock?: GetMock) {
   return {
-    downloadMapImage: getMock
+    downloadBlob: getMock
       ? (blob: Blob, fileName: string) => getMock()(blob, fileName)
       : jest.fn(),
   };

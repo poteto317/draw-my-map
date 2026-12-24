@@ -122,6 +122,7 @@ client/src/
 │   ├── imageExport/   # PNG/SVG 画像エクスポート
 │   ├── outlineExport/ # Markdown/テキスト等のアウトライン書き出し
 │   ├── exchange/      # OPML・CSV/TSV のテキストダウンロード
+│   ├── download/      # Blob のファイルダウンロード（書き出しとバックアップで共用）
 │   ├── persistence/   # ストレージ・ファイル永続化・バックアップ復元・共有ローカルメタ
 │   ├── share/         # 共有 API クライアント
 │   ├── pixi/          # シーン描画・ジェスチャー・Tween・テストハーネス
