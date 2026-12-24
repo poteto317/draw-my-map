@@ -122,6 +122,7 @@ function createRoom(options: Partial<CollabEnv> = {}, data = new Map<string, unk
         return result;
       }),
     get: async (key: string) => data.get(key),
+    list: async ({ prefix }: { prefix: string }) => new Map([...data].filter(([key]) => key.startsWith(prefix))),
     setAlarm: jest.fn<(deadline: number) => Promise<void>>().mockResolvedValue(),
     deleteAlarm: jest.fn<() => Promise<void>>().mockResolvedValue(),
     put: jest.fn<(key: string, update: Uint8Array) => Promise<void>>()
@@ -2253,5 +2254,170 @@ describe("チケットの一回利用", () => {
     await open();
     expect(keys()).toHaveLength(1);
     expect(data.has(old)).toBe(false);
+  });
+});
+
+describe("文書の差分保存", () => {
+  type Room = ReturnType<typeof createRoom>;
+
+  /** 文書の保存だけを数える・止める・失敗させる（ほかのキーの保存は通す） */
+  function controlDocumentWrites({ storage }: Room) {
+    const save = storage.put.getMockImplementation()!;
+    const control = { keys: [] as string[][], gate: async () => {} };
+    storage.put.mockImplementation(async (key: unknown, value) => {
+      const keys = typeof key === "string" ? [key] : Object.keys(key as object);
+      if (keys.some((name) => /^(document|doc:|upd:)/.test(name))) {
+        control.keys.push(keys);
+        await control.gate();
+      }
+      return save(key as string, value);
+    });
+    return control;
+  }
+
+  function hold() {
+    let release!: () => void;
+    const promise = new Promise<void>((resolve) => { release = resolve; });
+    return { gate: () => promise, release };
+  }
+
+  const fail = async () => { throw new Error("storage down"); };
+  const settle = () => jest.advanceTimersByTimeAsync(0);
+
+  function edit(socket: TestSocket, key: string, value: unknown) {
+    const doc = new Y.Doc();
+    doc.getMap("map").set(key, value);
+    socket.message(encodeSyncUpdate(Y.encodeStateAsUpdate(doc)));
+    doc.destroy();
+  }
+
+  function readMap(update: Uint8Array) {
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, update);
+    const value = doc.getMap("map").toJSON();
+    doc.destroy();
+    return value;
+  }
+
+  it("参加者の update 1 通では文書の断片を書き直さず、差分だけを同じターンで書く", async () => {
+    const room = createRoom();
+    await room.admin("seed", "POST", makeUpdate("s".repeat(180_000)));
+    const socket = await openAs(room.open, "editor");
+    const writes = controlDocumentWrites(room);
+    edit(socket, "x", 1);
+    edit(socket, "y", 2);
+    expect(writes.keys).toEqual([["upd:1:000000"], ["upd:1:000001"]]);
+  });
+
+  it("再生成後も差分を含めて export し、そのバイト列で終了できる", async () => {
+    const data = new Map<string, unknown>();
+    const live = createRoom({}, data);
+    await live.admin("seed", "POST", makeUpdate("Seed"));
+    const socket = await openAs(live.open, "editor");
+    for (let i = 0; i < 20; i++) edit(socket, `k${i}`, i);
+    const before = await exportBytes(live.admin);
+    expect([...data.keys()].filter((key) => key.startsWith("upd:"))).toHaveLength(20);
+
+    const restart = createRoom({}, data);
+    const saved = await exportBytes(restart.admin);
+    expect(readMap(saved)).toEqual(readMap(before));
+    expect(readMap(saved)).toMatchObject({ name: "Seed", k0: 0, k19: 19 });
+    expect((await restart.admin("destroy-if-unchanged", "POST", saved)).status).toBe(204);
+  });
+
+  it("先の書き込みが失敗したままの export は成功を返さず、回復後は全編集を保存して返す", async () => {
+    const data = new Map<string, unknown>();
+    const room = createRoom({}, data);
+    await room.admin("seed", "POST", makeUpdate("Seed"));
+    const socket = await openAs(room.open, "editor");
+    const writes = controlDocumentWrites(room);
+    writes.gate = fail;
+    edit(socket, "x", 1);
+    await expect(room.admin("export")).rejects.toThrow("storage down");
+    expect(console.log).toHaveBeenCalledWith("room-write-failed");
+
+    writes.gate = async () => {};
+    expect((await room.admin("export")).status).toBe(200);
+    expect(readMap(await exportBytes(createRoom({}, data).admin))).toEqual({ name: "Seed", x: 1 });
+  });
+
+  it("export は保存の保留中に別の update が届いたら 503 を返す", async () => {
+    const room = createRoom();
+    await room.admin("seed", "POST", makeUpdate("Seed"));
+    const socket = await openAs(room.open, "editor");
+    const writes = controlDocumentWrites(room);
+    const { gate, release } = hold();
+    writes.gate = gate;
+    edit(socket, "x", 1);
+    const exported = room.admin("export");
+    await settle();
+    edit(socket, "y", 2);
+    release();
+    expect((await exported).status).toBe(503);
+    expect((await room.admin("export")).status).toBe(200);
+  });
+
+  it("seed は保存の保留中は応答せず、確定後に 204 を返す", async () => {
+    const room = createRoom();
+    const writes = controlDocumentWrites(room);
+    const { gate, release } = hold();
+    writes.gate = gate;
+    let status = 0;
+    const seeded = room.admin("seed", "POST", makeUpdate("Seed")).then((response) => { status = response.status; });
+    await settle();
+    expect(writes.keys).toEqual([["document", "doc:0"]]);
+    expect(status).toBe(0);
+    release();
+    await seeded;
+    expect(status).toBe(204);
+  });
+
+  it("seed は保存が失敗し続ければ例外にする", async () => {
+    const room = createRoom();
+    controlDocumentWrites(room).gate = fail;
+    await expect(room.admin("seed", "POST", makeUpdate("Seed"))).rejects.toThrow("storage down");
+  });
+
+  it("URL への退避は保存が失敗し続ける間は送らず、60 秒後の alarm を張る", async () => {
+    const post = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    const room = createRoom({ ARTIFACT_EVACUATE_URL: EVACUATE_URL });
+    await room.admin("seed", "POST", makeUpdate("Seed"));
+    const socket = await openAs(room.open, "editor");
+    const writes = controlDocumentWrites(room);
+    writes.gate = fail;
+    edit(socket, "x", 1);
+    socket.dispatchEvent(new Event("close"));
+    jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
+    await room.room.alarm();
+    expect(post).not.toHaveBeenCalled();
+    expect(room.storage.setAlarm).toHaveBeenLastCalledWith(Date.now() + 60_000);
+
+    writes.gate = async () => {};
+    jest.setSystemTime(Date.now() + 60_000);
+    await room.room.alarm();
+    expect(readMap(post.mock.calls[0][1]!.body as Uint8Array)).toEqual({ name: "Seed", x: 1 });
+  });
+
+  it("64 KiB を超える退避では、文書全体を保存してから印を書く", async () => {
+    const data = new Map<string, unknown>();
+    const room = createRoom({}, data);
+    await room.admin("seed", "POST", makeUpdate("s".repeat(100_000)));
+    const socket = await openAs(room.open, "editor");
+    edit(socket, "x", 1);
+    socket.dispatchEvent(new Event("close"));
+    const writes = controlDocumentWrites(room);
+    writes.gate = fail;
+    jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
+    await room.room.alarm();
+    expect(data.has("evacuatedUpdate")).toBe(false);
+
+    writes.gate = async () => {};
+    writes.keys.length = 0;
+    jest.setSystemTime(Date.now() + 60_000);
+    await room.room.alarm();
+    expect(writes.keys).toEqual([["document", "doc:0", "doc:65536"]]);
+    expect(data.get("evacuatedUpdate")).toEqual({ source: "document" });
+    data.delete("ended");
+    expect(readMap(await exportBytes(createRoom({}, data).admin))).toMatchObject({ x: 1 });
   });
 });
