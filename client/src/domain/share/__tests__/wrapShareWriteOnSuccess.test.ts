@@ -1,4 +1,4 @@
-import { wrapShareWriteOnSuccess } from "@/components/share/wrapShareWriteOnSuccess";
+import { wrapShareWriteOnSuccess } from "@/domain/share/wrapShareWriteOnSuccess";
 import type { ShareResult } from "@/domain/share/shareResult";
 
 describe("wrapShareWriteOnSuccess", () => {

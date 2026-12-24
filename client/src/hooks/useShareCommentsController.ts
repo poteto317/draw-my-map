@@ -8,6 +8,7 @@ import type {
   ShareCommentsListState,
   ShareCommentsScope,
   ShareCommentThreadView,
+  ShareCommentWrites,
 } from "@/domain/share/shareComment";
 import { removeCommentFromList, replaceThreadInList } from "@/domain/share/shareCommentListMutations";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";
@@ -35,16 +36,11 @@ export type UseShareCommentsControllerOptions = {
 };
 
 /** コメント一覧の状態と操作（閲覧シェル・所有者の hook が共用） */
-export type ShareCommentsController = {
+export type ShareCommentsController = ShareCommentWrites & {
   listState: ShareCommentsListState;
   /** ready のときだけ非 null */
   value: ShareCommentListValue | null;
   reload: () => Promise<void>;
-  createThread: (nodeId: number, body: string) => Promise<ShareResult<ShareCommentThreadView>>;
-  reply: (threadId: string, body: string) => Promise<ShareResult<ShareCommentThreadView>>;
-  resolve: (threadId: string) => Promise<ShareResult<ShareCommentThreadView>>;
-  reopen: (threadId: string) => Promise<ShareResult<ShareCommentThreadView>>;
-  deleteComment: (threadId: string, commentId: string) => Promise<ShareResult<ShareCommentDeleteValue>>;
   notice: OperationNotice | null;
   noticeSequence: number;
   busy: boolean;
