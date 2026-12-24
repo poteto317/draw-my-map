@@ -1,4 +1,5 @@
 import { AI_ASSIST_PROVIDER_LABELS, readAiAssistAllowedHosts, readAiAssistConfig } from "@/server/aiAssist/aiAssistConfig";
+import { readBodyWithinLimit } from "@/server/common/requestBody";
 import { checkRequestOrigin } from "@/server/requestOrigin";
 import type { AiAssistTask } from "@/server/aiAssist/aiAssistTasks";
 import {
@@ -49,38 +50,6 @@ function parseJson(text: string): unknown {
   }
 }
 
-type ReadBodyResult = { kind: "ok"; text: string } | { kind: "too-large" } | { kind: "error" };
-
-// 本文を少しずつ読み、合計が上限を超えた時点で読むのをやめる。Content-Length の無い分割転送でも、
-// 上限を大きく超える本文を全部メモリへ読み込まない
-async function readBodyWithinLimit(request: Request): Promise<ReadBodyResult> {
-  if (request.body === null) return { kind: "ok", text: "" };
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > AI_ASSIST_MAX_BODY_BYTES) {
-        await reader.cancel().catch(() => undefined);
-        return { kind: "too-large" };
-      }
-      chunks.push(value);
-    }
-  } catch {
-    return { kind: "error" };
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return { kind: "ok", text: new TextDecoder().decode(bytes) };
-}
-
 // 送信元の確認 → 本文のサイズ → 形の検証 → 設定 → 生成 → 出力の検証（設計 §4.6）
 export async function handleAiAssistRequest<Body>(
   request: Request,
@@ -89,17 +58,12 @@ export async function handleAiAssistRequest<Body>(
 ): Promise<Response> {
   // 拒んだときは本文を読まず、generator も作らない
   if (!checkRequestOrigin(request, "POST", readAiAssistAllowedHosts(env))) return errorResponse("forbidden", 403);
-  // 申告された長さが上限を超えれば本文を読まない。申告は偽れる（無いこともある）ので、読みながらバイト数でも判定する
-  if (Number(request.headers.get("content-length") ?? 0) > AI_ASSIST_MAX_BODY_BYTES) {
-    return errorResponse("too-large", 413);
-  }
 
-  const read = await readBodyWithinLimit(request);
+  const read = await readBodyWithinLimit(request, AI_ASSIST_MAX_BODY_BYTES);
   if (read.kind === "too-large") return errorResponse("too-large", 413);
   if (read.kind === "error") return errorResponse("invalid-request", 400);
-  const text = read.text;
 
-  const body = task.parseBody(parseJson(text));
+  const body = task.parseBody(parseJson(read.text));
   if (body === null) return errorResponse("invalid-request", 400);
 
   const config = readAiAssistConfig(env);

@@ -1,7 +1,8 @@
 import { checkRequestOrigin } from "@/server/requestOrigin";
 import { clientIpFromRequest, readTrustedClientIpConfig } from "@/server/clientIp/trustedClientIp";
 import type { FixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
-import { parseSttMultipartAudio, readSttBodyWithinLimit } from "@/server/stt/sttRequestBody";
+import { readBytesWithinLimit } from "@/server/common/requestBody";
+import { parseSttMultipartAudio } from "@/server/stt/sttRequestBody";
 import { readSttAllowedHosts, readSttConfig, STT_MAX_AUDIO_BYTES } from "@/server/stt/sttConfig";
 import { SttError } from "@/server/stt/sttErrors";
 import type { WhisperTranscriber } from "@/server/stt/openaiWhisperTranscriber";
@@ -30,6 +31,7 @@ export async function handleSttTranscribeRequest(request: Request, deps: SttRout
     return errorResponse("forbidden", 403);
   }
 
+  // 大きすぎると申告された本文では、レート制限を消費しない
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (contentLength > STT_MAX_AUDIO_BYTES) return errorResponse("too-large", 413);
 
@@ -41,7 +43,7 @@ export async function handleSttTranscribeRequest(request: Request, deps: SttRout
   const config = readSttConfig(deps.env);
   if (config === null) return errorResponse("not-configured", 503);
 
-  const read = await readSttBodyWithinLimit(request, STT_MAX_AUDIO_BYTES);
+  const read = await readBytesWithinLimit(request, STT_MAX_AUDIO_BYTES);
   if (read.kind === "too-large") return errorResponse("too-large", 413);
   if (read.kind === "error") return errorResponse("invalid-request", 400);
 

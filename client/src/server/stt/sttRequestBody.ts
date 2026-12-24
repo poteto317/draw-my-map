@@ -1,33 +1,3 @@
-type ReadBodyResult = { kind: "ok"; bytes: Uint8Array } | { kind: "too-large" } | { kind: "error" };
-
-export async function readSttBodyWithinLimit(request: Request, maxBytes: number): Promise<ReadBodyResult> {
-  if (request.body === null) return { kind: "ok", bytes: new Uint8Array(0) };
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => undefined);
-        return { kind: "too-large" };
-      }
-      chunks.push(value);
-    }
-  } catch {
-    return { kind: "error" };
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return { kind: "ok", bytes };
-}
-
 export type ParsedSttMultipartAudio =
   | { kind: "ok"; audio: Blob; fileName: string; mimeType: string }
   | { kind: "missing-audio" }
