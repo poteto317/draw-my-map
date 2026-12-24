@@ -1,8 +1,10 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef, type RefObject } from "react";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
+import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
+import { useDialogReturnFocus } from "@/components/layout/useDialogReturnFocus";
 import type { MapReviewCard } from "@/types/mapLearn";
 
 type LearnReviewCardsPanelProps = {
@@ -17,10 +19,18 @@ type LearnReviewCardsPanelProps = {
   onGenerate?: () => void;
   canGenerate: boolean;
   generateDisabledReason: string | null;
+  onMouseClick: () => void;
+  returnFocusFallbackRef: RefObject<HTMLElement | null>;
 };
 
-export function LearnReviewCardsPanel({
-  open,
+type LearnReviewCardsPanelModalProps = Omit<
+  LearnReviewCardsPanelProps,
+  "open" | "returnFocusFallbackRef"
+> & {
+  captureReturnFocus: () => void;
+};
+
+function LearnReviewCardsPanelModal({
   cards,
   cardIndex,
   showingAnswer,
@@ -31,20 +41,22 @@ export function LearnReviewCardsPanel({
   onGenerate,
   canGenerate,
   generateDisabledReason,
-}: LearnReviewCardsPanelProps) {
+  onMouseClick,
+  captureReturnFocus,
+}: LearnReviewCardsPanelModalProps) {
   const headingId = useId();
   const overlayRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const flipRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useDialogFocusTrap({ dialogRef, overlayRef, onEscape: onClose });
 
   useLayoutEffect(() => {
-    if (!open) return;
-    closeRef.current?.focus();
-  }, [open]);
-
-  if (!open) return null;
+    captureReturnFocus();
+    // カードが無ければ「表裏をめくる」は描かれない
+    (flipRef.current ?? closeRef.current)?.focus();
+  }, [captureReturnFocus]);
 
   const current = cards[cardIndex];
   const hasCards = cards.length > 0;
@@ -55,7 +67,8 @@ export function LearnReviewCardsPanel({
     <div
       ref={overlayRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClickCapture={(event) => handleDialogClickCapture(event, () => {})}
+      onClickCapture={(event) => handleDialogClickCapture(event, onMouseClick)}
+      onKeyDown={preventRepeatedActivationClick}
     >
       <div
         ref={dialogRef}
@@ -103,6 +116,7 @@ export function LearnReviewCardsPanel({
                 前へ
               </button>
               <button
+                ref={flipRef}
                 type="button"
                 className="rounded-md px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
                 onClick={onFlip}
@@ -131,6 +145,21 @@ export function LearnReviewCardsPanel({
       </div>
     </div>
   );
+}
+
+export function LearnReviewCardsPanel({
+  open,
+  returnFocusFallbackRef,
+  ...modalProps
+}: LearnReviewCardsPanelProps) {
+  const { captureReturnFocus } = useDialogReturnFocus({
+    open,
+    fallbackRef: returnFocusFallbackRef,
+  });
+
+  if (!open) return null;
+
+  return <LearnReviewCardsPanelModal {...modalProps} captureReturnFocus={captureReturnFocus} />;
 }
 
 function PanelHeader({
