@@ -19,7 +19,7 @@ import type {
   ParseExchangeResult,
 } from "@/domain/exchange/parseExchangeContent";
 import { OUTLINE_TOO_LONG_MESSAGE } from "@/domain/outline/outlineMessages";
-import { resolveForestImportInsertionTarget } from "@/domain/nodes/resolveForestImportInsertionTarget";
+import { submitForestImport } from "@/hooks/submitForestImport";
 import type { InsertForestResult } from "@/hooks/useNodes";
 import { useRevisionScopedNotice } from "@/hooks/useRevisionScopedNotice";
 import type { OperationNotice } from "@/types/operationNotice";
@@ -459,37 +459,24 @@ export function useExchangeImport(options: UseExchangeImportOptions): UseExchang
     const current = stateRef.current;
     if (current.screen !== "preview" || current.parsed === null) return;
 
-    const resolved = resolveForestImportInsertionTarget({
+    const result = submitForestImport({
+      items: current.parsed.items,
       placement: current.target,
       parentCandidateId: current.parentCandidateId,
       parentCandidateStale: documentRevisionRef.current !== current.openedRevision,
+      insertForest: insertForestRef.current,
+      expandNodes: expandNodesRef.current,
     });
-    if (!resolved.ok) {
-      const message = formatExchangeInsertFailure(resolved.reason);
+    if (!result.ok) {
+      const message = formatExchangeInsertFailure(result.reason);
       replaceState((prev) => showInsertFailure(prev, message));
       return;
     }
-
-    const result = insertForestRef.current(current.parsed.items, resolved.target);
-    switch (result.ok) {
-      case true:
-        if (resolved.target.kind === "child") expandNodesRef.current([resolved.target.parentId]);
-        publishNoticeRef.current({
-          kind: "status",
-          message: formatExchangeImportSuccess(result.count),
-        });
-        replaceState(closeAfterSuccess);
-        return;
-      case false: {
-        const message = formatExchangeInsertFailure(result.reason);
-        replaceState((prev) => showInsertFailure(prev, message));
-        return;
-      }
-      default: {
-        const unreachable: never = result;
-        throw new Error(`Unknown insert forest result: ${JSON.stringify(unreachable)}`);
-      }
-    }
+    publishNoticeRef.current({
+      kind: "status",
+      message: formatExchangeImportSuccess(result.count),
+    });
+    replaceState(closeAfterSuccess);
   }, [replaceState]);
 
   const preview = useMemo(

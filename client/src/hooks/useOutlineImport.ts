@@ -5,10 +5,7 @@ import type {
   ForestInsertionTarget,
   ForestItem,
 } from "@/domain/nodes/nodeForestInsertion";
-import {
-  resolveForestImportInsertionTarget,
-  type OutlineImportTarget,
-} from "@/domain/nodes/resolveForestImportInsertionTarget";
+import type { OutlineImportTarget } from "@/domain/nodes/resolveForestImportInsertionTarget";
 import { isOutlineTextTooLong } from "@/domain/outline/outlineLimits";
 import {
   formatOutlineImportSuccess,
@@ -25,6 +22,7 @@ import {
   buildOutlinePreview,
   type OutlinePreview,
 } from "@/domain/outline/outlinePreview";
+import { submitForestImport } from "@/hooks/submitForestImport";
 import type { InsertForestResult } from "@/hooks/useNodes";
 import { useRevisionScopedNotice } from "@/hooks/useRevisionScopedNotice";
 import type { OperationNotice } from "@/types/operationNotice";
@@ -245,37 +243,24 @@ export function useOutlineImport(options: UseOutlineImportOptions): UseOutlineIm
     const current = stateRef.current;
     if (current.screen !== "preview" || current.outline === null) return;
 
-    const resolved = resolveForestImportInsertionTarget({
+    const result = submitForestImport({
+      items: current.outline.items,
       placement: current.target,
       parentCandidateId: current.parentCandidateId,
       parentCandidateStale: documentRevisionRef.current !== current.openedRevision,
+      insertForest: insertForestRef.current,
+      expandNodes: expandNodesRef.current,
     });
-    if (!resolved.ok) {
-      const message = formatOutlineInsertFailure(resolved.reason);
+    if (!result.ok) {
+      const message = formatOutlineInsertFailure(result.reason);
       setState((prev) => showInsertFailure(prev, message));
       return;
     }
-
-    const result = insertForestRef.current(current.outline.items, resolved.target);
-    switch (result.ok) {
-      case true:
-        if (resolved.target.kind === "child") expandNodesRef.current([resolved.target.parentId]);
-        publishNoticeRef.current({
-          kind: "status",
-          message: formatOutlineImportSuccess(result.count),
-        });
-        setState(closeAfterSuccess);
-        return;
-      case false: {
-        const message = formatOutlineInsertFailure(result.reason);
-        setState((prev) => showInsertFailure(prev, message));
-        return;
-      }
-      default: {
-        const unreachable: never = result;
-        throw new Error(`Unknown insert forest result: ${JSON.stringify(unreachable)}`);
-      }
-    }
+    publishNoticeRef.current({
+      kind: "status",
+      message: formatOutlineImportSuccess(result.count),
+    });
+    setState(closeAfterSuccess);
   }, []);
 
   // outline が変わったときだけ作り直す。outline と別に持たないので、片方だけが残ることは無い
