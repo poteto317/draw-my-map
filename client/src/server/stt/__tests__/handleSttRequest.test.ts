@@ -245,3 +245,52 @@ describe("handleSttTranscribeRequest のレート制限のキー（#104）", () 
     expect(limiter.keys).toEqual(["stt:ip:203.0.113.5"]);
   });
 });
+
+describe("handleSttTranscribeRequest の本文の上限と確認の順序", () => {
+  // Content-Length の無い、上限を超える本文。何個読まれたかを記録する
+  function oversizedPost() {
+    const record = { pulled: 0 };
+    const chunk = new Uint8Array(1024 * 1024);
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (record.pulled * chunk.byteLength > STT_MAX_AUDIO_BYTES) {
+          controller.close();
+          return;
+        }
+        record.pulled += 1;
+        controller.enqueue(chunk);
+      },
+    }, { highWaterMark: 0 });
+    const request = new Request("http://localhost:3000/api/stt/transcribe", {
+      method: "POST",
+      headers: { host: "localhost:3000", "content-type": "multipart/form-data; boundary=x" },
+      body: stream,
+      duplex: "half",
+    } as RequestInit & { duplex: "half" });
+    expect(request.headers.get("content-length")).toBeNull();
+    return { request, record };
+  }
+
+  it("大きすぎる Content-Length は、レート制限を消費せずに 413", async () => {
+    const take = jest.fn().mockReturnValue(true);
+    const request = multipart(new Blob([new Uint8Array([1])], { type: "audio/webm" }), {
+      "content-length": String(STT_MAX_AUDIO_BYTES + 1),
+    });
+    const response = await handleSttTranscribeRequest(request, { ...deps(), rateLimiter: { take, size: () => 0 } });
+    await expectError(response, 413, "too-large");
+    expect(take).not.toHaveBeenCalled();
+  });
+
+  it("レート制限を超えていれば、上限を超える本文でも読まずに 429", async () => {
+    const { request, record } = oversizedPost();
+    const rateLimiter = { take: () => false, size: () => 0 };
+    await expectError(await handleSttTranscribeRequest(request, { ...deps(), rateLimiter }), 429, "rate-limited");
+    expect(record.pulled).toBe(0);
+  });
+
+  it("設定が無ければ、上限を超える本文でも読まずに 503", async () => {
+    const { request, record } = oversizedPost();
+    await expectError(await handleSttTranscribeRequest(request, { ...deps(), env: {} }), 503, "not-configured");
+    expect(record.pulled).toBe(0);
+  });
+});
