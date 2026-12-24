@@ -14,6 +14,7 @@ import {
 import type { ShareListItem } from "@/domain/share/shareLocalMetaProjection";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { requireOwner, type ShareSession } from "@/domain/share/shareSession";
+import { guardStorage } from "@/server/share/guardStorage";
 import { loadShareDocumentFromRevision } from "@/server/share/loadShareDocumentFromRevision";
 import { resolveShareViewByToken } from "@/server/share/resolveShareViewByToken";
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
@@ -78,11 +79,13 @@ export async function requireOwnedMap(
 ): Promise<ShareResult<SharedMapRecord>> {
   const owner = requireOwner(session);
   if (!owner.ok) return owner;
-  const map = await store.getMap(mapId);
-  if (!map || map.ownerUserId !== owner.value.userId) {
-    return { ok: false, reason: "not-found" };
-  }
-  return { ok: true, value: map };
+  return guardStorage(async () => {
+    const map = await store.getMap(mapId);
+    if (!map || map.ownerUserId !== owner.value.userId) {
+      return { ok: false, reason: "not-found" };
+    }
+    return { ok: true, value: map };
+  });
 }
 
 async function requireOwnedLink(
@@ -92,13 +95,15 @@ async function requireOwnedLink(
 ): Promise<ShareResult<{ link: ShareLinkRecord; map: SharedMapRecord }>> {
   const owner = requireOwner(session);
   if (!owner.ok) return owner;
-  const link = await store.getLink(linkId);
-  if (!link) return { ok: false, reason: "not-found" };
-  const map = await store.getMap(link.sharedMapId);
-  if (!map || map.ownerUserId !== owner.value.userId) {
-    return { ok: false, reason: "not-found" };
-  }
-  return { ok: true, value: { link, map } };
+  return guardStorage(async () => {
+    const link = await store.getLink(linkId);
+    if (!link) return { ok: false, reason: "not-found" };
+    const map = await store.getMap(link.sharedMapId);
+    if (!map || map.ownerUserId !== owner.value.userId) {
+      return { ok: false, reason: "not-found" };
+    }
+    return { ok: true, value: { link, map } };
+  });
 }
 
 /** Phase 38 の DDL 未実行（コメント／通知の表が無い）だけは許容し、それ以外の失敗は投げ直す */
