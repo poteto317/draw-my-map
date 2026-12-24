@@ -42,6 +42,7 @@
     - `useOutlineExport.ts`: アウトラインの Markdown / 箇条書き（インデント付きテキスト）エクスポート処理、ダウンロード発火、操作通知バーへの結果通知。
     - `useOutlineLabelDraft.ts`: アウトラインエディタの各行における未確定テキストのドラフト状態管理と確定・破棄制御。
     - `useOutlineImport.ts`: 箇条書きからの追加のダイアログの状態（`closed | input | preview`、テキスト、入力のエラーと `sequence`、解析の結果、開いた時点の親の候補と `documentRevision`、追加する位置、ダイアログ内の通知、フォーカスの要求）と操作（`open`・`close`・`setText`・`requestPreview`・`back`・`setTarget`・`submit`・`consumeFocusRequest`）。解析（`parseOutlineText`）は「プレビュー」のイベントで1回だけ行い、入力中は文字数の上限だけを判定する。`submit` は子として追加する場合に開いた時点から `documentRevision` が変わっていれば `insertForest` を呼ばずに失敗にし、成功したときだけ（子として追加したなら）`expandNodes([parentId])` を呼び、成功の通知を `useRevisionScopedNotice` で出し、テキストを空にして閉じる。プレビューの木は解析の結果から `useMemo` で作る派生値で、状態には持たない（解析の結果と同時に作られ、同時に無くなる）。引数（`selectedNodeId`・`documentRevision`・`insertForest`・`expandNodes`）は必須で、`useLayoutEffect` で同期する ref から読み、操作の関数の参照を変えない。
+    - `submitForestImport.ts`: 箇条書きとファイルの取り込みの確定で共通の手順（追加先の解決 → `insertForest` → 子として追加したときだけ親の展開）を行い、件数または失敗の理由を返す関数。文言・通知・画面の状態の更新は `useOutlineImport` と `useExchangeImport` に残す。
     - `useBranchMoveDialog.ts`: 枝の移動のダイアログの状態（開閉、開いた時点の移動元と `documentRevision`、選択、親の候補、確定の可否、エラーと `sequence`、フォーカスの要求）と確定。同一マップの成功では移動先の祖先の展開と通知、移動元が隠れているときの全表示を行う。
     - `branchMoveDialogState.ts`: `useBranchMoveDialog` の状態の型、遷移、確定の可否の判定、親の選択値の解釈を行う純粋関数。React に依存しない。
     - `useBranchExtractDialog.ts`: 枝の別マップへの切り出しのダイアログの状態（開閉、開いた時点の移動元と `documentRevision`、確定の可否、エラーと `sequence`、フォーカスの要求）と確定。`submit` は `onExtractBranchToNewMap` を呼び、成功でダイアログを閉じて新マップへ切り替わる（Undo 不可）。失敗はダイアログ内エラー。`documentRevision` の変化は stale として確定を止める。
