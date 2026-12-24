@@ -64,6 +64,7 @@ import { ShareControl } from "@/components/layout/ShareControl";
 import { TourEditorControl } from "@/components/layout/TourEditorControl";
 import { PresentationStartControl } from "@/components/layout/PresentationStartControl";
 import { LearnModeControl } from "@/components/layout/LearnModeControl";
+import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { VoiceInputControl } from "@/components/layout/VoiceInputControl";
 import type { Node } from "@/types/node";
 import type { NodeImportance } from "@/types/nodeImportance";
@@ -449,6 +450,7 @@ function buildLearningSlots({
               type="button"
               className="shrink-0 rounded-md bg-zinc-100 px-3 py-1 text-sm text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200"
               onClick={() => learning.handleOpenLearnReviewCards()}
+              onKeyDown={preventRepeatedActivationClick}
             >
               復習カード
             </button>
@@ -457,6 +459,7 @@ function buildLearningSlots({
               className="shrink-0 rounded-md bg-zinc-100 px-3 py-1 text-sm text-zinc-700 disabled:opacity-60 dark:bg-zinc-700 dark:text-zinc-200"
               disabled={learning.learnResetBlockedReason !== null}
               onClick={() => learning.learnMode.openResetDialog()}
+              onKeyDown={preventRepeatedActivationClick}
             >
               進捗をリセット
             </button>

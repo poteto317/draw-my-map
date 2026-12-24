@@ -2407,6 +2407,10 @@ export function MapEditor({
         open={learnMode.resetDialogOpen}
         onConfirm={handleConfirmLearnReset}
         onCancel={learnMode.closeResetDialog}
+        onMouseClick={() => {
+          dialogMouseClickedAtRef.current = Date.now();
+        }}
+        returnFocusFallbackRef={learning.learnModeButtonRef}
       />
       <LearnReviewCardsPanel
         open={learnMode.reviewCardsPanelOpen}
@@ -2420,6 +2424,10 @@ export function MapEditor({
         onGenerate={() => handleGenerateLearnReviewCards()}
         canGenerate={learnGenerateBlockedReason === null}
         generateDisabledReason={learnGenerateBlockedReason}
+        onMouseClick={() => {
+          dialogMouseClickedAtRef.current = Date.now();
+        }}
+        returnFocusFallbackRef={learning.learnModeButtonRef}
       />
       {tourEditor.screen === "open" && (
         <TourEditorDialog

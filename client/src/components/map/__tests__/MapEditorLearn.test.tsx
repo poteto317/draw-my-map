@@ -35,6 +35,17 @@ const baseNodesJson = JSON.stringify({
   ],
 });
 
+// 親子1組につき1枚なので、復習カードは2枚できる
+const twoChildrenNodesJson = JSON.stringify({
+  version: 3,
+  layoutMode: "manual",
+  nodes: [
+    { id: 1, parentId: null, label: "ルート", importance: "high", x: 100, y: 100, width: 100, height: 60 },
+    { id: 2, parentId: 1, label: "子1", importance: "low", x: 220, y: 100, width: 100, height: 60 },
+    { id: 3, parentId: 1, label: "子2", importance: "low", x: 220, y: 200, width: 100, height: 60 },
+  ],
+});
+
 function jsonWithTour(offsets: number[]) {
   const base = JSON.parse(baseNodesJson) as Record<string, unknown>;
   return JSON.stringify({
@@ -197,5 +208,97 @@ describe("MapEditor learn mode", () => {
     await user.click(prompt);
     fireEvent.keyDown(window, { key: "Enter" });
     expect(screen.getByRole("button", { name: `階層2・${LEARN_LABEL_PLACEHOLDER}` })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["復習カード", "復習カード", "閉じる"],
+    ["進捗をリセット", "学習の進捗をリセット", "キャンセル"],
+    ["進捗をリセット", "学習の進捗をリセット", "リセット"],
+  ])("「%s」で開いたダイアログを「%s」の「%s」で閉じると、開いたボタンへフォーカスが戻る", async (openerName, dialogName, closeName) => {
+    const user = userEvent.setup();
+    await renderEditor();
+    await user.click(learnButton());
+    const opener = screen.getByRole("button", { name: openerName });
+    await user.click(opener);
+    const dialog = screen.getByRole("dialog", { name: dialogName });
+    await user.click(within(dialog).getByRole("button", { name: closeName }));
+    expect(screen.queryByRole("dialog", { name: dialogName })).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
+  it.each([
+    ["復習カード", "復習カード", "閉じる"],
+    ["進捗をリセット", "学習の進捗をリセット", "キャンセル"],
+  ])("「%s」で開いた「%s」の「%s」をマウスで押すと、クリックの時刻を記録する", async (openerName, dialogName, closeName) => {
+    const user = userEvent.setup();
+    const dialogMouseClickedAtRef: { current: number | null } = { current: null };
+    await renderEditor({ dialogMouseClickedAtRef });
+    await user.click(learnButton());
+    await user.click(screen.getByRole("button", { name: openerName }));
+    expect(dialogMouseClickedAtRef.current).toBeNull();
+    const dialog = screen.getByRole("dialog", { name: dialogName });
+    await user.click(within(dialog).getByRole("button", { name: closeName }));
+    expect(dialogMouseClickedAtRef.current).toEqual(expect.any(Number));
+  });
+
+  it.each([
+    ["復習カード", "復習カード", "閉じる"],
+    ["進捗をリセット", "学習の進捗をリセット", "キャンセル"],
+  ])("フォーカスが body のまま「%s」で開いた「%s」を「%s」で閉じると、学習ボタンへフォーカスを送る", async (openerName, dialogName, closeName) => {
+    const user = userEvent.setup();
+    await renderEditor();
+    await user.click(learnButton());
+    const learnEndButton = screen.getByRole("button", { name: "学習を終了" });
+    learnEndButton.blur();
+    expect(document.body).toHaveFocus();
+    // fireEvent.click は、押したボタンへフォーカスを移さない
+    fireEvent.click(screen.getByRole("button", { name: openerName }));
+    const dialog = screen.getByRole("dialog", { name: dialogName });
+    fireEvent.click(within(dialog).getByRole("button", { name: closeName }));
+    expect(screen.queryByRole("dialog", { name: dialogName })).not.toBeInTheDocument();
+    expect(learnEndButton).toHaveFocus();
+  });
+
+  it.each(["復習カード", "進捗をリセット"])(
+    "「%s」のボタンは、押し続けた Enter・Space だけを止める",
+    async (openerName) => {
+      const user = userEvent.setup();
+      await renderEditor();
+      await user.click(learnButton());
+      const opener = screen.getByRole("button", { name: openerName });
+      for (const key of ["Enter", " "]) {
+        expect(fireEvent.keyDown(opener, { key, repeat: true })).toBe(false);
+        expect(fireEvent.keyDown(opener, { key })).toBe(true);
+      }
+    },
+  );
+
+  async function openTwoReviewCards(): Promise<{
+    user: ReturnType<typeof userEvent.setup>;
+    dialog: HTMLElement;
+  }> {
+    const user = userEvent.setup();
+    await renderEditor({ storage: createTestStorageSession({ initialJson: twoChildrenNodesJson }) });
+    await user.click(learnButton());
+    await user.click(screen.getByRole("button", { name: "復習カードを生成" }));
+    await user.click(screen.getByRole("button", { name: "復習カード" }));
+    return { user, dialog: screen.getByRole("dialog", { name: "復習カード" }) };
+  }
+
+  it("復習カードを開いた直後の → で次のカードへ進む", async () => {
+    const { user, dialog } = await openTwoReviewCards();
+    expect(within(dialog).getByText("1 / 2")).toBeInTheDocument();
+    await user.keyboard("{ArrowRight}");
+    expect(within(dialog).getByText("2 / 2")).toBeInTheDocument();
+  });
+
+  it("復習カードを開いた直後の Space で表裏が1回だけ切り替わる", async () => {
+    const { user, dialog } = await openTwoReviewCards();
+    expect(within(dialog).getByText("「ルート」の下にある項目は？")).toBeInTheDocument();
+    // ボタンとフックの両方が切り替えると、問題の面に戻ってしまう
+    await user.keyboard(" ");
+    expect(within(dialog).getByText("子1")).toBeInTheDocument();
+    await user.keyboard(" ");
+    expect(within(dialog).getByText("「ルート」の下にある項目は？")).toBeInTheDocument();
   });
 });

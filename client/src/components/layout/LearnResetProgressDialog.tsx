@@ -1,22 +1,32 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef, type RefObject } from "react";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
+import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
+import { useDialogReturnFocus } from "@/components/layout/useDialogReturnFocus";
 
 type LearnResetProgressDialogProps = {
   open: boolean;
   onConfirm: () => void;
   onCancel: () => void;
-  onMouseClick?: () => void;
+  onMouseClick: () => void;
+  returnFocusFallbackRef: RefObject<HTMLElement | null>;
 };
 
-export function LearnResetProgressDialog({
-  open,
+type LearnResetProgressDialogModalProps = Omit<
+  LearnResetProgressDialogProps,
+  "open" | "returnFocusFallbackRef"
+> & {
+  captureReturnFocus: () => void;
+};
+
+function LearnResetProgressDialogModal({
   onConfirm,
   onCancel,
-  onMouseClick = () => {},
-}: LearnResetProgressDialogProps) {
+  onMouseClick,
+  captureReturnFocus,
+}: LearnResetProgressDialogModalProps) {
   const headingId = useId();
   const descriptionId = useId();
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -26,17 +36,16 @@ export function LearnResetProgressDialog({
   useDialogFocusTrap({ dialogRef, overlayRef, onEscape: onCancel });
 
   useLayoutEffect(() => {
-    if (!open) return;
+    captureReturnFocus();
     confirmRef.current?.focus();
-  }, [open]);
-
-  if (!open) return null;
+  }, [captureReturnFocus]);
 
   return (
     <div
       ref={overlayRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       onClickCapture={(event) => handleDialogClickCapture(event, onMouseClick)}
+      onKeyDown={preventRepeatedActivationClick}
     >
       <div
         ref={dialogRef}
@@ -73,4 +82,19 @@ export function LearnResetProgressDialog({
       </div>
     </div>
   );
+}
+
+export function LearnResetProgressDialog({
+  open,
+  returnFocusFallbackRef,
+  ...modalProps
+}: LearnResetProgressDialogProps) {
+  const { captureReturnFocus } = useDialogReturnFocus({
+    open,
+    fallbackRef: returnFocusFallbackRef,
+  });
+
+  if (!open) return null;
+
+  return <LearnResetProgressDialogModal {...modalProps} captureReturnFocus={captureReturnFocus} />;
 }
