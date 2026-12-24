@@ -980,7 +980,7 @@ export function MapEditor({
     publishNotice: publishTreeEditNotice,
   });
   const branchMoveButtonRef = useRef<HTMLButtonElement>(null);
-  // 開いている間の置換で選択が外れるとボタンは無効になる。ボタンが無効か表示されていないときは「JSON書き出し」（ドックに出しているとき）へ送る
+  // 開いている間の置換で選択が外れるとボタンは無効になる。ボタンが無効か表示されていないときは「JSON書き出し」（ドックに表示されているとき）へ送る
   useHeaderFocusReturn({
     focusRequest: branchMove.focusRequest,
     consumeFocusRequest: branchMove.consumeFocusRequest,
@@ -996,7 +996,7 @@ export function MapEditor({
     publishNotice: publishTreeEditNotice,
   });
   const labelReplaceButtonRef = useRef<HTMLButtonElement>(null);
-  // ノードが無くなるとボタンは無効になる。ボタンが無効か表示されていないときは「JSON書き出し」（ドックに出しているとき）へ送る
+  // ノードが無くなるとボタンは無効になる。ボタンが無効か表示されていないときは「JSON書き出し」（ドックに表示されているとき）へ送る
   useHeaderFocusReturn({
     focusRequest: labelReplace.focusRequest,
     consumeFocusRequest: labelReplace.consumeFocusRequest,
@@ -1013,7 +1013,7 @@ export function MapEditor({
     publishNotice: publishTreeEditNotice,
   });
   const nodeSplitButtonRef = useRef<HTMLButtonElement>(null);
-  // 確定でボタンが無効になることがある。ボタンが無効か表示されていないときは「JSON書き出し」（ドックに出しているとき）へ送る
+  // 確定でボタンが無効になることがある。ボタンが無効か表示されていないときは「JSON書き出し」（ドックに表示されているとき）へ送る
   useHeaderFocusReturn({
     focusRequest: nodeSplit.focusRequest,
     consumeFocusRequest: nodeSplit.consumeFocusRequest,
