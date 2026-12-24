@@ -10,9 +10,9 @@
 
 ## 移行時に守る条件
 
-[認証設定](../../client/src/auth.ts)は Google OAuth のみで、DB アダプターを使わず JWT に Google の sub を保持し、session.user.id に渡す。共有と共同編集の createShareApiDeps.ts、createCollabApiDeps.ts は auth() の結果をアプリ用に変換する。ID が変わると D1 の所有者（shared_maps.owner_user_id）、通知先（share_notifications.recipient_user_id）、参加者（collab_participants.user_id）との照合が崩れる。
+[認証設定](../../client/src/auth.ts)は Google OAuth のみで、DB アダプターを使わず JWT に Google の sub を保持し、session.user.id に渡す。共有と共同編集で使うセッションは server/common/sessionFromAuth.ts が、コメントの投稿者は createShareApiDeps.ts が、auth() の結果をアプリ用に変換する。ID が変わると D1 の所有者（shared_maps.owner_user_id）、通知先（share_notifications.recipient_user_id）、参加者（collab_participants.user_id）との照合が崩れる。
 
-リポジトリ直下で `rg -l 'next-auth|@/auth\b' client/src client/jest.setup.ts` を実行すると、next-auth が 15 ファイル、@/auth が 6 ファイル、重複を除き 20 ファイルに該当する。テストを含む文字列検索であり、変更必須のファイル数は未確定。
+影響範囲は、リポジトリ直下で `rg -l 'next-auth|@/auth\b' client/src client/jest.setup.ts` を実行して確かめる。テストを含む文字列検索なので、該当したファイルがすべて変更必須とは限らない。
 
 [Better Auth のセッション管理](https://better-auth.com/docs/concepts/session-management)でも認証 DB なしの運用が可能。[移行ガイド](https://better-auth.com/docs/guides/next-auth-migration-guide)に沿って検討する際は次を検証する。
 

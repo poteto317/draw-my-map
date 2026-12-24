@@ -129,7 +129,7 @@ client/src/
 ├── domain/          # 5. Domain Layer (純粋ビジネスロジック・幾何演算・スキーマ検証)
 │   └── collab/        # MapDocument ↔ Yjs codec・共同編集ガード・文言
 ├── server/          # 6. Server Layer (イラスト / AI 支援 / 共有 / 共同編集 API、CSP 違反の受信)
-│   ├── common/        # D1・R2 HTTP クライアント、外部通信のタイムアウト、共有設定、固定窓レート制限、本文読み取り
+│   ├── common/        # D1・R2 HTTP クライアント、外部通信のタイムアウト、共有設定、固定窓レート制限、本文読み取り、セッションの取り出し
 │   └── share/         # 共有 API 処理、共有用の制限とキー、通知メール設定、公開 origin
 ├── config/          # 7. Config & Constants Layer (アプリケーション共通定数)
 ├── types/           # 8. Shared Types & Interfaces (TypeScript 型定義)
