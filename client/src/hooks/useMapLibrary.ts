@@ -12,7 +12,6 @@ import {
 } from "@/domain/mapLibrary/mapLibraryMessages";
 import { conflictSwitchMapRejectedNotice } from "@/domain/mapLibrary/mapConflictMessages";
 import {
-  addMapEntry,
   createMapIndexEntry,
   findMapEntry,
   renameMapEntry,
@@ -53,14 +52,11 @@ import {
   type PersistentLibraryState,
 } from "@/hooks/mapLibraryState";
 import {
-  pickNewMapId,
-  removeMapBody,
-  writeMapBody,
   writeMapIndex,
   type MapLibraryStorage,
 } from "@/services/persistence/mapLibraryStorage";
 import { readMapTrashState } from "@/services/persistence/mapTrashStorage";
-import { hasStoredMapViewBookmarks } from "@/services/persistence/mapViewBookmarkStorage";
+import { writeNewMap } from "@/services/persistence/newMapTransaction";
 import { serializeMapDocument } from "@/domain/persistence/mapDocumentEncoder";
 import {
   omitLearnFromMapDocument,
@@ -265,8 +261,41 @@ export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
     [],
   );
 
-  const createMap = useCallback(
-    (nameInput: string): MapLibraryOperationResult =>
+  // 新しいマップを書き、書けたときだけ開く。今のマップの flush は呼び出し側が決める
+  const writeAndOpenNewMap = useCallback(
+    (
+      current: PersistentLibraryState,
+      name: string,
+      bodyJson: string | null,
+    ): MapLibraryOperationResult => {
+      const { generateId, now } = depsRef.current;
+      const nowIso = now().toISOString();
+      const written = writeNewMap(current.storage, {
+        index: current.index, name, nowIso, generateId, bodyJson,
+      });
+      if (!written.ok) {
+        return failedOperation(
+          written.reason === "id-unavailable"
+            ? mapIdUnavailableNotice()
+            : indexWriteFailedNotice("マップを作成"),
+        );
+      }
+      const { libraryMeta, notice } = persistMapOpenedMeta(
+        current,
+        written.id,
+        nowIso,
+        mapCreatedNotice(name),
+        `「${name}」を作成しました`,
+      );
+      commitNewSession(current, written.index, libraryMeta);
+      return succeededOperation(notice, true);
+    },
+    [commitNewSession],
+  );
+
+  // 今のマップを flush してから、新しいマップを作る
+  const flushAndCreateNewMap = useCallback(
+    (nameInput: string, bodyJson: string | null): MapLibraryOperationResult =>
       requirePersistent(indexWriteFailedNotice("マップを作成"), () => {
         const validation = validateMapNameInput(nameInput);
         if (!validation.ok) {
@@ -281,32 +310,14 @@ export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
         if (current?.mode !== "persistent") {
           return failedOperation(indexWriteFailedNotice("マップを作成"));
         }
-        const { storage, index } = current;
-        const { generateId, now } = depsRef.current;
-        const nowIso = now().toISOString();
-        const id = pickNewMapId(storage, index, generateId, (candidate) =>
-          hasStoredMapViewBookmarks(storage, { id: candidate, createdAt: nowIso }));
-        if (id === null) {
-          return failedOperation(mapIdUnavailableNotice());
-        }
-        const next = addMapEntry(
-          index,
-          createMapIndexEntry(id, validation.name, nowIso),
-        );
-        if (!writeMapIndex(storage, next).ok) {
-          return failedOperation(indexWriteFailedNotice("マップを作成"));
-        }
-        const { libraryMeta, notice } = persistMapOpenedMeta(
-          current,
-          id,
-          nowIso,
-          mapCreatedNotice(validation.name),
-          `「${validation.name}」を作成しました`,
-        );
-        commitNewSession(current, next, libraryMeta);
-        return succeededOperation(notice, true);
+        return writeAndOpenNewMap(current, validation.name, bodyJson);
       }),
-    [commitNewSession, flushCurrentSession, requirePersistent],
+    [flushCurrentSession, requirePersistent, writeAndOpenNewMap],
+  );
+
+  const createMap = useCallback(
+    (nameInput: string): MapLibraryOperationResult => flushAndCreateNewMap(nameInput, null),
+    [flushAndCreateNewMap],
   );
 
   const switchMap = useCallback(
@@ -392,39 +403,9 @@ export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
         }
 
         // 旧マップへの flush は完全にバイパス（知見 L-061）
-        const { storage, index } = current;
-        const { generateId, now } = depsRef.current;
-        const nowIso = now().toISOString();
-        const id = pickNewMapId(storage, index, generateId, (candidate) =>
-          hasStoredMapViewBookmarks(storage, { id: candidate, createdAt: nowIso }));
-        if (id === null) {
-          return failedOperation(mapIdUnavailableNotice());
-        }
-
-        const writtenBody = writeMapBody(storage, id, snapshotJson);
-        if (!writtenBody.ok) {
-          return failedOperation(indexWriteFailedNotice("マップを作成"));
-        }
-
-        const entry = createMapIndexEntry(id, validation.name, nowIso);
-        const withEntry = addMapEntry(index, entry);
-        const next = setCurrentMap(withEntry, id);
-        if (next === null || !writeMapIndex(storage, next).ok) {
-          removeMapBody(storage, id);
-          return failedOperation(indexWriteFailedNotice("マップを作成"));
-        }
-
-        const { libraryMeta, notice } = persistMapOpenedMeta(
-          current,
-          id,
-          nowIso,
-          mapCreatedNotice(validation.name),
-          `「${validation.name}」を作成しました`,
-        );
-        commitNewSession(current, next, libraryMeta);
-        return succeededOperation(notice, true);
+        return writeAndOpenNewMap(current, validation.name, snapshotJson);
       }),
-    [commitNewSession, requirePersistent],
+    [requirePersistent, writeAndOpenNewMap],
   );
 
   const createMapFromTemplate = useCallback(
@@ -440,57 +421,12 @@ export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
           message: "テンプレートが見つかりません。選び直してください。",
         });
       }
-      return requirePersistent(indexWriteFailedNotice("マップを作成"), () => {
-        const validation = validateMapNameInput(input.name);
-        if (!validation.ok) {
-          return failedOperation({ kind: "error", message: validation.message });
-        }
-        const createFlush = flushCurrentSession();
-        if (createFlush.status === "failed") {
-          return failedOperation(createFlushFailedNotice());
-        }
-        // flush で更新日時が変わるので、flush の後のインデックスを基準にする
-        const current = libraryRef.current;
-        if (current?.mode !== "persistent") {
-          return failedOperation(indexWriteFailedNotice("マップを作成"));
-        }
-        const { storage, index } = current;
-        const { generateId, now } = depsRef.current;
-        const nowIso = now().toISOString();
-        const id = pickNewMapId(storage, index, generateId, (candidate) =>
-          hasStoredMapViewBookmarks(storage, { id: candidate, createdAt: nowIso }));
-        if (id === null) {
-          return failedOperation(mapIdUnavailableNotice());
-        }
-
-        const snapshotJson = serializeMapDocument(
-          omitLearnFromMapDocument(omitTourFromMapDocument(template.document)),
-        );
-        const writtenBody = writeMapBody(storage, id, snapshotJson);
-        if (!writtenBody.ok) {
-          return failedOperation(indexWriteFailedNotice("マップを作成"));
-        }
-
-        const entry = createMapIndexEntry(id, validation.name, nowIso);
-        const withEntry = addMapEntry(index, entry);
-        const next = setCurrentMap(withEntry, id);
-        if (next === null || !writeMapIndex(storage, next).ok) {
-          removeMapBody(storage, id);
-          return failedOperation(indexWriteFailedNotice("マップを作成"));
-        }
-
-        const { libraryMeta, notice } = persistMapOpenedMeta(
-          current,
-          id,
-          nowIso,
-          mapCreatedNotice(validation.name),
-          `「${validation.name}」を作成しました`,
-        );
-        commitNewSession(current, next, libraryMeta);
-        return succeededOperation(notice, true);
-      });
+      const bodyJson = serializeMapDocument(
+        omitLearnFromMapDocument(omitTourFromMapDocument(template.document)),
+      );
+      return flushAndCreateNewMap(input.name, bodyJson);
     },
-    [commitNewSession, createMap, flushCurrentSession, requirePersistent],
+    [createMap, flushAndCreateNewMap],
   );
 
   const applyMetaAction = useCallback(
