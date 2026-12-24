@@ -1,5 +1,5 @@
 import { StrictMode, useRef } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LearnReviewCardsPanel } from "@/components/layout/LearnReviewCardsPanel";
 
@@ -24,6 +24,8 @@ describe("LearnReviewCardsPanel", () => {
       onNext: jest.fn(),
       canGenerate: true,
       generateDisabledReason: null,
+      notice: null,
+      noticeSequence: 0,
       onMouseClick: jest.fn(),
       returnFocusFallbackRef: { current: null },
     };
@@ -38,6 +40,85 @@ describe("LearnReviewCardsPanel", () => {
 
     rerender(<LearnReviewCardsPanel {...base} cards={[card]} showingAnswer />);
     expect(screen.getByText("A")).toBeInTheDocument();
+  });
+});
+
+describe("LearnReviewCardsPanel の通知", () => {
+  function panel(notice: string | null, noticeSequence: number) {
+    return (
+      <LearnReviewCardsPanel
+        open
+        cards={[]}
+        cardIndex={0}
+        showingAnswer={false}
+        onClose={() => {}}
+        onFlip={() => {}}
+        onPrevious={() => {}}
+        onNext={() => {}}
+        canGenerate
+        generateDisabledReason={null}
+        notice={notice}
+        noticeSequence={noticeSequence}
+        onMouseClick={() => {}}
+        returnFocusFallbackRef={{ current: null }}
+      />
+    );
+  }
+
+  function flushFrame() {
+    act(() => {
+      jest.advanceTimersToNextFrame();
+    });
+  }
+
+  function statusInDialog() {
+    return within(screen.getByRole("dialog")).getByRole("status");
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("文言が無いときも status を空で置き、出た文言は次のフレームで同じ要素に入る", () => {
+    const { rerender } = render(panel(null, 0));
+    const status = statusInDialog();
+    flushFrame();
+    expect(status).toBeEmptyDOMElement();
+
+    rerender(panel("生成できません", 1));
+    flushFrame();
+    expect(statusInDialog()).toBe(status);
+    expect(status).toHaveTextContent("生成できません");
+  });
+
+  it("同じ文言でも noticeSequence が進めば、同じ要素を一度空にして次のフレームで入れ直す", () => {
+    const { rerender } = render(panel("生成できません", 1));
+    flushFrame();
+    const status = statusInDialog();
+    expect(status).toHaveTextContent("生成できません");
+
+    rerender(panel("生成できません", 2));
+    expect(status).toBeEmptyDOMElement();
+
+    flushFrame();
+    expect(statusInDialog()).toBe(status);
+    expect(status).toHaveTextContent("生成できません");
+  });
+
+  it("noticeSequence が同じまま notice が null になると、文言を消す", () => {
+    const { rerender } = render(panel("生成できません", 1));
+    flushFrame();
+    const status = statusInDialog();
+    expect(status).toHaveTextContent("生成できません");
+
+    rerender(panel(null, 1));
+    expect(status).toBeEmptyDOMElement();
+    flushFrame();
+    expect(status).toBeEmptyDOMElement();
   });
 });
 
@@ -85,6 +166,8 @@ describe("LearnReviewCardsPanel のフォーカス制御", () => {
           onNext={() => {}}
           canGenerate
           generateDisabledReason={null}
+          notice={null}
+          noticeSequence={0}
           onMouseClick={onMouseClick}
           returnFocusFallbackRef={fallbackRef}
         />

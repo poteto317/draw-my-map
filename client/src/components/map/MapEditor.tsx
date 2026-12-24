@@ -909,6 +909,7 @@ export function MapEditor({
     learnMode,
     learningActive,
     learnNotice,
+    learnNoticeSequence,
     learnDisplay,
     learnStartBlockedReason,
     learnResetBlockedReason,
@@ -2424,6 +2425,8 @@ export function MapEditor({
         onGenerate={() => handleGenerateLearnReviewCards()}
         canGenerate={learnGenerateBlockedReason === null}
         generateDisabledReason={learnGenerateBlockedReason}
+        notice={learnNotice?.message ?? null}
+        noticeSequence={learnNoticeSequence}
         onMouseClick={() => {
           dialogMouseClickedAtRef.current = Date.now();
         }}

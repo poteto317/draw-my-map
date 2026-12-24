@@ -96,4 +96,40 @@ describe("useMapEditorLearn", () => {
     });
     expect(result.current.learnNotice).not.toBeNull();
   });
+
+  it("復習カードを開けたら、前の通知を消す", () => {
+    const revealLearnNode = jest.fn(revealFail);
+    const { result } = mountHook({ revealLearnNode });
+    act(() => {
+      result.current.startLearnFromPalette();
+    });
+    act(() => {
+      result.current.attemptRevealLearnNode(1);
+    });
+    expect(result.current.learnNotice).not.toBeNull();
+    act(() => {
+      expect(result.current.handleOpenLearnReviewCards()).toBe(true);
+    });
+    expect(result.current.learnNotice).toBeNull();
+  });
+
+  it("同じ失敗が続いても、通知を出すたびに learnNoticeSequence が進み、消すときは進まない", () => {
+    const revealLearnNode = jest.fn(revealFail);
+    const { result } = mountHook({ revealLearnNode });
+    act(() => {
+      result.current.startLearnFromPalette();
+    });
+    const initial = result.current.learnNoticeSequence;
+    for (const step of [1, 2]) {
+      act(() => {
+        result.current.attemptRevealLearnNode(1);
+      });
+      expect(result.current.learnNoticeSequence).toBe(initial + step);
+    }
+    act(() => {
+      result.current.handleOpenLearnReviewCards();
+    });
+    expect(result.current.learnNotice).toBeNull();
+    expect(result.current.learnNoticeSequence).toBe(initial + 2);
+  });
 });
