@@ -184,6 +184,102 @@ describe("handleIllustrationRequest", () => {
     expect(response.status).toBe(400);
   });
 
+  describe("本文の上限（16 KiB）", () => {
+    const LIMIT = 16 * 1024;
+    const CHUNK = 4 * 1024;
+
+    // 4 KiB の空白を最大 maxChunks 回流す。何個読まれたかと、打ち切られたかを記録する
+    function chunkedPost(maxChunks: number, headers: Record<string, string> = {}) {
+      const record = { pulled: 0, cancelled: false };
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (record.pulled >= maxChunks) {
+            controller.close();
+            return;
+          }
+          record.pulled += 1;
+          controller.enqueue(new TextEncoder().encode(" ".repeat(CHUNK)));
+        },
+        cancel() {
+          record.cancelled = true;
+        },
+      }, { highWaterMark: 0 });
+      return { request: streamPost(stream, headers), record };
+    }
+
+    function streamPost(body: ReadableStream<Uint8Array>, headers: Record<string, string> = {}): Request {
+      return new Request("http://localhost/api/illustrations", {
+        method: "POST",
+        headers: { host: "localhost:3000", "Content-Type": "application/json", ...headers },
+        body,
+        duplex: "half",
+      } as RequestInit & { duplex: "half" });
+    }
+
+    async function expectRejected(request: Request, status: number, error: string, routeEnv: Record<string, string> = env) {
+      const { deps: d } = deps();
+      const response = await handleIllustrationRequest(request, { ...d, env: routeEnv });
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual({ error });
+      expect(d.createTranslator).not.toHaveBeenCalled();
+      expect(d.createGenerator).not.toHaveBeenCalled();
+    }
+
+    it("Content-Length が上限を超えれば、本文を読まずに 413 too-large", async () => {
+      const request = post({ label: "目標" });
+      request.headers.set("content-length", String(LIMIT + 1));
+      await expectRejected(request, 413, "too-large");
+      expect(request.bodyUsed).toBe(false);
+    });
+
+    it.each<[string, Record<string, string>, string | null]>([
+      ["Content-Length の無い分割転送", {}, null],
+      ["小さく偽った Content-Length", { "content-length": "20" }, "20"],
+    ])("%s でも、上限を超えた時点で読むのをやめて 413", async (_name, headers, declared) => {
+      const { request, record } = chunkedPost(1000, headers);
+      expect(request.headers.get("content-length")).toBe(declared);
+      await expectRejected(request, 413, "too-large");
+      expect(record.pulled).toBe(5); // 上限は 4 個ぶん。5 個目で超える
+      expect(record.cancelled).toBe(true);
+    });
+
+    it("ちょうど 16 KiB は受け付け、1 バイト超えると 413", async () => {
+      const json = JSON.stringify({ label: "Goal" });
+      const accepted = await handleIllustrationRequest(post(json.padEnd(LIMIT), true), deps().deps);
+      expect(accepted.status).toBe(200);
+      await expectRejected(post(json.padEnd(LIMIT + 1), true), 413, "too-large");
+    });
+
+    it("上限は文字数ではなく UTF-8 のバイト数で数える", async () => {
+      const text = JSON.stringify({ label: "あ".repeat(5_500) });
+      expect(text.length).toBeLessThan(LIMIT);
+      await expectRejected(post(text, true), 413, "too-large");
+    });
+
+    it("送信元が違えば、大きな本文でも読まずに 403", async () => {
+      const { request, record } = chunkedPost(1000, { origin: "http://other.test:3000" });
+      await expectRejected(request, 403, "forbidden");
+      expect(record.pulled).toBe(0);
+    });
+
+    it("設定が無くても、大きな本文は 413（設定の有無を漏らさない順序）", async () => {
+      await expectRejected(chunkedPost(1000).request, 413, "too-large", {});
+    });
+
+    it("読み取りの途中の失敗は 400 invalid-request", async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          controller.error(new Error("接続が切れた"));
+        },
+      }, { highWaterMark: 0 });
+      await expectRejected(streamPost(stream), 400, "invalid-request");
+    });
+
+    it("空の本文は 400 invalid-request", async () => {
+      await expectRejected(post("", true), 400, "invalid-request");
+    });
+  });
+
   it("無料枠の超過は 429、その他の生成失敗は 502", async () => {
     const quota = deps(jest.fn().mockRejectedValue(new ImageGenerationError("quota-exceeded", "q")));
     const upstream = deps(jest.fn().mockRejectedValue(new ImageGenerationError("upstream-error", "u")));

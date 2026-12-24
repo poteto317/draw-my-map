@@ -4,6 +4,7 @@ import {
   validateIllustrationLabel,
 } from "@/domain/illustration/illustrationPrompt";
 import { isRecord } from "@/domain/shared/unknownRecord";
+import { readBodyWithinLimit } from "@/server/common/requestBody";
 import {
   ImageGenerationError,
   readCloudflareConfig,
@@ -19,6 +20,9 @@ export type IllustrationRouteDeps = {
   createGenerator: (config: CloudflareConfig) => ImageGenerator;
   createTranslator: (config: CloudflareConfig) => Translator;
 };
+
+// ラベルは 200 文字までで、JSON の文字の置き換え（1 文字あたり最大 6 バイト）を含めても約 1.2 KB に収まる
+export const ILLUSTRATION_MAX_BODY_BYTES = 16 * 1024;
 
 // NSFW の誤判定はランダムに起きるため、同じプロンプトで、最大この回数まで試す
 const MAX_GENERATION_ATTEMPTS = 3;
@@ -39,8 +43,17 @@ function upstreamFailureResponse(error: unknown): Response {
   return errorResponse("upstream-error", 502);
 }
 
-async function readLabel(request: Request): Promise<string | null> {
-  const body: unknown = await request.json().catch(() => null);
+function parseJson(text: string): unknown {
+  try {
+    const value: unknown = JSON.parse(text);
+    return value;
+  } catch {
+    return undefined;
+  }
+}
+
+function parseLabel(text: string): string | null {
+  const body = parseJson(text);
   if (!isRecord(body)) return null;
   const { label } = body;
   return typeof label === "string" ? label : null;
@@ -54,7 +67,11 @@ export async function handleIllustrationRequest(
     return errorResponse("forbidden", 403);
   }
 
-  const rawLabel = await readLabel(request);
+  const read = await readBodyWithinLimit(request, ILLUSTRATION_MAX_BODY_BYTES);
+  if (read.kind === "too-large") return errorResponse("too-large", 413);
+  if (read.kind === "error") return errorResponse("invalid-request", 400);
+
+  const rawLabel = parseLabel(read.text);
   if (rawLabel === null) return errorResponse("invalid-request", 400);
 
   const validation = validateIllustrationLabel(rawLabel);

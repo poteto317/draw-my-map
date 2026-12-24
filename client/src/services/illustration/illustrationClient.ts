@@ -39,7 +39,7 @@ export function describeIllustrationError(kind: IllustrationErrorKind): string {
 
 function kindFromStatus(status: number): IllustrationErrorKind {
   if (status === 403) return "forbidden";
-  if (status === 400) return "invalid-label";
+  if (status === 400 || status === 413) return "invalid-label";
   if (status === 503) return "not-configured";
   if (status === 429) return "quota-exceeded";
   if (status === 422) return "content-rejected";

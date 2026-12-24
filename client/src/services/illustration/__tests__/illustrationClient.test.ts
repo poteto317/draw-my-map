@@ -47,6 +47,7 @@ describe("requestIllustration", () => {
   it.each([
     [403, "forbidden"],
     [400, "invalid-label"],
+    [413, "invalid-label"],
     [503, "not-configured"],
     [429, "quota-exceeded"],
     [422, "content-rejected"],

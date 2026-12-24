@@ -129,13 +129,16 @@ export interface IllustrationRequestBody {
 - `Origin` がある場合、URL の host がポートを含めて `Host` と一致すること。`Sec-Fetch-Site` がある場合は `same-origin` であること。両方を省略したローカルリクエストも受け付けます。
 - `Content-Type` が `application/json` であること（`charset=utf-8` 付きも可）。
 
-通過後、本文を以下の 2 段階で検証します。
+通過後、本文を以下の 3 段階で検証します。
 
-1. **リクエスト構造検証 (`readLabel`)**:
+1. **大きさの検証**:
+   - 上限は 16 KiB（`ILLUSTRATION_MAX_BODY_BYTES`）です。`Content-Length` の申告が上限を超えれば本文を読まず、申告が無い・小さい場合も、読みながらバイト数を数えて上限を超えた時点で読むのをやめます。
+   - 上限を超えた場合は、内容によらず `413 Content Too Large`（`error: "too-large"`）を返します。
+2. **リクエスト構造検証 (`parseLabel`)**:
    - リクエストボディが有効な JSON オブジェクト（`Record<string, unknown>`）であること（配列、プリミティブ、null は不可）。
    - `label` プロパティが存在し、その型が `string`（`typeof label === "string"`）であること。
    - 検証に失敗した場合は、直ちに `400 Bad Request`（`error: "invalid-request"`）を返します。
-2. **ラベル文字検証 (`validateIllustrationLabel`)**:
+3. **ラベル文字検証 (`validateIllustrationLabel`)**:
    - `const trimmed = label.trim();`
    - **空文字チェック**: `trimmed === ""` の場合、`{ ok: false, reason: "empty" }`。
    - **最大文字数チェック**: `trimmed.length > 200`（`ILLUSTRATION_LABEL_MAX_LENGTH = 200`）の場合、`{ ok: false, reason: "too-long" }`。
@@ -189,6 +192,7 @@ export interface IllustrationSuccessResponse {
 | HTTP ステータス | エラーコード (`error`) | 発生契機 / 詳細 |
 | :--- | :--- | :--- |
 | **`403 Forbidden`** | `"forbidden"` | 送信元または Content-Type が不許可。 |
+| **`413 Content Too Large`** | `"too-large"` | リクエストボディが 16 KiB を超えている。 |
 | **`400 Bad Request`** | `"invalid-request"` | リクエストボディが不正な JSON、または `label` プロパティが存在しない/文字列型でない。 |
 | **`400 Bad Request`** | `"invalid-label"` | トリム後のラベルが空文字、または最大文字数（200文字）を超過している。 |
 | **`422 Unprocessable Entity`** | `"content-rejected"` | AI モデルの安全フィルター（NSFW フィルター等）により画像生成が拒否された（最大 3 回の試行すべてが失敗）。 |
@@ -218,7 +222,11 @@ sequenceDiagram
     
     rect rgb(240, 245, 255)
         Note over Route,Validator: 1. リクエスト検証 & 環境設定確認
-        Route->>Validator: JSON パース & 型チェック (readLabel)
+        Route->>Route: 上限（16 KiB）まで本文を読む
+        alt 上限超過
+            Route-->>Client: 413 Content Too Large { error: "too-large" }
+        end
+        Route->>Validator: JSON パース & 型チェック (parseLabel)
         alt リクエスト形式不正
             Route-->>Client: 400 Bad Request { error: "invalid-request" }
         end
@@ -279,7 +287,7 @@ sequenceDiagram
 ### 4.2 処理ステップの詳細解説
 
 #### ステップ 1: リクエスト検証とサニタイズ
-- `readLabel(request)` により、JSON のパースと `label` プロパティの型確認を実施。
+- `readBodyWithinLimit` で本文を 16 KiB まで読み（超えたら 413）、`parseLabel(text)` で JSON のパースと `label` プロパティの型確認を実施。
 - `validateIllustrationLabel(rawLabel)` により前後の空白をトリム（`trim()`）。
 - 文字数 200 文字制限（`ILLUSTRATION_LABEL_MAX_LENGTH = 200`）により、極端に長い入力による不要な API コスト消費やプロンプト溢れを防止。
 
@@ -413,7 +421,7 @@ export type IllustrationErrorKind =
 | エラー種別 (`kind`) | 対応ステータス | UI 表示メッセージ (`describeIllustrationError`) |
 | :--- | :---: | :--- |
 | `forbidden` | 403 | イラスト生成の送信元が許可されていません。アプリを開いたアドレスを確認してください。 |
-| `invalid-label` | 400 | ノードのテキストが空、または長すぎるため、イラストを生成できません。 |
+| `invalid-label` | 400 / 413 | ノードのテキストが空、または長すぎるため、イラストを生成できません。 |
 | `not-configured` | 503 | イラスト生成の設定（Cloudflareの認証情報）が見つかりません。README の手順で設定してください。 |
 | `quota-exceeded` | 429 | 無料の利用上限に達しました（1日の無料枠を使い切ったか、一時的な制限です）。時間をおいて（無料枠は毎日 0:00 UTC にリセット）、再度お試しください。 |
 | `upstream-error` | 502 / その他 | イラストの生成に失敗しました。時間をおいて、再度お試しください。 |
