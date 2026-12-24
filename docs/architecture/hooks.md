@@ -63,6 +63,9 @@
     - `useMapDisplayState.ts`: 折りたたみ可視集合と解像度可視集合を統合し、自動配置時の表示用投影座標を返す。正本 `nodes` は変更しない。
     - `useMapHistory.ts`: 編集履歴（Undo / Redo）の ref 管理と React state への反映。`useNodeLayoutState` から呼ばれる。
     - `useResettingMapReplacement.ts`: マップ置換時に `resetRevision` をインクリメントし、ステージ・コンテキストメニュー・解像度フィルタを同期リセットするフック（イラスト生成は `documentRevision` で失効する）。
+    - `useUiPrefs.ts`: UI 設定（ズーム感度・Dock の配置・ミニマップの表示）の状態と変更。変えた項目だけを `updateUiPrefs` で保存する。感度とミニマップは保存に失敗しても画面に反映し、Dock は保存に成功したときだけ反映する。`storageEventHub` 経由で別のタブの変更と全消去（`key` が `null`）を受けて読み直し、保存値が無い・壊れている・読めないときは画面の値を保つ。
+    - `useDockCustomizeSession.ts`: Dock のカスタマイズのダイアログの開閉・下書き・適用。下書きは開いた時点の配置から作り、開いている間に別のタブが Dock を変えても変えない。適用で保存し、成功したときだけ閉じる。キャンセルは保存せずに閉じる。
+    - `useHeldWhile.ts`: 指定した間だけ、その直前の値を返し続け、終わると最新の値を返す。`MapEditor` は、編集を止めるダイアログを開いている間と音声入力の間、画面の Dock の並びを保つために使う（印刷設定のダイアログと音声入力の停止ボタンがスロットの中にあるため）。通知の受信箱は編集を止めないので対象にせず、入口の `ShareNotificationsControl` が外れたときに閉じた状態へ戻す。`useUiPrefs` の値と保存は止めない。学習モードの間は保たない。
   - **マップステージ制御フック (`src/components/map/use*.ts` + `pixi/usePixiApplication.ts`)**:
     - `pixi/usePixiApplication.ts`: Pixi.js `Application` の非同期初期化・リサイズ追従・アンマウント時破棄。
     - `useRenderedMapScene.ts`, `useIllustrationTextures.ts`, `useMapVisibilityTransition.ts`: React 状態から Pixi シーンへの差分描画同期、`PixiRuntime` ごとのイラスト `Texture` セッションキャッシュと `destroy(true)` 解放（読み込みの完了は `requestAnimationFrame`（`createBrowserFrameScheduler`）の 1 フレームに束ねて 1 回の state 更新にする。runtime の変更・アンマウントでは、保留中のフレームをキャンセルし、反映前のテクスチャも破棄する）、160ms フェード Tween 調停。

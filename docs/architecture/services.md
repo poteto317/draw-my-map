@@ -12,6 +12,8 @@
   - `services/persistence/`:
     - `mapLibraryStorage.ts`: `localStorage` を直接読み書きするモジュール（枝の移動のジャーナルの書き込みと復旧は `branchMoveTransaction.ts` が、追加復元のジャーナル書き込みと復旧は `libraryRestoreTransaction.ts` が、移動の前の補正待ちのインデックスの読み取りは `mapBranchTransfer.ts` の `readBranchMoveIndex` が、注入された storage を直接呼ぶ）。キー（`MAP_INDEX_STORAGE_KEY` = `draw-my-map.maps.v1`、`MAP_BODY_KEY_PREFIX`、`MAP_INDEX_BACKUP_STORAGE_KEY`）と、本体のキーを作る唯一の関数 `mapBodyKey(id)`。起動時の読み取り（`readMapLibrarySnapshot`）、インデックス・本体・退避キーの読み書き、本体の削除、旧キーの削除（`removeLegacyMap`）、移行の書き込みと失敗時の本体の戻し、本体かインデックスが容量不足のときの旧キーを消したやり直しと旧キーの書き戻し（`writeMigratedMap`）。例外を外へ投げず、`StorageWriteResult` などの結果型で返す。
     - `storageEventHub.ts`: `window.addEventListener("storage", listener)` の登録と解除を抽象化し、ブラウザ環境外での安全な no-op 提供およびテストでの安全な差し替えを可能にするサービス。
+    - `localPrefsStorage.ts`: 端末ごとの設定の保存先の解決（`resolveLocalPrefsStorage`）。`localStorage` を返し、使えないときはモジュールに1つだけ持つメモリの代替を返す（ページを開いている間だけ値を保つ）。`useUiPrefs` と `useLayoutSnapPrefs` の既定の保存先に使う。
+    - `uiPrefsStorage.ts`: UI 設定（`UI_PREFS_STORAGE_KEY` = `draw-my-map.ui-prefs.v1`。ズーム感度・Dock の配置・ミニマップの表示）の読み書き。`updateUiPrefs` は書く直前に最新を読み、変えた項目だけを差し替えて、ほかの項目と未知のキーを残す。保存値が無い・壊れているときは、呼び出し側が渡す `fallback`（画面の設定）を土台に書く。読み取りが例外のときは書かずに `read-error` を返す。`readUiPrefs` は、無い・壊れている・読めないときに `fallback`（省略時は既定値）を返す。
     - `mapLibraryStartupRunner.ts`: `runMapLibraryStartup(storage, deps)`。最初に中断した枝の移動の復旧（`recoverBranchMove`）および追加復元の復旧（`recoverLibraryRestore`）を行い、復旧できないときは保護モードで起動する。その後 `planMapLibraryStartup` の計画を、書き込みが成功したときだけ次へ進む順で実行し、`persistent`（インデックスと通知）か `protected`（メモリ上の id・初期内容・通知）の結果を返す。
     - `branchMoveJournal.ts`: 枝の移動のジャーナルの型・キー・符号化と厳密な解析（`BRANCH_MOVE_JOURNAL_KEY`、`decodeBranchMoveJournal`）。
     - `branchMoveTransaction.ts`: 複数キーの書き込みと失敗時の原本の復元（`writeBranchMove`）、起動時の復旧（`recoverBranchMove`）。
