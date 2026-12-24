@@ -23,7 +23,7 @@ export type UseDockCustomizeSessionResult = {
  * Dock カスタマイズダイアログの下書き・開閉・適用だけを担う。
  * スロット node の組み立てや EditorDock 計測とは分離する。
  * 適用失敗時の prefs ロールバックは setDockLayout 側（失敗で state を進めない）。
- * キャンセルは open 時点の visible スナップショットへ戻す。
+ * 下書きは適用するまで保存しないので、キャンセルは閉じるだけにする（書き戻すと別のタブの変更を消す）。
  */
 export function useDockCustomizeSession(input: {
   readonly visibleSlotIds: readonly DockSlotId[];
@@ -35,22 +35,15 @@ export function useDockCustomizeSession(input: {
     () => [...visibleSlotIds],
   );
   const customizeButtonRef = useRef<HTMLButtonElement>(null);
-  const applyBaselineRef = useRef<DockSlotId[]>([...visibleSlotIds]);
-
-  const restoreBaseline = useCallback(() => {
-    setDockLayout({ visibleSlotIds: [...applyBaselineRef.current] });
-  }, [setDockLayout]);
 
   const openCustomize = useCallback(() => {
-    applyBaselineRef.current = [...visibleSlotIds];
     setDraftVisibleSlotIds([...visibleSlotIds]);
     setOpen(true);
   }, [visibleSlotIds]);
 
   const cancelCustomize = useCallback(() => {
-    restoreBaseline();
     setOpen(false);
-  }, [restoreBaseline]);
+  }, []);
 
   const resetDraftToDefault = useCallback(() => {
     setDraftVisibleSlotIds(createDefaultDockVisibleSlotIds());
