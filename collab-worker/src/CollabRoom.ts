@@ -44,6 +44,7 @@ import {
   encodeSyncUpdate,
   handleAwarenessMessage,
   handleSyncMessage,
+  hasPendingUpdate,
   readAwarenessEntries,
   readSyncUpdatePayload,
   Y,
@@ -549,7 +550,9 @@ export class CollabRoom implements DurableObject {
         );
         return;
       }
-      const reply = handleSyncMessage(this.doc, data);
+      // 依存待ちが解けると他の人の内容も同じ update で配信されるので、そのときは送信元にも送る
+      const origin = hasPendingUpdate(this.doc) ? null : session.socket;
+      const reply = handleSyncMessage(this.doc, data, origin);
       if (reply) {
         try {
           session.socket.send(reply);
@@ -567,7 +570,7 @@ export class CollabRoom implements DurableObject {
         return;
       }
       if (verdict.rejectedState) logSafe("ws-message-rejected reason=awareness-client-limit");
-      handleAwarenessMessage(this.awareness, verdict.message);
+      handleAwarenessMessage(this.awareness, verdict.message, session.socket);
       if (verdict.claim !== null) this.awarenessOwnership.commit(session, verdict.claim);
     }
   }
