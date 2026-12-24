@@ -5,6 +5,7 @@ import {
   serializeMapDocument,
 } from "@/domain/persistence/mapDocumentCodec";
 import type { ShareCommentsScope } from "@/domain/share/shareComment";
+import { SHARE_COMMENT_MAX_BODY_BYTES } from "@/domain/share/shareCommentLimits";
 import type { ShareNotificationView } from "@/domain/share/shareNotification";
 import type { ShareCommenter, ShareSession } from "@/domain/share/shareSession";
 import type { ShareApiDeps } from "@/server/share/handleShareApi";
@@ -192,6 +193,18 @@ function jsonRequest(
     method,
     headers: body === undefined ? undefined : { "content-type": contentType },
     body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+function rawRequest(
+  method: string,
+  body: string,
+  contentType: string,
+): Request {
+  return new Request(URL_BASE, {
+    method,
+    headers: { "content-type": contentType },
+    body,
   });
 }
 
@@ -801,5 +814,101 @@ describe("通知 API: POST notifications/read", () => {
       ok: false,
       reason: "storage-error",
     });
+  });
+});
+
+describe("通知 API: 失敗の応答のヘッダーと確認の順序", () => {
+  const oversized = "a".repeat(SHARE_COMMENT_MAX_BODY_BYTES + 1);
+
+  it.each<{
+    name: string;
+    actor: "signed-in" | "anonymous";
+    denyRead?: boolean;
+    request: () => Request;
+    status: number;
+    reason: string;
+  }>([
+    {
+      name: "Content-Type の不正は 400",
+      actor: "signed-in",
+      request: () => rawRequest("POST", "{}", "text/plain"),
+      status: 400,
+      reason: "invalid-request",
+    },
+    {
+      name: "上限を超える本文は 413",
+      actor: "signed-in",
+      request: () => rawRequest("POST", oversized, "application/json"),
+      status: 413,
+      reason: "too-large",
+    },
+    {
+      name: "JSON でない本文は 400",
+      actor: "signed-in",
+      request: () => rawRequest("POST", "{{not json", "application/json"),
+      status: 400,
+      reason: "invalid-request",
+    },
+    {
+      name: "許さないキーは 400",
+      actor: "signed-in",
+      request: () => jsonRequest("POST", { ids: [], displayName: "偽名" }),
+      status: 400,
+      reason: "invalid-request",
+    },
+    {
+      name: "読み取り枠の超過は 429",
+      actor: "signed-in",
+      denyRead: true,
+      request: () => rawRequest("POST", "{}", "application/json"),
+      status: 429,
+      reason: "rate-limited",
+    },
+    {
+      name: "Content-Type の不正と上限超過が重なれば 400",
+      actor: "signed-in",
+      request: () => rawRequest("POST", oversized, "text/plain"),
+      status: 400,
+      reason: "invalid-request",
+    },
+    {
+      name: "未ログインと上限超過が重なれば 401",
+      actor: "anonymous",
+      request: () => rawRequest("POST", oversized, "application/json"),
+      status: 401,
+      reason: "unauthenticated",
+    },
+    {
+      name: "読み取り枠の超過と未ログインが重なれば 429",
+      actor: "anonymous",
+      denyRead: true,
+      request: () => rawRequest("POST", "{}", "application/json"),
+      status: 429,
+      reason: "rate-limited",
+    },
+  ])("$name（トークン・所有者の両経路）", async (row) => {
+    const f = await setup();
+    const limits = row.denyRead
+      ? {
+          viewRateLimiter: recordingLimiter(() => true),
+          ownerRateLimiter: recordingLimiter(() => true),
+        }
+      : {};
+    const routes = [
+      { scope: tokenScope(f.mapA.commentToken), referrerPolicy: "no-referrer" },
+      { scope: ownerScope(f.mapA), referrerPolicy: null },
+    ];
+    for (const { scope, referrerPolicy } of routes) {
+      const actor = row.actor === "signed-in" ? AS_OWNER : ANON;
+      const response = await handleMarkShareNotificationsRead(
+        row.request(),
+        scope,
+        f.deps(actor, limits),
+      );
+      expect(response.status).toBe(row.status);
+      expect(await response.json()).toEqual({ ok: false, reason: row.reason });
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(response.headers.get("Referrer-Policy")).toBe(referrerPolicy);
+    }
   });
 });
