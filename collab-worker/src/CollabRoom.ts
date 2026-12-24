@@ -17,6 +17,7 @@ import {
   COLLAB_MAX_TICKET_MESSAGE_BYTES,
 } from "./constants.js";
 import { createDocumentBudget } from "./documentBudget.js";
+import { createDocumentPersistence, type DocumentPersistence } from "./documentPersistence.js";
 import { readEndUpdate } from "./endUpdateBody.js";
 import { readInboundMessage } from "./inboundMessage.js";
 import {
@@ -24,7 +25,6 @@ import {
   resolveParticipantDropTarget,
 } from "./participantDrop.js";
 import { createSlidingWindowLimiter } from "./rateLimit.js";
-import { loadDocument, storeDocument } from "./roomDocument.js";
 import { RoomConnectionCore } from "./roomCore.js";
 import { isUsableSecret, secretUnusableReason } from "./secret.js";
 import { verifyCollabTicket } from "./ticket.js";
@@ -141,7 +141,7 @@ export class CollabRoom implements DurableObject {
   // 復元完了後、旧形式のダイジェストしかない場合だけその値を返す。
   private readonly previousSnapshot: Promise<Uint8Array | undefined>;
   private revision = 0;
-  private pendingWrite: Promise<void> = Promise.resolve();
+  private readonly persistence: DocumentPersistence;
   private evacuated = false;
   private sessionId: string | null = null;
 
@@ -153,12 +153,17 @@ export class CollabRoom implements DurableObject {
     this.awareness = createAwareness(this.doc);
     this.connections = new RoomConnectionCore(() => Date.now());
 
+    this.persistence = createDocumentPersistence({
+      storage: state.storage,
+      encodeDocument: () => encodeStateAsUpdate(this.doc),
+      onWriteFailed: () => logSafe("room-write-failed"),
+    });
     this.previousSnapshot = this.restoreDocument();
 
     this.doc.on("update", (update: Uint8Array, origin: unknown) => {
       this.revision++;
       if (origin === "seed") return;
-      this.persistDocument();
+      this.persistence.saveUpdate(this.requireSessionId(), update);
       this.broadcastRaw(encodeSyncUpdate(update), origin instanceof WebSocket ? origin : null);
     });
 
@@ -185,20 +190,25 @@ export class CollabRoom implements DurableObject {
       this.connections.markDestroyed();
       return;
     }
-    const saved = await loadDocument(storage);
+    const saved = await this.persistence.restore();
     if (!saved) return storage.get<Uint8Array>("snapshot");
     this.sessionId = saved.sessionId;
-    applySeedUpdate(this.doc, saved.update);
+    for (const update of saved.updates) applySeedUpdate(this.doc, update);
     const since = await storage.get<number | null>("emptySince") ?? Date.now();
     this.connections.restoreEmptySince(since);
     await this.scheduleNextAlarm();
     return undefined;
   }
 
-  private persistDocument() {
+  private requireSessionId(): string {
     if (!this.sessionId) throw new Error("missing-room-id");
-    this.pendingWrite = storeDocument(this.state.storage, this.sessionId, encodeStateAsUpdate(this.doc));
-    void this.pendingWrite.catch(() => logSafe("room-write-failed"));
+    return this.sessionId;
+  }
+
+  /** 文書全体を保存し、確定するまで待つ */
+  private async persistDocument(): Promise<void> {
+    this.persistence.saveSnapshot(this.requireSessionId());
+    await this.persistence.flush();
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -317,8 +327,7 @@ export class CollabRoom implements DurableObject {
       return new Response("Payload Too Large", { status: 413 });
     }
     applySeedUpdate(this.doc, body);
-    this.persistDocument();
-    await this.pendingWrite;
+    await this.persistDocument();
     if (!this.connections.activeCount()) {
       const since = Date.now();
       this.connections.restoreEmptySince(since);
@@ -350,7 +359,7 @@ export class CollabRoom implements DurableObject {
 
   private async isPersisted(): Promise<boolean> {
     const revision = this.revision;
-    await this.pendingWrite;
+    await this.persistence.flush();
     return this.revision === revision && !this.connections.isDestroyed();
   }
 
@@ -767,7 +776,7 @@ export class CollabRoom implements DurableObject {
           if (update.length <= 64 * 1024) {
             await this.state.storage.put("evacuatedUpdate", update);
           } else {
-            await storeDocument(this.state.storage, this.sessionId!, update);
+            await this.persistDocument();
             await this.state.storage.put("evacuatedUpdate", { source: "document" });
           }
           this.evacuated = true;
