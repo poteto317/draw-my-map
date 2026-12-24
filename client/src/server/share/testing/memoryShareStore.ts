@@ -143,10 +143,10 @@ export function createMemoryShareStore(): ShareStore {
     async getLink(id) {
       return links.get(id) ?? null;
     },
-    async listLinksByMap(sharedMapId) {
+    async listLinksByOwner(ownerUserId) {
       return [...links.values()]
-        .filter((l) => l.sharedMapId === sharedMapId)
-        .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+        .filter((l) => maps.get(l.sharedMapId)?.ownerUserId === ownerUserId)
+        .sort((a, b) => (a.createdAt === b.createdAt ? 0 : a.createdAt < b.createdAt ? -1 : 1));
     },
     async findLinkByTokenHash(tokenHash) {
       return [...links.values()].find((l) => l.tokenHash === tokenHash) ?? null;

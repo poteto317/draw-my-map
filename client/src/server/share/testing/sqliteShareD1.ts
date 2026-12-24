@@ -12,13 +12,31 @@ export type SqliteShareD1 = {
   calls: Array<{ sql: string; params: unknown[] }>;
 };
 
-/** 本番の手順書の DDL をそのまま使い、表定義のずれを防ぐ */
+/** 手順書に定義が無い表の DDL。索引は手順書 §4.5.3 と同じもの */
+const TABLE_DDL_NOT_IN_GUIDE: Readonly<Record<string, string>> = {
+  shared_maps: `
+    CREATE TABLE shared_maps(id TEXT PRIMARY KEY, owner_user_id TEXT, local_map_id TEXT, title TEXT,
+      current_revision_id TEXT, created_at TEXT, updated_at TEXT, UNIQUE(owner_user_id,local_map_id));`,
+  share_links: `
+    CREATE TABLE share_links(id TEXT PRIMARY KEY, shared_map_id TEXT, token_hash TEXT,
+      permission TEXT, created_at TEXT, revoked_at TEXT, expires_at TEXT);
+    CREATE UNIQUE INDEX idx_share_links_token_hash ON share_links (token_hash);
+    CREATE INDEX idx_share_links_shared_map_id ON share_links (shared_map_id);`,
+  share_revisions: `
+    CREATE TABLE share_revisions(id TEXT PRIMARY KEY, shared_map_id TEXT, r2_key TEXT,
+      byte_size INTEGER, content_sha256 TEXT, published_at TEXT);
+    CREATE INDEX idx_share_revisions_shared_map_id ON share_revisions (shared_map_id);`,
+};
+
+/** 手順書に定義がある表はその DDL をそのまま使い、表定義のずれを防ぐ */
 function readShareTableDdl(tables: readonly string[]): string {
   const guide = readFileSync("../docs/setup/share-setup.md", "utf8");
   const blocks = [...guide.matchAll(/```sql\n([\s\S]*?)```/g)].map((m) => m[1]);
   return tables
     .map((table) => {
-      const ddl = blocks.find((b) => b.includes(`CREATE TABLE ${table} (`));
+      const ddl =
+        TABLE_DDL_NOT_IN_GUIDE[table] ??
+        blocks.find((b) => b.includes(`CREATE TABLE ${table} (`));
       if (!ddl) throw new Error(`DDL not found: ${table}`);
       return ddl;
     })

@@ -63,7 +63,8 @@ export type ShareStore = {
 
   insertLink(row: ShareLinkRecord): Promise<void>;
   getLink(id: string): Promise<ShareLinkRecord | null>;
-  listLinksByMap(sharedMapId: string): Promise<ShareLinkRecord[]>;
+  /** 所有者の全マップのリンク（失効済みを含む）。作成の古い順、同じ時刻は挿入順 */
+  listLinksByOwner(ownerUserId: string): Promise<ShareLinkRecord[]>;
   findLinkByTokenHash(tokenHash: string): Promise<ShareLinkRecord | null>;
   /** 未失効リンクとマップを 1 クエリで返す。失効・リンク無し・マップ無しは null。未公開マップは返す。 */
   findLinkAndMapByTokenHash(tokenHash: string): Promise<{
@@ -376,10 +377,10 @@ export function createCloudflareShareStore(d1: D1Client, r2: R2Client): ShareSto
       return row ? linkFromRow(row) : null;
     },
 
-    async listLinksByMap(sharedMapId) {
+    async listLinksByOwner(ownerUserId) {
       const result = await d1.exec(
-        "SELECT id, shared_map_id, token_hash, permission, created_at, revoked_at, expires_at FROM share_links WHERE shared_map_id = ? ORDER BY created_at ASC",
-        [sharedMapId],
+        "SELECT id, shared_map_id, token_hash, permission, created_at, revoked_at, expires_at FROM share_links WHERE shared_map_id IN (SELECT id FROM shared_maps WHERE owner_user_id = ?) ORDER BY created_at ASC, rowid ASC",
+        [ownerUserId],
       );
       return (result.results as LinkRow[]).map(linkFromRow);
     },

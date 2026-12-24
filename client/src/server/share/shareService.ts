@@ -154,25 +154,28 @@ export function createShareService(deps: ShareServiceDeps) {
       if (!owner.ok) return owner;
       return guardStorage(async () => {
         const maps = await store.listMapsByOwner(owner.value.userId);
-        const items: ShareListItem[] = [];
-        for (const map of maps) {
-          const links = await store.listLinksByMap(map.id);
-          items.push({
-            id: map.id,
-            localMapId: map.localMapId,
-            title: map.title,
-            currentRevisionId: map.currentRevisionId,
-            createdAt: map.createdAt,
-            updatedAt: map.updatedAt,
-            links: links.map((link) => ({
-              id: link.id,
-              permission: link.permission,
-              createdAt: link.createdAt,
-              revokedAt: link.revokedAt,
-              expiresAt: null,
-            })),
+        if (maps.length === 0) return { ok: true, value: [] };
+        // 同時に読むと、間に作られた共有が「リンクの無いマップ」として出ることがある
+        const links = await store.listLinksByOwner(owner.value.userId);
+        const linksByMap = new Map<string, ShareListItem["links"][number][]>(maps.map((map) => [map.id, []]));
+        for (const link of links) {
+          linksByMap.get(link.sharedMapId)?.push({
+            id: link.id,
+            permission: link.permission,
+            createdAt: link.createdAt,
+            revokedAt: link.revokedAt,
+            expiresAt: null,
           });
         }
+        const items: ShareListItem[] = maps.map((map) => ({
+          id: map.id,
+          localMapId: map.localMapId,
+          title: map.title,
+          currentRevisionId: map.currentRevisionId,
+          createdAt: map.createdAt,
+          updatedAt: map.updatedAt,
+          links: linksByMap.get(map.id) ?? [],
+        }));
         return { ok: true, value: items };
       });
     },
