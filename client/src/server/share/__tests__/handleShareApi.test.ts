@@ -781,7 +781,7 @@ describe("Share API 再発行の失敗隔離", () => {
       deps({ store: base }),
     );
     expect(oldView.status).toBe(200);
-    expect(await base.listLinksByMap(created.value.sharedMapId)).toHaveLength(1);
+    expect(await base.listLinksByOwner(OWNER.userId)).toHaveLength(1);
   });
 });
 
@@ -866,7 +866,7 @@ describe("Share API の comment リンク", () => {
     );
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ ok: false, reason: "unauthenticated" });
-    expect(await store.listLinksByMap(created.value.sharedMapId)).toHaveLength(1);
+    expect(await store.listLinksByOwner(OWNER.userId)).toHaveLength(1);
   });
 
   it("permission 省略時は view で発行する", async () => {
@@ -892,7 +892,7 @@ describe("Share API の comment リンク", () => {
         reason: "invalid-permission",
       });
       expect(
-        await store.listLinksByMap(created.value.sharedMapId),
+        await store.listLinksByOwner(OWNER.userId),
       ).toHaveLength(1);
     },
   );
@@ -995,11 +995,11 @@ describe("Share API の comment リンク", () => {
     expect(viewRes.status).toBe(404);
     expect(await viewRes.json()).toEqual({ ok: false, reason: "not-found" });
 
-    const before = await store.listLinksByMap(created.value.sharedMapId);
+    const before = await store.listLinksByOwner(OWNER.userId);
     const reissued = await reissueLink(d, "link-admin");
     expect(reissued.status).toBe(404);
     expect(await reissued.json()).toEqual({ ok: false, reason: "not-found" });
-    const after = await store.listLinksByMap(created.value.sharedMapId);
+    const after = await store.listLinksByOwner(OWNER.userId);
     expect(after).toEqual(before);
     expect(after.find((link) => link.id === "link-admin")?.revokedAt).toBeNull();
   });
@@ -1244,7 +1244,7 @@ it("edit 再発行の切断失敗で新リンクを補償し、所有者だけ�
   expect((await handleRevokeShareLink(request(), "old", { ...d, getSession: async () => OTHER })).status).toBe(404);
   expect(revoke).not.toHaveBeenCalled();
   expect((await handleReissueShareLink(request(), "old", d)).status).toBe(502);
-  expect(await d.store!.listLinksByMap(sharedMapId)).toHaveLength(2);
+  expect(await d.store!.listLinksByOwner(OWNER.userId)).toHaveLength(2);
   expect((await d.store!.getLink("old"))?.revokedAt).not.toBeNull();
   revoke.mockClear();
   expect((await handleRevokeShareLink(request(), "old", d)).status).toBe(200);

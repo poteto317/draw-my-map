@@ -8,6 +8,8 @@ import {
 } from "@/server/share/shareStore";
 import type { D1Client } from "@/server/common/d1Client";
 import type { R2Client } from "@/server/common/r2Client";
+import { createMemoryShareStore, unusedClients } from "@/server/share/testing/memoryShareStore";
+import { createSqliteShareD1 } from "@/server/share/testing/sqliteShareD1";
 
 const createdAt = "2026-12-03T01:00:00.000Z";
 const updatedAt = "2026-12-03T02:00:00.000Z";
@@ -105,8 +107,8 @@ describe("Cloudflare ShareStore", () => {
     expect(exec).toHaveBeenLastCalledWith(expect.stringContaining("WHERE token_hash = ?"), ["token"]);
     await expect(store.findLinkByTokenHash("absent")).resolves.toBeNull();
     reply(row);
-    await expect(store.listLinksByMap("shared")).resolves.toEqual([link]);
-    expect(exec).toHaveBeenLastCalledWith(expect.stringContaining("ORDER BY created_at ASC"), ["shared"]);
+    await expect(store.listLinksByOwner("owner")).resolves.toEqual([link]);
+    expect(exec).toHaveBeenLastCalledWith(expect.stringContaining("ORDER BY created_at ASC"), ["owner"]);
   });
 
   it("リンクの無効化は既に無効な行を除き、削除は対象 ID またはマップに限定する", async () => {
@@ -133,5 +135,59 @@ describe("Cloudflare ShareStore", () => {
     await store.deleteDocument("doc");
     expect(r2.deleteObject).toHaveBeenCalledWith("doc");
     await expect(store.getDocument("doc")).resolves.toBeNull();
+  });
+});
+
+describe.each([
+  ["memory", createMemoryShareStore],
+  [
+    "sqlite",
+    () =>
+      createCloudflareShareStore(
+        createSqliteShareD1(["shared_maps", "share_links"]).d1,
+        unusedClients().r2,
+      ),
+  ],
+] as const)("listLinksByOwner 契約 (%s)", (_label, createStore) => {
+  async function setupMaps() {
+    const store = createStore();
+    for (const id of ["m1", "m2"]) await store.insertMap({ ...map, id, localMapId: id });
+    await store.insertMap({ ...map, id: "m3", ownerUserId: "other" });
+    const add = async (id: string, sharedMapId: string, overrides: Partial<ShareLinkRecord> = {}) => {
+      const row = { ...link, id, sharedMapId, tokenHash: `hash-${id}`, ...overrides };
+      await store.insertLink(row);
+      return row;
+    };
+    return { store, add };
+  }
+
+  it("所有者の全マップのリンクを、失効済みも含めて作成の古い順に返す", async () => {
+    const { store, add } = await setupMaps();
+    const newest = await add("a", "m1", { createdAt: "2026-12-03T03:00:00.000Z" });
+    const oldest = await add("b", "m2", {
+      createdAt: "2026-12-03T01:00:00.000Z",
+      revokedAt: updatedAt,
+    });
+    const middle = await add("c", "m1", {
+      createdAt: "2026-12-03T02:00:00.000Z",
+      permission: "edit",
+    });
+    await expect(store.listLinksByOwner("owner")).resolves.toEqual([oldest, middle, newest]);
+  });
+
+  it("同じ時刻のリンクは、マップをまたいでも挿入順で返す", async () => {
+    const { store, add } = await setupMaps();
+    await add("z", "m2");
+    await add("b", "m1");
+    await add("a", "m2");
+    const links = await store.listLinksByOwner("owner");
+    expect(links.map((l) => l.id)).toEqual(["z", "b", "a"]);
+  });
+
+  it("ほかの所有者のリンクを含めず、リンクが無ければ空の配列を返す", async () => {
+    const { store, add } = await setupMaps();
+    const others = await add("x", "m3");
+    await expect(store.listLinksByOwner("owner")).resolves.toEqual([]);
+    await expect(store.listLinksByOwner("other")).resolves.toEqual([others]);
   });
 });

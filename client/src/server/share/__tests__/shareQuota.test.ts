@@ -1,33 +1,21 @@
 /** @jest-environment node */
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { createCloudflareShareStore } from "../shareStore";
 import { createMemoryShareStore } from "../testing/memoryShareStore";
 import { createMemoryShareCommentStore } from "../testing/memoryShareCommentStore";
 import { createMemoryShareNotificationStore } from "../testing/memoryShareNotificationStore";
+import { createSqliteShareD1 } from "../testing/sqliteShareD1";
 import { createShareService } from "../shareService";
 import { createMapDocument, serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
 import { createTestNode } from "@/testing/createTestNode";
 
 function sqliteStore(missingTrigger?: string) {
-  const db = new DatabaseSync(":memory:");
-  db.exec(`
-    CREATE TABLE shared_maps(id TEXT PRIMARY KEY, owner_user_id TEXT, local_map_id TEXT, title TEXT,
-      current_revision_id TEXT, created_at TEXT, updated_at TEXT, UNIQUE(owner_user_id,local_map_id));
-    CREATE TABLE share_links(id TEXT PRIMARY KEY, shared_map_id TEXT, token_hash TEXT UNIQUE,
-      permission TEXT, created_at TEXT, revoked_at TEXT, expires_at TEXT);
-    CREATE TABLE share_revisions(id TEXT PRIMARY KEY, shared_map_id TEXT, r2_key TEXT,
-      byte_size INTEGER, content_sha256 TEXT, published_at TEXT);
-  `);
+  const { d1, db } = createSqliteShareD1(["shared_maps", "share_links", "share_revisions"]);
   db.exec(readFileSync("../docs/setup/share-quota.sql", "utf8"));
   if (missingTrigger) db.exec(`DROP TRIGGER ${missingTrigger}`);
   const memory = createMemoryShareStore();
   return createCloudflareShareStore(
-    {
-      async exec(sql, params = []) {
-        return { results: db.prepare(sql).all(...(params as SQLInputValue[])), meta: {} };
-      },
-    },
+    d1,
     {
       putObject: memory.putDocument,
       getObject: memory.getDocument,
@@ -107,7 +95,7 @@ describe.each([createMemoryShareStore, sqliteStore])("%p", (factory) => {
     const replace = () => service.reissueLink(owner, link.linkId);
     const results = await Promise.all([replace(), replace()]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
-    const active = (await store.listLinksByMap(id)).filter((l) => !l.revokedAt);
+    const active = (await store.listLinksByOwner(owner.userId)).filter((l) => !l.revokedAt);
     expect(active).toHaveLength(500);
     const commit = store.commitShare;
     jest.spyOn(store, "commitShare").mockImplementationOnce(async (change) => {
@@ -115,7 +103,7 @@ describe.each([createMemoryShareStore, sqliteStore])("%p", (factory) => {
       throw Error();
     });
     expect((await service.reissueLink(owner, active[1].id)).ok).toBe(false);
-    expect((await store.listLinksByMap(id)).filter((l) => !l.revokedAt)).toHaveLength(500);
+    expect((await store.listLinksByOwner(owner.userId)).filter((l) => !l.revokedAt)).toHaveLength(500);
     await service.revokeLink(owner, active[0].id);
     await add(1);
   });
@@ -160,7 +148,7 @@ describe.each([createMemoryShareStore, sqliteStore])("%p", (factory) => {
     expect((await service.reissueLink(owner, link.linkId)).ok).toBe(false);
     expect((await service.createLink(owner, id)).ok).toBe(true);
     await store.setCurrentRevision(id, null, "now");
-    expect((await store.listLinksByMap(id)).every((l) => l.revokedAt)).toBe(true);
+    expect((await store.listLinksByOwner(owner.userId)).every((l) => l.revokedAt)).toBe(true);
     expect((await publish(id)).ok).toBe(false);
   });
 
