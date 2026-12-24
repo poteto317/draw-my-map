@@ -446,7 +446,7 @@ export type IllustrationErrorKind =
    - IP をキーにするときは、7.3 節の `TRUSTED_IP_HEADER` を設定します。
    - 推奨実装: Upstash Redis（`@upstash/ratelimit`）や Cloudflare WAF / Rate Limiting ルールによる制御（例: 1 ユーザーあたり 1 分間に 3 回まで）。
 4. **リクエストボディサイズの厳格な制限**:
-   - アプリ側で 16 KiB までに制限済みです（超えたら 413 `too-large`。2.2 節）。リバースプロキシなどの前段でも制限する場合は、この値より小さくしません。
+   - アプリ側で 16 KiB までに制限済みです（超えたら 413 `too-large`。2.3 節）。リバースプロキシなどの前段でも制限する場合は、この値より小さくしません。
 
 ### 7.2 Cloudflare Workers AI のクォータとコスト管理
 
