@@ -47,7 +47,7 @@
     - `nodeIcon.ts`: icon 受理判定・投影・`applyProjectedNodeIcon`（更新・統合の共通経路）。
     - `nodeKindUpdate.ts`: kind 正規化・投影・`applyProjectedNodeKind`（更新・統合の共通経路。型は `types/nodeKind.ts`）。
     - `nodeAppearanceUpdate.ts`: `updateNodeIcon` / `updateNodeKind`（locked 時は `null`。投影適用は上記モジュールへ委譲）。
-    - `labelTextStyle.ts`: ラベル文字サイズ・太字・下線の解決・投影・比較（許可集合は `types/labelFontSize.ts` の `LABEL_FONT_SIZES`）。単項目の解決は `resolveLabelFontSize` / `resolveLabelBold` / `resolveLabelUnderline`（欠落＝標準）。描画・HTML 向けの実効書式は `resolveLabelTextPresentation` を正本にする。永続化／更新の投影は `projectLabelTextStyle`（encode 時 14／通常／下線なしはキー省略）と、既存キーを外して載せる `applyProjectedLabelTextStyle`（更新・統合の共通経路）。実効値の等価比較は `areLabelTextStylesEqual`（履歴・競合判定の正本）。
+    - `labelTextStyle.ts`: ラベル文字サイズ・太字・下線の解決・投影（許可集合は `types/labelFontSize.ts` の `LABEL_FONT_SIZES`）。単項目の解決は `resolveLabelFontSize` / `resolveLabelBold` / `resolveLabelUnderline`（欠落＝標準）。描画・HTML 向けの実効書式は `resolveLabelTextPresentation` を正本にする。永続化／更新の投影は `projectLabelTextStyle`（encode 時 14／通常／下線なしはキー省略）と、既存キーを外して載せる `applyProjectedLabelTextStyle`（更新・統合の共通経路）。
     - `nodeLabelTextStyleUpdate.ts`: ラベル書式の更新（`updateNodeLabelFontSize`・`toggleNodeLabelBold`・`toggleNodeLabelUnderline`。`locked` / 対象不在 / 値不変は `null`）。
     - `nodeLabelUpdate.ts`: ラベルの更新。`replaceNodeLabels` は存在する ID のラベルだけを置き換え、1 件も存在しなければ何も変えずに `null` を返し、すでに同じラベルのノードは参照を維持する。
     - `nodeResolution.ts`, `nodeResolutionLevel.ts`, `nodeVisibility.ts`: 表示レベルに応じた重要度判定（`isNodeVisibleAtLevel`。重要度の序列は `nodeImportance.ts` の `IMPORTANCE_RANK` を使う）、ヒステリシス付き自動解像度レベル判定（`resolveAutomaticResolutionLevel`, `resolveResolutionLevel`）、および祖先ノードの可視維持を含む可視ノード ID 収集（`collectVisibleNodeIds`）。
@@ -70,7 +70,7 @@
     - `subtreeClipboardCodec.ts`: 枝のクリップボード専用形式（`{"type":"draw-my-map/subtree","version":1,"nodes":[...]}`）の書き出し（`encodeSubtreeClipboard`。選択根の `parentId` を `null` に切り離し、上限と貼り付け可能性を確認）と、読み取り・検証（`decodeSubtreeClipboard`。文字数 5,000,000・ノード数 10,000 の上限、`type` / `version`、V3 のノード検証 `normalizeMapDocumentNode(..., 3)`、単一の根、`validateMapDocumentGraph`）。判定は線形で、結果は `{ ok: true, value } | { ok: false, reason: "invalid" | "too-large" }`。
   - `domain/map/` (Phase 28・関連線／グループ枠、Phase 29・配置拡張の可用性):
     - `relationGroupModel.ts`: `collectUsedEntityIds` / `normalizeRelations` / `normalizeGroups` / `areRelationsEqual` / `areGroupsEqual` / `projectRelations` / `projectGroups`。
-    - `relationConflict.ts`: `relationConflictKey` / `relationsConflict` / `canCommitRelation` / `dedupeRelationsByConflict`。
+    - `relationConflict.ts`: `relationsConflict` / `canCommitRelation` / `dedupeRelationsByConflict`。
     - `relationGroupLifecycle.ts`: `pruneAfterRemovedNodeIds` / `pruneSourceAfterBranchMove` / `rewriteAfterNodeMerge` / `remapClosedForNodeIdMap` / `copyClosedRelationGroups` / `mergeRelationGroupSlices`。
     - `mapRelationMutation.ts` / `mapGroupMutation.ts`: 追加・削除・更新の計画（locked・重複・履歴成功時のみ）。
     - `mapRelationAvailability.ts` / `mapGroupAvailability.ts`: コンテキスト・Delete の有効判定。
@@ -112,7 +112,7 @@
     - `mapDocumentGraph.ts`: ノード ID 重複・親ノード存在・非再帰トラバーサルによる循環参照（サイクル）のグラフ整合性検証（`validateMapDocumentGraph`）。
     - `mapSaveStatus.ts`, `mapBackupSnapshot.ts`: 保存状態の導出と、書き出し・追加復元に共通する editor snapshot の資格判定。
   - `domain/mapLibrary/`:
-    - `mapIndex.ts`: インデックスの型（`MapIndexEntry`、`MapIndexV1`）、id の形式（`MAP_ID_PATTERN`、`isValidMapId`）、読み込みと正規化（`decodeMapIndex`）、`encodeMapIndex`、項目の追加・名前変更・更新日時・削除・最後の1つの置き換え・現在の id の変更、表示順（`sortMapEntriesForDisplay`）、削除後に開くマップ（`selectNextMapAfterRemoval`、`describeMapRemoval`）、使われていない id の選択（`pickUnusedMapId`）。
+    - `mapIndex.ts`: インデックスの型（`MapIndexEntry`、`MapIndexV1`）、id の形式（`MAP_ID_PATTERN`、`isValidMapId`）、読み込みと正規化（`decodeMapIndex`）、`encodeMapIndex`、項目の追加・名前変更・更新日時・削除・最後の1つの置き換え・現在の id の変更、表示順（`sortMapEntriesForDisplay`）、削除後に開くマップ（`describeMapRemoval`）、使われていない id の選択（`pickUnusedMapId`）。
     - `mapLibraryStartup.ts`: 起動の計画 `planMapLibraryStartup(snapshot, deps)`。読み取った文字列から、書く内容・開く状態・通知を決める（副作用なし）。
     - `mapLibraryMeta.ts`: マップライブラリメタデータの公開入口およびドメイン更新操作（`toggleMapFavorite`, `recordMapOpened`, `assignMapFolder`, `createMapFolder`, `renameMapFolder`, `deleteMapFolder`, `archiveMapMeta`, `unarchiveMapMeta`, `pruneMapMetaForRemovedMap`）。以下のモジュールの公開型・関数もすべて再エクスポートする。
     - `mapLibraryMetaModel.ts`: メタデータの型定義・定数（最大 50 フォルダー・名前 50 コードポイント・最近使用 20 件）・`MapUserMeta.archivedAt`（Phase 27・060）・`MapListTab`（`archived` 含む）・フォルダー名正規化と重複/上限検証（`normalizeMapFolderName`, `validateCreateMapFolderName`, `validateRenameMapFolderName`, `formatMapFolderFailure`）・共通操作ヘルパー（`getMapUserMeta`, `isMapArchived`, `pickUnusedMapFolderId`, `createEmptyMapLibraryMeta` 等）。
