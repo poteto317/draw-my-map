@@ -1,10 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { signIn } from "next-auth/react";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+import { DynamicFailedDialog } from "@/components/layout/DynamicFailedDialog";
+import { dynamicChunkLoading } from "@/components/layout/dynamicChunkLoading";
 import { MapLibraryControls } from "@/components/layout/MapLibraryControls";
-import { MapLibraryDialog } from "@/components/layout/MapLibraryDialog";
 import { MapLibraryNoticeRegion } from "@/components/layout/MapLibraryNoticeRegion";
+import { retryableDynamic } from "@/components/layout/retryableDynamic";
 import { MapEditor } from "@/components/map/MapEditor";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import { createEmptyMapLibraryMeta, type MapLibraryMetaV1 } from "@/domain/mapLibrary/mapLibraryMeta";
@@ -26,6 +29,16 @@ const MAP_LIBRARY_DEPS: MapLibraryDeps = {
 const NO_MAPS: readonly MapIndexEntry[] = [];
 const NO_TRASH_ENTRIES: readonly MapTrashEntry[] = [];
 const EMPTY_LIBRARY_META: MapLibraryMetaV1 = createEmptyMapLibraryMeta();
+
+const MapLibraryDialog = retryableDynamic<
+  ComponentProps<typeof import("@/components/layout/MapLibraryDialog").MapLibraryDialog>
+>(
+  (fail) => dynamic(
+    () => import("@/components/layout/MapLibraryDialog").then((m) => m.MapLibraryDialog).catch(fail),
+    { ssr: false, loading: dynamicChunkLoading },
+  ),
+  DynamicFailedDialog,
+);
 
 // シェル。マップの一覧の状態とダイアログを持ち、現在のマップの MapEditor を id で再マウントする
 export default function Home() {

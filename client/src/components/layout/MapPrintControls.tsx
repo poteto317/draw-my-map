@@ -1,9 +1,23 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useId, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
-import { MapPrintDialog, type MapPrintDraft } from "@/components/layout/MapPrintDialog";
+import { DynamicFailedDialog } from "@/components/layout/DynamicFailedDialog";
+import { dynamicChunkLoading } from "@/components/layout/dynamicChunkLoading";
+import type { MapPrintDraft } from "@/components/layout/MapPrintDialog";
+import { retryableDynamic } from "@/components/layout/retryableDynamic";
 import type { useMapPrintExport } from "@/hooks/useMapPrintExport";
 import { DEFAULT_MAP_PRINT_SETTINGS } from "@/types/mapPrintExport";
 import type { Node } from "@/types/node";
+
+const MapPrintDialog = retryableDynamic<
+  ComponentProps<typeof import("@/components/layout/MapPrintDialog").MapPrintDialog>
+>(
+  (fail) => dynamic(
+    () => import("@/components/layout/MapPrintDialog").then((m) => m.MapPrintDialog).catch(fail),
+    { ssr: false, loading: dynamicChunkLoading },
+  ),
+  DynamicFailedDialog,
+);
 
 type MapPrintControlsProps = {
   nodes: readonly Node[];

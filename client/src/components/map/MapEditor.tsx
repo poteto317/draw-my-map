@@ -26,7 +26,8 @@ import {
   DockCustomizeDialog,
 } from "./LazyEditorDialogs";
 import dynamic from "next/dynamic";
-import { dynamicChunkLoading } from "@/components/layout/dynamicChunkLoading";
+import { DynamicChunkFailure, dynamicChunkLoading } from "@/components/layout/dynamicChunkLoading";
+import { retryableDynamic } from "@/components/layout/retryableDynamic";
 import { CollabEditLock } from "@/components/map/CollabEditLock";
 import { CollabLockStatus } from "@/components/map/CollabLockStatus";
 import { isNodeTargetOperationBlocked } from "@/domain/map/mapCanvasSelectionGuards";
@@ -35,7 +36,7 @@ import { resolveLayoutPinnedDetailPanel } from "@/domain/map/mapLayoutPinnedAvai
 import { resolvePinnedNodeDragCallbacks } from "@/domain/map/resolvePinnedNodeDragCallbacks";
 import { resolveRelationMeaningEditAvailability } from "@/domain/map/mapRelationAvailability";
 import { EditorViewModeControl, type EditorViewMode } from "@/components/layout/EditorViewModeControl";
-import { OutlineEditor } from "@/components/outline/OutlineEditor";
+import type { OutlineEditorProps } from "@/components/outline/OutlineEditor";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import type { MapLibraryMetaV1 } from "@/domain/mapLibrary/mapLibraryMeta";
 import {
@@ -50,10 +51,7 @@ import { resolveSelectionTargetIds } from "@/domain/exportScope/resolveSelection
 import { summarizeSelectionImportance } from "@/domain/nodes/selectionImportanceSummary";
 import { buildOutlineRows, EMPTY_OUTLINE_ROWS } from "@/domain/outline/outlineRows";
 import { remapClosedForNodeIdMap } from "@/domain/map/relationGroupLifecycle";
-import {
-  createMapDocument,
-  serializeMapDocument,
-} from "@/domain/persistence/mapDocumentCodec";
+import { encodeMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
 import { mapDocumentOptionsFromState } from "@/domain/persistence/mapDocumentState";
 import { remapClosedBranchLayouts } from "@/domain/map/branchLayoutLifecycle";
 import { useCrossMapCorpus } from "@/hooks/useCrossMapCorpus";
@@ -207,7 +205,15 @@ import type { MapStorageSession } from "@/types/mapStorageSession";
 import type { OperationNotice } from "@/types/operationNotice";
 import type { PendingMapNodeNavigation } from "@/types/pendingMapNavigation";
 
-// 閉じているあいだはチャンクを読まない。開いたときだけ各 Dialog を読む。
+// 閉じているあいだはチャンクを読まない。開いたときだけ各 Dialog や OutlineEditor を読む。
+const OutlineEditor = retryableDynamic<OutlineEditorProps>(
+  (fail) => dynamic(
+    () => import("@/components/outline/OutlineEditor").then((m) => m.OutlineEditor).catch(fail),
+    { ssr: false, loading: dynamicChunkLoading },
+  ),
+  DynamicChunkFailure,
+);
+
 const AiAssistDialog = dynamic(
   () => import("@/components/layout/AiAssistDialog").then((m) => m.AiAssistDialog),
   { ssr: false, loading: dynamicChunkLoading },
@@ -697,12 +703,12 @@ export function MapEditor({
     const exportIdMap = new Map(exportDocumentNodes.map((node) => [node.id, node.id]));
     const closed = remapClosedForNodeIdMap(relations, groups, exportIdMap);
     const closedBranchLayouts = remapClosedBranchLayouts(branchLayouts, exportIdMap);
-    return serializeMapDocument(createMapDocument(exportDocumentNodes, layoutMode, {
+    return encodeMapDocumentJson(exportDocumentNodes, layoutMode, {
       ...mapDocumentOptionsFromState({ treeDirection, layoutSpacing, layoutStyle }),
       relations: closed.relations,
       groups: closed.groups,
       branchLayouts: closedBranchLayouts,
-    }));
+    });
   }, [
     exportDocumentNodes,
     layoutMode,

@@ -39,7 +39,7 @@ it("子を完了保存すると Pixi とアウトラインの両方で親が 33%
   });
 
   fireEvent.click(screen.getByRole("button", { name: "アウトライン" }));
-  expect(screen.getByRole("button", { name: /親.*完了率33%.*残り2件/ })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /親.*完了率33%.*残り2件/ })).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "マップ" }));
   fireEvent.click(undoButton());
@@ -55,7 +55,7 @@ it("子を完了保存すると Pixi とアウトラインの両方で親が 33%
     expect(lastParentProgressBadge()).toBe("33% 残2");
   });
   fireEvent.click(screen.getByRole("button", { name: "アウトライン" }));
-  expect(screen.getByRole("button", { name: /親.*完了率33%.*残り2件/ })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /親.*完了率33%.*残り2件/ })).toBeInTheDocument();
 });
 
 it("子をタスク化して完了を保存すると親のアウトライン進捗が変わり、UndoとRedoで戻る", async () => {

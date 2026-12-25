@@ -1,26 +1,8 @@
 import dynamic from "next/dynamic";
 import { useLayoutEffect, useRef, type ComponentProps, type RefObject } from "react";
-import { DynamicChunkFailure, dynamicChunkLoading } from "../layout/dynamicChunkLoading";
+import { DynamicFailedDialog } from "../layout/DynamicFailedDialog";
+import { dynamicChunkLoading } from "../layout/dynamicChunkLoading";
 import { retryableDynamic } from "../layout/retryableDynamic";
-import { useDialogFocusTrap } from "../layout/useDialogFocusTrap";
-
-type CloseProps = { onClose: () => void } | { onCancel: () => void };
-
-function FailedDialog(props: CloseProps) {
-  const close = "onClose" in props ? props.onClose : props.onCancel;
-  const overlayRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogFocusTrap({ dialogRef, overlayRef, onEscape: close });
-  return (
-    <div ref={overlayRef} className="fixed inset-0 z-50 grid place-items-center bg-black/40">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="読み込みエラー"
-        className="rounded-lg bg-white p-4 dark:bg-zinc-900">
-        <DynamicChunkFailure />
-        <button type="button" autoFocus onClick={close}>閉じる</button>
-      </div>
-    </div>
-  );
-}
 
 export const BrokenMapLinksDialog = retryableDynamic<
   ComponentProps<typeof import("../layout/BrokenMapLinksDialog").BrokenMapLinksDialog>
@@ -29,7 +11,7 @@ export const BrokenMapLinksDialog = retryableDynamic<
     () => import("../layout/BrokenMapLinksDialog").then((m) => m.BrokenMapLinksDialog).catch(fail),
     { ssr: false, loading: dynamicChunkLoading },
   ),
-  FailedDialog,
+  DynamicFailedDialog,
 );
 
 export const RelationPartnerPickerDialog = retryableDynamic<
@@ -39,7 +21,7 @@ export const RelationPartnerPickerDialog = retryableDynamic<
     () => import("../layout/RelationPartnerPickerDialog").then((m) => m.RelationPartnerPickerDialog).catch(fail),
     { ssr: false, loading: dynamicChunkLoading },
   ),
-  FailedDialog,
+  DynamicFailedDialog,
 );
 
 export const BranchMoveDialog = retryableDynamic<
@@ -49,7 +31,7 @@ export const BranchMoveDialog = retryableDynamic<
     () => import("../layout/BranchMoveDialog").then((m) => m.BranchMoveDialog).catch(fail),
     { ssr: false, loading: dynamicChunkLoading },
   ),
-  FailedDialog,
+  DynamicFailedDialog,
 );
 
 export const BranchExtractDialog = retryableDynamic<
@@ -59,7 +41,7 @@ export const BranchExtractDialog = retryableDynamic<
     () => import("../layout/BranchExtractDialog").then((m) => m.BranchExtractDialog).catch(fail),
     { ssr: false, loading: dynamicChunkLoading },
   ),
-  FailedDialog,
+  DynamicFailedDialog,
 );
 
 export const LabelReplaceDialog = retryableDynamic<
@@ -69,7 +51,7 @@ export const LabelReplaceDialog = retryableDynamic<
     () => import("../layout/LabelReplaceDialog").then((m) => m.LabelReplaceDialog).catch(fail),
     { ssr: false, loading: dynamicChunkLoading },
   ),
-  FailedDialog,
+  DynamicFailedDialog,
 );
 
 export const NodeMergeDialog = retryableDynamic<
@@ -79,7 +61,7 @@ export const NodeMergeDialog = retryableDynamic<
     () => import("../layout/NodeMergeDialog").then((m) => m.NodeMergeDialog).catch(fail),
     { ssr: false, loading: dynamicChunkLoading },
   ),
-  FailedDialog,
+  DynamicFailedDialog,
 );
 
 export const NodeSplitDialog = retryableDynamic<
@@ -89,7 +71,7 @@ export const NodeSplitDialog = retryableDynamic<
     () => import("../layout/NodeSplitDialog").then((m) => m.NodeSplitDialog).catch(fail),
     { ssr: false, loading: dynamicChunkLoading },
   ),
-  FailedDialog,
+  DynamicFailedDialog,
 );
 
 export const PartsLibraryDialog = retryableDynamic<
@@ -99,7 +81,7 @@ export const PartsLibraryDialog = retryableDynamic<
     () => import("../layout/PartsLibraryDialog").then((m) => m.PartsLibraryDialog).catch(fail),
     { ssr: false, loading: dynamicChunkLoading },
   ),
-  FailedDialog,
+  DynamicFailedDialog,
 );
 
 const LazyAppSettingsDialog = retryableDynamic<
@@ -109,7 +91,7 @@ const LazyAppSettingsDialog = retryableDynamic<
     () => import("../layout/AppSettingsDialog").then((m) => m.AppSettingsDialog).catch(fail),
     { ssr: false, loading: dynamicChunkLoading },
   ),
-  FailedDialog,
+  DynamicFailedDialog,
 );
 
 const LazyDockCustomizeDialog = retryableDynamic<
@@ -119,7 +101,7 @@ const LazyDockCustomizeDialog = retryableDynamic<
     () => import("../layout/DockCustomizeDialog").then((m) => m.DockCustomizeDialog).catch(fail),
     { ssr: false, loading: dynamicChunkLoading },
   ),
-  FailedDialog,
+  DynamicFailedDialog,
 );
 
 export const OutlineImportDialog = retryableDynamic<
@@ -129,7 +111,7 @@ export const OutlineImportDialog = retryableDynamic<
     () => import("../layout/OutlineImportDialog").then((m) => m.OutlineImportDialog).catch(fail),
     { ssr: false, loading: dynamicChunkLoading },
   ),
-  FailedDialog,
+  DynamicFailedDialog,
 );
 
 export const TourEditorDialog = retryableDynamic<
@@ -139,7 +121,7 @@ export const TourEditorDialog = retryableDynamic<
     () => import("../layout/TourEditorDialog").then((m) => m.TourEditorDialog).catch(fail),
     { ssr: false, loading: dynamicChunkLoading },
   ),
-  FailedDialog,
+  DynamicFailedDialog,
 );
 
 // 開いている間だけ本体をマウントするため、閉じたときの復帰は外側で行う。
