@@ -41,3 +41,13 @@ describe("asShareViewDocument", () => {
     });
   });
 });
+
+it.each([
+  ["null", null],
+  ["undefined", undefined],
+  ["配列", []],
+  ["version と nodes を持つ配列", Object.assign([], { version: 3, nodes: [] })],
+  ["nodes の無いオブジェクト", { version: 3 }],
+])("asShareViewDocument は%sを viewLoadFailed にする", (_name, value) => {
+  expect(asShareViewDocument(value)).toEqual({ ok: false, error: SHARE_MESSAGES.viewLoadFailed });
+});

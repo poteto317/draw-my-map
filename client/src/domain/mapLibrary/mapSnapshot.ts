@@ -1,9 +1,6 @@
 import { NODE_EMPTY_FIELDS } from "@/domain/nodes/nodeEquality";
 import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import { isRecord } from "@/domain/shared/unknownRecord";
 
 // デコーダーは検証だけに使い、未知の属性や順序を保った元の文書から空値だけを除く。
 function withoutEmptyNodeFields(json: string): string | null {

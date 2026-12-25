@@ -4,10 +4,7 @@ import type {
   ShareNotificationsListValue,
   ShareNotificationsReadValue,
 } from "@/domain/share/shareNotification";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+import { isRecord } from "@/domain/shared/unknownRecord";
 
 const SHARE_NOTIFICATION_KINDS: ReadonlySet<string> = new Set([
   "reply",

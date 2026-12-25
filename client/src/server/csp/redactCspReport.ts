@@ -1,6 +1,8 @@
 // CSP 違反の報告（application/csp-report）を、ログに出してよい項目だけに直す。
 // 共有トークンを含む URL が届くので、許可した値だけを組み立て、受け取った文字列は転記しない（L-1233）。
 
+import { isRecord } from "@/domain/shared/unknownRecord";
+
 export type RedactedCspReport = {
   directive: string;
   document: string;
@@ -49,10 +51,6 @@ const PAGE_PATHS: ReadonlySet<string> = new Set(["/", "/help", "/auth/error"]);
 const STATIC_PATH_PREFIX = "/_next/static/";
 // エンコードされた / \ % は、復号すると別のパス（共有トークンを含むページなど）になり得る
 const ENCODED_SEPARATOR = /%(2f|5c|25)/i;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function parseUrl(value: unknown): URL | null {
   if (typeof value !== "string") return null;

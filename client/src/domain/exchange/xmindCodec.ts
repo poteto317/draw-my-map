@@ -5,6 +5,7 @@ import {
 } from "@/domain/exchange/exchangeLimits";
 import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
 import { NODE_NOTE_MAX_LENGTH, formatNodeNoteLength } from "@/domain/nodes/nodeNote";
+import { isRecord } from "@/domain/shared/unknownRecord";
 
 export type XmindDecodeResult =
   | { ok: true; items: ForestItem[]; warnings?: string[] }
@@ -28,14 +29,10 @@ function topicLabel(topic: XmindTopic): string {
 
 function topicPlainNote(topic: XmindTopic): string | undefined {
   const notes = topic.notes;
-  if (notes === null || typeof notes !== "object" || Array.isArray(notes)) {
-    return undefined;
-  }
-  const plain = (notes as { plain?: unknown }).plain;
-  if (plain === null || typeof plain !== "object" || Array.isArray(plain)) {
-    return undefined;
-  }
-  const content = (plain as { content?: unknown }).content;
+  if (!isRecord(notes)) return undefined;
+  const plain = notes.plain;
+  if (!isRecord(plain)) return undefined;
+  const content = plain.content;
   if (typeof content !== "string" || content === "") return undefined;
   return content;
 }
@@ -50,16 +47,12 @@ function truncateNote(note: string, truncatedOnce: { value: boolean }): string {
 
 function attachedChildren(topic: XmindTopic): XmindTopic[] {
   const children = topic.children;
-  if (children === null || typeof children !== "object" || Array.isArray(children)) {
-    return [];
-  }
-  const attached = (children as { attached?: unknown }).attached;
+  if (!isRecord(children)) return [];
+  const attached = children.attached;
   if (!Array.isArray(attached)) return [];
   const result: XmindTopic[] = [];
   for (const child of attached) {
-    if (child !== null && typeof child === "object" && !Array.isArray(child)) {
-      result.push(child as XmindTopic);
-    }
+    if (isRecord(child)) result.push(child);
   }
   return result;
 }
@@ -189,23 +182,10 @@ export function decodeXmind(bytes: ArrayBuffer | Uint8Array): XmindDecodeResult 
   if (sheets.length === 0) return { ok: false, reason: "empty" };
 
   const firstSheet = sheets[0];
-  if (
-    firstSheet === null ||
-    typeof firstSheet !== "object" ||
-    Array.isArray(firstSheet)
-  ) {
-    return { ok: false, reason: "empty" };
-  }
+  if (!isRecord(firstSheet)) return { ok: false, reason: "empty" };
 
-  const rootTopic = (firstSheet as { rootTopic?: unknown }).rootTopic;
-  if (
-    rootTopic === null ||
-    rootTopic === undefined ||
-    typeof rootTopic !== "object" ||
-    Array.isArray(rootTopic)
-  ) {
-    return { ok: false, reason: "empty" };
-  }
+  const rootTopic = firstSheet.rootTopic;
+  if (!isRecord(rootTopic)) return { ok: false, reason: "empty" };
 
   const warnings: string[] = [];
   if (sheets.length > 1) {
@@ -214,7 +194,7 @@ export function decodeXmind(bytes: ArrayBuffer | Uint8Array): XmindDecodeResult 
     );
   }
 
-  const collected = collectTopicItems(rootTopic as XmindTopic);
+  const collected = collectTopicItems(rootTopic);
   warnings.push(...collected.warnings);
   if (collected.items.length === 0) return { ok: false, reason: "empty" };
 

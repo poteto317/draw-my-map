@@ -44,3 +44,30 @@ test("選択肢型で11件の候補を拒否する", () => {
     { name: "区分", type: "choice", options, value: "候補0" },
   ])).toEqual({ ok: false, reason: "too-many-options" });
 });
+
+test.each([null, [], "x", 1])("オブジェクトでないタスクと属性 %j を拒否する", (raw) => {
+  expect(normalizeNodeTask(raw)).toEqual({ ok: false, reason: "invalid" });
+  expect(normalizeCustomAttributes([raw])).toEqual({ ok: false, reason: "invalid" });
+});
+
+test("タスクは決まった項目だけを受け付け、余分な項目があれば拒否する", () => {
+  const task = { completed: false, dueDate: "2026-12-25", assignee: "山田" };
+  expect(normalizeNodeTask(task)).toEqual({ ok: true, value: task });
+  expect(normalizeNodeTask({ ...task, extra: "x" })).toEqual({ ok: false, reason: "invalid" });
+});
+
+test.each([
+  [{ name: "件数", type: "number", value: 1 }],
+  [{ name: "期限", type: "date", value: "2026-12-25" }],
+  [{ name: "区分", type: "choice", value: "甲", options: ["甲", "乙"] }],
+])("属性 %j は決まった項目だけを受け付け、余分な項目があれば拒否する", (attribute) => {
+  expect(normalizeCustomAttributes([attribute])).toEqual({ ok: true, value: [attribute] });
+  expect(normalizeCustomAttributes([{ ...attribute, extra: "x" }])).toEqual({ ok: false, reason: "invalid" });
+});
+
+test.each([
+  [{ name: "件数", type: "number", value: 1, options: ["甲"] }],
+  [{ name: "期限", type: "date", value: "2026-12-25", options: ["甲"] }],
+])("候補を持てるのは選択肢型だけ（%j）", (attribute) => {
+  expect(normalizeCustomAttributes([attribute])).toEqual({ ok: false, reason: "invalid" });
+});

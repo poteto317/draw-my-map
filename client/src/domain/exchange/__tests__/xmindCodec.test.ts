@@ -401,3 +401,34 @@ describe("decodeXmind", () => {
     }
   });
 });
+
+describe("decodeXmind の形の違う項目", () => {
+  const NOT_RECORDS = [null, [], "x", 1];
+
+  it.each(NOT_RECORDS)("先頭のシート・rootTopic が %j なら empty", (value) => {
+    expect(decodeXmind(zipContentJson([value]))).toEqual({ ok: false, reason: "empty" });
+    expect(decodeXmind(zipContentJson([{ rootTopic: value }]))).toEqual({ ok: false, reason: "empty" });
+  });
+
+  it("rootTopic が無ければ empty", () => {
+    expect(decodeXmind(zipContentJson([{}]))).toEqual({ ok: false, reason: "empty" });
+  });
+
+  it.each(NOT_RECORDS)("notes・plain・children が %j なら、無いものとして読む", (value) => {
+    const expected = { ok: true, items: [{ label: "Root", parentIndex: null }] };
+    for (const topic of [{ notes: value }, { notes: { plain: value } }, { children: value }]) {
+      expect(decodeXmind(zipContentJson([{ rootTopic: { title: "Root", ...topic } }]))).toEqual(expected);
+    }
+  });
+
+  it("attached の中の、オブジェクトでない子だけを飛ばす", () => {
+    const attached = [...NOT_RECORDS, { title: "Child" }];
+    expect(decodeXmind(zipContentJson([{ rootTopic: { title: "Root", children: { attached } } }]))).toEqual({
+      ok: true,
+      items: [
+        { label: "Root", parentIndex: null },
+        { label: "Child", parentIndex: 0 },
+      ],
+    });
+  });
+});

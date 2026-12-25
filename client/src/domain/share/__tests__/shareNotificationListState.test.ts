@@ -104,3 +104,9 @@ describe("applyReadToNotifications", () => {
     expect(next[2]?.readAt).toBeNull();
   });
 });
+
+it.each([null, [], "x", 1])("一覧・既読の応答と一覧の要素が %j なら false", (value) => {
+  expect(isShareNotificationsListValue(value)).toBe(false);
+  expect(isShareNotificationsReadValue(value)).toBe(false);
+  expect(isShareNotificationsListValue({ notifications: [value], unreadCount: 0 })).toBe(false);
+});

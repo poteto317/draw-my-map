@@ -1,8 +1,11 @@
 import { decodeMapIndex, isValidMapId, type MapIndexV1 } from "@/domain/mapLibrary/mapIndex";
 import { parseMapDocumentJsonWithVersion } from "@/domain/persistence/mapDocumentDecoder";
-import { isRecord } from "@/domain/shared/unknownRecord";
+import { hasOnlyKeys, isRecord } from "@/domain/shared/unknownRecord";
 
 export const LIBRARY_RESTORE_JOURNAL_KEY = "draw-my-map.library-restore.v1";
+
+const INDEX_KEYS: ReadonlySet<string> = new Set(["version", "currentMapId", "maps", "legacyCleanupPending"]);
+const INDEX_ENTRY_KEYS: ReadonlySet<string> = new Set(["id", "name", "createdAt", "updatedAt"]);
 
 export type LibraryRestoreJournal = {
   format: "draw-my-map-library-restore";
@@ -16,10 +19,6 @@ export function encodeLibraryRestoreJournal(journal: LibraryRestoreJournal): str
   return JSON.stringify(journal);
 }
 
-function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
-  return Object.keys(value).every((key) => keys.includes(key));
-}
-
 function decodeStrictIndex(raw: string): MapIndexV1 | null {
   const decoded = decodeMapIndex(raw);
   if (decoded.kind !== "ok" || decoded.repaired) return null;
@@ -31,10 +30,10 @@ function decodeStrictIndex(raw: string): MapIndexV1 | null {
     return null;
   }
   if (!isRecord(value) ||
-    !hasOnlyKeys(value, ["version", "currentMapId", "maps", "legacyCleanupPending"]) ||
+    !hasOnlyKeys(value, INDEX_KEYS) ||
     !Array.isArray(value.maps) ||
     value.maps.some((entry: unknown) => !isRecord(entry) ||
-      !hasOnlyKeys(entry, ["id", "name", "createdAt", "updatedAt"]))) {
+      !hasOnlyKeys(entry, INDEX_ENTRY_KEYS))) {
     return null;
   }
   return decoded.index;
