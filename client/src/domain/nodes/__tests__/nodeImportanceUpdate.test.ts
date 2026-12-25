@@ -1,5 +1,6 @@
 import { replaceNodeImportance, replaceNodesImportance } from "@/domain/nodes/nodeImportanceUpdate";
 import { createTestNode } from "@/testing/createTestNode";
+import { LINEAR_READ_GROWTH_LIMIT, readGrowthOnDoubling } from "@/testing/observePropertyReads";
 
 describe("replaceNodeImportance", () => {
   it("対象ノードだけを新しい重要度のノードへ置き換える", () => {
@@ -65,5 +66,17 @@ describe("replaceNodesImportance", () => {
     const nodes = [createTestNode({ id: 1, importance: "high" })];
 
     expect(replaceNodesImportance(nodes, ids, "low")).toBeNull();
+  });
+
+  it("ノードと置き換える件数を 2 倍にしても、項目の読み取りは 2 倍程度に収まる", () => {
+    const growth = readGrowthOnDoubling(
+      200,
+      (size) => Array.from({ length: size }, (_, index) => createTestNode({ id: index + 1 })),
+      (observed, items) => {
+        expect(replaceNodesImportance(observed, items.map(({ id }) => id), "low")).toHaveLength(items.length);
+      },
+    );
+
+    expect(growth).toBeLessThanOrEqual(LINEAR_READ_GROWTH_LIMIT);
   });
 });

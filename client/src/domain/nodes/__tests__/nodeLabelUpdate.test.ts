@@ -1,5 +1,6 @@
 import { replaceNodeLabels } from "@/domain/nodes/nodeLabelUpdate";
 import { createTestNode } from "@/testing/createTestNode";
+import { LINEAR_READ_GROWTH_LIMIT, readGrowthOnDoubling } from "@/testing/observePropertyReads";
 
 describe("replaceNodeLabels", () => {
   const nodes = [
@@ -45,5 +46,18 @@ describe("replaceNodeLabels", () => {
     ["全 ID が不在", new Map([[98, "x"], [99, "y"]])],
   ])("%sなら null を返す", (_name, replacements) => {
     expect(replaceNodeLabels(nodes, replacements)).toBeNull();
+  });
+
+  it("ノードと置き換える件数を 2 倍にしても、項目の読み取りは 2 倍程度に収まる", () => {
+    const growth = readGrowthOnDoubling(
+      200,
+      (size) => Array.from({ length: size }, (_, index) => createTestNode({ id: index + 1 })),
+      (observed, items) => {
+        const replacements = new Map(items.map(({ id }) => [id, "新しい"]));
+        expect(replaceNodeLabels(observed, replacements)).toHaveLength(items.length);
+      },
+    );
+
+    expect(growth).toBeLessThanOrEqual(LINEAR_READ_GROWTH_LIMIT);
   });
 });
