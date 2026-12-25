@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createTestShareComment, createTestShareCommentThread } from "@/testing/shareCommentFixtures";
 
 const useSessionMock = jest.fn();
 const signInMock = jest.fn();
@@ -161,21 +162,15 @@ describe("ShareViewerPage", () => {
     }
 
     function thread(overrides: Partial<ShareCommentThreadView> = {}): ShareCommentThreadView {
-      return {
-        id: "t1",
+      return createTestShareCommentThread({
         nodeId: 2,
         nodeLabelSnapshot: "公開子",
-        status: "open",
-        resolvedByName: null,
-        resolvedAt: null,
-        createdAt: "2026-11-27T01:00:00.000Z",
-        updatedAt: "2026-11-27T01:00:00.000Z",
         canResolve: false,
         comments: [
-          { id: "c1", authorName: "<img src=x onerror=alert(1)>", body: "<b>本文</b>", createdAt: "2026-11-27T01:00:00.000Z", canDelete: false },
+          createTestShareComment({ authorName: "<img src=x onerror=alert(1)>", body: "<b>本文</b>", canDelete: false }),
         ],
         ...overrides,
-      };
+      });
     }
 
     type FetchCall = { url: string; method: string; body: unknown };

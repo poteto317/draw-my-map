@@ -4,21 +4,11 @@ import {
 } from "@/components/share/shareCommentThreadSections";
 import { classifyShareCommentThreads } from "@/domain/share/classifyShareCommentThreads";
 import type { ShareCommentThreadView } from "@/domain/share/shareComment";
+import { createTestShareCommentThread } from "@/testing/shareCommentFixtures";
 
+// 分け方だけを見るので、コメントは空にする
 function thread(overrides: Partial<ShareCommentThreadView> = {}): ShareCommentThreadView {
-  return {
-    id: "t1",
-    nodeId: 1,
-    nodeLabelSnapshot: "根ノード",
-    status: "open",
-    resolvedByName: null,
-    resolvedAt: null,
-    createdAt: "2026-11-27T01:00:00.000Z",
-    updatedAt: "2026-11-27T01:00:00.000Z",
-    canResolve: true,
-    comments: [],
-    ...overrides,
-  };
+  return createTestShareCommentThread({ comments: [], ...overrides });
 }
 
 const THREADS = [

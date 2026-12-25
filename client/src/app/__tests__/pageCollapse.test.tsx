@@ -14,6 +14,7 @@ import {
 } from "@/components/map/testing/mapStageTestRuntime";
 import { ensureCanvasNodesInteractive } from "@/app/testing/pageTestHelpers";
 import { readActiveMapJson, seedMapLibrary } from "@/testing/mapLibraryTestStorage";
+import { readBlobText } from "@/testing/readBlobText";
 
 const mockPixiInit = jest.fn<Promise<void>, []>();
 jest.mock("pixi.js", () => {
@@ -75,13 +76,6 @@ async function search(label: string) {
   await user.clear(input); await user.type(input, label);
   await user.click(within(screen.getByRole("listbox", { name: "ノード検索結果" })).getByRole("option"));
   act(() => (document.activeElement as HTMLElement).blur());
-}
-function blobText(blob: Blob): Promise<string> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.readAsText(blob);
-  });
 }
 beforeEach(() => {
   resetMapStageTestRuntime(); mockPixiInit.mockResolvedValue(undefined); window.localStorage.clear();
@@ -183,13 +177,13 @@ it("折畳前後でJSON・localStorage・SVG・PNG全件と座標を維持する
   await start("auto"); const before = exported();
   await waitFor(() => expect(JSON.parse(readActiveMapJson(window.localStorage)!)).toEqual(JSON.parse(before)));
   fireEvent.click(screen.getByRole("button", { name: "SVG書き出し" }));
-  const svgBefore = await blobText(mockDownloadImage.mock.lastCall![0]);
+  const svgBefore = await readBlobText(mockDownloadImage.mock.lastCall![0]);
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "PNG書き出し" })));
   const pngBefore = mockRasterizePng.mock.lastCall!.slice();
   select(1); toggle(); expect(exported()).toBe(before);
   expect(JSON.parse(readActiveMapJson(window.localStorage)!)).toEqual(JSON.parse(before));
   fireEvent.click(screen.getByRole("button", { name: "SVG書き出し" }));
-  expect(await blobText(mockDownloadImage.mock.lastCall![0])).toBe(svgBefore);
+  expect(await readBlobText(mockDownloadImage.mock.lastCall![0])).toBe(svgBefore);
   expect(svgBefore).toContain(">C</tspan>");
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "PNG書き出し" })));
   expect(mockRasterizePng.mock.lastCall).toEqual(pngBefore);

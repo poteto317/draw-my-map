@@ -2,7 +2,6 @@ import { deferred } from "@/testing/deferred";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ShareCommentsScope } from "@/domain/share/shareComment";
 import type {
-  ShareNotificationView,
   ShareNotificationsListValue,
   ShareNotificationsReadValue,
 } from "@/domain/share/shareNotification";
@@ -21,22 +20,9 @@ import {
   type UseShareNotificationsOptions,
 } from "@/hooks/useShareNotifications";
 import type { ShareNotificationsApiClient } from "@/services/share/shareNotificationsApiClient";
+import { createTestShareNotification as notification } from "@/testing/shareCommentFixtures";
 
 const OWNER_SCOPE: ShareCommentsScope = { kind: "owner", sharedMapId: "shared-1" };
-
-function notification(overrides: Partial<ShareNotificationView> = {}): ShareNotificationView {
-  return {
-    id: "n1",
-    kind: "reply",
-    actorName: "山田",
-    summary: "山田さんが返信しました",
-    threadId: "th-1",
-    commentId: "c-1",
-    createdAt: "2026-11-30T00:00:00.000Z",
-    readAt: null,
-    ...overrides,
-  };
-}
 
 function listValue(
   overrides: Partial<ShareNotificationsListValue> = {},

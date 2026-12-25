@@ -8,22 +8,9 @@ import {
   type UseSharePanelNotificationsOptions,
 } from "@/hooks/useSharePanelNotifications";
 import type { ShareNotificationsApiClient } from "@/services/share/shareNotificationsApiClient";
+import { createTestShareNotification as notification } from "@/testing/shareCommentFixtures";
 
 const TOKEN_SCOPE: ShareCommentsScope = { kind: "token", token: "tok-1" };
-
-function notification(overrides: Partial<ShareNotificationView> = {}): ShareNotificationView {
-  return {
-    id: "n1",
-    kind: "reply",
-    actorName: "山田",
-    summary: "山田さんが返信しました",
-    threadId: "th-1",
-    commentId: "c-1",
-    createdAt: "2026-11-30T00:00:00.000Z",
-    readAt: null,
-    ...overrides,
-  };
-}
 
 function createApi(
   overrides: Partial<ShareNotificationsApiClient> = {},

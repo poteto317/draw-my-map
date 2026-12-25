@@ -20,6 +20,7 @@ import type { BrowserSpeechRecognition } from "@/domain/voice/speechRecognitionA
 import { mapBodyKey } from "@/services/persistence/mapLibraryStorage";
 import { writeShareLocalMetaForMap } from "@/services/persistence/shareLocalMetaStorage";
 import { createTestStorageSession, type TestStorageSession } from "@/testing/createTestStorageSession";
+import { createTestShareNotification } from "@/testing/shareCommentFixtures";
 
 // loading: () => null のまま、開いた Dialog を同期で実体化する
 jest.mock("next/dynamic", () => {
@@ -345,16 +346,7 @@ describe("MapEditor のコメント配線（Phase 38・L-060）", () => {
           json: async () => ({
             ok: true,
             value: {
-              notifications: [{
-                id: "n1",
-                kind: "reply",
-                actorName: "山田",
-                summary: "山田さんが返信しました",
-                threadId: thread.id,
-                commentId: `c-${thread.nodeId}`,
-                createdAt: "2026-11-30T00:00:00.000Z",
-                readAt: null,
-              }],
+              notifications: [createTestShareNotification({ threadId: thread.id, commentId: `c-${thread.nodeId}` })],
               unreadCount: 1,
             },
           }),

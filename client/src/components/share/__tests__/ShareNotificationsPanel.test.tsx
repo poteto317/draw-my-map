@@ -4,27 +4,13 @@ import {
   ShareNotificationsPanel,
   type ShareNotificationsPanelProps,
 } from "@/components/share/ShareNotificationsPanel";
-import type { ShareNotificationView } from "@/domain/share/shareNotification";
 import {
   DEFAULT_SHARE_NOTIFICATION_PREFS,
   type ShareNotificationPrefs,
 } from "@/domain/share/shareNotificationPrefs";
 import { SHARE_NOTIFICATION_MESSAGES } from "@/domain/share/shareNotificationMessages";
 import type { OperationNotice } from "@/types/operationNotice";
-
-function notification(overrides: Partial<ShareNotificationView> = {}): ShareNotificationView {
-  return {
-    id: "n1",
-    kind: "reply",
-    actorName: "山田",
-    summary: "山田さんが返信しました",
-    threadId: "th-1",
-    commentId: "c-1",
-    createdAt: "2026-11-30T00:00:00.000Z",
-    readAt: null,
-    ...overrides,
-  };
-}
+import { createTestShareNotification as notification } from "@/testing/shareCommentFixtures";
 
 function stubProps(
   overrides: Partial<ShareNotificationsPanelProps> = {},

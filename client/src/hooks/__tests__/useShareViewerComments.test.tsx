@@ -5,39 +5,15 @@ import type {
   ShareCommentDeleteValue,
   ShareCommentListValue,
   ShareCommentThreadView,
-  ShareCommentView,
 } from "@/domain/share/shareComment";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";
 import { shareCommentOperationFailureMessage } from "@/domain/share/shareCommentOperationMessages";
 import type { ShareResult } from "@/domain/share/shareResult";
 import type { ShareCommentsApiClient } from "@/services/share/shareCommentsApiClient";
-
-function comment(overrides: Partial<ShareCommentView> = {}): ShareCommentView {
-  return {
-    id: "c1",
-    authorName: "山田",
-    body: "本文",
-    createdAt: "2026-11-27T01:00:00.000Z",
-    canDelete: true,
-    ...overrides,
-  };
-}
-
-function thread(overrides: Partial<ShareCommentThreadView> = {}): ShareCommentThreadView {
-  return {
-    id: "t1",
-    nodeId: 1,
-    nodeLabelSnapshot: "根ノード",
-    status: "open",
-    resolvedByName: null,
-    resolvedAt: null,
-    createdAt: "2026-11-27T01:00:00.000Z",
-    updatedAt: "2026-11-27T01:00:00.000Z",
-    canResolve: true,
-    comments: [comment()],
-    ...overrides,
-  };
-}
+import {
+  createTestShareComment as comment,
+  createTestShareCommentThread as thread,
+} from "@/testing/shareCommentFixtures";
 
 function listValue(threads: readonly ShareCommentThreadView[]): ShareCommentListValue {
   return { threads, viewer: { signedIn: true, canPost: true, isOwner: false } };

@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { useMapSvgExport } from "@/hooks/useMapSvgExport";
 import type { Node } from "@/types/node";
 import { createTestNode } from "@/testing/createTestNode";
+import { readBlobText } from "@/testing/readBlobText";
 
 const nodes: readonly Node[] = Object.freeze([
   Object.freeze(createTestNode({
@@ -47,12 +48,7 @@ describe("useMapSvgExport", () => {
     expect(blob).toBeInstanceOf(Blob);
     expect(blob.type).toBe("image/svg+xml;charset=utf-8");
     expect(fileName).toMatch(/^旅行-\d{8}-\d{6}\.svg$/);
-    const text = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(reader.error);
-      reader.onload = () => resolve(String(reader.result));
-      reader.readAsText(blob);
-    });
+    const text = await readBlobText(blob);
     expect(text).toBe('<svg xmlns="http://www.w3.org/2000/svg" />');
     expect(publishNotice).toHaveBeenCalledWith({
       kind: "status", message: "SVGファイルを書き出しました。",
