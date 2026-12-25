@@ -377,12 +377,13 @@ function reattachAbsorbedChildren(
   updatedSurvivor: Node,
 ): Node[] {
   const absorbedIdSet = new Set(plan.absorbedIds);
-  const movedChildren: Node[] = [];
-  for (const absorbedId of plan.absorbedIds) {
-    for (const node of nodes) {
-      if (node.parentId === absorbedId) movedChildren.push({ ...node, parentId: plan.survivorId });
-    }
+  const movedChildrenByAbsorbedId = new Map<number, Node[]>(plan.absorbedIds.map((id) => [id, []]));
+  for (const node of nodes) {
+    if (node.parentId === null) continue;
+    movedChildrenByAbsorbedId.get(node.parentId)?.push({ ...node, parentId: plan.survivorId });
   }
+  // Map は入れた順（absorbedIds の順）に並ぶ
+  const movedChildren = [...movedChildrenByAbsorbedId.values()].flat();
   const movedChildIds = new Set(movedChildren.map((node) => node.id));
 
   const remaining = nodes
@@ -411,7 +412,8 @@ export function mergeNodes(
   const survivor = nodes.find((node) => node.id === plan.survivorId);
   // 計画が成功なら残すノードは必ず見つかる。型の絞り込みのため到達しない
   if (survivor === undefined) return failed("primary-missing");
-  const absorbed = nodes.filter((node) => plan.absorbedIds.includes(node.id));
+  const absorbedIdSet = new Set(plan.absorbedIds);
+  const absorbed = nodes.filter((node) => absorbedIdSet.has(node.id));
   const updatedSurvivor = mergeNodeAppearance(
     mergeNodeLabelTextStyle(
       mergeNodeLayoutPinned(

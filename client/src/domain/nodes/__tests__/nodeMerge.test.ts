@@ -15,6 +15,7 @@ import { createMapDocument, serializeMapDocument } from "@/domain/persistence/ma
 import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentDecoder";
 import { createTestNode } from "@/testing/createTestNode";
 import { createJpegDataUrl } from "@/testing/jpegFixture";
+import { LINEAR_READ_GROWTH_LIMIT, readGrowthOnDoubling } from "@/testing/observePropertyReads";
 import type { Node, NodeMapLink, NodeSource } from "@/types/node";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
 
@@ -1023,6 +1024,58 @@ describe("mergeNodes", () => {
 
     expect(ids(result.nodes)).toEqual([1, 2, 21, 22, 20]);
     expect(result.nodes.slice(2).every((item) => item.parentId === 2)).toBe(true);
+  });
+
+  it("吸収されるノードの順と、その子の配列順が違っても、吸収されるノードの順に付け替える", () => {
+    const nodes = [
+      node(6, 3, "3 の子1"),
+      node(1, null, "親"),
+      node(4, 1, "残す"),
+      node(7, 2, "2 の子1"),
+      node(2, 1, "吸収1"),
+      node(8, 3, "3 の子2"),
+      node(3, 1, "吸収2"),
+      node(9, 2, "2 の子2"),
+    ];
+
+    const result = merged(nodes, [3, 4, 2], 4);
+
+    expect(result.absorbedIds).toEqual([2, 3]);
+    expect(ids(result.nodes)).toEqual([1, 4, 7, 9, 6, 8]);
+    expect(result.nodes.slice(2).map((item) => item.parentId)).toEqual([4, 4, 4, 4]);
+  });
+
+  it("残すノードに無い固定・文字の書式は、吸収されるノードのうち配列順で最初に持つものを引き継ぐ", () => {
+    const nodes = [
+      node(1, null, "親"),
+      node(2, 1, "残す"),
+      node(3, 1, "吸収1", { labelFontSize: 18 }),
+      node(4, 1, "吸収2", { labelFontSize: 24, labelBold: true, layoutPinned: true }),
+      node(5, 1, "選択しない", { labelUnderline: true }),
+    ];
+
+    const survivor = byId(merged(nodes, [2, 3, 4], 2).nodes, 2);
+
+    expect(survivor).toMatchObject({ labelFontSize: 18, labelBold: true, layoutPinned: true });
+    expect(survivor).not.toHaveProperty("labelUnderline");
+  });
+
+  it("ノードと吸収する件数を 2 倍にしても、項目の読み取りは 2 倍程度に収まる", () => {
+    const growth = readGrowthOnDoubling(
+      100,
+      (size) => {
+        const siblings = Array.from({ length: size }, (_, index) => node(index + 2, 1, ""));
+        const children = siblings.map((item) => node(item.id + size, item.id, ""));
+        return [node(1, null, "親"), ...siblings, ...children];
+      },
+      (observed, items) => {
+        const siblings = items.filter((item) => item.parentId === 1);
+        const result = mergeNodes(observed, ids(siblings), 2, " ", visibleOf(items), "manual", CURRENT_MAP_ID);
+        expect(result.ok).toBe(true);
+      },
+    );
+
+    expect(growth).toBeLessThanOrEqual(LINEAR_READ_GROWTH_LIMIT);
   });
 
   it("残すノードの子が配列で残すノードより前にあるときは、その最後の子の直後へ差し込む", () => {
