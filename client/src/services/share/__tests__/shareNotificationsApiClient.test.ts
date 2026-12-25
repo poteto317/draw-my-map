@@ -12,6 +12,7 @@ import {
 } from "@/domain/share/shareNotificationPrefs";
 import { createShareNotificationsApiClient } from "@/services/share/shareNotificationsApiClient";
 import { shareCommentsBasePath } from "@/services/share/shareCommentsApiClient";
+import { createTestShareNotification } from "@/testing/shareCommentFixtures";
 
 const PREFS: ShareNotificationPrefs = {
   ...DEFAULT_SHARE_NOTIFICATION_PREFS,
@@ -23,18 +24,7 @@ const TOKEN_SCOPE: ShareCommentsScope = { kind: "token", token: "a/b?c" };
 const OWNER_SCOPE: ShareCommentsScope = { kind: "owner", sharedMapId: "sm/1?x" };
 
 const LIST: ShareNotificationsListValue = {
-  notifications: [
-    {
-      id: "n1",
-      kind: "reply",
-      actorName: "山田",
-      summary: "山田さんが返信しました",
-      threadId: "th-1",
-      commentId: "c-1",
-      createdAt: "2026-11-30T00:00:00.000Z",
-      readAt: null,
-    },
-  ],
+  notifications: [createTestShareNotification()],
   unreadCount: 1,
 };
 

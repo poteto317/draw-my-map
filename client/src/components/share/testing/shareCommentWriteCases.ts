@@ -3,21 +3,9 @@ import type { UserEvent } from "@testing-library/user-event";
 
 import type { ShareCommentThreadView } from "@/domain/share/shareComment";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";
+import { createTestShareCommentThread } from "@/testing/shareCommentFixtures";
 
-const OPEN_THREAD: ShareCommentThreadView = {
-  id: "t1",
-  nodeId: 1,
-  nodeLabelSnapshot: "根ノード",
-  status: "open",
-  resolvedByName: null,
-  resolvedAt: null,
-  createdAt: "2026-11-27T01:00:00.000Z",
-  updatedAt: "2026-11-27T01:00:00.000Z",
-  canResolve: true,
-  comments: [
-    { id: "c1", authorName: "山田", body: "本文", createdAt: "2026-11-27T01:00:00.000Z", canDelete: true },
-  ],
-};
+const OPEN_THREAD = createTestShareCommentThread();
 const RESOLVED_THREAD: ShareCommentThreadView = {
   ...OPEN_THREAD,
   status: "resolved",

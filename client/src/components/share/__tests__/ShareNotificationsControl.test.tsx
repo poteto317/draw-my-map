@@ -1,23 +1,9 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ShareNotificationsControl } from "@/components/share/ShareNotificationsControl";
-import type { ShareNotificationView } from "@/domain/share/shareNotification";
 import { DEFAULT_SHARE_NOTIFICATION_PREFS } from "@/domain/share/shareNotificationPrefs";
 import { SHARE_NOTIFICATION_MESSAGES } from "@/domain/share/shareNotificationMessages";
-
-function notification(overrides: Partial<ShareNotificationView> = {}): ShareNotificationView {
-  return {
-    id: "n1",
-    kind: "reply",
-    actorName: "山田",
-    summary: "山田さんが返信しました",
-    threadId: "th-1",
-    commentId: "c-1",
-    createdAt: "2026-11-30T00:00:00.000Z",
-    readAt: null,
-    ...overrides,
-  };
-}
+import { createTestShareNotification as notification } from "@/testing/shareCommentFixtures";
 
 describe("ShareNotificationsControl", () => {
   it("未読バッジを出し、開くと一覧を見せ、項目選択は onSelectThread に委譲（閉じは呼び出し側）", async () => {

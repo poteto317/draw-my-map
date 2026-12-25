@@ -1,17 +1,9 @@
 import { downloadOutlineText } from "@/services/outlineExport/outlineTextDownload";
+import { readBlobText } from "@/testing/readBlobText";
 
 const originalCreate = URL.createObjectURL;
 const originalRevoke = URL.revokeObjectURL;
 const originalBlob = Blob;
-
-async function readBlob(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsText(blob, "utf-8");
-  });
-}
 
 describe("downloadOutlineText", () => {
   afterEach(() => {
@@ -40,7 +32,7 @@ describe("downloadOutlineText", () => {
     expect(events).toEqual(["create", "click", "revoke"]);
     expect(captured).toBeInstanceOf(Blob);
     expect(captured?.type).toBe(mime);
-    expect(await readBlob(captured!)).toBe("日本語😀\n");
+    expect(await readBlobText(captured!)).toBe("日本語😀\n");
     const anchor = click.mock.instances[0] as unknown as HTMLAnchorElement;
     expect(anchor.href).toBe("blob:outline");
     expect(anchor.download).toBe(filename);

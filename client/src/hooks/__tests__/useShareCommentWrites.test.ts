@@ -7,19 +7,9 @@ import type {
 } from "@/domain/share/shareComment";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { useShareCommentWrites } from "@/hooks/useShareCommentWrites";
+import { createTestShareCommentThread } from "@/testing/shareCommentFixtures";
 
-const THREAD: ShareCommentThreadView = {
-  id: "t1",
-  nodeId: 7,
-  nodeLabelSnapshot: "根ノード",
-  status: "open",
-  resolvedByName: null,
-  resolvedAt: null,
-  createdAt: "2026-11-27T01:00:00.000Z",
-  updatedAt: "2026-11-27T01:00:00.000Z",
-  canResolve: true,
-  comments: [],
-};
+const THREAD = createTestShareCommentThread({ nodeId: 7, comments: [] });
 const THREAD_OK: ShareResult<ShareCommentThreadView> = { ok: true, value: THREAD };
 const DELETE_OK: ShareResult<ShareCommentDeleteValue> = {
   ok: true,

@@ -5,6 +5,7 @@ import {
   useMapEditorNotifications,
   type UseMapEditorNotificationsOptions,
 } from "@/hooks/useMapEditorNotifications";
+import { createTestShareNotification as notification } from "@/testing/shareCommentFixtures";
 jest.mock("@/services/share/shareNotificationsApiClient", () => {
   const list = jest.fn();
   const markRead = jest.fn();
@@ -32,20 +33,6 @@ const apiMock = jest.requireMock<{
     patchNotificationPrefs: jest.Mock;
   };
 }>("@/services/share/shareNotificationsApiClient").__mock;
-
-function notification(overrides: Partial<ShareNotificationView> = {}): ShareNotificationView {
-  return {
-    id: "n1",
-    kind: "reply",
-    actorName: "山田",
-    summary: "山田さんが返信しました",
-    threadId: "th-1",
-    commentId: "c-1",
-    createdAt: "2026-11-30T00:00:00.000Z",
-    readAt: null,
-    ...overrides,
-  };
-}
 
 function setup(overrides: Partial<UseMapEditorNotificationsOptions> = {}) {
   const openCommentsDialog = jest.fn();

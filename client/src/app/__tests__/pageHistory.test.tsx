@@ -20,6 +20,7 @@ import {
   resetMapStageTestRuntime,
 } from "@/components/map/testing/mapStageTestRuntime";
 import { activeMapBodyKey, seedMapLibrary } from "@/testing/mapLibraryTestStorage";
+import { readBlobText } from "@/testing/readBlobText";
 
 // Pixiだけを差し替え、MapStage・NodeLabelEditor・useNodes・履歴・保存hookは本物を通す
 jest.mock("pixi.js", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createPagePixiModuleMock());
@@ -80,15 +81,6 @@ function selectNodeAt(x: number, y: number) {
   act(() => {
     mockNodePointerHandlers.at(-1)?.pointerdown?.(pointer(x, y));
     mockStageHandlers.pointerup?.(pointer(x, y));
-  });
-}
-
-function readBlobText(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsText(blob);
   });
 }
 

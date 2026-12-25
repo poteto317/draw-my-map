@@ -7,6 +7,7 @@ import {
   type MapPrintOptions,
   type MapPrintSession,
 } from "@/types/mapPrintExport";
+import { readBlobText } from "@/testing/readBlobText";
 
 const originalCreateObjectUrl = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
 const originalRevokeObjectUrl = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
@@ -19,15 +20,6 @@ function setImageReady(image: HTMLImageElement, decode?: () => Promise<void>) {
     decode: { configurable: true, value: decode },
   });
   image.dispatchEvent(new Event("load"));
-}
-
-function readBlob(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener("load", () => resolve(String(reader.result)), { once: true });
-    reader.addEventListener("error", () => reject(reader.error), { once: true });
-    reader.readAsText(blob);
-  });
 }
 
 describe("startMapPrint", () => {
@@ -185,7 +177,7 @@ describe("startMapPrint", () => {
 
     expect(frame?.contentDocument?.querySelector("script, svg")).toBeNull();
     expect(frame?.contentDocument?.querySelector("title")?.textContent).toBe(name);
-    const svg = await readBlob(createObjectUrl.mock.calls[0][0]);
+    const svg = await readBlobText(createObjectUrl.mock.calls[0][0]);
     expect(svg).toContain("&lt;script");
     expect(svg).not.toContain("<script");
     session.cancel();

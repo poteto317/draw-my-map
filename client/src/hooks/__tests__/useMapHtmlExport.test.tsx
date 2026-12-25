@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { useMapHtmlExport } from "@/hooks/useMapHtmlExport";
 import type { Node } from "@/types/node";
 import { createTestNode } from "@/testing/createTestNode";
+import { readBlobText } from "@/testing/readBlobText";
 
 const nodes: readonly Node[] = Object.freeze([
   Object.freeze(createTestNode({
@@ -43,12 +44,7 @@ describe("useMapHtmlExport", () => {
     expect(blob).toBeInstanceOf(Blob);
     expect(blob.type).toBe("text/html;charset=utf-8");
     expect(fileName).toMatch(/^旅行-\d{8}-\d{6}\.html$/);
-    const text = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(reader.error);
-      reader.onload = () => resolve(String(reader.result));
-      reader.readAsText(blob);
-    });
+    const text = await readBlobText(blob);
     expect(text).toBe(htmlExport.html);
     expect(publishNotice).toHaveBeenCalledWith({
       kind: "status", message: "HTMLファイルを書き出しました。",
