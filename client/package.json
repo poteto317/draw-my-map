@@ -23,7 +23,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.14.0",
     "fflate": "^0.8.3",
-    "lib0": "^0.2.120",
+    "lib0": "^0.2.121",
     "next": "16.5.3",
     "next-auth": "5.0.0-beta.32",
     "openai": "7.71.0",
