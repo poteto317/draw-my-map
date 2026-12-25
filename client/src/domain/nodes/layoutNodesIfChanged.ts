@@ -35,15 +35,6 @@ export function shouldLayoutAfterHeightFit(
   return layoutMode === "auto" && anyNodeHeightsChanged(previous, fitted);
 }
 
-/** auto かつ幅または高さ変化があるときだけ layout が必要 */
-export function shouldLayoutAfterGeometryChange(
-  previous: readonly Node[],
-  next: readonly Node[],
-  layoutMode: NodeLayoutMode,
-): boolean {
-  return layoutMode === "auto" && anyNodeGeometryChanged(previous, next);
-}
-
 function layoutNodesIfChanged(
   previous: readonly Node[],
   next: readonly Node[],

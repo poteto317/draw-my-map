@@ -2,7 +2,6 @@ import { layoutNodeForest } from "@/domain/nodes/nodeAutoLayout";
 import {
   CHILD_HORIZONTAL_GAP,
   SIBLING_VERTICAL_GAP,
-  TREE_VERTICAL_GAP,
 } from "@/config/shapes";
 import type { Node } from "@/types/node";
 import { createTestNode } from "@/testing/createTestNode";
@@ -123,7 +122,7 @@ it("複数ルートを入力順に積み、部分木区間の間へtree gapを�
   const secondRoot = result.find(({ id }) => id === 9)!;
 
   expect(secondRoot.x).toBe(30);
-  expect(secondRoot.y).toBe(firstTreeBottom + TREE_VERTICAL_GAP);
+  expect(secondRoot.y).toBe(firstTreeBottom + SIBLING_VERTICAL_GAP * 2);
 });
 
 it("有効入力では新配列を返し、未移動参照と座標以外を維持する", () => {
