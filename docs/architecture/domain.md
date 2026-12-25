@@ -53,6 +53,7 @@
     - `nodeResolution.ts`, `nodeResolutionLevel.ts`, `nodeVisibility.ts`: 表示レベルに応じた重要度判定（`isNodeVisibleAtLevel`。重要度の序列は `nodeImportance.ts` の `IMPORTANCE_RANK` を使う）、ヒステリシス付き自動解像度レベル判定（`resolveAutomaticResolutionLevel`, `resolveResolutionLevel`）、および祖先ノードの可視維持を含む可視ノード ID 収集（`collectVisibleNodeIds`）。
     - `nodeCollapse.ts`: 非再帰の索引化（`createNodeCollapseIndex`）、全子孫数、折りたたみ可否の判定（`canCollapse`）、不在IDと葉の指定の除外（`normalizeCollapsedNodeIds`）、入れ子の折りたたみ指定の切り替えと展開（`toggleCollapsedNode`, `expandCollapsedNodes`）、折りたたみによる可視集合（`deriveNodeCollapse`）、祖先IDの算出（`collectAncestorIds`）を担う。
     - `nodeCollapseLayout.ts`: 自動配置時だけ（`projectCollapsedLayout`）、折りたたみで表示されるノードを再配置して同じIDへ座標を合成する。非表示ノードと正本座標を維持し、配置不能時は正本座標へ戻す。
+    - `mapViewSnapshotShape.ts`: 保存した値が表示の状態（`MapViewSnapshot`）の形かを確かめる `isMapViewSnapshot`。ツアーとブックマークで共有する。余分な項目は問わない（ツアーは決まった項目だけを写して取り除き、ブックマークはそのまま残す）。
     - `nodeEdgeCurve.ts`: ノード間を結ぶ三次ベジェ曲線（親の右端中央 → 子の左端中央、`controlX = start.x / 2 + end.x / 2`）の制御点幾何計算（`getNodeEdgeCurve`）。
     - `selectionImportanceSummary.ts`: 選択集合の重要度の要約（`summarizeSelectionImportance`）。対象 ID のうち実在するノードの重要度が、なし（`none`）・すべて同じ（`uniform`）・混在（`mixed`）のどれかと、その件数を返す。
   - `domain/outline/`: 箇条書きテキストの解析・プレビュー、およびノードツリーからのアウトライン行変換と Markdown / テキストエクスポート。段階ごとにモジュールを分け、上限は費用の安い順（文字数 → 行数 → ラベル → 階層）に、重い処理の前に判定する。正規表現はバックトラックしない形（行頭の記号・番号は先頭に固定、改行と制御文字は1〜2文字の固定長の一致）だけを使い、計算量は入力に比例する。
@@ -84,6 +85,7 @@
   - `domain/history/`:
     - `mapHistory.ts`: 編集履歴の純粋な遷移（記録・Undo・Redo・同値判定（ノードの各キーを比べ、配列の値（`links`・`tags`）は要素ごとに比べ、`sources` は `areNodeSourcesEqual`、`mapLinks` は `areNodeMapLinksEqual`、文書級の `layoutStyle` / `branchLayouts` / `relations` / `groups` も比較対象）・最大100操作の上限）。
   - `domain/shared/`:
+    - `codePointLength.ts`: 文字数をコードポイントの数で数える（絵文字のサロゲートペアを 1 文字とする）。マップ名・ツアー・復習カードの上限の判定で共有する。
     - `forbiddenNameCharacter.ts`: 名前（タグと、同じ規則を使う担当者名・カスタム属性の名前と選択肢、出典のタイトルとページ、フォルダー名）に使えない文字の判定（`hasForbiddenNameCharacter`）。制御文字と、見えない書式文字（`\p{Default_Ignorable_Code_Point}` と、それに含まれない行内注釈の制御 `U+FFF9`〜`U+FFFB`）を拒否し、絵文字に要る `U+200D`・`U+FE0E`・`U+FE0F` は許可する。`U+0009`〜`U+000D` は、呼び出し側が先に空白としてまとめる前提で拒否しない。許可する 3 文字を変えるときは、重複を判定する鍵（`nodeTagKey`・`mapFolderNameKey`）も見直す。
     - `unknownRecord.ts`: 外部から受け取った `unknown` の値（JSON・`localStorage`・ネットワークの応答・リクエスト本文）を `as` のキャストなしで読むための型ガード。`isRecord(value)`（null と配列を除くオブジェクトか）、`isPlainRecord(value)`（通常・null プロトタイプのプレーンオブジェクトか）、`hasOwn(value, key)`（プロトタイプ継承を除外した自身プロパティ判定）、`hasOnlyKeys(value, allowed)`（許可キー集合外を含まないか）、`readProperty(value, key)`（オブジェクトなら `value[key]`、null やプリミティブなら `undefined`）。マップ JSON・インデックス・クリップボード・バックアップ・メタデータ・マップ間リンクのデコーダと、Cloudflare・`/api/illustrations` の読み取りで共有する。
   - `domain/search/`:
