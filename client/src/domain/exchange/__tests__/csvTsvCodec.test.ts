@@ -118,4 +118,10 @@ describe("encodeCsv / decodeCsv", () => {
       reason: '行3: id "1" が重複',
     });
   });
+
+  it("親より子が先に並ぶ配列でも、親から深さ優先に、兄弟は配列順で書く", () => {
+    const nodes = [node(4, 2), node(3, 1), node(2, 1), node(5, 2), node(1, null)];
+    expect(encodeCsv(nodes, ",").split("\n").slice(1).map((line) => line.split(",").slice(0, 2)))
+      .toEqual([["1", ""], ["3", "1"], ["2", "1"], ["4", "2"], ["5", "2"]]);
+  });
 });

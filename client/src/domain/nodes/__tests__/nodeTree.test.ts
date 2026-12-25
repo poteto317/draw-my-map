@@ -3,6 +3,7 @@ import {
   collectSelfAndAncestorIds,
   collectSubtreeIds,
   connectNodeTree,
+  indexChildNodes,
   indexFirstNodes,
   moveNodeSubtree,
 } from "@/domain/nodes/nodeTree";
@@ -332,5 +333,14 @@ describe("indexFirstNodes", () => {
 
   it("空の配列では空のMapを返す", () => {
     expect(indexFirstNodes([]).size).toBe(0);
+  });
+});
+
+describe("indexChildNodes", () => {
+  it("親ごとに子を配列順で並べ、根は入れない", () => {
+    const nodes = [node(1, null), node(3, 1), node(2, 1)];
+    const childrenByParentId = indexChildNodes(nodes);
+    expect([...childrenByParentId.keys()]).toEqual([1]);
+    expect(childrenByParentId.get(1)?.map((n) => n.id)).toEqual([3, 2]);
   });
 });

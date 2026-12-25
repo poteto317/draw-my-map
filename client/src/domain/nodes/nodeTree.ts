@@ -1,6 +1,18 @@
 import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
 import type { Node } from "@/types/node";
 
+// 親 ID から、その子を配列順で引ける索引を作る
+export function indexChildNodes(nodes: readonly Node[]): ReadonlyMap<number, readonly Node[]> {
+  const childrenByParentId = new Map<number, Node[]>();
+  for (const node of nodes) {
+    if (node.parentId === null) continue;
+    const children = childrenByParentId.get(node.parentId);
+    if (children) children.push(node);
+    else childrenByParentId.set(node.parentId, [node]);
+  }
+  return childrenByParentId;
+}
+
 // ID ごとに、配列で最初に出会ったノードを引けるようにする
 export function indexFirstNodes(nodes: readonly Node[]): Map<number, Node> {
   const nodesById = new Map<number, Node>();
