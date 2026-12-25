@@ -1,5 +1,6 @@
 import {
   createMapDocument,
+  encodeMapDocumentJson,
   parseMapDocumentJson,
   serializeMapDocument,
 } from "@/domain/persistence/mapDocumentCodec";
@@ -172,5 +173,14 @@ describe("MapDocument Codec", () => {
       ok: true,
       value: { version: 3, layoutMode: "manual", nodes: emptyLearn.nodes },
     });
+  });
+
+  it("encodeMapDocumentJsonを再公開し、serializeMapDocument(createMapDocument(...))と一致する", () => {
+    const nodes = [node(1, null, "high"), node(2, 1, "low")];
+    const options = { treeDirection: "tb" as const };
+
+    expect(encodeMapDocumentJson(nodes, "auto", options)).toBe(
+      serializeMapDocument(createMapDocument(nodes, "auto", options)),
+    );
   });
 });

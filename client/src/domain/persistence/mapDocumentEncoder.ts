@@ -46,13 +46,15 @@ function projectMapDocument(
   };
 }
 
+type MapDocumentOptions = Pick<
+  MapDocumentV3,
+  "treeDirection" | "layoutSpacing" | "layoutStyle" | "branchLayouts" | "relations" | "groups" | "tour" | "learn"
+>;
+
 export function createMapDocument(
   nodes: readonly Node[],
   layoutMode: NodeLayoutMode,
-  options?: Pick<
-    MapDocumentV3,
-    "treeDirection" | "layoutSpacing" | "layoutStyle" | "branchLayouts" | "relations" | "groups" | "tour" | "learn"
-  >,
+  options?: MapDocumentOptions,
 ): MapDocumentV3 {
   return projectMapDocument(
     nodes,
@@ -66,6 +68,14 @@ export function createMapDocument(
     options?.tour,
     options?.learn,
   );
+}
+
+export function encodeMapDocumentJson(
+  nodes: readonly Node[],
+  layoutMode: NodeLayoutMode,
+  options?: MapDocumentOptions,
+): string {
+  return `${JSON.stringify(createMapDocument(nodes, layoutMode, options), null, 2)}\n`;
 }
 
 export function serializeMapDocument(document: MapDocument): string {
