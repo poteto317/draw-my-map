@@ -13,6 +13,7 @@ import {
   type LearnMutationGuardInput,
   type LearnSelectionGuardInput,
 } from "@/domain/map/mapLearnGuards";
+import { applyStateChangeWithOutcome } from "@/hooks/stateChangeOutcome";
 import type { StateChange } from "@/hooks/useNodeLayoutState";
 import type { MapReviewCard } from "@/types/mapLearn";
 import type { Node } from "@/types/node";
@@ -25,6 +26,8 @@ type UseMapLearnActionsArgs = {
   applyStateChangeRaw: (update: StateChange) => boolean;
 };
 
+const ALREADY_REVEALED = { ok: false, reason: "already-revealed" } as const;
+
 export function useMapLearnActions({ applyStateChangeRaw }: UseMapLearnActionsArgs) {
   const revealLearnNode = useCallback((
     nodeId: number,
@@ -32,18 +35,12 @@ export function useMapLearnActions({ applyStateChangeRaw }: UseMapLearnActionsAr
   ): LearnMutationOutcome => {
     const blocked = resolveLearnRevealBlocked(guard, nodeId, guard.revealedNodeIds);
     if (blocked !== null) return { ok: false, reason: blocked };
-    let outcome: LearnMutationOutcome = { ok: false, reason: "already-revealed" };
-    const applied = applyStateChangeRaw((current) => {
+    return applyStateChangeWithOutcome<LearnMutationOutcome>(applyStateChangeRaw, (current) => {
       const nextLearn = revealNodeInLearn(current, nodeId);
-      if (nextLearn === null) {
-        outcome = { ok: false, reason: "already-revealed" };
-        return null;
-      }
-      outcome = { ok: true };
-      return applyLearnToState(current, nextLearn);
-    });
-    if (!applied && outcome.ok) return { ok: false, reason: "placement-failed" };
-    return outcome;
+      return nextLearn === null
+        ? { state: null, outcome: ALREADY_REVEALED }
+        : { state: applyLearnToState(current, nextLearn), outcome: { ok: true } };
+    }, ALREADY_REVEALED);
   }, [applyStateChangeRaw]);
 
   const resetLearnProgress = useCallback((
@@ -51,30 +48,22 @@ export function useMapLearnActions({ applyStateChangeRaw }: UseMapLearnActionsAr
   ): LearnMutationOutcome => {
     const blocked = resolveLearnResetBlocked(guard);
     if (blocked !== null) return { ok: false, reason: blocked };
-    let outcome: LearnMutationOutcome = { ok: true };
-    const applied = applyStateChangeRaw((current) => {
-      const nextLearn = resetLearnProgressState(current);
-      outcome = { ok: true };
-      return applyLearnToState(current, nextLearn);
-    });
-    if (!applied && outcome.ok) return { ok: false, reason: "placement-failed" };
-    return outcome;
+    return applyStateChangeWithOutcome<LearnMutationOutcome>(applyStateChangeRaw, (current) => ({
+      state: applyLearnToState(current, resetLearnProgressState(current)),
+      outcome: { ok: true },
+    }));
   }, [applyStateChangeRaw]);
 
   const replaceLearnCards = useCallback((cards: readonly MapReviewCard[]): LearnMutationOutcome => {
     if (cards.length === 0) return { ok: false, reason: "no-cards" };
-    let outcome: LearnMutationOutcome = { ok: true };
-    const applied = applyStateChangeRaw((current) => {
+    return applyStateChangeWithOutcome<LearnMutationOutcome>(applyStateChangeRaw, (current) => {
       const base = current.learn ?? {
         version: 1 as const,
         revealedNodeIds: [] as readonly number[],
       };
       const nextLearn = { ...base, cards: [...cards] };
-      outcome = { ok: true };
-      return applyLearnToState(current, nextLearn);
+      return { state: applyLearnToState(current, nextLearn), outcome: { ok: true } };
     });
-    if (!applied && outcome.ok) return { ok: false, reason: "placement-failed" };
-    return outcome;
   }, [applyStateChangeRaw]);
 
   const generateLearnReviewCards = useCallback((

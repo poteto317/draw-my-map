@@ -78,6 +78,28 @@ describe("applyStateChangeWithOutcome", () => {
     expect(compute).not.toHaveBeenCalled();
   });
 
+  it("コールバックが呼ばれなかったときの結果を渡していれば、それを返す", () => {
+    const notRun = { ok: false, reason: "node-missing" } as const;
+    const compute = jest.fn<
+      StateChangeComputation<Result>,
+      [NodeMapState, NodeMapLayoutContext]
+    >();
+
+    expect(applyStateChangeWithOutcome<Result>(() => false, compute, notRun)).toEqual(notRun);
+    expect(applyStateChangeWithOutcome<Result>(() => true, compute, notRun)).toEqual(notRun);
+    expect(compute).not.toHaveBeenCalled();
+  });
+
+  it("コールバックが呼ばれたら、呼ばれなかったときの結果は使わない", () => {
+    const notRun = { ok: false, reason: "node-missing" } as const;
+    const outcome: Result = { ok: true, survivorId: 7 };
+    const compute = () => ({ state: NEXT, outcome });
+
+    expect(applyStateChangeWithOutcome<Result>(createApplyStateChange().applyStateChange, compute, notRun)).toBe(outcome);
+    expect(applyStateChangeWithOutcome<Result>(createApplyStateChange(false).applyStateChange, compute, notRun))
+      .toEqual({ ok: false, reason: "placement-failed" });
+  });
+
   it("compute に current と layout をそのまま渡す", () => {
     const layout: NodeMapLayoutContext = {
       treeDirection: "tb",

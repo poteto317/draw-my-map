@@ -167,4 +167,37 @@ describe("useMapTourActions の状態変更", () => {
     expect(mutate(result.current)).toEqual({ ok: false, reason });
     expect(proposed).toHaveBeenCalledWith(null);
   });
+
+  it.each<[string, string, (actions: Actions) => unknown]>([
+    ["createTour", "invalid-title", (actions) => actions.createTour("案内")],
+    ["removeTour", "missing-tour", (actions) => actions.removeTour()],
+    ["setTourTitle", "missing-tour", (actions) => actions.setTourTitle("更新")],
+    ["addTourStep", "missing-tour", (actions) => actions.addTourStep(view)],
+    ["removeTourStep", "missing-tour", (actions) => actions.removeTourStep("s1")],
+    ["reorderTourStep", "missing-tour", (actions) => actions.reorderTourStep(0, 1)],
+    ["overwriteTourStepSnapshot", "missing-tour", (actions) => actions.overwriteTourStepSnapshot("s1", view)],
+    ["setTourStepCaption", "missing-tour", (actions) => actions.setTourStepCaption("s1", "更新")],
+  ])("%s は更新の関数が呼ばれなければ %s を返す", (_name, reason, mutate) => {
+    const { result } = renderHook(() => useMapTourActions({
+      applyStateChangeRaw: () => false,
+      newStepId: () => "s-generated",
+    }));
+
+    expect(mutate(result.current)).toEqual({ ok: false, reason });
+  });
+
+  it("受け取る関数が同じなら、描画し直しても操作の参照を変えない", () => {
+    const first = { applyStateChangeRaw: () => false, newStepId: () => "s-1" };
+    const { result, rerender } = renderHook((props) => useMapTourActions(props), { initialProps: first });
+    const before = result.current;
+    const changedKeys = () =>
+      (Object.keys(before) as (keyof Actions)[]).filter((key) => result.current[key] !== before[key]);
+
+    rerender({ ...first });
+    expect(changedKeys()).toEqual([]);
+
+    // newStepId を使うのは addTourStep だけ
+    rerender({ ...first, newStepId: () => "s-2" });
+    expect(changedKeys()).toEqual(["addTourStep"]);
+  });
 });
