@@ -8,7 +8,8 @@ export function replaceNodeLabels(
   nodes: readonly Node[],
   replacements: ReadonlyMap<number, string>,
 ): Node[] | null {
-  const existingTargetIds = [...replacements.keys()].filter((id) => nodes.some((node) => node.id === id));
+  const nodeIds = new Set(nodes.map((node) => node.id));
+  const existingTargetIds = [...replacements.keys()].filter((id) => nodeIds.has(id));
   if (existingTargetIds.length === 0) return null;
   if (!assertNodesEditable(existingTargetIds, nodes).ok) return null;
 

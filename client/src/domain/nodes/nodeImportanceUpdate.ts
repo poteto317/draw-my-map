@@ -23,7 +23,8 @@ export function replaceNodesImportance(
   importance: NodeImportance,
 ): Node[] | null {
   const targetIds = new Set(ids);
-  const existingTargetIds = [...targetIds].filter((id) => nodes.some((node) => node.id === id));
+  const nodeIds = new Set(nodes.map((node) => node.id));
+  const existingTargetIds = [...targetIds].filter((id) => nodeIds.has(id));
   if (existingTargetIds.length === 0) return null;
   if (!assertNodesEditable(existingTargetIds, nodes).ok) return null;
 

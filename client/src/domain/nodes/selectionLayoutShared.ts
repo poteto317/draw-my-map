@@ -1,4 +1,5 @@
 import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { indexFirstNodes } from "@/domain/nodes/nodeTree";
 import type { Node } from "@/types/node";
 
 export type SelectionLayoutFailureReason =
@@ -22,8 +23,9 @@ export function resolveSelectedNodes(
     return { ok: false, reason: "insufficient-selection" };
   }
 
+  const nodesById = indexFirstNodes(nodes);
   const selectedNodes = uniqueIds
-    .map((id) => nodes.find((node) => node.id === id))
+    .map((id) => nodesById.get(id))
     .filter((node): node is Node => node !== undefined);
 
   if (selectedNodes.length < 2) {
