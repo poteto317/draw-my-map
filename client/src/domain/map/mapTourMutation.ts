@@ -1,5 +1,5 @@
-import { createNodeCollapseIndex } from "@/domain/nodes/nodeCollapse";
-import { resolveRestoredMapView } from "@/domain/nodes/mapViewSnapshot";
+import { normalizeTourSnapshot } from "@/domain/map/mapTour";
+import { codePointLength } from "@/domain/shared/codePointLength";
 import {
   MAP_TOUR_CAPTION_MAX_CODEPOINTS,
   MAP_TOUR_STEP_MAX,
@@ -27,10 +27,6 @@ export type TourMutationResult<T> =
   | { ok: true } & T
   | { ok: false; reason: TourMutationFailureReason };
 
-function codePointLength(text: string): number {
-  return Array.from(text).length;
-}
-
 export function normalizeEditableTourTitle(title: string): string | null {
   const trimmed = title.trim();
   if (trimmed.length === 0 || codePointLength(trimmed) > MAP_TOUR_TITLE_MAX_CODEPOINTS) return null;
@@ -42,22 +38,11 @@ function normalizeStepId(stepId: string): string | null {
   return id.length > 0 ? id : null;
 }
 
-function normalizeSnapshotForTour(
+function normalizeSnapshotForState(
   snapshot: MapViewSnapshot,
   state: NodeMapState,
 ): MapViewSnapshot | null {
-  const index = createNodeCollapseIndex(state.nodes);
-  const nodeIdSet = new Set(state.nodes.map((node) => node.id));
-  const { normalized } = resolveRestoredMapView(snapshot, state.nodes, index);
-  for (const id of normalized.selectedNodeIds) {
-    if (!nodeIdSet.has(id)) return null;
-  }
-  if (normalized.selectedNodeId !== null && !nodeIdSet.has(normalized.selectedNodeId)) return null;
-  for (const id of normalized.collapsedNodeIds) {
-    if (!nodeIdSet.has(id)) return null;
-  }
-  if (normalized.focusRootId !== null && !nodeIdSet.has(normalized.focusRootId)) return null;
-  return normalized;
+  return normalizeTourSnapshot(snapshot, state.nodes, new Set(state.nodes.map((node) => node.id)));
 }
 
 export function planCreateTour(title: string): TourMutationResult<{ tour: MapTour }> {
@@ -100,7 +85,7 @@ export function planAddTourStep(
   const stepId = normalizeStepId(newStepId);
   if (stepId === null) return { ok: false, reason: "invalid-snapshot" };
   if (state.tour.steps.some((step) => step.id === stepId)) return { ok: false, reason: "invalid-snapshot" };
-  const normalizedSnapshot = normalizeSnapshotForTour(snapshot, state);
+  const normalizedSnapshot = normalizeSnapshotForState(snapshot, state);
   if (normalizedSnapshot === null) return { ok: false, reason: "invalid-snapshot" };
 
   const step: MapTourStep = { id: stepId, snapshot: normalizedSnapshot };
@@ -150,7 +135,7 @@ export function planOverwriteTourStepSnapshot(
   snapshot: MapViewSnapshot,
 ): TourMutationResult<{ tour: MapTour }> {
   if (state.tour === undefined) return { ok: false, reason: "missing-tour" };
-  const normalizedSnapshot = normalizeSnapshotForTour(snapshot, state);
+  const normalizedSnapshot = normalizeSnapshotForState(snapshot, state);
   if (normalizedSnapshot === null) return { ok: false, reason: "invalid-snapshot" };
   let found = false;
   const nextSteps = state.tour.steps.map((step) => {

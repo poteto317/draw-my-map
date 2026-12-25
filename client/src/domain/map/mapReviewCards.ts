@@ -1,5 +1,6 @@
 import { indexNodeForest, type IndexedNodeForest } from "@/domain/nodes/nodeLayoutForest";
 import { normalizeNodeNote } from "@/domain/nodes/nodeNote";
+import { codePointLength } from "@/domain/shared/codePointLength";
 import {
   MAP_REVIEW_CARD_TEXT_MAX_CODEPOINTS,
   type MapReviewCard,
@@ -7,10 +8,6 @@ import {
 import type { Node } from "@/types/node";
 
 export const MAP_REVIEW_CARD_GENERATION_MAX = 50;
-
-function codePointLength(text: string): number {
-  return Array.from(text).length;
-}
 
 function isWithinCardTextLimit(text: string): boolean {
   const length = codePointLength(text);

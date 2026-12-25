@@ -85,3 +85,12 @@ describe("generateReviewCards", () => {
     expect(generateReviewCards([node(2, 99, "孤立")])).toEqual([]);
   });
 });
+
+describe("generateReviewCards の文の長さ", () => {
+  it("絵文字を 1 文字と数え、500 文字まで受け付ける", () => {
+    const cardsFor = (label: string) => generateReviewCards([node(1, null, "親"), node(2, 1, label)]);
+
+    expect(cardsFor("😀".repeat(500))[0]?.answer).toBe("😀".repeat(500));
+    expect(cardsFor("😀".repeat(501))).toEqual([]);
+  });
+});

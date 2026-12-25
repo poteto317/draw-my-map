@@ -1,3 +1,4 @@
+import { codePointLength } from "@/domain/shared/codePointLength";
 import { isRecord } from "@/domain/shared/unknownRecord";
 import {
   MAP_LEARN_VERSION,
@@ -7,10 +8,6 @@ import {
   type MapReviewCard,
   type MapLearnState,
 } from "@/types/mapLearn";
-
-function codePointLength(text: string): number {
-  return Array.from(text).length;
-}
 
 function isSafeNodeId(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;

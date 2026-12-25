@@ -148,3 +148,38 @@ describe("mapTourMutation", () => {
     expect(removed.state.tour).toBeUndefined();
   });
 });
+
+describe("mapTourMutation の表示の状態と文字数", () => {
+  const state = baseState({
+    tour: { version: 1, title: "t", steps: [{ id: "s1", snapshot: snapshot() }] },
+  });
+
+  // 画面が作った値を受け取る操作なので、形の検証（拒否）と項目の写し（余分な項目の除去）はしない
+  it.each<[string, (view: MapViewSnapshot) => MapViewSnapshot | undefined]>([
+    ["追加", (view) => {
+      const planned = planAddTourStep(state, view, "s2");
+      return planned.ok ? planned.step.snapshot : undefined;
+    }],
+    ["上書き", (view) => {
+      const planned = planOverwriteTourStepSnapshot(state, "s1", view);
+      return planned.ok ? planned.tour.steps[0]?.snapshot : undefined;
+    }],
+  ])("ステップの%sは、保存した値の形の検証をせずに正規化だけを行う", (_name, apply) => {
+    const outOfRange = snapshot({ viewport: { offsetX: 0, offsetY: 0, scale: 0.1 } });
+    expect(apply(outOfRange)).toEqual(outOfRange);
+
+    const withExtra = { ...snapshot(), extra: "x" };
+    expect(apply(withExtra)).toEqual(withExtra);
+
+    expect(
+      apply(snapshot({ selectedNodeId: 99, selectedNodeIds: [99], focusRootId: 99, collapsedNodeIds: [1, 99] })),
+    ).toEqual(snapshot({ selectedNodeId: null, selectedNodeIds: [], collapsedNodeIds: [1] }));
+  });
+
+  it("タイトルと注釈の長さは、絵文字を 1 文字と数える", () => {
+    expect(planCreateTour("😀".repeat(80)).ok).toBe(true);
+    expect(planCreateTour("😀".repeat(81))).toEqual({ ok: false, reason: "invalid-title" });
+    expect(planSetTourStepCaption(state, "s1", "😀".repeat(500)).ok).toBe(true);
+    expect(planSetTourStepCaption(state, "s1", "😀".repeat(501))).toEqual({ ok: false, reason: "invalid-caption" });
+  });
+});

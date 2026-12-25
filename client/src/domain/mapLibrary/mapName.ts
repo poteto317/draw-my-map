@@ -1,3 +1,5 @@
+import { codePointLength } from "@/domain/shared/codePointLength";
+
 export const DEFAULT_MAP_NAME = "無題のマップ";
 export const MAX_MAP_NAME_LENGTH = 50;
 
@@ -14,7 +16,7 @@ export function normalizeMapName(input: string): string {
 
 // 長さはコードポイント数で数える（サロゲートペアを1文字とする）。
 export function countMapNameLength(name: string): number {
-  return Array.from(name).length;
+  return codePointLength(name);
 }
 
 export function validateMapNameInput(input: string): MapNameValidation {

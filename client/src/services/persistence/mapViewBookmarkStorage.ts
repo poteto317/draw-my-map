@@ -1,8 +1,8 @@
 import { decodeMapIndex, isValidMapId } from "@/domain/mapLibrary/mapIndex";
 import { normalizeMapTimestamp, UNKNOWN_MAP_TIMESTAMP } from "@/domain/mapLibrary/mapTimestamp";
+import { isMapViewSnapshot } from "@/domain/nodes/mapViewSnapshotShape";
 import { isRecord } from "@/domain/shared/unknownRecord";
 import type { MapViewSnapshot } from "@/types/mapViewSnapshot";
-import { isValidViewport, type Viewport } from "@/types/viewport";
 import { MAP_INDEX_STORAGE_KEY, type MapLibraryStorage } from "./mapLibraryStorage";
 
 type MapIdentity = { id: string; createdAt: string };
@@ -20,39 +20,9 @@ export function mapViewBookmarkKey({ id, createdAt }: MapIdentity): string | nul
   return `draw-my-map:view-bookmarks:${id}:${createdAt}`;
 }
 
-function isViewport(value: unknown): value is Viewport {
-  if (!isRecord(value)) return false;
-  const { offsetX, offsetY, scale } = value;
-  return typeof offsetX === "number" && typeof offsetY === "number" && typeof scale === "number"
-    && isValidViewport({ offsetX, offsetY, scale });
-}
-
-function isNodeIdOrNull(value: unknown): boolean {
-  return value === null || Number.isSafeInteger(value);
-}
-
-function isNodeIdList(value: unknown): boolean {
-  if (!Array.isArray(value)) return false;
-  for (const id of value) {
-    if (!Number.isSafeInteger(id)) return false;
-  }
-  return true;
-}
-
-function isResolutionLevel(value: unknown): boolean {
-  return value === "high" || value === "medium" || value === "all";
-}
-
-function isSnapshot(value: unknown): value is MapViewSnapshot {
-  return isRecord(value) && isViewport(value.viewport) && isNodeIdOrNull(value.selectedNodeId)
-    && isNodeIdOrNull(value.focusRootId) && isNodeIdList(value.selectedNodeIds)
-    && isNodeIdList(value.collapsedNodeIds) && isResolutionLevel(value.autoResolutionLevel)
-    && (value.resolutionMode === "auto" || isResolutionLevel(value.resolutionMode));
-}
-
 function isBookmark(value: unknown): value is MapViewBookmark {
   return isRecord(value) && typeof value.name === "string" && value.name.length > 0
-    && value.name.trim() === value.name && isSnapshot(value.snapshot);
+    && value.name.trim() === value.name && isMapViewSnapshot(value.snapshot);
 }
 
 function decodeBookmarks(raw: string | null): BookmarkResult {
@@ -97,7 +67,7 @@ export function updateMapViewBookmarks(
   let bookmarks: readonly MapViewBookmark[];
   if (change.kind === "save") {
     if (existing) return { ok: false, reason: "duplicate-name" };
-    if (!isSnapshot(change.snapshot)) return { ok: false, reason: "invalid" };
+    if (!isMapViewSnapshot(change.snapshot)) return { ok: false, reason: "invalid" };
     bookmarks = [...current.bookmarks, { name, snapshot: change.snapshot }];
   } else {
     if (!existing) return current;

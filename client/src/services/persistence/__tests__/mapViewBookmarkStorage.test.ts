@@ -10,6 +10,7 @@ import {
 } from "@/services/persistence/mapViewBookmarkStorage";
 import { MAP_INDEX_STORAGE_KEY } from "@/services/persistence/mapLibraryStorage";
 import { createRecordingStorage } from "@/testing/mapLibraryTestStorage";
+import { INVALID_MAP_VIEW_SNAPSHOT_CASES, VALID_MAP_VIEW_SNAPSHOT } from "@/testing/mapViewSnapshotCases";
 import type { MapViewSnapshot } from "@/types/mapViewSnapshot";
 
 const identity = { id: "map-1", createdAt: "2026-11-20T00:00:00.000Z" };
@@ -153,4 +154,25 @@ it("掃除はアクティブ／残存ゴミ箱が持つキーと、破損イン�
   });
   expect(cleanupTrashedMapViewBookmarks(corrupt.storage, [deleted], [])).toBe(false);
   expect(corrupt.storage.getItem(deletedKey)).toBe(backupRaw);
+});
+
+it.each(INVALID_MAP_VIEW_SNAPSHOT_CASES)("形の違う表示の状態は、読まず保存もしない（%s）", (_name, invalid) => {
+  const key = mapViewBookmarkKey(identity)!;
+  const raw = JSON.stringify({ version: 1, bookmarks: [{ name: "遠景", snapshot: invalid }] });
+  expect(readMapViewBookmarks(createRecordingStorage({ initial: { [key]: raw } }).storage, identity))
+    .toEqual({ ok: false, reason: "invalid" });
+
+  const { storage, operations } = createRecordingStorage();
+  expect(updateMapViewBookmarks(storage, identity, {
+    kind: "save", name: "近景", snapshot: invalid as MapViewSnapshot,
+  })).toEqual({ ok: false, reason: "invalid" });
+  expect(operations).toEqual([]);
+});
+
+it("受け取った表示の状態を、余分な項目も含めてそのまま保存する", () => {
+  const { storage } = createRecordingStorage();
+  const withExtra = { ...VALID_MAP_VIEW_SNAPSHOT, extra: "x" };
+  const saved = { ok: true, bookmarks: [{ name: "近景", snapshot: withExtra }] };
+  expect(updateMapViewBookmarks(storage, identity, { kind: "save", name: "近景", snapshot: withExtra })).toEqual(saved);
+  expect(readMapViewBookmarks(storage, identity)).toEqual(saved);
 });
