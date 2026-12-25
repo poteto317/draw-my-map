@@ -1,5 +1,6 @@
 import {
   applySetBranchLayout,
+  buildDirectionById,
   effectiveBranchDirection,
 } from "@/domain/nodes/nodeBranchLayout";
 import { layoutNodeForest } from "@/domain/nodes/nodeAutoLayout";
@@ -7,8 +8,10 @@ import {
   CHILD_HORIZONTAL_GAP,
   SIBLING_VERTICAL_GAP,
 } from "@/config/shapes";
+import type { BranchLayout } from "@/types/branchLayout";
 import type { Node } from "@/types/node";
 import { createTestNode } from "@/testing/createTestNode";
+import { observePropertyReads } from "@/testing/observePropertyReads";
 
 function node(
   id: number,
@@ -41,6 +44,71 @@ describe("effectiveBranchDirection", () => {
       { nodeId: 1, direction: "tb" },
       { nodeId: 3, direction: "bt" },
     ], "lr", parents)).toBe("tb");
+  });
+});
+
+describe("buildDirectionById", () => {
+  it("入れ子の指定と配列に無い親を含めて、ノードごとに祖先をたどった結果と一致する", () => {
+    // 5 は指定の無い根、7 と 9 の親は配列に無い（9 の親 98 には指定だけが残っている）
+    const nodes = [
+      node(4, 3), node(3, 2), node(2, 1), node(1, null),
+      node(6, 5), node(5, null), node(8, 7), node(7, 99), node(10, 9), node(9, 98),
+    ];
+    const branchLayouts: BranchLayout[] = [
+      { nodeId: 1, direction: "rl" },
+      { nodeId: 3, direction: "bt" },
+      { nodeId: 98, direction: "tb" },
+    ];
+    const directions = buildDirectionById(nodes, branchLayouts, "lr");
+    const parents = parentByIdFrom(nodes);
+
+    expect([...directions.keys()].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    for (const { id } of nodes) {
+      expect(directions.get(id)).toBe(effectiveBranchDirection(id, branchLayouts, "lr", parents));
+    }
+    expect([1, 2, 3, 4, 6, 8, 10].map((id) => directions.get(id)))
+      .toEqual(["rl", "rl", "bt", "bt", "lr", "lr", "tb"]);
+  });
+
+  it.each([
+    ["undefined", undefined],
+    ["空", []],
+  ])("指定が%sなら、親子が循環した配列でも全ノードを文書の方向にする", (_name, branchLayouts) => {
+    const cyclic = [node(1, 2), node(2, 1), node(3, 99)];
+    expect([...buildDirectionById(cyclic, branchLayouts, "tb")]).toEqual([[1, "tb"], [2, "tb"], [3, "tb"]]);
+  });
+
+  it("指定の読み取りは、ノード数によらず指定の件数の定数倍に収まる", () => {
+    const nodes = Array.from({ length: 200 }, (_, index) => node(index + 1, index === 0 ? null : index));
+    const { observed, readCount } = observePropertyReads(
+      nodes.slice(0, 50).map(({ id }): BranchLayout => ({ nodeId: id, direction: "rl" })),
+    );
+
+    expect(buildDirectionById(nodes, observed, "lr").get(200)).toBe("rl");
+    expect(readCount()).toBeLessThanOrEqual(50 * 4);
+  });
+
+  it("子が親より前に並ぶ深い鎖でも、索引を引く回数はノード数の定数倍に収まる", () => {
+    const count = 300;
+    const nodes = Array.from({ length: count }, (_, index) => {
+      const id = count - index;
+      return node(id, id === 1 ? null : id - 1);
+    });
+    const getSpy = jest.spyOn(Map.prototype, "get");
+    const hasSpy = jest.spyOn(Map.prototype, "has");
+    let lookups: number;
+    let directions: ReturnType<typeof buildDirectionById>;
+    try {
+      directions = buildDirectionById(nodes, [{ nodeId: 1, direction: "rl" }], "lr");
+      lookups = getSpy.mock.calls.length + hasSpy.mock.calls.length;
+    } finally {
+      getSpy.mockRestore();
+      hasSpy.mockRestore();
+    }
+
+    expect(directions.get(count)).toBe("rl");
+    expect(lookups).toBeGreaterThan(0);
+    expect(lookups).toBeLessThanOrEqual(count * 6);
   });
 });
 
