@@ -53,6 +53,7 @@ Pixi.js は WebGL / Canvas コンテキストを必要とするため、通常�
 - `src/testing/mapLibraryTestStorage.ts` (`seedMapLibrary`, `readMapIndex`, `readActiveMapJson`, `activeMapBodyKey`, `createRecordingStorage`): ページのテスト用に、インデックスと本体を書き込む補助、現在のマップの本体を読む補助、書き込み・削除の順序を記録する偽の `Storage`。本体のコードからは使わない。
 - `src/testing/jpegFixture.ts` (`createJpegBytes`, `bytesToJpegDataUrl`, `createJpegDataUrl`): 指定した幅・高さと SOF マーカー（デフォルト `0xc0`）を持つ最小構成の JPEG バイナリ配列（SOI + APP0 + SOF + EOI）および `data:image/jpeg;base64,...` Data URL を生成するフィクスチャ。JPEG 寸法解析や Data URL バリデーションの境界値テストで使用されます。
 - `src/testing/readBlobText.ts` (`readBlobText`): `Blob` の中身を文字列で読む。jsdom に `Blob.prototype.text` が無いので `FileReader` を使う。
+- `src/testing/observePropertyReads.ts` (`observePropertyReads`, `readGrowthOnDoubling`): 配列の要素を包み、項目を読んだ回数を数える。件数を 2 倍にしたときの回数の比も求める。計算量の退行を、時間ではなく操作の回数で確かめるテストで使う。
 
 ---
 
