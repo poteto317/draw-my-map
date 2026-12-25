@@ -80,4 +80,25 @@ describe("PartsLibraryDialog", () => {
       expect(props.onRegister).toHaveBeenCalledWith("部品");
     },
   );
+
+  it("登録の名前欄で通常 Enter の後に repeat: true の Enter が続いても、onRegister は 1 回だけ呼ばれる", () => {
+    const props = setup({ mode: "register" });
+    const name = screen.getByRole("textbox");
+    fireEvent.change(name, { target: { value: "部品" } });
+
+    expect(fireEvent.keyDown(name, { key: "Enter" })).toBe(false);
+    expect(fireEvent.keyDown(name, { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(name, { key: "Enter", repeat: true })).toBe(false);
+    expect(props.onRegister).toHaveBeenCalledTimes(1);
+    expect(props.onRegister).toHaveBeenCalledWith("部品");
+  });
+
+  it("登録の名前欄で初回から repeat: true の Enter を送ったときは、preventDefault され onRegister は呼ばれない", () => {
+    const props = setup({ mode: "register" });
+    const name = screen.getByRole("textbox");
+    fireEvent.change(name, { target: { value: "部品" } });
+
+    expect(fireEvent.keyDown(name, { key: "Enter", repeat: true })).toBe(false);
+    expect(props.onRegister).not.toHaveBeenCalled();
+  });
 });
