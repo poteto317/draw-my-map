@@ -1,9 +1,10 @@
 import { isSameMapView, resolveRestoredMapView } from "@/domain/nodes/mapViewSnapshot";
+import { isMapViewSnapshot } from "@/domain/nodes/mapViewSnapshotShape";
 import { createNodeCollapseIndex } from "@/domain/nodes/nodeCollapse";
+import { codePointLength } from "@/domain/shared/codePointLength";
 import { isRecord } from "@/domain/shared/unknownRecord";
 import type { MapViewSnapshot } from "@/types/mapViewSnapshot";
 import type { Node } from "@/types/node";
-import { isValidViewport } from "@/types/viewport";
 import {
   MAP_TOUR_VERSION,
   MAP_TOUR_TITLE_MAX_CODEPOINTS,
@@ -13,57 +14,18 @@ import {
   type MapTour,
 } from "@/types/mapTour";
 
-function codePointLength(text: string): number {
-  return Array.from(text).length;
-}
-
-function isNodeIdOrNull(value: unknown): boolean {
-  return value === null || Number.isSafeInteger(value);
-}
-
-function isNodeIdList(value: unknown): boolean {
-  if (!Array.isArray(value)) return false;
-  for (const id of value) {
-    if (!Number.isSafeInteger(id)) return false;
-  }
-  return true;
-}
-
-function isResolutionLevel(value: unknown): value is MapViewSnapshot["resolutionMode"] {
-  return value === "high" || value === "medium" || value === "all";
-}
-
+// 保存した値から、決まった項目だけを写した値を作る（余分な項目を保存しない）
 function parseSnapshotShape(raw: unknown): MapViewSnapshot | null {
-  if (!isRecord(raw)) return null;
-  const { viewport, selectedNodeId, selectedNodeIds, focusRootId, collapsedNodeIds, resolutionMode, autoResolutionLevel } = raw;
-  if (!isRecord(viewport)) return null;
-  const { offsetX, offsetY, scale } = viewport;
-  if (
-    typeof offsetX !== "number"
-    || typeof offsetY !== "number"
-    || typeof scale !== "number"
-    || !isValidViewport({ offsetX, offsetY, scale })
-  ) {
-    return null;
-  }
-  if (
-    !isNodeIdOrNull(selectedNodeId)
-    || !isNodeIdOrNull(focusRootId)
-    || !isNodeIdList(selectedNodeIds)
-    || !isNodeIdList(collapsedNodeIds)
-    || !isResolutionLevel(autoResolutionLevel)
-    || !(resolutionMode === "auto" || isResolutionLevel(resolutionMode))
-  ) {
-    return null;
-  }
+  if (!isMapViewSnapshot(raw)) return null;
+  const { offsetX, offsetY, scale } = raw.viewport;
   return {
     viewport: { offsetX, offsetY, scale },
-    selectedNodeId: selectedNodeId as number | null,
-    selectedNodeIds: selectedNodeIds as readonly number[],
-    focusRootId: focusRootId as number | null,
-    collapsedNodeIds: collapsedNodeIds as readonly number[],
-    resolutionMode: resolutionMode as MapViewSnapshot["resolutionMode"],
-    autoResolutionLevel: autoResolutionLevel as MapViewSnapshot["autoResolutionLevel"],
+    selectedNodeId: raw.selectedNodeId,
+    selectedNodeIds: raw.selectedNodeIds,
+    focusRootId: raw.focusRootId,
+    collapsedNodeIds: raw.collapsedNodeIds,
+    resolutionMode: raw.resolutionMode,
+    autoResolutionLevel: raw.autoResolutionLevel,
   };
 }
 
@@ -88,15 +50,14 @@ function normalizeStepId(raw: unknown): string | null {
   return id.length > 0 ? id : null;
 }
 
-function normalizeSnapshot(
-  raw: unknown,
+// 今のノードに合わせて正規化する。形の検証はしない（保存した値は、先に parseSnapshotShape を通す）
+export function normalizeTourSnapshot(
+  snapshot: MapViewSnapshot,
   nodes: readonly Node[],
   nodeIdSet: ReadonlySet<number>,
 ): MapViewSnapshot | null {
-  const shape = parseSnapshotShape(raw);
-  if (shape === null) return null;
   const index = createNodeCollapseIndex(nodes);
-  const { normalized } = resolveRestoredMapView(shape, nodes, index);
+  const { normalized } = resolveRestoredMapView(snapshot, nodes, index);
   for (const id of normalized.selectedNodeIds) {
     if (!nodeIdSet.has(id)) return null;
   }
@@ -116,7 +77,9 @@ function parseTourStep(
   if (!isRecord(raw)) return null;
   const id = normalizeStepId(raw.id);
   if (id === null) return null;
-  const snapshot = normalizeSnapshot(raw.snapshot, nodes, nodeIdSet);
+  const shape = parseSnapshotShape(raw.snapshot);
+  if (shape === null) return null;
+  const snapshot = normalizeTourSnapshot(shape, nodes, nodeIdSet);
   if (snapshot === null) return null;
   const caption = normalizeTourCaption(raw.caption);
   return caption === undefined ? { id, snapshot } : { id, snapshot, caption };

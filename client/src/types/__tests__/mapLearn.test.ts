@@ -177,3 +177,13 @@ describe("areMapLearnsEqual", () => {
     ).toBe(false);
   });
 });
+
+describe("normalizeLearn のカードの文の長さ", () => {
+  it("絵文字を 1 文字と数え、500 文字まで受け付ける", () => {
+    const learn = (prompt: string) =>
+      normalizeLearn({ version: 1, revealedNodeIds: [], cards: [{ ...validCard, prompt }] });
+
+    expect(learn("😀".repeat(500))?.cards?.[0]?.prompt).toBe("😀".repeat(500));
+    expect(learn("😀".repeat(501))).toBeUndefined();
+  });
+});
