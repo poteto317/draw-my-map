@@ -68,13 +68,3 @@ export function createCollabClientsFromConfig(config: CollabEnvConfig): {
 } {
   return createShareClientsFromConfig(config.share);
 }
-
-/**
- * wsUrl 用 origin。env のみ（L-1231）。request / x-forwarded-host は見ない。
- */
-export function resolveCollabWsOrigin(
-  env: Record<string, string | undefined>,
-): string | null {
-  const config = readCollabEnvConfig(env);
-  return config?.wsOrigin ?? null;
-}

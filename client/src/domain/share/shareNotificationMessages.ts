@@ -27,8 +27,6 @@ export const SHARE_NOTIFICATION_MESSAGES = {
   operationFailed: "通知の操作に失敗しました。",
 } as const;
 
-export type ShareNotificationMessageKey = keyof typeof SHARE_NOTIFICATION_MESSAGES;
-
 export function shareNotificationListFailureMessage(reason: string): string {
   if (reason === "unauthenticated") {
     return SHARE_NOTIFICATION_MESSAGES.failureUnauthenticated;

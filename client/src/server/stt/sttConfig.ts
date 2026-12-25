@@ -1,10 +1,8 @@
 import { readEnv } from "@/server/common/readEnv";
-import { DEFAULT_ALLOWED_HOSTS, readAllowedHosts } from "@/server/requestOrigin";
+import { readAllowedHosts } from "@/server/requestOrigin";
 
 export const STT_MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 export const STT_DEFAULT_MODEL = "whisper-1";
-
-export const STT_DEFAULT_ALLOWED_HOSTS = DEFAULT_ALLOWED_HOSTS;
 
 export const STT_RATE_LIMIT = { limit: 20, windowMs: 60_000 } as const;
 

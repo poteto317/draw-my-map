@@ -43,10 +43,6 @@ const KNOWN_MODULES: readonly DialogModule[] = [
 
 const entries: NextDynamicLoaderEntry[] = [];
 
-export function nextDynamicLoaderEntries(): readonly NextDynamicLoaderEntry[] {
-  return entries;
-}
-
 export function resetNextDynamicLoaderCalls(): void {
   for (const entry of entries) {
     entry.calls = 0;

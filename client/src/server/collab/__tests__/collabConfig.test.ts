@@ -1,9 +1,6 @@
 /** @jest-environment node */
 
-import {
-  readCollabEnvConfig,
-  resolveCollabWsOrigin,
-} from "@/server/collab/collabConfig";
+import { readCollabEnvConfig } from "@/server/collab/collabConfig";
 import { resetCollabSecretWarnings } from "@/server/collab/collabSecret";
 
 // 偽の値（繰り返し）。本物の秘密は使わない
@@ -44,11 +41,11 @@ describe("collabConfig", () => {
     expect(config?.wsOrigin).toBe("wss://collab.example.test");
     expect(config?.serviceSecret).toBeNull();
     expect(
-      resolveCollabWsOrigin({
+      readCollabEnvConfig({
         ...baseShareEnv,
         CF_COLLAB_TICKET_SECRET: TICKET_SECRET,
         CF_COLLAB_WS_ORIGIN: "wss://collab.example.test",
-      }),
+      })?.wsOrigin ?? null,
     ).toBe("wss://collab.example.test");
   });
 
@@ -300,7 +297,7 @@ it.each([
   ["test", "invalid", null],
   ["test", "  ", null],
 ])("%s で %s の許可を判定する", (NODE_ENV, CF_COLLAB_WS_ORIGIN, expected) => {
-  expect(resolveCollabWsOrigin({
+  expect(readCollabEnvConfig({
     ...baseShareEnv, NODE_ENV, CF_COLLAB_WS_ORIGIN, CF_COLLAB_TICKET_SECRET: TICKET_SECRET,
-  })).toBe(expected);
+  })?.wsOrigin ?? null).toBe(expected);
 });
