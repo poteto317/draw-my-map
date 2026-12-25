@@ -1,4 +1,5 @@
 import { readProperty } from "@/domain/shared/unknownRecord";
+import { readEnv } from "@/server/common/readEnv";
 import {
   ImageGenerationError,
   type CloudflareConfig,
@@ -18,8 +19,8 @@ export type ImageGenerator = (prompt: string) => Promise<GeneratedImage>;
 export function readCloudflareConfig(
   env: Record<string, string | undefined>,
 ): CloudflareConfig | null {
-  const accountId = env.CLOUDFLARE_ACCOUNT_ID?.trim();
-  const apiToken = env.CLOUDFLARE_API_TOKEN?.trim();
+  const accountId = readEnv(env, "CLOUDFLARE_ACCOUNT_ID");
+  const apiToken = readEnv(env, "CLOUDFLARE_API_TOKEN");
   // アカウントIDはURLのパスに埋め込むため、英数字・ハイフン・アンダースコアのみ許可する
   if (!accountId || !apiToken || !/^[A-Za-z0-9_-]+$/.test(accountId)) return null;
   return { accountId, apiToken };

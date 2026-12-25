@@ -1,9 +1,7 @@
 /** @jest-environment node */
 import OpenAI from "openai";
-import {
-  createOpenAIWhisperTranscriber,
-  OPENAI_BASE_URL,
-} from "@/server/stt/openaiWhisperTranscriber";
+import { OPENAI_BASE_URL } from "@/server/common/openaiClientOptions";
+import { createOpenAIWhisperTranscriber } from "@/server/stt/openaiWhisperTranscriber";
 import { SttError } from "@/server/stt/sttErrors";
 
 const CONFIG = { apiKey: "sk-openai-test", model: "whisper-1" } as const;

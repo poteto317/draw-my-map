@@ -23,12 +23,20 @@ describe("readCloudflareConfig", () => {
     })).toEqual(config);
   });
 
+  it("前後の空白・改行を除いて返す（L-752）", () => {
+    expect(readCloudflareConfig({
+      CLOUDFLARE_ACCOUNT_ID: " acct-123\n",
+      CLOUDFLARE_API_TOKEN: "\tsecret-token-xyz \n",
+    })).toEqual(config);
+  });
+
   it.each([
     [{}],
     [{ CLOUDFLARE_ACCOUNT_ID: "acct-123" }],
     [{ CLOUDFLARE_API_TOKEN: "secret-token-xyz" }],
     [{ CLOUDFLARE_ACCOUNT_ID: "", CLOUDFLARE_API_TOKEN: "secret-token-xyz" }],
     [{ CLOUDFLARE_ACCOUNT_ID: "acct-123", CLOUDFLARE_API_TOKEN: "   " }],
+    [{ CLOUDFLARE_ACCOUNT_ID: " \n", CLOUDFLARE_API_TOKEN: "secret-token-xyz" }],
   ])("不足・空の場合は null を返す", (env) => {
     expect(readCloudflareConfig(env)).toBeNull();
   });

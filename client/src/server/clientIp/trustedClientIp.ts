@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+import { readEnv } from "@/server/common/readEnv";
 
 /** 信頼できる IP が取れないときのキー（全員で 1 つの枠を共有する） */
 export const UNKNOWN_CLIENT_IP = "unknown";
@@ -12,12 +13,6 @@ export type TrustedClientIpConfig =
   | { kind: "forwarded-for"; hops: number };
 
 const NONE: TrustedClientIpConfig = { kind: "none" };
-
-// 前後の空白・改行を除き、空白だけは未設定とみなす（L-752）
-function readEnv(env: Record<string, string | undefined>, name: string): string | undefined {
-  const value = env[name]?.trim();
-  return value ? value : undefined;
-}
 
 /** 未設定は既定の 1。1〜TRUSTED_PROXY_HOPS_MAX の 10 進の整数でなければ null（既定へ黙って戻さない。L-044） */
 function readProxyHops(raw: string | undefined): number | null {
