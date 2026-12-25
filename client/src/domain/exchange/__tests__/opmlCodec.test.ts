@@ -1,5 +1,6 @@
 import { encodeOpml, decodeOpml } from "@/domain/exchange/opmlCodec";
 import { createTestNode } from "@/testing/createTestNode";
+import { LINEAR_READ_GROWTH_LIMIT, readGrowthOnDoubling } from "@/testing/observePropertyReads";
 import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
 import type { Node } from "@/types/node";
 
@@ -132,5 +133,27 @@ describe("encodeOpml / decodeOpml", () => {
       expect(item).toEqual(expect.objectContaining({ label: expect.any(String), parentIndex: null }));
       expect((item as ForestItem & { id?: unknown }).id).toBeUndefined();
     }
+  });
+
+  it("親より子が先に並ぶ配列でも、親の中に子を配列順で書く", () => {
+    const xml = encodeOpml([node(4, 2), node(3, 1), node(2, 1), node(5, 2), node(1, null)]);
+    expect(xml).toContain(
+      '<body><outline text="L1"><outline text="L3"/><outline text="L2">'
+      + '<outline text="L4"/><outline text="L5"/></outline></outline></body>',
+    );
+  });
+
+  it("ノードを 2 倍にしても、項目の読み取りは 2 倍程度に収まる", () => {
+    const growth = readGrowthOnDoubling(
+      200,
+      (size) => Array.from({ length: size }, (_, index) => (
+        node(index + 1, index === 0 ? null : Math.ceil(index / 5))
+      )),
+      (observed) => {
+        encodeOpml(observed);
+      },
+    );
+
+    expect(growth).toBeLessThanOrEqual(LINEAR_READ_GROWTH_LIMIT);
   });
 });

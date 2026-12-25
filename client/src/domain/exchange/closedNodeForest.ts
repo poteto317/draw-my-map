@@ -1,3 +1,4 @@
+import { indexChildNodes } from "@/domain/nodes/nodeTree";
 import type { Node } from "@/types/node";
 
 function indexOrder(nodes: readonly Node[]): Map<number, number> {
@@ -13,25 +14,19 @@ export function forestRootNodes(nodes: readonly Node[]): Node[] {
     .sort((a, b) => order.get(a.id)! - order.get(b.id)!);
 }
 
-export function sortedChildNodes(parentId: number, nodes: readonly Node[]): Node[] {
-  const order = indexOrder(nodes);
-  return nodes
-    .filter((node) => node.parentId === parentId)
-    .sort((a, b) => order.get(a.id)! - order.get(b.id)!);
-}
-
 /** 閉じた部分森をルート→深さ優先の配列順に並べる（CSV 書き出し用）。 */
 export function preOrderClosedForest(nodes: readonly Node[]): Node[] {
   const out: Node[] = [];
   const stack: Node[] = [];
   const roots = forestRootNodes(nodes);
+  const childrenByParentId = indexChildNodes(nodes);
   for (let index = roots.length - 1; index >= 0; index -= 1) {
     stack.push(roots[index]!);
   }
   while (stack.length > 0) {
     const node = stack.pop()!;
     out.push(node);
-    const children = sortedChildNodes(node.id, nodes);
+    const children = childrenByParentId.get(node.id) ?? [];
     for (let index = children.length - 1; index >= 0; index -= 1) {
       stack.push(children[index]!);
     }

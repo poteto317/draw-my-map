@@ -1,9 +1,7 @@
-import {
-  forestRootNodes,
-  sortedChildNodes,
-} from "@/domain/exchange/closedNodeForest";
+import { forestRootNodes } from "@/domain/exchange/closedNodeForest";
 import { normalizeMapXmlText } from "@/domain/imageExport/mapXmlText";
 import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
+import { indexChildNodes } from "@/domain/nodes/nodeTree";
 import type { Node } from "@/types/node";
 
 export type OpmlDecodeResult =
@@ -19,6 +17,7 @@ function escapeXmlAttribute(value: string): string {
 }
 
 function buildOutlineXml(roots: readonly Node[], nodes: readonly Node[]): string {
+  const childrenByParentId = indexChildNodes(nodes);
   const chunks: string[] = [];
   type Frame =
     | { kind: "enter"; node: Node }
@@ -36,7 +35,7 @@ function buildOutlineXml(roots: readonly Node[], nodes: readonly Node[]): string
     const { node } = frame;
     const attrs = [`text="${escapeXmlAttribute(node.label)}"`];
     if (node.note) attrs.push(`_note="${escapeXmlAttribute(node.note)}"`);
-    const children = sortedChildNodes(node.id, nodes);
+    const children = childrenByParentId.get(node.id) ?? [];
     if (children.length === 0) {
       chunks.push(`<outline ${attrs.join(" ")}/>`);
       continue;
