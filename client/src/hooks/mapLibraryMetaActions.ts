@@ -1,5 +1,5 @@
 import type { LibraryBackupV1 } from "@/domain/mapLibrary/libraryBackupCodec";
-import { findMapEntry } from "@/domain/mapLibrary/mapIndex";
+import { findMapEntry, type MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import {
   archiveMapMeta,
   assignMapFolder,
@@ -284,6 +284,40 @@ function resolveReadyMeta(
   return { ok: true, meta: latest.meta };
 }
 
+// 操作の対象のマップを探す。無ければ操作の失敗を返す
+function resolveTargetMap(
+  current: PersistentLibraryState,
+  mapId: string,
+): { readonly ok: true; readonly map: MapIndexEntry } | { readonly ok: false; readonly outcome: LibraryMetaActionOutcome } {
+  const map = findMapEntry(current.index, mapId);
+  if (map === null) {
+    return {
+      ok: false,
+      outcome: {
+        result: failedOperation({ kind: "error", message: "対象のマップが見つかりませんでした。" }),
+      },
+    };
+  }
+  return { ok: true, map };
+}
+
+// メタデータを 1 回だけ書き込む。書き込めなければ次の状態を返さず、画面の状態を変えない（L-001）
+function saveMetaChange(
+  current: PersistentLibraryState,
+  nextMeta: MapLibraryMetaV1,
+  successMessage: string,
+  extra?: { folderId: string },
+): LibraryMetaActionOutcome {
+  const written = writeMapLibraryMeta(current.storage, nextMeta);
+  if (!written.ok) {
+    return { result: failedOperation(metaWriteFailedNotice(written.reason)) };
+  }
+  return {
+    nextState: { libraryMeta: nextMeta, libraryMetaStatus: "ready" },
+    result: succeededOperation({ kind: "status", message: successMessage }, false, extra),
+  };
+}
+
 export function runArchiveMap(
   current: PersistentLibraryState,
   mapId: string,
@@ -292,27 +326,17 @@ export function runArchiveMap(
   const resolved = resolveReadyMeta(current);
   if (!resolved.ok) return resolved.outcome;
   const latestMeta = resolved.meta;
-  const target = findMapEntry(current.index, mapId);
-  if (target === null) {
-    return {
-      result: failedOperation({ kind: "error", message: "対象のマップが見つかりませんでした。" }),
-    };
-  }
+  const found = resolveTargetMap(current, mapId);
+  if (!found.ok) return found.outcome;
+  const target = found.map;
   if (getMapUserMeta(latestMeta, mapId)?.archivedAt !== undefined) {
     return { result: UNCHANGED_OPERATION_RESULT };
   }
-  const nextMeta = archiveMapMeta(latestMeta, mapId, nowIso);
-  const written = writeMapLibraryMeta(current.storage, nextMeta);
-  if (!written.ok) {
-    return { result: failedOperation(metaWriteFailedNotice(written.reason)) };
-  }
-  return {
-    nextState: { libraryMeta: nextMeta, libraryMetaStatus: "ready" },
-    result: succeededOperation(
-      { kind: "status", message: `「${target.name}」をアーカイブしました。` },
-      false,
-    ),
-  };
+  return saveMetaChange(
+    current,
+    archiveMapMeta(latestMeta, mapId, nowIso),
+    `「${target.name}」をアーカイブしました。`,
+  );
 }
 
 export function runUnarchiveMap(
@@ -322,27 +346,17 @@ export function runUnarchiveMap(
   const resolved = resolveReadyMeta(current);
   if (!resolved.ok) return resolved.outcome;
   const latestMeta = resolved.meta;
-  const target = findMapEntry(current.index, mapId);
-  if (target === null) {
-    return {
-      result: failedOperation({ kind: "error", message: "対象のマップが見つかりませんでした。" }),
-    };
-  }
+  const found = resolveTargetMap(current, mapId);
+  if (!found.ok) return found.outcome;
+  const target = found.map;
   if (getMapUserMeta(latestMeta, mapId)?.archivedAt === undefined) {
     return { result: UNCHANGED_OPERATION_RESULT };
   }
-  const nextMeta = unarchiveMapMeta(latestMeta, mapId);
-  const written = writeMapLibraryMeta(current.storage, nextMeta);
-  if (!written.ok) {
-    return { result: failedOperation(metaWriteFailedNotice(written.reason)) };
-  }
-  return {
-    nextState: { libraryMeta: nextMeta, libraryMetaStatus: "ready" },
-    result: succeededOperation(
-      { kind: "status", message: `「${target.name}」のアーカイブを解除しました。` },
-      false,
-    ),
-  };
+  return saveMetaChange(
+    current,
+    unarchiveMapMeta(latestMeta, mapId),
+    `「${target.name}」のアーカイブを解除しました。`,
+  );
 }
 
 export function runToggleFavorite(
@@ -352,30 +366,18 @@ export function runToggleFavorite(
   const resolved = resolveReadyMeta(current);
   if (!resolved.ok) return resolved.outcome;
   const latestMeta = resolved.meta;
-  const target = findMapEntry(current.index, mapId);
-  if (target === null) {
-    return {
-      result: failedOperation({ kind: "error", message: "対象のマップが見つかりませんでした。" }),
-    };
-  }
+  const found = resolveTargetMap(current, mapId);
+  if (!found.ok) return found.outcome;
+  const target = found.map;
   const nextMeta = toggleMapFavorite(latestMeta, mapId);
-  const written = writeMapLibraryMeta(current.storage, nextMeta);
-  if (!written.ok) {
-    return { result: failedOperation(metaWriteFailedNotice(written.reason)) };
-  }
   const isFavorite = getMapUserMeta(nextMeta, mapId)?.favorite === true;
-  return {
-    nextState: { libraryMeta: nextMeta, libraryMetaStatus: "ready" },
-    result: succeededOperation(
-      {
-        kind: "status",
-        message: isFavorite
-          ? `「${target.name}」をお気に入りに追加しました。`
-          : `「${target.name}」をお気に入りから外しました。`,
-      },
-      false,
-    ),
-  };
+  return saveMetaChange(
+    current,
+    nextMeta,
+    isFavorite
+      ? `「${target.name}」をお気に入りに追加しました。`
+      : `「${target.name}」をお気に入りから外しました。`,
+  );
 }
 
 export function runAssignFolder(
@@ -386,12 +388,9 @@ export function runAssignFolder(
   const resolved = resolveReadyMeta(current);
   if (!resolved.ok) return resolved.outcome;
   const latestMeta = resolved.meta;
-  const target = findMapEntry(current.index, mapId);
-  if (target === null) {
-    return {
-      result: failedOperation({ kind: "error", message: "対象のマップが見つかりませんでした。" }),
-    };
-  }
+  const found = resolveTargetMap(current, mapId);
+  if (!found.ok) return found.outcome;
+  const target = found.map;
   const assigned = assignMapFolder(latestMeta, mapId, folderId);
   if (!assigned.ok) {
     return {
@@ -402,27 +401,17 @@ export function runAssignFolder(
   if (currentFolderId === folderId) {
     return { result: UNCHANGED_OPERATION_RESULT };
   }
-  const written = writeMapLibraryMeta(current.storage, assigned.meta);
-  if (!written.ok) {
-    return { result: failedOperation(metaWriteFailedNotice(written.reason)) };
-  }
   const folder =
     folderId === null
       ? undefined
       : latestMeta.folders.find((item) => item.id === folderId);
-  return {
-    nextState: { libraryMeta: assigned.meta, libraryMetaStatus: "ready" },
-    result: succeededOperation(
-      {
-        kind: "status",
-        message:
-          folder === undefined
-            ? `「${target.name}」を未分類に変更しました。`
-            : `「${target.name}」をフォルダー「${folder.name}」に移動しました。`,
-      },
-      false,
-    ),
-  };
+  return saveMetaChange(
+    current,
+    assigned.meta,
+    folder === undefined
+      ? `「${target.name}」を未分類に変更しました。`
+      : `「${target.name}」をフォルダー「${folder.name}」に移動しました。`,
+  );
 }
 
 export function runCreateFolder(
@@ -456,18 +445,12 @@ export function runCreateFolder(
       result: failedOperation({ kind: "error", message: formatMapFolderFailure(created.reason) }),
     };
   }
-  const written = writeMapLibraryMeta(current.storage, created.meta);
-  if (!written.ok) {
-    return { result: failedOperation(metaWriteFailedNotice(written.reason)) };
-  }
-  return {
-    nextState: { libraryMeta: created.meta, libraryMetaStatus: "ready" },
-    result: succeededOperation(
-      { kind: "status", message: `フォルダー「${created.folder.name}」を作成しました。` },
-      false,
-      { folderId: created.folder.id },
-    ),
-  };
+  return saveMetaChange(
+    current,
+    created.meta,
+    `フォルダー「${created.folder.name}」を作成しました。`,
+    { folderId: created.folder.id },
+  );
 }
 
 export function runRenameFolder(
@@ -489,17 +472,11 @@ export function runRenameFolder(
   if (existing !== undefined && existing.name === renamed.folder.name) {
     return { result: UNCHANGED_OPERATION_RESULT };
   }
-  const written = writeMapLibraryMeta(current.storage, renamed.meta);
-  if (!written.ok) {
-    return { result: failedOperation(metaWriteFailedNotice(written.reason)) };
-  }
-  return {
-    nextState: { libraryMeta: renamed.meta, libraryMetaStatus: "ready" },
-    result: succeededOperation(
-      { kind: "status", message: `フォルダー名を「${renamed.folder.name}」に変更しました。` },
-      false,
-    ),
-  };
+  return saveMetaChange(
+    current,
+    renamed.meta,
+    `フォルダー名を「${renamed.folder.name}」に変更しました。`,
+  );
 }
 
 export function runDeleteFolder(
@@ -516,17 +493,11 @@ export function runDeleteFolder(
       result: failedOperation({ kind: "error", message: formatMapFolderFailure(deleted.reason) }),
     };
   }
-  const written = writeMapLibraryMeta(current.storage, deleted.meta);
-  if (!written.ok) {
-    return { result: failedOperation(metaWriteFailedNotice(written.reason)) };
-  }
-  return {
-    nextState: { libraryMeta: deleted.meta, libraryMetaStatus: "ready" },
-    result: succeededOperation(
-      { kind: "status", message: `フォルダー「${target?.name ?? ""}」を削除しました。` },
-      false,
-    ),
-  };
+  return saveMetaChange(
+    current,
+    deleted.meta,
+    `フォルダー「${target?.name ?? ""}」を削除しました。`,
+  );
 }
 
 // 破損時（corrupt）のみの明示的初期化。ready や unavailable では自動・誤上書きを防ぐため拒否する（L-669）。
