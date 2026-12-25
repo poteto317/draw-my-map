@@ -4,8 +4,10 @@ import {
   resolveAiAssistEntryAvailability,
   resolveAllAiAssistEntryAvailabilities,
   type AiAssistEntryBlockers,
+  type AiAssistKind,
 } from "@/domain/aiAssist/aiAssistEntryAvailability";
 import { createTestNode } from "@/testing/createTestNode";
+import { observePropertyReads } from "@/testing/observePropertyReads";
 
 const NONE: AiAssistEntryBlockers = {
   isProtectedMode: false,
@@ -15,6 +17,14 @@ const NONE: AiAssistEntryBlockers = {
   learningActive: false,
   voiceListening: false,
 };
+const KINDS: readonly AiAssistKind[] = [
+  "branch-summary",
+  "importance",
+  "child-candidates",
+  "classify-reorder",
+  "duplicates",
+  "missing-perspectives",
+];
 const nodes = [
   createTestNode({ id: 1, label: "根" }),
   createTestNode({ id: 2, parentId: 1, label: "子" }),
@@ -70,5 +80,69 @@ describe("resolveAiAssistEntryAvailability", () => {
     expect(entryAvailabilityForKind("branch-summary", all)).toEqual(all.summary);
     expect(entryAvailabilityForKind("duplicates", all)).toEqual(all.duplicates);
     expect(all.child).toEqual(resolveAiAssistEntryAvailability("child-candidates", nodes, [1], NONE));
+  });
+
+  it.each<[string, Partial<AiAssistEntryBlockers>]>([
+    ["塞ぐ理由なし", {}],
+    ["外部削除", { isExternallyDeleted: true }],
+    ["競合中", { hasConflict: true }],
+    ["保護モード", { isProtectedMode: true }],
+    ["プレゼン再生中", { playingPresentation: true }],
+    ["共同編集中", { collabBlockedReason: "共同編集中" }],
+    ["共同編集の理由が空", { collabBlockedReason: "" }],
+    ["音声入力中", { voiceListening: true }],
+    ["学習モード中", { learningActive: true }],
+  ])("%s: まとめた判定は、どの選択でも 1 種類ずつの判定と一致する", (_name, override) => {
+    const blockers = { ...NONE, ...override };
+    for (const selected of [[], [1, 2], [99], ...nodes.map((node) => [node.id])]) {
+      const all = resolveAllAiAssistEntryAvailabilities(nodes, selected, blockers);
+      for (const kind of KINDS) {
+        expect(entryAvailabilityForKind(kind, all))
+          .toEqual(resolveAiAssistEntryAvailability(kind, nodes, selected, blockers));
+      }
+    }
+  });
+
+  it("塞ぐ理由が重なるときは、決まった優先順で 1 つだけ返す", () => {
+    const steps: readonly [string, Partial<AiAssistEntryBlockers>][] = [
+      ["マップが外部で削除されているため実行できません", { isExternallyDeleted: false }],
+      ["競合中のため実行できません", { hasConflict: false }],
+      ["保護モードのため実行できません", { isProtectedMode: false }],
+      ["プレゼン再生中は使えません", { playingPresentation: false }],
+      ["共同編集の理由", { collabBlockedReason: null }],
+      ["音声入力中は使えません", { voiceListening: false }],
+      ["学習モード中は使えません", { learningActive: false }],
+      ["1 件のノードを選んでください", {}],
+    ];
+    let blockers: AiAssistEntryBlockers = {
+      isExternallyDeleted: true,
+      hasConflict: true,
+      isProtectedMode: true,
+      playingPresentation: true,
+      collabBlockedReason: "共同編集の理由",
+      voiceListening: true,
+      learningActive: true,
+    };
+    for (const [reason, release] of steps) {
+      const all = resolveAllAiAssistEntryAvailabilities(nodes, [], blockers);
+      for (const kind of KINDS) {
+        const expected = { enabled: false, reason };
+        expect(resolveAiAssistEntryAvailability(kind, nodes, [], blockers)).toEqual(expected);
+        expect(entryAvailabilityForKind(kind, all)).toEqual(expected);
+      }
+      blockers = { ...blockers, ...release };
+    }
+  });
+
+  it("6 種類まとめての判定でも、項目の読み取りは 1 種類の判定の 2 倍までに収まる", () => {
+    const tree = Array.from({ length: 300 }, (_, index) => (
+      createTestNode({ id: index + 1, parentId: index === 0 ? null : Math.ceil(index / 5) })
+    ));
+    const single = observePropertyReads(tree);
+    resolveAiAssistEntryAvailability("child-candidates", single.observed, [1], NONE);
+    const all = observePropertyReads(tree);
+    resolveAllAiAssistEntryAvailabilities(all.observed, [1], NONE);
+
+    expect(all.readCount() / single.readCount()).toBeLessThanOrEqual(2);
   });
 });
