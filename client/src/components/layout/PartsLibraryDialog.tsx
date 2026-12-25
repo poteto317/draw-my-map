@@ -122,7 +122,7 @@ export function PartsLibraryDialog({
                 onKeyDown={(event) => {
                   if (event.key !== "Enter" || isImeKeyEvent(event)) return;
                   event.preventDefault();
-                  if (canSubmitRegister) onRegister(name);
+                  if (!event.repeat && canSubmitRegister) onRegister(name);
                 }}
               />
             </label>
