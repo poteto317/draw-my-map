@@ -64,13 +64,29 @@ export function buildDirectionById(
   branchLayouts: readonly BranchLayout[] | undefined,
   documentDirection: TreeDirection,
 ): ReadonlyMap<number, BranchLayoutDirection> {
-  const parents = buildParentById(nodes);
-  const map = new Map<number, BranchLayoutDirection>();
-  for (const node of nodes) {
-    map.set(
-      node.id,
-      effectiveBranchDirection(node.id, branchLayouts, documentDirection, parents),
-    );
+  if (branchLayouts === undefined || branchLayouts.length === 0) {
+    return new Map(nodes.map((node) => [node.id, documentDirection]));
   }
-  return map;
+
+  const specifiedById = new Map(branchLayouts.map((entry) => [entry.nodeId, entry.direction]));
+  const parents = buildParentById(nodes);
+  const directions = new Map<number, BranchLayoutDirection>();
+  for (const node of nodes) {
+    // 方向が決まる祖先までにたどったノードは、どれも同じ方向になるので、まとめて記録する
+    const pathIds: number[] = [];
+    let direction: BranchLayoutDirection | undefined;
+    let current: number | null = node.id;
+    while (current !== null) {
+      direction = directions.get(current);
+      if (direction !== undefined) break;
+      const parentId = parents.get(current);
+      // 配列に無い親は、指定だけを見て、記録はしない
+      if (parentId !== undefined) pathIds.push(current);
+      direction = specifiedById.get(current);
+      if (direction !== undefined) break;
+      current = parentId ?? null;
+    }
+    for (const id of pathIds) directions.set(id, direction ?? documentDirection);
+  }
+  return directions;
 }
