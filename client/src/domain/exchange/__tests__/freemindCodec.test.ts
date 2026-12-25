@@ -1,5 +1,5 @@
 import { decodeFreemind } from "@/domain/exchange/freemindCodec";
-import { NODE_NOTE_MAX_LENGTH } from "@/domain/nodes/nodeNote";
+import { NODE_NOTE_MAX_LENGTH, normalizeNodeNote } from "@/domain/nodes/nodeNote";
 import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
 
 describe("decodeFreemind", () => {
@@ -108,6 +108,39 @@ describe("decodeFreemind", () => {
     if (!result.ok) return;
     expect(result.warnings).toHaveLength(1);
     expect(result.warnings![0]).toMatch(/切り詰/);
+  });
+
+  it("上限境界をまたぐ絵文字は切り詰めで途中を切らずに落とす", () => {
+    const prefix = "あ".repeat(NODE_NOTE_MAX_LENGTH - 1);
+    const longNote = `${prefix}😀`;
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.0.1">
+  <node TEXT="Root">
+    <richcontent TYPE="NOTE"><html><body>${longNote}</body></html></richcontent>
+  </node>
+</map>`;
+    const result = decodeFreemind(xml);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.items[0]!.note).toBe(prefix);
+    expect(result.items[0]!.note).toBe(normalizeNodeNote(result.items[0]!.note!));
+    expect(result.warnings).toHaveLength(1);
+  });
+
+  it("上限内に絵文字がちょうど収まる場合は絵文字を残して切り詰める", () => {
+    const expected = `${"あ".repeat(NODE_NOTE_MAX_LENGTH - 2)}😀`;
+    const longNote = `${expected}x`;
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.0.1">
+  <node TEXT="Root">
+    <richcontent TYPE="NOTE"><html><body>${longNote}</body></html></richcontent>
+  </node>
+</map>`;
+    const result = decodeFreemind(xml);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.items[0]!.note).toBe(expected);
+    expect(result.warnings).toHaveLength(1);
   });
 
   it("不正 XML は freemind-invalid-xml で拒否する", () => {

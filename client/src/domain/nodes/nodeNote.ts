@@ -11,14 +11,18 @@ function isHighSurrogate(code: number): boolean {
   return code >= 0xd800 && code <= 0xdbff;
 }
 
-// メモの入力を保存する値にする。末尾が対になっていない上位サロゲートなら 1 単位削る（maxLength で絵文字の途中を
-// 切られた場合の保護。L-636）。削った後が空白だけ（空文字を含む）なら「メモなし」として undefined。
-// それ以外は値のまま返し、前後の空白・改行は削らない。上限を超える値も切り詰めない（超過の判定は呼び出し側）
-export function normalizeNodeNote(value: string): string | undefined {
+// 末尾が対になっていない上位サロゲートなら 1 単位削る（maxLength や slice で絵文字の途中を切られた場合の保護。L-636）
+export function stripTrailingHighSurrogate(value: string): string {
   const lastIndex = value.length - 1;
-  const withoutLoneHigh = lastIndex >= 0 && isHighSurrogate(value.charCodeAt(lastIndex))
+  return lastIndex >= 0 && isHighSurrogate(value.charCodeAt(lastIndex))
     ? value.slice(0, lastIndex)
     : value;
+}
+
+// メモの入力を保存する値にする。末尾の孤立上位サロゲートを削った後が空白だけ（空文字を含む）なら「メモなし」として undefined。
+// それ以外は値のまま返し、前後の空白・改行は削らない。上限を超える値も切り詰めない（超過の判定は呼び出し側）
+export function normalizeNodeNote(value: string): string | undefined {
+  const withoutLoneHigh = stripTrailingHighSurrogate(value);
   return withoutLoneHigh.trim() === "" ? undefined : withoutLoneHigh;
 }
 

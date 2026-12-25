@@ -3,8 +3,11 @@ import {
   EXCHANGE_MAX_FILE_BYTES,
   EXCHANGE_MAX_TEXT_LENGTH,
 } from "@/domain/exchange/exchangeLimits";
+import {
+  NOTE_TRUNCATE_WARNING,
+  truncateExchangeNote,
+} from "@/domain/exchange/exchangeNote";
 import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
-import { NODE_NOTE_MAX_LENGTH, formatNodeNoteLength } from "@/domain/nodes/nodeNote";
 import { isRecord } from "@/domain/shared/unknownRecord";
 
 export type XmindDecodeResult =
@@ -37,14 +40,6 @@ function topicPlainNote(topic: XmindTopic): string | undefined {
   return content;
 }
 
-const NOTE_TRUNCATE_WARNING = `ノートを ${formatNodeNoteLength(NODE_NOTE_MAX_LENGTH)} 文字に切り詰めました`;
-
-function truncateNote(note: string, truncatedOnce: { value: boolean }): string {
-  if (note.length <= NODE_NOTE_MAX_LENGTH) return note;
-  truncatedOnce.value = true;
-  return note.slice(0, NODE_NOTE_MAX_LENGTH);
-}
-
 function attachedChildren(topic: XmindTopic): XmindTopic[] {
   const children = topic.children;
   if (!isRecord(children)) return [];
@@ -62,7 +57,7 @@ function collectTopicItems(root: XmindTopic): {
   warnings: string[];
 } {
   const items: ForestItem[] = [];
-  const noteTruncated = { value: false };
+  let noteTruncated = false;
   type Frame = { topic: XmindTopic; parentIndex: number | null };
   const stack: Frame[] = [{ topic: root, parentIndex: null }];
   while (stack.length > 0) {
@@ -71,7 +66,9 @@ function collectTopicItems(root: XmindTopic): {
     const rawNote = topicPlainNote(topic);
     const item: ForestItem = { label, parentIndex };
     if (rawNote !== undefined) {
-      item.note = truncateNote(rawNote, noteTruncated);
+      const result = truncateExchangeNote(rawNote);
+      item.note = result.note;
+      noteTruncated = noteTruncated || result.truncated;
     }
     const itemIndex = items.length;
     items.push(item);
@@ -83,7 +80,7 @@ function collectTopicItems(root: XmindTopic): {
   // 切詰警告は decode 全体で同一文を1回だけ（Preview の key={warning} 重複を避ける）
   return {
     items,
-    warnings: noteTruncated.value ? [NOTE_TRUNCATE_WARNING] : [],
+    warnings: noteTruncated ? [NOTE_TRUNCATE_WARNING] : [],
   };
 }
 
