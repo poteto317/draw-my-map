@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { suppressFormInputEnterKey } from "@/components/layout/imeKeyboard";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import {
   buildCustomAttributeFromDraft,
@@ -194,11 +195,7 @@ export function NodeCustomAttributesSection({
         <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); saveDraft(); }}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && (event.repeat || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) {
-              event.preventDefault();
-            }
-          }}>
+          onKeyDown={suppressFormInputEnterKey}>
           <fieldset disabled={disabled} className="grid gap-2 text-sm">
             {draft.mode === "add" && (
               <label>種類

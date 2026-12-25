@@ -1,6 +1,7 @@
 import { useOutlineWindow } from "./useOutlineWindow";
 import type { TaskProgress } from "@/domain/nodes/nodeTaskProgress";
 import { memo, useLayoutEffect, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
+import { isImeKeyEvent } from "@/components/layout/imeKeyboard";
 import type { Node } from "@/types/node";
 import type { OutlineRows } from "@/domain/outline/outlineRows";
 import { resolveLabelTextPresentation } from "@/domain/nodes/labelTextStyle";
@@ -36,10 +37,6 @@ export type OutlineEditorProps = {
   actions: OutlineEditorUiActions;
   onLearnRevealNode?: (nodeId: number) => void;
 };
-
-function isComposing(event: KeyboardEvent) {
-  return event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229;
-}
 
 function formatSelectionStatus(
   model: OutlineRows,
@@ -139,7 +136,7 @@ export function OutlineEditor({
   });
 
   function handleRowKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    if (!interactive || isComposing(event) || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!interactive || isImeKeyEvent(event) || event.ctrlKey || event.metaKey || event.altKey) return;
     const nodeId = model.rows[index].nodeId;
     if (event.key === "Enter") {
       event.preventDefault();
@@ -176,7 +173,7 @@ export function OutlineEditor({
   }
 
   function handleDraftKey(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (!interactive || isComposing(event) || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!interactive || isImeKeyEvent(event) || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); actions.finishEdit(true); }
     else if (event.key === "Escape") { event.preventDefault(); actions.cancelEdit(); }
   }

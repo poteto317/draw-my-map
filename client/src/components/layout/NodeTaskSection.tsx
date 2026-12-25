@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { NODE_TAG_INPUT_MAX_LENGTH } from "@/domain/nodes/nodeTag";
+import { suppressFormInputEnterKey } from "@/components/layout/imeKeyboard";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import type { AttributeEditTarget, CommitTask } from "@/hooks/useNodeTaskAttributeEditing";
 import type { NodeTask } from "@/types/node";
@@ -73,11 +74,7 @@ export function NodeTaskSection({ target, task, disabled, commitTask }: {
       <form className="space-y-2" onSubmit={event => { event.preventDefault(); save(value); }}
         onCompositionStart={() => { composing.current = true; }}
         onCompositionEnd={() => { composing.current = false; }}
-        onKeyDown={event => {
-          if (event.key === "Enter" && (event.repeat || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) {
-            event.preventDefault();
-          }
-        }}>
+        onKeyDown={suppressFormInputEnterKey}>
         <fieldset disabled={disabled} className="grid gap-2 text-sm">
           <label><input type="checkbox" checked={value.completed}
             onChange={event => change({ ...value, completed: event.target.checked })} /> 完了</label>

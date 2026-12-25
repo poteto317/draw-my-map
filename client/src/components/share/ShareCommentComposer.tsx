@@ -7,6 +7,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
+import { isImeKeyEvent } from "@/components/layout/imeKeyboard";
 import { ShareMentionListbox } from "@/components/share/ShareMentionListbox";
 import { normalizeShareCommentBody } from "@/domain/share/normalizeShareCommentBody";
 import { SHARE_COMMENT_BODY_MAX_LENGTH } from "@/domain/share/shareCommentLimits";
@@ -93,7 +94,7 @@ export function ShareCommentComposer({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (isImeKeyEvent(event)) return;
     if (mention.handleKeyDown(event)) return;
 
     if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) return;

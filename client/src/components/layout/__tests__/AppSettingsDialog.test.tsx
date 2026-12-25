@@ -272,4 +272,12 @@ describe("AppSettingsDialog", () => {
     fireEvent.click(screen.getByTestId("app-settings-dialog"), { detail: 1 });
     expect(dialogMouseClickedAtRef.current).not.toBeNull();
   });
+
+  it.each(["Enter", " "])("ダイアログの中の押し続けの %p の既定動作だけを止める（L-408）", (key) => {
+    render(<AppSettingsDialog {...createProps()} />);
+    const checkbox = screen.getByRole("checkbox", { name: "ミニマップを表示" });
+
+    expect(fireEvent.keyDown(checkbox, { key, repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(checkbox, { key })).toBe(true);
+  });
 });

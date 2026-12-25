@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import type { KeyboardEvent } from "react";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
+import { isImeKeyEvent } from "@/components/layout/imeKeyboard";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
@@ -38,10 +39,6 @@ type TourEditorDialogProps = {
 
 const inputClassName = "w-full rounded border border-zinc-300 bg-white p-2 text-sm dark:border-zinc-600 dark:bg-zinc-900";
 const secondaryButtonClassName = "rounded-md border border-zinc-300 bg-white px-3 py-1 text-sm dark:border-zinc-600 dark:bg-zinc-900";
-
-function isComposing(event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>): boolean {
-  return event.nativeEvent.isComposing || event.keyCode === 229;
-}
 
 export function TourEditorDialog({
   tour,
@@ -92,7 +89,7 @@ export function TourEditorDialog({
   const hasTour = tour !== undefined;
 
   const handleTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter" || isComposing(event) || event.repeat) return;
+    if (event.key !== "Enter" || isImeKeyEvent(event) || event.repeat) return;
     event.preventDefault();
     if (editDisabled) return;
     if (hasTour) onSetTitle();

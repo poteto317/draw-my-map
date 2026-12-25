@@ -6,6 +6,7 @@ import { retryableDynamic } from "./retryableDynamic";
 import dynamic from "next/dynamic";
 import { DynamicChunkFailure, dynamicChunkLoading } from "./dynamicChunkLoading";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
+import { isImeKeyEvent } from "@/components/layout/imeKeyboard";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
 import type { CrossMapCorpus } from "@/domain/mapLibrary/crossMapCorpus";
@@ -40,10 +41,6 @@ export type CrossMapSearchDialogProps = {
   onClose: () => void;
   onMouseClick: () => void;
 };
-
-function isComposingKey(event: KeyboardEvent<HTMLInputElement>): boolean {
-  return event.nativeEvent.isComposing || event.keyCode === 229;
-}
 
 function buildStatusMessage(
   trimmedQuery: string,
@@ -119,7 +116,7 @@ export function CrossMapSearchDialog({
   }, [effectiveActiveIndex, idPrefix, result.matches]);
 
   const handleInputKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (isComposingKey(event) || event.ctrlKey || event.metaKey || event.altKey) {
+    if (isImeKeyEvent(event) || event.ctrlKey || event.metaKey || event.altKey) {
       return;
     }
 

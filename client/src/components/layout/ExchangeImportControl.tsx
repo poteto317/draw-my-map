@@ -1,4 +1,5 @@
-import type { KeyboardEvent, Ref } from "react";
+import type { Ref } from "react";
+import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import type { ExchangeFormatEntry } from "@/domain/exchange/parseExchangeContent";
 
 type ExchangeImportControlProps = {
@@ -16,12 +17,6 @@ type ExchangeImportControlProps = {
 
 const buttonClassName =
   "shrink-0 rounded-md bg-zinc-100 px-3 py-1 text-sm text-zinc-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-700 dark:text-zinc-200";
-
-function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-  if ((event.key === "Enter" || event.key === " ") && event.repeat) {
-    event.preventDefault();
-  }
-}
 
 export function ExchangeImportControl({
   opmlExpanded,
@@ -45,7 +40,7 @@ export function ExchangeImportControl({
         aria-expanded={opmlExpanded}
         disabled={disabled}
         onClick={() => onOpen("opml")}
-        onKeyDown={handleKeyDown}
+        onKeyDown={preventRepeatedActivationClick}
       >
         OPML取り込み
       </button>
@@ -57,7 +52,7 @@ export function ExchangeImportControl({
         aria-expanded={csvExpanded}
         disabled={disabled}
         onClick={() => onOpen("csv-tsv")}
-        onKeyDown={handleKeyDown}
+        onKeyDown={preventRepeatedActivationClick}
       >
         CSV/TSV取り込み
       </button>
@@ -69,7 +64,7 @@ export function ExchangeImportControl({
         aria-expanded={xmindExpanded}
         disabled={disabled}
         onClick={() => onOpen("xmind")}
-        onKeyDown={handleKeyDown}
+        onKeyDown={preventRepeatedActivationClick}
       >
         XMind取り込み
       </button>
@@ -81,7 +76,7 @@ export function ExchangeImportControl({
         aria-expanded={freemindExpanded}
         disabled={disabled}
         onClick={() => onOpen("freemind")}
-        onKeyDown={handleKeyDown}
+        onKeyDown={preventRepeatedActivationClick}
       >
         FreeMind取り込み
       </button>

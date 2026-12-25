@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, type ChangeEvent, type KeyboardEvent, type Ref } from "react";
+import { useId, type ChangeEvent, type Ref } from "react";
+import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import { formatExchangeDecodeError } from "@/domain/exchange/exchangeMessages";
 import type { ExchangeFormatEntry } from "@/domain/exchange/parseExchangeContent";
@@ -69,12 +70,6 @@ const ENTRY_UI: Record<ExchangeFormatEntry, EntryUi> = {
     accept: ".mm,text/xml,application/x-freemind",
   },
 };
-
-function handlePreviewKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-  if ((event.key === "Enter" || event.key === " ") && event.repeat) {
-    event.preventDefault();
-  }
-}
 
 export function ExchangeImportInputScreen({
   headingId,
@@ -186,7 +181,7 @@ export function ExchangeImportInputScreen({
           type="button"
           className={buttonClassName}
           onClick={onPreview}
-          onKeyDown={handlePreviewKeyDown}
+          onKeyDown={preventRepeatedActivationClick}
         >
           プレビュー
         </button>

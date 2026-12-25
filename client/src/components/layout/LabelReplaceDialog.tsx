@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import type { KeyboardEvent } from "react";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
+import { isImeKeyEvent } from "@/components/layout/imeKeyboard";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
@@ -33,10 +34,6 @@ type LabelReplaceDialogProps = {
 };
 
 const inputClassName = "w-full rounded border border-zinc-300 bg-white p-2 text-sm dark:border-zinc-600 dark:bg-zinc-900";
-
-function isComposing(event: KeyboardEvent<HTMLInputElement>): boolean {
-  return event.nativeEvent.isComposing || event.keyCode === 229;
-}
 
 export function LabelReplaceDialog({
   query,
@@ -79,13 +76,13 @@ export function LabelReplaceDialog({
 
   // 検索語の Enter は置換語へ進むだけ。確定は置換語の欄とボタンに限る（プレビューを見る前の確定を避ける）
   const handleQueryKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter" || isComposing(event)) return;
+    if (event.key !== "Enter" || isImeKeyEvent(event)) return;
     event.preventDefault();
     if (!event.repeat) replacementRef.current?.focus();
   };
 
   const handleReplacementKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter" || isComposing(event)) return;
+    if (event.key !== "Enter" || isImeKeyEvent(event)) return;
     event.preventDefault();
     if (!event.repeat && canSubmit) onSubmit();
   };

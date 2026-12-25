@@ -481,3 +481,9 @@ it("低い表示領域で長いラベルを編集すると行末の入力欄を�
     global.ResizeObserver = original;
   }
 });
+it.each(["Enter", " "])("toolbarは押し続けの%pの既定動作だけを止める", key => {
+  render(<OutlineEditor {...props()} />);
+  const add = row("ルート追加");
+  expect(fireEvent.keyDown(add, { key, repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(add, { key })).toBe(true);
+});

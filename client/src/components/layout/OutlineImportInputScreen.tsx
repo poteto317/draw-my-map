@@ -1,6 +1,8 @@
 "use client";
 
 import { useId, type ChangeEvent, type KeyboardEvent, type Ref } from "react";
+import { isImeKeyEvent } from "@/components/layout/imeKeyboard";
+import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import { isOutlineTextLengthTooLong } from "@/domain/outline/outlineLimits";
 import { formatOutlineCurrentLength } from "@/domain/outline/outlineMessages";
@@ -26,15 +28,8 @@ const buttonClassName = "shrink-0 rounded-md bg-zinc-100 px-3 py-1 text-sm text-
 // ヘッダーのボタンで押し続けた Enter のリピートが、開いた直後の入力欄に空行を入れ続けないようにする（L-408）
 function handleTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
   // IME の変換中は変換の確定に任せ、何もしない（L-474）
-  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+  if (isImeKeyEvent(event)) return;
   if (event.key === "Enter" && event.repeat) {
-    event.preventDefault();
-  }
-}
-
-// 「プレビュー」の押し続けで、続けて解析・画面の遷移をしない（L-408）
-function handlePreviewKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-  if ((event.key === "Enter" || event.key === " ") && event.repeat) {
     event.preventDefault();
   }
 }
@@ -109,7 +104,8 @@ export function OutlineImportInputScreen({
           type="button"
           className={buttonClassName}
           onClick={onPreview}
-          onKeyDown={handlePreviewKeyDown}
+          // 押し続けで、続けて解析・画面の遷移をしない（L-408）
+          onKeyDown={preventRepeatedActivationClick}
         >
           プレビュー
         </button>

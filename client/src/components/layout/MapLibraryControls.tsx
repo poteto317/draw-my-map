@@ -1,4 +1,5 @@
-import type { KeyboardEvent, Ref } from "react";
+import type { Ref } from "react";
+import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 
 type MapLibraryControlsProps = {
   mapName: string;
@@ -11,13 +12,6 @@ type MapLibraryControlsProps = {
 };
 
 const buttonClassName = "shrink-0 rounded-md bg-zinc-100 px-3 py-1 text-sm text-zinc-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-700 dark:text-zinc-200";
-
-function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-  // 押し続けたEnter・Spaceのclick合成が、開いた直後のダイアログへ届かないようにする
-  if ((event.key === "Enter" || event.key === " ") && event.repeat) {
-    event.preventDefault();
-  }
-}
 
 export function MapLibraryControls({
   mapName,
@@ -45,7 +39,8 @@ export function MapLibraryControls({
         aria-expanded={listExpanded}
         disabled={disabled}
         onClick={onOpenList}
-        onKeyDown={handleKeyDown}
+        // 押し続けたEnter・Spaceのclick合成が、開いた直後のダイアログへ届かないようにする（「新しいマップ」も同じ）
+        onKeyDown={preventRepeatedActivationClick}
       >
         マップ一覧
       </button>
@@ -56,7 +51,7 @@ export function MapLibraryControls({
         aria-haspopup="dialog"
         disabled={disabled}
         onClick={onOpenCreate}
-        onKeyDown={handleKeyDown}
+        onKeyDown={preventRepeatedActivationClick}
       >
         新しいマップ
       </button>

@@ -347,4 +347,13 @@ describe("DockCustomizeDialog", () => {
     expect(screen.queryByTestId("operation-notices")).not.toBeInTheDocument();
     expect(screen.getByTestId("dock-customize-dialog")).toBeInTheDocument();
   });
+
+  it.each(["Enter", " "])("ダイアログの中の押し続けの %p の既定動作だけを止める（L-408）", (key) => {
+    render(<DockCustomizeDialog {...createProps()} />);
+    // 個別に止めているボタンではなく、オーバーレイの処理だけを通す
+    const dialog = screen.getByTestId("dock-customize-dialog");
+
+    expect(fireEvent.keyDown(dialog, { key, repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(dialog, { key })).toBe(true);
+  });
 });

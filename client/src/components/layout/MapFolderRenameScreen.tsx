@@ -1,10 +1,10 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type Ref } from "react";
+import { suppressFormInputEnterKey } from "@/components/layout/imeKeyboard";
 import {
   folderScreenButtonClassName,
   folderScreenInputClassName,
-  suppressFormInputEnterKey,
 } from "@/components/layout/mapFolderScreenControls";
 import {
   formatMapFolderFailure,

@@ -181,4 +181,12 @@ describe("MapConflictConfirmDialog", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["Enter", " "])("「キャンセル」も押し続けの %p の既定動作だけを止める（L-408）", (key) => {
+    render(<MapConflictConfirmDialog isOpen={true} onConfirm={jest.fn()} onCancel={jest.fn()} />);
+    const cancel = screen.getByRole("button", { name: RELOAD_CONFIRM_CANCEL_LABEL });
+
+    expect(fireEvent.keyDown(cancel, { key, repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(cancel, { key })).toBe(true);
+  });
 });
