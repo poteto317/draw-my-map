@@ -39,17 +39,19 @@ export const AI_ASSIST_ENTRY_MESSAGES = {
   tooFewUnlocked: "ロックされていないノードが 2 件未満のため実行できません",
 } as const;
 
-function disabled(reason: string): AiAssistEntryAvailability {
+type DisabledEntry = Extract<AiAssistEntryAvailability, { enabled: false }>;
+type EntryTarget = { enabled: true; root: Node; branchIds: ReadonlySet<number> };
+
+function disabled(reason: string): DisabledEntry {
   return { enabled: false, reason };
 }
 
-// 右パネルのボタン・コマンドパレット・確認画面の作り直しで同じ判定を使う（L-057・L-058）
-export function resolveAiAssistEntryAvailability(
-  kind: AiAssistKind,
+// 種類によらない判定。塞ぐ理由を優先順に確かめ、根と枝を求める
+function resolveEntryTarget(
   nodes: readonly Node[],
   selectedNodeIds: readonly number[],
   blockers: AiAssistEntryBlockers,
-): AiAssistEntryAvailability {
+): EntryTarget | DisabledEntry {
   if (blockers.isExternallyDeleted) return disabled(AI_ASSIST_ENTRY_MESSAGES.externallyDeleted);
   if (blockers.hasConflict) return disabled(AI_ASSIST_ENTRY_MESSAGES.conflict);
   if (blockers.isProtectedMode) return disabled(AI_ASSIST_ENTRY_MESSAGES.protected);
@@ -66,7 +68,17 @@ export function resolveAiAssistEntryAvailability(
   const root = nodes.find((node) => node.id === rootId);
   if (root === undefined) return disabled(AI_ASSIST_ENTRY_MESSAGES.selectOne);
 
-  const branchIds = collectSubtreeIds(nodes, rootId);
+  return { enabled: true, root, branchIds: collectSubtreeIds(nodes, rootId) };
+}
+
+function resolveKindAvailability(
+  kind: AiAssistKind,
+  nodes: readonly Node[],
+  target: EntryTarget | DisabledEntry,
+): AiAssistEntryAvailability {
+  if (!target.enabled) return target;
+  const { root, branchIds } = target;
+  const rootId = root.id;
 
   switch (kind) {
     case "branch-summary":
@@ -97,6 +109,16 @@ export function resolveAiAssistEntryAvailability(
   }
 }
 
+// 右パネルのボタン・コマンドパレット・確認画面の作り直しで同じ判定を使う（L-057・L-058）
+export function resolveAiAssistEntryAvailability(
+  kind: AiAssistKind,
+  nodes: readonly Node[],
+  selectedNodeIds: readonly number[],
+  blockers: AiAssistEntryBlockers,
+): AiAssistEntryAvailability {
+  return resolveKindAvailability(kind, nodes, resolveEntryTarget(nodes, selectedNodeIds, blockers));
+}
+
 export type AiAssistEntryAvailabilityByKind = {
   readonly summary: AiAssistEntryAvailability;
   readonly importance: AiAssistEntryAvailability;
@@ -112,13 +134,14 @@ export function resolveAllAiAssistEntryAvailabilities(
   selectedNodeIds: readonly number[],
   blockers: AiAssistEntryBlockers,
 ): AiAssistEntryAvailabilityByKind {
+  const target = resolveEntryTarget(nodes, selectedNodeIds, blockers);
   return {
-    summary: resolveAiAssistEntryAvailability("branch-summary", nodes, selectedNodeIds, blockers),
-    importance: resolveAiAssistEntryAvailability("importance", nodes, selectedNodeIds, blockers),
-    child: resolveAiAssistEntryAvailability("child-candidates", nodes, selectedNodeIds, blockers),
-    classify: resolveAiAssistEntryAvailability("classify-reorder", nodes, selectedNodeIds, blockers),
-    duplicates: resolveAiAssistEntryAvailability("duplicates", nodes, selectedNodeIds, blockers),
-    perspectives: resolveAiAssistEntryAvailability("missing-perspectives", nodes, selectedNodeIds, blockers),
+    summary: resolveKindAvailability("branch-summary", nodes, target),
+    importance: resolveKindAvailability("importance", nodes, target),
+    child: resolveKindAvailability("child-candidates", nodes, target),
+    classify: resolveKindAvailability("classify-reorder", nodes, target),
+    duplicates: resolveKindAvailability("duplicates", nodes, target),
+    perspectives: resolveKindAvailability("missing-perspectives", nodes, target),
   };
 }
 
