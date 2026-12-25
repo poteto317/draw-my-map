@@ -2,7 +2,6 @@ import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
 import { canCommitRelation } from "@/domain/map/relationConflict";
 import type { MapRelation } from "@/types/mapRelation";
 import type { Node } from "@/types/node";
-import type { NodeMapState } from "@/types/nodeMapState";
 
 export type AddRelationFailureReason =
   | "missing-node"
@@ -128,11 +127,4 @@ export function planUpdateRelation(args: {
       relation.id === relationId ? next : relation
     )),
   };
-}
-
-export function withRelations(
-  state: NodeMapState,
-  relations: readonly MapRelation[] | undefined,
-): NodeMapState {
-  return { ...state, relations };
 }

@@ -1,5 +1,4 @@
 import {
-  computeGroupAabb,
   GROUP_FRAME_PADDING_PX,
   groupDisplayLabel,
   listDrawableMapGroups,
@@ -11,13 +10,18 @@ function group(partial: Partial<MapGroup> & Pick<MapGroup, "id" | "nodeIds">): M
   return { label: "", ...partial };
 }
 
-describe("computeGroupAabb", () => {
+describe("listDrawableMapGroups の AABB 計算", () => {
   it("メンバー AABB に 12px 余白を足す", () => {
     const nodes = [
       createTestNode({ id: 1, x: 0, y: 0, width: 100, height: 60 }),
       createTestNode({ id: 2, x: 200, y: 40, width: 100, height: 60 }),
     ];
-    expect(computeGroupAabb(nodes, [1, 2])).toEqual({
+    const [drawable] = listDrawableMapGroups(
+      [group({ id: 10, nodeIds: [1, 2] })],
+      nodes,
+      new Set([1, 2]),
+    );
+    expect(drawable.aabb).toEqual({
       x: 0 - GROUP_FRAME_PADDING_PX,
       y: 0 - GROUP_FRAME_PADDING_PX,
       width: 300 + GROUP_FRAME_PADDING_PX * 2,
@@ -34,19 +38,31 @@ describe("computeGroupAabb", () => {
       createTestNode({ id: 1, x: 0, y: 0, width: 100, height: 60 }),
       createTestNode({ id: 2, x: 400, y: 100, width: 100, height: 60 }),
     ];
-    const a = computeGroupAabb(before, [1, 2])!;
-    const b = computeGroupAabb(after, [1, 2])!;
-    expect(b.width).toBeGreaterThan(a.width);
-    expect(b.height).toBeGreaterThan(a.height);
+    const [a] = listDrawableMapGroups(
+      [group({ id: 10, nodeIds: [1, 2] })],
+      before,
+      new Set([1, 2]),
+    );
+    const [b] = listDrawableMapGroups(
+      [group({ id: 10, nodeIds: [1, 2] })],
+      after,
+      new Set([1, 2]),
+    );
+    expect(b.aabb.width).toBeGreaterThan(a.aabb.width);
+    expect(b.aabb.height).toBeGreaterThan(a.aabb.height);
   });
 
-  it("可視メンバーが2未満なら null", () => {
+  it("可視メンバーが2未満なら描画対象から除外する", () => {
     const nodes = [
       createTestNode({ id: 1, x: 0, y: 0, width: 100, height: 60 }),
       createTestNode({ id: 2, x: 200, y: 0, width: 100, height: 60 }),
     ];
-    expect(computeGroupAabb(nodes, [1, 2], new Set([1]))).toBeNull();
-    expect(computeGroupAabb(nodes, [1], undefined)).toBeNull();
+    expect(
+      listDrawableMapGroups([group({ id: 10, nodeIds: [1, 2] })], nodes, new Set([1])),
+    ).toEqual([]);
+    expect(
+      listDrawableMapGroups([group({ id: 10, nodeIds: [1] })], nodes, new Set([1, 2])),
+    ).toEqual([]);
   });
 });
 
