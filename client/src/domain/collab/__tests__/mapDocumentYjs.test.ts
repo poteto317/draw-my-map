@@ -487,6 +487,69 @@ describe("applyMapDocumentToYDoc の差分書き込み", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it.each([[0, -0], [-0, 0]])("%d のノードへ %d を書いても update を出さない", (before, after) => {
+    const doc = new Y.Doc();
+    const document = createMapDocument(chain(2), "manual");
+    writeOrThrow(doc, withNode(document, 2, { x: before }));
+
+    const spy = jest.fn();
+    doc.on("update", spy);
+    writeOrThrow(doc, withNode(document, 2, { x: after }));
+
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("-0 は 0 として書く", () => {
+    const doc = new Y.Doc();
+    writeOrThrow(doc, withNode(createMapDocument(chain(2), "manual"), 2, { x: -0 }));
+
+    // toBe は Object.is で比べるので、-0 のままなら失敗する
+    expect((doc.getMap("nodes").get("2") as Y.Map<unknown>).get("x")).toBe(0);
+  });
+
+  it("Y.Doc の値と型が違えば、文書の値に書き直す", () => {
+    const doc = new Y.Doc();
+    const document: MapDocumentV3 = {
+      ...withNode(createMapDocument(chain(2), "manual"), 2, { locked: true }),
+      layoutSpacing: { childGap: 150, siblingGap: 60 },
+    };
+    writeOrThrow(doc, document);
+    const nodes = doc.getMap<Y.Map<unknown>>("nodes");
+    const meta = doc.getMap("meta");
+    nodes.get("1")!.delete("parentId");
+    nodes.get("2")!.set("label", { text: "node-2" });
+    nodes.get("2")!.set("parentId", "1");
+    nodes.get("2")!.set("x", null);
+    nodes.get("2")!.set("locked", 1);
+    meta.set("layoutSpacing", "150");
+    meta.set("layoutMode", ["manual"]);
+
+    writeOrThrow(doc, document);
+
+    expect(nodes.get("1")!.get("parentId")).toBeNull();
+    expect(nodes.get("2")!.toJSON()).toEqual(findNode(document, 2));
+    expect(meta.get("layoutSpacing")).toEqual({ childGap: 150, siblingGap: 60 });
+    expect(meta.get("layoutMode")).toBe("manual");
+    expect(yDocToMapDocument(doc)).toEqual({ ok: true, value: document });
+  });
+
+  it("文字列・有限の数・真偽値・null は、JSON で複製せずに書く", () => {
+    const doc = new Y.Doc();
+    const document = withNode(createMapDocument(chain(3), "manual"), 2, { locked: true });
+    const spy = jest.spyOn(JSON, "stringify");
+    try {
+      writeOrThrow(doc, document);
+      writeOrThrow(doc, withNode(document, 2, { label: "更新", x: 1.5 }));
+
+      const primitives = spy.mock.calls
+        .map(([value]: unknown[]) => value)
+        .filter((value) => value === null || typeof value !== "object");
+      expect(primitives).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("Y.Map でないノードの値は作り直す", () => {
     const doc = new Y.Doc();
     const document = createMapDocument(chain(2), "manual");
