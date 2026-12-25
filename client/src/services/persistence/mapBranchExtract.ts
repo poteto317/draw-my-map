@@ -9,7 +9,7 @@ import {
 import { BRANCH_EXTRACT_STORED_ERROR_MESSAGE } from "@/domain/mapLibrary/mapLibraryMessages";
 import { extractBranchToNewMap } from "@/domain/nodes/extractBranchToMap";
 import { createNodeIdAllocator } from "@/domain/nodes/nodeIdAllocator";
-import { createMapDocument, parseMapDocumentJson, serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
+import { encodeMapDocumentJson, parseMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
 import {
   mapDocumentOptionsForNewMap,
   mapDocumentOptionsFromState,
@@ -95,16 +95,16 @@ export function extractStoredBranch(
     sourceBefore: documents.sourceJson,
     targetBefore: null,
     indexBefore: stored.raw,
-    sourceAfter: serializeMapDocument(createMapDocument(
+    sourceAfter: encodeMapDocumentJson(
       extracted.source.nodes,
       extracted.source.layoutMode,
       mapDocumentOptionsFromState(extracted.source),
-    )),
-    targetAfter: serializeMapDocument(createMapDocument(
+    ),
+    targetAfter: encodeMapDocumentJson(
       extracted.target.nodes,
       extracted.target.layoutMode,
       mapDocumentOptionsForNewMap(extracted.target),
-    )),
+    ),
     indexAfter: encodeMapIndex(next),
   });
   if (written.ok) {

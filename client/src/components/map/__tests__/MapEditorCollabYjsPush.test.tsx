@@ -9,7 +9,7 @@ import {
   resetMapStageTestRuntime,
 } from "@/components/map/testing/mapStageTestRuntime";
 import { createEmptyMapLibraryMeta } from "@/domain/mapLibrary/mapLibraryMeta";
-import { serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
+import { encodeMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 import { createTestStorageSession } from "@/testing/createTestStorageSession";
 
@@ -35,7 +35,7 @@ jest.mock("@/domain/persistence/mapDocumentCodec", () => {
   );
   return {
     ...actual,
-    serializeMapDocument: jest.fn(actual.serializeMapDocument),
+    encodeMapDocumentJson: jest.fn(actual.encodeMapDocumentJson),
   };
 });
 
@@ -135,7 +135,7 @@ beforeEach(() => {
   resetMapStageTestRuntime();
   mockPushLocalDocumentJson.mockClear();
   mockDownloadMapJson.mockClear();
-  (serializeMapDocument as jest.Mock).mockClear();
+  (encodeMapDocumentJson as jest.Mock).mockClear();
   capturedOnYjsDocument = undefined;
   globalThis.fetch = jest.fn(async () => ({
     ok: true,
@@ -230,7 +230,7 @@ describe("MapEditor 遅延シリアライズ（collab push・scoped）", () => {
   it("preview 中は push も serialize もせず、finish 後に確定内容を push する", async () => {
     await renderActiveEditor();
     mockPushLocalDocumentJson.mockClear();
-    (serializeMapDocument as jest.Mock).mockClear();
+    (encodeMapDocumentJson as jest.Mock).mockClear();
 
     act(() => {
       mockNodePointerHandlers[0]?.pointerdown?.(pointer(120, 130));
@@ -239,7 +239,7 @@ describe("MapEditor 遅延シリアライズ（collab push・scoped）", () => {
     });
 
     expect(mockPushLocalDocumentJson).not.toHaveBeenCalled();
-    expect(serializeMapDocument).not.toHaveBeenCalled();
+    expect(encodeMapDocumentJson).not.toHaveBeenCalled();
 
     act(() => {
       mockStageHandlers.pointerup?.(pointer(240, 250));
@@ -290,7 +290,7 @@ describe("MapEditor 遅延シリアライズ（collab push・scoped）", () => {
 
   it("scoped の JSON は書き出しクリック時だけ serialize する", async () => {
     await renderActiveEditor();
-    (serializeMapDocument as jest.Mock).mockClear();
+    (encodeMapDocumentJson as jest.Mock).mockClear();
 
     act(() => {
       mockNodePointerHandlers.at(-1)?.pointerdown?.(pointer(140, 160));
@@ -298,11 +298,11 @@ describe("MapEditor 遅延シリアライズ（collab push・scoped）", () => {
     });
     fireEvent.click(within(screen.getByRole("group", { name: "書き出し対象" })).getByRole("button", { name: "選択" }));
 
-    expect(serializeMapDocument).not.toHaveBeenCalled();
+    expect(encodeMapDocumentJson).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "JSON書き出し" }));
 
-    expect(serializeMapDocument).toHaveBeenCalledTimes(1);
+    expect(encodeMapDocumentJson).toHaveBeenCalledTimes(1);
     expect(mockDownloadMapJson).toHaveBeenCalledTimes(1);
     expect(mockDownloadMapJson.mock.calls[0]?.[0]).toEqual(expect.stringContaining("ルート"));
   });

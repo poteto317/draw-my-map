@@ -12,13 +12,13 @@ import type { NodeLayoutMode } from "@/types/nodeLayout";
 import type { NodeMapState } from "@/types/nodeMapState";
 import { createTestNode } from "@/testing/createTestNode";
 import { createTestStorageSession } from "@/testing/createTestStorageSession";
-import { serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
+import { encodeMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
 
 jest.mock("@/domain/persistence/mapDocumentCodec", () => {
   const actual = jest.requireActual("@/domain/persistence/mapDocumentCodec");
   return {
     ...actual,
-    serializeMapDocument: jest.fn((...args: unknown[]) => actual.serializeMapDocument(...args)),
+    encodeMapDocumentJson: jest.fn((...args: unknown[]) => actual.encodeMapDocumentJson(...args)),
   };
 });
 
@@ -1038,15 +1038,15 @@ describe("useMapPersistence", () => {
         }),
         { initialProps: { label: "A" } },
       );
-      (serializeMapDocument as jest.Mock).mockClear();
+      (encodeMapDocumentJson as jest.Mock).mockClear();
 
       rerender({ label: "B" });
       rerender({ label: "C" });
       rerender({ label: "D" });
-      expect(serializeMapDocument).not.toHaveBeenCalled();
+      expect(encodeMapDocumentJson).not.toHaveBeenCalled();
 
       act(() => jest.advanceTimersByTime(MAP_AUTOSAVE_DEBOUNCE_MS));
-      expect(serializeMapDocument).toHaveBeenCalled();
+      expect(encodeMapDocumentJson).toHaveBeenCalled();
       expect(storage.writes).toHaveLength(1);
       expect(storage.writes[0]).toContain('"label": "D"');
     });
@@ -1065,9 +1065,9 @@ describe("useMapPersistence", () => {
         { initialProps: { label: "A" } },
       );
       rerender({ label: "B" });
-      (serializeMapDocument as jest.Mock).mockClear();
+      (encodeMapDocumentJson as jest.Mock).mockClear();
       expect(JSON.parse(storage.session.readBackupSnapshot()!.json).nodes[0].label).toBe("B");
-      expect(serializeMapDocument).toHaveBeenCalledTimes(1);
+      expect(encodeMapDocumentJson).toHaveBeenCalledTimes(1);
     });
 
     it("保存後に内容が同じでも世代が進むと pending のまま", () => {

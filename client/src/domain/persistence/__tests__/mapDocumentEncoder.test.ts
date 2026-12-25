@@ -1,5 +1,6 @@
 import {
   createMapDocument,
+  encodeMapDocumentJson,
   serializeMapDocument,
 } from "@/domain/persistence/mapDocumentEncoder";
 import type { MapDocument } from "@/types/mapDocument";
@@ -104,5 +105,50 @@ describe("MapDocument Encoder", () => {
     const json = JSON.parse(serializeMapDocument(document));
     expect(json.nodes[0].locked).toBe(true);
     expect("locked" in json.nodes[1]).toBe(false);
+  });
+
+  it("encodeMapDocumentJsonの出力がserializeMapDocument(createMapDocument(...))と完全一致する", () => {
+    const nodes: Node[] = [
+      { ...node(1, null, "root"), locked: true as const, note: "メモ\n2行目", links: ["https://example.com/"], tags: ["tag1"] },
+      { ...node(2, 1, "child"), illustration: "data:image/jpeg;base64,AAAA" },
+      { ...node(3, 1, "extra"), ...({ selected: true } as Record<string, unknown>) } as Node,
+    ];
+    const options = {
+      treeDirection: "tb" as const,
+      layoutSpacing: { childGap: 100, siblingGap: 24 },
+      layoutStyle: "radial" as const,
+      branchLayouts: [{ nodeId: 2, direction: "rl" as const }],
+      relations: [{ id: 10, fromId: 2, toId: 3, kind: "related" as const, directed: false }],
+      groups: [{ id: 11, label: "グループ", nodeIds: [2, 3] }],
+      tour: {
+        version: 1 as const,
+        title: "ツアー",
+        steps: [{
+          id: "s1",
+          caption: "注釈",
+          snapshot: {
+            viewport: { offsetX: 0, offsetY: 0, scale: 1 },
+            selectedNodeId: 1,
+            selectedNodeIds: [1],
+            focusRootId: null,
+            collapsedNodeIds: [] as number[],
+            resolutionMode: "all" as const,
+            autoResolutionLevel: "all" as const,
+          },
+        }],
+      },
+      learn: {
+        version: 1 as const,
+        revealedNodeIds: [1],
+        cards: [{ id: "c1", prompt: "Q", answer: "A", sourceNodeIds: [1] }],
+      },
+    };
+
+    expect(encodeMapDocumentJson(nodes, "manual")).toBe(
+      serializeMapDocument(createMapDocument(nodes, "manual")),
+    );
+    expect(encodeMapDocumentJson(nodes, "auto", options)).toBe(
+      serializeMapDocument(createMapDocument(nodes, "auto", options)),
+    );
   });
 });

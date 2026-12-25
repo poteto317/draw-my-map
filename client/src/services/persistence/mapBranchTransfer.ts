@@ -1,7 +1,7 @@
 import { decodeMapIndex, encodeMapIndex, findMapEntry, openMapAfterBranchTransfer, type MapIndexV1 } from "@/domain/mapLibrary/mapIndex";
 import { transferNodeBranch } from "@/domain/nodes/nodeBranchMove";
 import { createNodeIdAllocator } from "@/domain/nodes/nodeIdAllocator";
-import { createMapDocument, parseMapDocumentJson, serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
+import { createMapDocument, encodeMapDocumentJson, parseMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
 import { mapDocumentOptionsFromState } from "@/domain/persistence/mapDocumentState";
 import type { NodeMapState } from "@/types/nodeMapState";
 import { writeBranchMove } from "./branchMoveTransaction";
@@ -79,16 +79,16 @@ export function transferStoredBranch(
   const next = openMapAfterBranchTransfer(index, sourceId, targetId, now.toISOString());
   const written = writeBranchMove(storage, {
     sourceId, targetId, sourceBefore: sourceJson, targetBefore: targetJson, indexBefore: stored.raw,
-    sourceAfter: serializeMapDocument(createMapDocument(
+    sourceAfter: encodeMapDocumentJson(
       moved.source.nodes,
       moved.source.layoutMode,
       mapDocumentOptionsFromState(moved.source),
-    )),
-    targetAfter: serializeMapDocument(createMapDocument(
+    ),
+    targetAfter: encodeMapDocumentJson(
       moved.target.nodes,
       moved.target.layoutMode,
       mapDocumentOptionsFromState(moved.target),
-    )),
+    ),
     indexAfter: encodeMapIndex(next),
   });
   return written.ok

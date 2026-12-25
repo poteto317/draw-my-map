@@ -3,10 +3,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { ConflictState } from "@/domain/mapLibrary/mapConflict";
 import { isAutoSaveFailedNotice } from "@/domain/mapLibrary/mapLibraryMessages";
-import {
-  createMapDocument,
-  serializeMapDocument,
-} from "@/domain/persistence/mapDocumentCodec";
+import { encodeMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
 import { mapDocumentOptionsFromState } from "@/domain/persistence/mapDocumentState";
 import {
   hasPendingContentEdits,
@@ -101,11 +98,11 @@ export function useMapPersistence({
 
   const getDocumentSnapshot = useCallback(() => {
     const present = getPresentRef.current();
-    return serializeMapDocument(createMapDocument(
+    return encodeMapDocumentJson(
       present.nodes,
       present.layoutMode,
       mapDocumentOptionsFromState(present),
-    ));
+    );
   }, []);
 
   const restoration = useMapStorageRestoration({

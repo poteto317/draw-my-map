@@ -4,5 +4,6 @@ export {
 } from "@/domain/persistence/mapDocumentDecoder";
 export {
   createMapDocument,
+  encodeMapDocumentJson,
   serializeMapDocument,
 } from "@/domain/persistence/mapDocumentEncoder";
