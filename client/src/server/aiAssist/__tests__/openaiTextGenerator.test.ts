@@ -1,10 +1,10 @@
 /** @jest-environment node */
 import OpenAI from "openai";
 import {
-  OPENAI_BASE_URL,
   createOpenAITextGenerator,
   type OpenAIResponseBody,
 } from "@/server/aiAssist/openaiTextGenerator";
+import { OPENAI_BASE_URL } from "@/server/common/openaiClientOptions";
 import { AiAssistError, type AiAssistErrorKind, type AiTextRequest } from "@/server/aiAssist/aiTextGenerator";
 
 const SECRET_KEY = "sk-openai-test-secret-key";

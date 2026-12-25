@@ -1,3 +1,4 @@
+import { readEnv } from "@/server/common/readEnv";
 import { DEFAULT_ALLOWED_HOSTS, readAllowedHosts } from "@/server/requestOrigin";
 
 export const STT_MAX_AUDIO_BYTES = 25 * 1024 * 1024;
@@ -12,11 +13,6 @@ export type SttConfig = {
   model: string;
   allowedHosts: ReadonlySet<string>;
 };
-
-function readEnv(env: Record<string, string | undefined>, name: string): string | undefined {
-  const value = env[name]?.trim();
-  return value ? value : undefined;
-}
 
 export function readSttAllowedHosts(env: Record<string, string | undefined>): ReadonlySet<string> {
   return readAllowedHosts(env.STT_ALLOWED_HOSTS);

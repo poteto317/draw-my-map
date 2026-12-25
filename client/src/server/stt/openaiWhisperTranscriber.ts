@@ -1,18 +1,7 @@
 import OpenAI from "openai";
+import { createOpenAIClientOptions, type OpenAIClientOptions } from "@/server/common/openaiClientOptions";
 import type { SttConfig } from "@/server/stt/sttConfig";
 import { sttFailure, type SttErrorKind } from "@/server/stt/sttErrors";
-
-export const OPENAI_BASE_URL = "https://api.openai.com/v1";
-
-export type OpenAIClientOptions = {
-  apiKey: string;
-  organization: null;
-  project: null;
-  baseURL: string;
-  timeout: number;
-  maxRetries: number;
-  logLevel: "off";
-};
 
 export type WhisperTranscriptionInput = {
   audio: Blob;
@@ -49,15 +38,7 @@ export function createOpenAIWhisperTranscriber(
   config: Pick<SttConfig, "apiKey" | "model">,
   createClient: (options: OpenAIClientOptions) => OpenAITranscriptionsClient = (options) => new OpenAI(options),
 ): WhisperTranscriber {
-  const client = createClient({
-    apiKey: config.apiKey,
-    organization: null,
-    project: null,
-    baseURL: OPENAI_BASE_URL,
-    timeout: 120_000,
-    maxRetries: 0,
-    logLevel: "off",
-  });
+  const client = createClient(createOpenAIClientOptions(config.apiKey, 120_000));
   return async ({ audio, fileName, mimeType, signal }) => {
     const file = new File([audio], fileName, { type: mimeType });
     try {

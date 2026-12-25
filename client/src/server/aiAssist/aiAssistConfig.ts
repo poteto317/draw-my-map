@@ -1,5 +1,6 @@
 import { DEFAULT_ALLOWED_HOSTS, readAllowedHosts } from "@/server/requestOrigin";
 import type { AiAssistConfig, AiAssistProvider } from "@/server/aiAssist/aiTextGenerator";
+import { readEnv } from "@/server/common/readEnv";
 
 export const AI_ASSIST_DEFAULT_MODELS = {
   anthropic: "claude-opus-5-5",
@@ -10,12 +11,6 @@ export const AI_ASSIST_PROVIDER_LABELS: Readonly<Record<AiAssistProvider, string
   anthropic: "Anthropic（Claude API）",
   openai: "OpenAI（GPT API）",
 };
-
-// 前後の空白・改行を除き、空白だけは未設定とみなす（L-752）
-function readEnv(env: Record<string, string | undefined>, name: string): string | undefined {
-  const value = env[name]?.trim();
-  return value ? value : undefined;
-}
 
 function readProvider(
   env: Record<string, string | undefined>,
