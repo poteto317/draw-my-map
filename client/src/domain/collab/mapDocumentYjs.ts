@@ -209,13 +209,26 @@ function optionalMetaFromYMeta(meta: Y.Map<unknown>): OptionalMetaInput {
   };
 }
 
+/** JSON を通しても変わらない値か（-0 だけは 0 になる） */
+function isJsonPrimitive(value: unknown): boolean {
+  return value === null || typeof value === "string" || typeof value === "boolean"
+    || (typeof value === "number" && Number.isFinite(value));
+}
+
 /**
  * 値が変わったときだけ set する（深い比較はキーの順序によらない）。
- * 値が undefined なら delete する。保存する値も比べる値も cloneJsonValue を通す。
+ * 値が undefined なら delete する。文字列・真偽値・null・有限の数は複製せずに比べ、
+ * ほかの値は、保存する値も比べる値も cloneJsonValue を通す。
  */
 function setIfChanged(map: Y.Map<unknown>, key: string, value: unknown): void {
   if (value === undefined) {
     if (map.has(key)) map.delete(key);
+    return;
+  }
+  if (isJsonPrimitive(value)) {
+    if (map.get(key) === value) return;
+    // -0 は、JSON を通したときと同じく 0 として書く
+    map.set(key, value === 0 ? 0 : value);
     return;
   }
   const next = cloneJsonValue(value);
