@@ -207,8 +207,9 @@ it("保存待ちの編集を含む枝を別マップへ移し、移動先を開�
   expect(readMapIndex(window.localStorage)?.currentMapId).toBe("b");
 
   fireEvent.click(headerButton("マップ一覧"));
+  const listDialog = within(await screen.findByRole("dialog"));
   await act(async () => {
-    fireEvent.click(dialog().getByRole("button", { name: "元マップ" }));
+    fireEvent.click(listDialog.getByRole("button", { name: "元マップ" }));
   });
   expect(exportedMap(mockDownloadMapJson).nodes.map(n => n.label)).toEqual(["元親", "移動先親"]);
   expect(undoButton()).toBeDisabled();

@@ -39,6 +39,9 @@ const KNOWN_MODULES: readonly DialogModule[] = [
   { modulePath: "@/components/layout/CommandPaletteResults", exportName: "CommandPaletteResults" },
   { modulePath: "@/components/layout/CrossMapSearchResults", exportName: "CrossMapSearchResults" },
   { modulePath: "@/components/layout/NodeNoteMarkdown", exportName: "NodeNoteMarkdown" },
+  { modulePath: "@/components/layout/MapLibraryDialog", exportName: "MapLibraryDialog" },
+  { modulePath: "@/components/outline/OutlineEditor", exportName: "OutlineEditor" },
+  { modulePath: "@/components/layout/MapPrintDialog", exportName: "MapPrintDialog" },
 ];
 
 const entries: NextDynamicLoaderEntry[] = [];
