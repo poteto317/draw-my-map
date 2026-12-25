@@ -65,4 +65,19 @@ describe("PartsLibraryDialog", () => {
     expect(props.onDelete).toHaveBeenCalledWith("part-2");
     expect(props.onInsert).not.toHaveBeenCalled();
   });
+
+  it.each([[{ isComposing: true }], [{ keyCode: 229 }]])(
+    "登録の名前欄は、IME の変換中の Enter（%o）では確定しない（L-474）",
+    (init) => {
+      const props = setup({ mode: "register" });
+      const name = screen.getByRole("textbox");
+      fireEvent.change(name, { target: { value: "部品" } });
+
+      expect(fireEvent.keyDown(name, { key: "Enter", ...init })).toBe(true);
+      expect(props.onRegister).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(name, { key: "Enter" });
+      expect(props.onRegister).toHaveBeenCalledWith("部品");
+    },
+  );
 });

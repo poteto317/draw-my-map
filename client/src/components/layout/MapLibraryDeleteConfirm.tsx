@@ -1,4 +1,5 @@
-import type { MouseEvent, Ref } from "react";
+import type { Ref } from "react";
+import { guardSingleClick } from "@/components/layout/mapFolderScreenControls";
 import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import { DEFAULT_MAP_NAME } from "@/domain/mapLibrary/mapName";
@@ -35,13 +36,6 @@ export function MapLibraryDeleteConfirm({
   allowPermanentDelete = false,
   onConfirmPermanentDelete,
 }: MapLibraryDeleteConfirmProps) {
-  const guardSingleClick = (handler: (() => void) | undefined) =>
-    (event: MouseEvent<HTMLButtonElement>) => {
-      // ダイアログのオーバーレイでも detail > 1 を止めるが、取り消せない削除なので部品単体でも確認を飛ばさない（二重の防御）
-      if (event.detail > 1) return;
-      handler?.();
-    };
-
   return (
     <div className="flex flex-col gap-3">
       <h2 id={headingId} className="text-base font-semibold">
@@ -68,6 +62,7 @@ export function MapLibraryDeleteConfirm({
         >
           キャンセル
         </button>
+        {/* ダイアログのオーバーレイでも detail > 1 を止めるが、取り消せない削除なので部品単体でも確認を飛ばさない（二重の防御） */}
         <button
           type="button"
           className={dangerButtonClassName}

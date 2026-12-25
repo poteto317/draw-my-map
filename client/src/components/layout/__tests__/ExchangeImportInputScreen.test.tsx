@@ -1,5 +1,5 @@
 import { createRef } from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ExchangeImportInputScreen } from "@/components/layout/ExchangeImportInputScreen";
 import { formatExchangeDecodeError } from "@/domain/exchange/exchangeMessages";
@@ -179,5 +179,13 @@ describe("ExchangeImportInputScreen", () => {
 
     await waitFor(() => expect(onFileLoad).toHaveBeenCalledWith("tree.mm", "<map/>"));
     expect(onFileBytesLoad).not.toHaveBeenCalled();
+  });
+
+  it.each(["Enter", " "])("「プレビュー」は押し続けの %p の既定動作だけを止める（L-408）", (key) => {
+    render(<ExchangeImportInputScreen {...createProps()} />);
+    const preview = screen.getByRole("button", { name: "プレビュー" });
+
+    expect(fireEvent.keyDown(preview, { key, repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(preview, { key })).toBe(true);
   });
 });

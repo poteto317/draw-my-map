@@ -1,5 +1,6 @@
-import { useId, type KeyboardEvent, type MouseEvent, type Ref } from "react";
+import { useId, type MouseEvent, type Ref } from "react";
 import { OutlinePreviewTree } from "@/components/layout/OutlinePreviewTree";
+import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import type { OutlineParentCandidate } from "@/components/layout/outlineParentCandidate";
 import type { OutlineImportTarget } from "@/domain/nodes/resolveForestImportInsertionTarget";
 import {
@@ -26,13 +27,6 @@ type ForestImportPreviewScreenProps = {
 const buttonClassName = "shrink-0 rounded-md bg-zinc-100 px-3 py-1 text-sm text-zinc-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:bg-zinc-700 dark:text-zinc-200";
 
 const radioClassName = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600";
-
-// 「マップに追加」の押し続けの Enter・Space で、続けて追加しない（L-408）。ダブルクリックの続きは handleSubmitClick が無視する
-function handleSubmitKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-  if ((event.key === "Enter" || event.key === " ") && event.repeat) {
-    event.preventDefault();
-  }
-}
 
 function childTargetLabel(
   parentCandidate: Exclude<OutlineParentCandidate, { kind: "none" }>,
@@ -140,7 +134,8 @@ export function ForestImportPreviewScreen({
           type="button"
           className={buttonClassName}
           onClick={handleSubmitClick}
-          onKeyDown={handleSubmitKeyDown}
+          // 押し続けの Enter・Space で、続けて追加しない（L-408）。ダブルクリックの続きは handleSubmitClick が無視する
+          onKeyDown={preventRepeatedActivationClick}
         >
           マップに追加
         </button>

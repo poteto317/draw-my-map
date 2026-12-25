@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import type { KeyboardEvent, Ref } from "react";
+import { isImeKeyEvent } from "@/components/layout/imeKeyboard";
 import {
   NODE_SEPARATOR_CUSTOM_ID,
   NODE_SEPARATOR_CUSTOM_LABEL,
@@ -35,7 +36,7 @@ export function NodeSeparatorField({
 
   // プルダウンの Enter では確定しない（プレビューを見る前の確定を避ける）。確定は「その他」の入力欄とボタンに限る
   const handleCustomKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key !== "Enter" || isImeKeyEvent(event)) return;
     event.preventDefault();
     if (!event.repeat) onCustomEnter();
   };

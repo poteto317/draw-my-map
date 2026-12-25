@@ -1,4 +1,5 @@
-import type { KeyboardEvent, RefObject } from "react";
+import type { RefObject } from "react";
+import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import type { OutlineEditorUiActions } from "@/hooks/useOutlineEditorActions";
 
 type OutlineToolbarProps = {
@@ -7,11 +8,6 @@ type OutlineToolbarProps = {
   selectedNodeId: number | null;
   rootAddButtonRef: RefObject<HTMLButtonElement | null>;
 };
-
-// 長押しのネイティブclickだけを抑え、通常のEnter/Spaceはbuttonに任せる。
-function preventRepeatedActivation(event: KeyboardEvent<HTMLButtonElement>) {
-  if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
-}
 
 export function OutlineToolbar({ actions, enabled, selectedNodeId, rootAddButtonRef }: OutlineToolbarProps) {
   const buttons = [
@@ -28,7 +24,7 @@ export function OutlineToolbar({ actions, enabled, selectedNodeId, rootAddButton
   return <div className="flex flex-wrap gap-2" role="group" aria-label="アウトライン操作" data-outline-toolbar>
     {buttons.map(button => <button key={button.name} type="button" ref={button.ref}
       className="rounded border border-slate-300 px-3 py-2 text-sm disabled:opacity-40"
-      disabled={!enabled || !button.available} onKeyDown={preventRepeatedActivation}
+      disabled={!enabled || !button.available} onKeyDown={preventRepeatedActivationClick}
       onClick={() => { if (enabled && button.available) button.run(); }}
       aria-describedby={button.name === "ノードだけ削除" ? "outline-delete-description" : undefined}>{button.name}</button>)}
   </div>;

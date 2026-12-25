@@ -115,11 +115,7 @@ function DockCustomizeDialogModal({
           dialogMouseClickedAtRef.current = Date.now();
         });
       }}
-      onKeyDown={(event) => {
-        if (event.repeat && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-        }
-      }}
+      onKeyDown={preventRepeatedActivationClick}
     >
       <div
         ref={dialogRef}

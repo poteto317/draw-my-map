@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { suppressFormInputEnterKey } from "@/components/layout/imeKeyboard";
 import { getNodeDisplayLabel } from "@/domain/nodes/nodeDisplayLabel";
 import { toSafeLinkHref } from "@/domain/nodes/nodeLink";
 import {
@@ -113,12 +114,6 @@ export function NodeSourcesSection({
     if (outcome.reason !== "empty-title") setErrorReason(outcome.reason);
   };
 
-  // IME の変換中の Enter（L-474）と、押し続けの Enter（L-408）では送信しない
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") return;
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) event.preventDefault();
-  };
-
   // 押した削除ボタンは消えるので、フォーカスを常に有効なタイトル入力欄へ移す（L-155）
   const handleRemove = (index: number) => {
     if (node === null) return;
@@ -221,7 +216,7 @@ export function NodeSourcesSection({
                   setTitle(event.target.value);
                   clearErrorOnChange();
                 }}
-                onKeyDown={handleKeyDown}
+                onKeyDown={suppressFormInputEnterKey}
                 className={inputClassName}
               />
             </div>
@@ -237,7 +232,7 @@ export function NodeSourcesSection({
                   setPage(event.target.value);
                   clearErrorOnChange();
                 }}
-                onKeyDown={handleKeyDown}
+                onKeyDown={suppressFormInputEnterKey}
                 className={inputClassName}
               />
             </div>
@@ -253,7 +248,7 @@ export function NodeSourcesSection({
                   setUrl(event.target.value);
                   clearErrorOnChange();
                 }}
-                onKeyDown={handleKeyDown}
+                onKeyDown={suppressFormInputEnterKey}
                 className={inputClassName}
               />
             </div>

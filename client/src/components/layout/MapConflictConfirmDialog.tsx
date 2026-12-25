@@ -2,6 +2,7 @@
 
 import { useId, useLayoutEffect, useRef } from "react";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
+import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
 import {
   RELOAD_CONFIRM_ACTION_LABEL,
@@ -45,19 +46,13 @@ function MapConflictConfirmDialogModal({
     cancelButtonRef.current?.focus();
   }, []);
 
-  // L-408: Enter/Space キーリピートによる誤確定・誤操作を抑止する
-  const handleKeyDown = (event: React.KeyboardEvent) => {
-    if (event.repeat && (event.key === "Enter" || event.key === " ")) {
-      event.preventDefault();
-    }
-  };
-
   return (
     <div
       ref={overlayRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClickCapture={(event) => onMouseClick && handleDialogClickCapture(event, onMouseClick)}
-      onKeyDown={handleKeyDown}
+      // L-408: Enter/Space キーリピートによる誤確定・誤操作を抑止する
+      onKeyDown={preventRepeatedActivationClick}
     >
       <div
         ref={dialogRef}

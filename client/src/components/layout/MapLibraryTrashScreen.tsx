@@ -1,6 +1,6 @@
 "use client";
 
-import type { MouseEvent } from "react";
+import { guardSingleClick } from "@/components/layout/mapFolderScreenControls";
 import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";
 import {
   formatMapDeletedAt,
@@ -25,13 +25,6 @@ type MapLibraryTrashScreenProps = {
 };
 
 const buttonClassName = "shrink-0 rounded-md bg-zinc-100 px-3 py-1 text-sm text-zinc-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:bg-zinc-700 dark:text-zinc-200";
-
-function guardSingleClick(handler: () => void) {
-  return (event: MouseEvent<HTMLButtonElement>) => {
-    if (event.detail > 1) return;
-    handler();
-  };
-}
 
 export function MapLibraryTrashScreen({
   headingId,

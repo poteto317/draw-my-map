@@ -1,8 +1,9 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import type { FormEvent, KeyboardEvent } from "react";
+import type { FormEvent } from "react";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
+import { isImeKeyEvent } from "@/components/layout/imeKeyboard";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
 import type { Part } from "@/domain/parts/partsModel";
@@ -22,10 +23,6 @@ export type PartsLibraryDialogProps = {
 
 const inputClassName =
   "w-full rounded border border-zinc-300 bg-white p-2 text-sm dark:border-zinc-600 dark:bg-zinc-900";
-
-function isComposing(event: KeyboardEvent<HTMLInputElement>): boolean {
-  return event.nativeEvent.isComposing || event.keyCode === 229;
-}
 
 function titleFor(mode: PartsLibraryDialogMode): string {
   switch (mode) {
@@ -123,7 +120,7 @@ export function PartsLibraryDialog({
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key !== "Enter" || isComposing(event)) return;
+                  if (event.key !== "Enter" || isImeKeyEvent(event)) return;
                   event.preventDefault();
                   if (canSubmitRegister) onRegister(name);
                 }}

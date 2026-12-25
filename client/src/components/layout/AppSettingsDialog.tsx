@@ -79,11 +79,7 @@ function AppSettingsDialogModal({
       ref={overlayRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       onClickCapture={handleOverlayClick}
-      onKeyDown={(event) => {
-        if (event.repeat && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-        }
-      }}
+      onKeyDown={preventRepeatedActivationClick}
     >
       <div
         ref={dialogRef}

@@ -6,9 +6,9 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type KeyboardEvent,
   type Ref,
 } from "react";
+import { suppressFormInputEnterKey } from "@/components/layout/imeKeyboard";
 import { DEFAULT_MAP_NAME, validateMapNameInput } from "@/domain/mapLibrary/mapName";
 import { listBuiltinTemplateSummaries } from "@/domain/templates/builtinTemplates";
 
@@ -66,16 +66,6 @@ export function MapLibraryNameForm({
     if (!validation.ok) return;
     const selected = templateId === EMPTY_TEMPLATE_VALUE ? null : templateId;
     onSubmit(nameInput, mode === "create" ? selected : null);
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") return;
-    // IME の変換中の Enter で送信しない（L-474）。
-    // 押し続けの Enter（repeat）でも送信しない。ダイアログを開いたボタンで押し続けた Enter のリピートが、
-    // 開いた直後のこの入力欄へ届いて意図せず作成・変更しないようにする（L-408）
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) {
-      event.preventDefault();
-    }
   };
 
   return (
@@ -137,7 +127,8 @@ export function MapLibraryNameForm({
           aria-describedby={describedBy}
           className="w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100"
           onChange={(event) => setNameInput(event.target.value)}
-          onKeyDown={handleKeyDown}
+          // ダイアログを開いたボタンで押し続けた Enter のリピートが、開いた直後のこの入力欄へ届いても作成・変更しない（L-408）
+          onKeyDown={suppressFormInputEnterKey}
         />
         {errorMessage !== null && (
           <p id={errorId} role="alert" className="text-sm text-red-700 dark:text-red-300">

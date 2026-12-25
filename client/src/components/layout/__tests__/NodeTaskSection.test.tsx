@@ -32,3 +32,17 @@ it("読み取り専用に切り替わると未保存の入力を破棄する", (
   expect(screen.getByRole("button", { name: "タスクを保存" })).toBeDisabled();
   expect(props.commitTask).not.toHaveBeenCalled();
 });
+
+it.each([[{ isComposing: true }], [{ keyCode: 229 }], [{ repeat: true }]])(
+  "IME の変換中・押し続けの Enter（%o）では保存しない（L-474・L-408）",
+  (init) => {
+    render(<NodeTaskSection target={{ nodeId: 1, documentRevision: 0 }} task={{ completed: false }}
+      disabled={false} commitTask={jest.fn(() => ({ ok: true as const, changed: true }))} />);
+    const assignee = screen.getByLabelText("担当者");
+
+    // 既定動作（フォームの送信）が止まれば保存されない
+    expect(fireEvent.keyDown(assignee, { key: "Enter", ...init })).toBe(false);
+    expect(fireEvent.keyDown(assignee, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(assignee, { key: "a", ...init })).toBe(true);
+  },
+);

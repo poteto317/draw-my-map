@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { suppressFormInputEnterKey } from "@/components/layout/imeKeyboard";
 import { resolveNodeMapLinkDraftTargets } from "@/components/layout/nodeMapLinkDraftTargets";
 import { MapLinkDisclosure, type MapLinkDisclosureState } from "./MapLinkDisclosure";
 import type { CrossMapCorpus } from "@/domain/mapLibrary/crossMapCorpus";
@@ -255,14 +256,6 @@ function NodeMapLinksSectionContent({
     setErrorReason(outcome.reason);
   };
 
-  // IME 変換中や押し続け（repeat）の Enter では送信しない（L-408・L-474）
-  const handleFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key !== "Enter") return;
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) {
-      event.preventDefault();
-    }
-  };
-
   // 削除は値渡しで行い（L-035）、押したボタンが消えたあとのフォーカスを対象マップ選択へ戻す（L-397）
   const handleRemove = (target: NodeMapLink) => {
     if (selectedNode === null) return;
@@ -308,7 +301,7 @@ function NodeMapLinksSectionContent({
           <form
             noValidate
             onSubmit={handleSubmit}
-            onKeyDown={handleFormKeyDown}
+            onKeyDown={suppressFormInputEnterKey}
             className="flex flex-col gap-2"
           >
             <div className="flex flex-col gap-1">

@@ -73,4 +73,15 @@ describe("ExchangeImportControl", () => {
     const { opml } = renderControl();
     expect(fireEvent.keyDown(opml, { key: "Enter", repeat: true })).toBe(false);
   });
+
+  it.each(["opml", "csv", "xmind", "freemind"] as const)(
+    "%s のボタンは押し続けの Enter・Space の既定動作だけを止める（L-408）",
+    (name) => {
+      const button = renderControl()[name];
+      for (const key of ["Enter", " "]) {
+        expect(fireEvent.keyDown(button, { key, repeat: true })).toBe(false);
+        expect(fireEvent.keyDown(button, { key })).toBe(true);
+      }
+    },
+  );
 });

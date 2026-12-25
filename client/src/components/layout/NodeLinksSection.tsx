@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { suppressFormInputEnterKey } from "@/components/layout/imeKeyboard";
 import { getNodeDisplayLabel } from "@/domain/nodes/nodeDisplayLabel";
 import {
   NODE_LINKS_MAX_COUNT,
@@ -59,12 +60,6 @@ export function NodeLinksSection({ node, documentRevision, onAddLink, onRemoveLi
       return;
     }
     if (outcome.reason !== "empty") setError(formatNodeLinkFailure(outcome.reason));
-  };
-
-  // IME の変換中の Enter（L-474）と、押し続けの Enter（L-408）では送信しない
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") return;
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) event.preventDefault();
   };
 
   // 押した削除ボタンは消えるので、フォーカスを常に有効な入力欄へ移す（L-155）
@@ -150,7 +145,7 @@ export function NodeLinksSection({ node, documentRevision, onAddLink, onRemoveLi
                   setInput(event.target.value);
                   setError(null);
                 }}
-                onKeyDown={handleKeyDown}
+                onKeyDown={suppressFormInputEnterKey}
                 className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
               />
               <button type="submit" className={buttonClassName}>追加</button>

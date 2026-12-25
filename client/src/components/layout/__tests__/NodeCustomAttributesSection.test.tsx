@@ -239,3 +239,17 @@ it("バリデーションエラー時に入力へ aria-invalid を付与する",
   });
   expect(screen.getByLabelText("名前")).toHaveAttribute("aria-invalid", "true");
 });
+
+it.each([[{ isComposing: true }], [{ keyCode: 229 }], [{ repeat: true }]])(
+  "IME の変換中・押し続けの Enter（%o）では保存しない（L-474・L-408）",
+  (init) => {
+    renderSection();
+    fireEvent.click(screen.getByRole("button", { name: "属性を追加" }));
+    const name = screen.getByLabelText("名前");
+
+    // 既定動作（フォームの送信）が止まれば保存されない
+    expect(fireEvent.keyDown(name, { key: "Enter", ...init })).toBe(false);
+    expect(fireEvent.keyDown(name, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(name, { key: "a", ...init })).toBe(true);
+  },
+);
