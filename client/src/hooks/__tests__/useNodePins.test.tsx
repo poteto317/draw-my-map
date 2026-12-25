@@ -416,4 +416,21 @@ describe("useNodePins の読み書き失敗と復旧", () => {
     expect(readPins(storage, MAP_ID)).toMatchObject({ pins: canWrite ? [SAMPLE_PIN] : [SAMPLE_PIN, stalePin] });
     expect(publishNotice.mock.calls.map(([notice]) => notice.kind)).toEqual(canWrite ? ["warning", "error"] : ["error"]);
   });
+
+  it("ノードの座標だけ変更して再レンダーしても pins の参照を維持し、再同期しない", () => {
+    const storage = storageWithPins([SAMPLE_PIN]);
+    const getItemSpy = jest.spyOn(storage, "getItem");
+    const initialNodes = [createTestNode({ id: 1, x: 0, y: 0 })];
+    const { hook } = setup({ storage, nodes: initialNodes });
+    const pinsBefore = hook.result.current.pins;
+    getItemSpy.mockClear();
+
+    hook.rerender({
+      nodes: [createTestNode({ id: 1, x: 120, y: 80 })],
+      selectionTargetIds: [1],
+    });
+
+    expect(getItemSpy).not.toHaveBeenCalled();
+    expect(hook.result.current.pins).toBe(pinsBefore);
+  });
 });
