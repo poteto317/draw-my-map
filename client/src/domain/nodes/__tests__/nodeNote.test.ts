@@ -5,6 +5,7 @@ import {
   isNodeNoteWithinLimit,
   normalizeNodeNote,
   replaceNodeNote,
+  stripTrailingHighSurrogate,
   withNodeNote,
 } from "@/domain/nodes/nodeNote";
 import { createTestNode } from "@/testing/createTestNode";
@@ -17,6 +18,19 @@ describe("定数", () => {
   it("上限は 10,000（UTF-16 のコード単位）、統合の区切りは空行", () => {
     expect(NODE_NOTE_MAX_LENGTH).toBe(10000);
     expect(NODE_NOTE_MERGE_JOINER).toBe("\n\n");
+  });
+});
+
+describe("stripTrailingHighSurrogate", () => {
+  it("空文字・通常文字・末尾完全絵文字はそのまま返す", () => {
+    expect(stripTrailingHighSurrogate("")).toBe("");
+    expect(stripTrailingHighSurrogate("メモ")).toBe("メモ");
+    expect(stripTrailingHighSurrogate(`メモ${EMOJI}`)).toBe(`メモ${EMOJI}`);
+  });
+
+  it("末尾の孤立上位サロゲートを 1 単位削除する", () => {
+    expect(stripTrailingHighSurrogate(`メモ${LONE_HIGH}`)).toBe("メモ");
+    expect(stripTrailingHighSurrogate(LONE_HIGH)).toBe("");
   });
 });
 

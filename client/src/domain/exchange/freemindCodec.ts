@@ -1,5 +1,8 @@
+import {
+  NOTE_TRUNCATE_WARNING,
+  truncateExchangeNote,
+} from "@/domain/exchange/exchangeNote";
 import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
-import { NODE_NOTE_MAX_LENGTH, formatNodeNoteLength } from "@/domain/nodes/nodeNote";
 
 export type FreemindDecodeResult =
   | { ok: true; items: ForestItem[]; warnings?: string[] }
@@ -19,17 +22,9 @@ function notePlainText(node: Element): string | undefined {
   return undefined;
 }
 
-const NOTE_TRUNCATE_WARNING = `ノートを ${formatNodeNoteLength(NODE_NOTE_MAX_LENGTH)} 文字に切り詰めました`;
-
-function truncateNote(note: string, truncatedOnce: { value: boolean }): string {
-  if (note.length <= NODE_NOTE_MAX_LENGTH) return note;
-  truncatedOnce.value = true;
-  return note.slice(0, NODE_NOTE_MAX_LENGTH);
-}
-
 function collectNodeItems(map: Element): { items: ForestItem[]; warnings: string[] } {
   const items: ForestItem[] = [];
-  const noteTruncated = { value: false };
+  let noteTruncated = false;
   const roots = map.querySelectorAll(":scope > node");
   type Frame = { element: Element; parentIndex: number | null };
   const stack: Frame[] = [];
@@ -43,7 +38,9 @@ function collectNodeItems(map: Element): { items: ForestItem[]; warnings: string
     const rawNote = notePlainText(element);
     const item: ForestItem = { label, parentIndex };
     if (rawNote !== undefined) {
-      item.note = truncateNote(rawNote, noteTruncated);
+      const result = truncateExchangeNote(rawNote);
+      item.note = result.note;
+      noteTruncated = noteTruncated || result.truncated;
     }
     const itemIndex = items.length;
     items.push(item);
@@ -56,7 +53,7 @@ function collectNodeItems(map: Element): { items: ForestItem[]; warnings: string
   // 切詰警告は decode 全体で同一文を1回だけ（Preview の key={warning} 重複を避ける）
   return {
     items,
-    warnings: noteTruncated.value ? [NOTE_TRUNCATE_WARNING] : [],
+    warnings: noteTruncated ? [NOTE_TRUNCATE_WARNING] : [],
   };
 }
 

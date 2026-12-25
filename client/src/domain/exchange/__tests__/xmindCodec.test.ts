@@ -4,7 +4,7 @@ import {
   EXCHANGE_MAX_FILE_BYTES,
   EXCHANGE_MAX_TEXT_LENGTH,
 } from "@/domain/exchange/exchangeLimits";
-import { NODE_NOTE_MAX_LENGTH } from "@/domain/nodes/nodeNote";
+import { NODE_NOTE_MAX_LENGTH, normalizeNodeNote } from "@/domain/nodes/nodeNote";
 import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
 
 function zipContentJson(
@@ -13,8 +13,10 @@ function zipContentJson(
 ): ArrayBuffer {
   const json =
     typeof content === "string" ? content : JSON.stringify(content);
+  // jsdom 環境には TextEncoder が無く、fflate の strToU8 純 JS パスにはサロゲートペアの
+  // 演算子優先順位バグがあるため、テスト入力の UTF-8 化には Buffer.from を使う
   const zipped = zipSync({
-    "content.json": strToU8(json),
+    "content.json": new Uint8Array(Buffer.from(json, "utf8")),
     ...extras,
   });
   return zipped.buffer.slice(
@@ -252,6 +254,43 @@ describe("decodeXmind", () => {
     if (!result.ok) return;
     expect(result.warnings).toHaveLength(1);
     expect(result.warnings![0]).toMatch(/切り詰/);
+  });
+
+  it("上限境界をまたぐ絵文字は切り詰めで途中を切らずに落とす", () => {
+    const prefix = "あ".repeat(NODE_NOTE_MAX_LENGTH - 1);
+    const longNote = `${prefix}😀`;
+    const bytes = zipContentJson([
+      {
+        rootTopic: {
+          title: "Root",
+          notes: { plain: { content: longNote } },
+        },
+      },
+    ]);
+    const result = decodeXmind(bytes);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.items[0]!.note).toBe(prefix);
+    expect(result.items[0]!.note).toBe(normalizeNodeNote(result.items[0]!.note!));
+    expect(result.warnings).toHaveLength(1);
+  });
+
+  it("上限内に絵文字がちょうど収まる場合は絵文字を残して切り詰める", () => {
+    const expected = `${"あ".repeat(NODE_NOTE_MAX_LENGTH - 2)}😀`;
+    const longNote = `${expected}x`;
+    const bytes = zipContentJson([
+      {
+        rootTopic: {
+          title: "Root",
+          notes: { plain: { content: longNote } },
+        },
+      },
+    ]);
+    const result = decodeXmind(bytes);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.items[0]!.note).toBe(expected);
+    expect(result.warnings).toHaveLength(1);
   });
 
   it("展開後文字列が EXCHANGE_MAX_TEXT_LENGTH 超なら too-long", () => {
