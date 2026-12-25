@@ -101,10 +101,6 @@ function readLatestPins(
   return { ok: true, pins: read.pins, repaired: read.repaired };
 }
 
-function existingNodeIdSet(nodes: readonly Node[]): ReadonlySet<number> {
-  return new Set(nodes.map((node) => node.id));
-}
-
 function arePinsEqual(a: readonly NodePin[], b: readonly NodePin[]): boolean {
   return a.length === b.length
     && a.every((pin, i) => pin.nodeId === b[i].nodeId && pin.createdAt === b[i].createdAt);
@@ -175,7 +171,7 @@ export function useNodePins(options: UseNodePinsOptions): UseNodePinsReturn {
     const latest = readLatestPins(storage, mapId, publishNotice);
     if (!latest.ok) return latest;
 
-    const pruned = pruneAbsentNodePins(latest.pins, existingNodeIdSet(nodes));
+    const pruned = pruneAbsentNodePins(latest.pins, collectNodeIds(nodes));
     if (pruned.pins.some((pin) => pin.nodeId === nodeId)) {
       setPins(pruned.pins);
       publishNotice({ kind: "error", message: ALREADY_PINNED_MESSAGE });
@@ -204,7 +200,7 @@ export function useNodePins(options: UseNodePinsOptions): UseNodePinsReturn {
     const latest = readLatestPins(storage, mapId, publishNotice);
     if (!latest.ok) return latest;
 
-    const pruned = pruneAbsentNodePins(latest.pins, existingNodeIdSet(nodes));
+    const pruned = pruneAbsentNodePins(latest.pins, collectNodeIds(nodes));
     if (!pruned.pins.some((pin) => pin.nodeId === nodeId)) {
       setPins(pruned.pins);
       publishNotice({ kind: "error", message: PIN_MISSING_MESSAGE });
@@ -225,7 +221,7 @@ export function useNodePins(options: UseNodePinsOptions): UseNodePinsReturn {
     const latest = readLatestPins(storage, mapId, publishNotice);
     if (!latest.ok) return latest;
 
-    const pruned = pruneAbsentNodePins(latest.pins, existingNodeIdSet(nodes));
+    const pruned = pruneAbsentNodePins(latest.pins, collectNodeIds(nodes));
     if (pruned.repaired) {
       const written = writePins(storage, mapId, pruned.pins);
       if (written.status === "ok") {
