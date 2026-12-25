@@ -90,14 +90,6 @@ export function listBuiltinTemplateSummaries(): BuiltinTemplateSummary[] {
   }));
 }
 
-export function listBuiltinTemplates(): BuiltinTemplate[] {
-  return TEMPLATE_DEFINITIONS.map((definition) => ({
-    id: definition.id,
-    name: definition.name,
-    document: buildTemplateDocument(definition),
-  }));
-}
-
 export function findBuiltinTemplate(templateId: string): BuiltinTemplate | null {
   const definition = TEMPLATE_DEFINITIONS.find((item) => item.id === templateId);
   if (definition === undefined) return null;

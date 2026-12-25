@@ -46,18 +46,6 @@ function error(message: string): OperationNotice {
   return { kind: "error", message };
 }
 
-export function conflictNotice(): OperationNotice {
-  return warning(CONFLICT_NOTICE_MESSAGE);
-}
-
-export function externallyDeletedNotice(): OperationNotice {
-  return error(EXTERNALLY_DELETED_NOTICE_MESSAGE);
-}
-
-export function externalUpdateNotice(): OperationNotice {
-  return status(EXTERNAL_UPDATE_NOTICE_MESSAGE);
-}
-
 export function conflictReloadSuccessNotice(): OperationNotice {
   return status(RELOAD_SUCCESS_MESSAGE);
 }

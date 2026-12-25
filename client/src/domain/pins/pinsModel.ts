@@ -10,11 +10,6 @@ export type NodePinsStore = {
   readonly maps: Record<string, readonly NodePin[]>;
 };
 
-// 共有定数参照を避け、呼び出しごとに新しい配列を返す（L-461）
-export function createEmptyNodePins(): NodePin[] {
-  return [];
-}
-
 export function createEmptyNodePinsStore(): NodePinsStore {
   return { version: 1, maps: {} };
 }
