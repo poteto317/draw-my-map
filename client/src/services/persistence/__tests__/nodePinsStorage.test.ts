@@ -3,7 +3,6 @@ import {
   withMapPins,
 } from "@/domain/pins/pinsCodec";
 import {
-  createEmptyNodePins,
   createEmptyNodePinsStore,
   type NodePin,
   type NodePinsStore,
@@ -39,7 +38,7 @@ describe("nodePinsStorage", () => {
       const result = readPins(storage, "map-1");
       expect(result).toEqual({
         status: "ok",
-        pins: createEmptyNodePins(),
+        pins: [],
         repaired: false,
       });
       expect(operations).toEqual([]);

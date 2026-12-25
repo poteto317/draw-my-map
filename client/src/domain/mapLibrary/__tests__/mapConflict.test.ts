@@ -23,14 +23,11 @@ import {
   RELOAD_SUCCESS_MESSAGE,
   SAVE_AS_COPY_BUTTON_LABEL,
   conflictBranchMoveRejectedNotice,
-  conflictNotice,
   conflictReloadGenerationMovedNotice,
   conflictReloadNotAppliedNotice,
   conflictReloadSuccessNotice,
   conflictRestoreRejectedNotice,
   conflictSwitchMapRejectedNotice,
-  externallyDeletedNotice,
-  externalUpdateNotice,
 } from "../mapConflictMessages";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 
@@ -723,18 +720,6 @@ describe("mapConflict", () => {
     });
 
     it("通知生成ヘルパー関数が正しい OperationNotice を返すこと", () => {
-      expect(conflictNotice()).toEqual({
-        kind: "warning",
-        message: CONFLICT_NOTICE_MESSAGE,
-      });
-      expect(externallyDeletedNotice()).toEqual({
-        kind: "error",
-        message: EXTERNALLY_DELETED_NOTICE_MESSAGE,
-      });
-      expect(externalUpdateNotice()).toEqual({
-        kind: "status",
-        message: EXTERNAL_UPDATE_NOTICE_MESSAGE,
-      });
       expect(conflictReloadSuccessNotice()).toEqual({
         kind: "status",
         message: RELOAD_SUCCESS_MESSAGE,

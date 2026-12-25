@@ -13,7 +13,6 @@ import {
   removeMapEntry,
   renameMapEntry,
   replaceLastMapEntry,
-  selectNextMapAfterRemoval,
   setCurrentMap,
   sortMapEntriesForDisplay,
   touchMapEntry,
@@ -304,15 +303,6 @@ describe("表示順", () => {
 });
 
 describe("削除後に開くマップ", () => {
-  it("selectNextMapAfterRemoval は removedId を除いた表示順の先頭を返す", () => {
-    expect(selectNextMapAfterRemoval(indexOf([A, B, C], "B"), "B")).toEqual(C);
-    expect(selectNextMapAfterRemoval(indexOf([A, B, C], "B"), "A")).toEqual(B);
-  });
-
-  it("1件だけなら null", () => {
-    expect(selectNextMapAfterRemoval(indexOf([A], "A"), "A")).toBeNull();
-  });
-
   it("describeMapRemoval: 開いているマップを消すと次のマップが決まる", () => {
     expect(describeMapRemoval([A, B, C], "B", "B")).toEqual({
       target: B,

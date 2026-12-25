@@ -2,7 +2,6 @@ import {
   branchExtractedToMapNotice,
   branchExtractFlushFailedNotice,
   branchExtractRejectedNotice,
-  branchExtractStoredErrorMessage,
   branchMovedToMapNotice,
   branchMoveFlushFailedNotice,
   branchMoveRejectedNotice,
@@ -157,9 +156,6 @@ describe("mapLibraryMessages", () => {
       message:
         "別タブでマップが更新または削除されているため、枝を別マップに切り出せませんでした。",
     });
-    expect(branchExtractStoredErrorMessage()).toBe(
-      "枝を別マップに切り出せませんでした。保存データを確認してやり直してください。",
-    );
   });
 
   it("ライブラリーメタデータの拒否メッセージ", () => {

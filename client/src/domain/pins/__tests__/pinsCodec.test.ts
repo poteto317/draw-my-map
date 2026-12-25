@@ -1,5 +1,4 @@
 import {
-  createEmptyNodePins,
   createEmptyNodePinsStore,
   MAX_PINS_PER_MAP,
   pruneAbsentNodePins,
@@ -28,14 +27,7 @@ describe("pinsModel", () => {
     expect(MAX_PINS_PER_MAP).toBe(50);
   });
 
-  it("空配列・空ストアは毎回新しい参照を返す（L-461）", () => {
-    const a = createEmptyNodePins();
-    const b = createEmptyNodePins();
-    expect(a).toEqual([]);
-    expect(a).not.toBe(b);
-    a.push(SAMPLE_PIN);
-    expect(createEmptyNodePins()).toEqual([]);
-
+  it("空ストアは毎回新しい参照を返す（L-461）", () => {
     const s1 = createEmptyNodePinsStore();
     const s2 = createEmptyNodePinsStore();
     expect(s1).toEqual({ version: 1, maps: {} });

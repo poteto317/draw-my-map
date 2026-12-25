@@ -182,13 +182,6 @@ export function findMapEntry(
   return index.maps.find((map) => map.id === id) ?? null;
 }
 
-export function selectNextMapAfterRemoval(
-  index: MapIndexV1,
-  removedId: string,
-): MapIndexEntry | null {
-  return pickNextMapAfterRemoval(index.maps, removedId);
-}
-
 export function describeMapRemoval(
   maps: readonly MapIndexEntry[],
   currentMapId: string,

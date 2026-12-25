@@ -127,10 +127,6 @@ export const CONFLICT_BRANCH_EXTRACT_REJECTED_MESSAGE =
 export const BRANCH_EXTRACT_STORED_ERROR_MESSAGE =
   "枝を別マップに切り出せませんでした。保存データを確認してやり直してください。";
 
-export function branchExtractStoredErrorMessage(): string {
-  return BRANCH_EXTRACT_STORED_ERROR_MESSAGE;
-}
-
 export function conflictBranchExtractRejectedNotice(): OperationNotice {
   return error(CONFLICT_BRANCH_EXTRACT_REJECTED_MESSAGE);
 }

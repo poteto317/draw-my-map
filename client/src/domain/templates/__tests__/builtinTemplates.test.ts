@@ -1,6 +1,6 @@
 import {
+  findBuiltinTemplate,
   listBuiltinTemplateSummaries,
-  listBuiltinTemplates,
 } from "@/domain/templates/builtinTemplates";
 import { validateMapDocumentGraph } from "@/domain/persistence/mapDocumentGraph";
 import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentDecoder";
@@ -39,17 +39,20 @@ describe("listBuiltinTemplateSummaries", () => {
   });
 });
 
-describe("listBuiltinTemplates", () => {
-  it("議事録・学習・企画・比較検討の4種を返す", () => {
-    const templates = listBuiltinTemplates();
-    expect(templates.map((t) => ({ id: t.id, name: t.name }))).toEqual([...EXPECTED]);
+describe("findBuiltinTemplate", () => {
+  it("議事録・学習・企画・比較検討の4種を id で取得でき、未定義 id は null", () => {
+    const templates = EXPECTED.map((item) => findBuiltinTemplate(item.id));
+    expect(templates.map((t) => (t ? { id: t.id, name: t.name } : null))).toEqual([
+      ...EXPECTED,
+    ]);
+    expect(findBuiltinTemplate("non-existent")).toBeNull();
   });
 
   it.each(EXPECTED.map((item) => [item.name, item.id] as const))(
     "%s テンプレは MapDocumentV3 で graph 妥当かつ浅い木である",
     (_name, id) => {
-      const template = listBuiltinTemplates().find((item) => item.id === id);
-      expect(template).toBeDefined();
+      const template = findBuiltinTemplate(id);
+      expect(template).not.toBeNull();
       const { document } = template!;
       expect(document.version).toBe(3);
       expect(document.layoutMode).toBe("manual");
@@ -68,12 +71,14 @@ describe("listBuiltinTemplates", () => {
   );
 
   it("呼び出しごとに新しい document / nodes を返す（共有参照を mutate させない）", () => {
-    const first = listBuiltinTemplates();
-    const second = listBuiltinTemplates();
+    const first = findBuiltinTemplate(EXPECTED[0].id);
+    const second = findBuiltinTemplate(EXPECTED[0].id);
+    expect(first).not.toBeNull();
+    expect(second).not.toBeNull();
     expect(first).not.toBe(second);
-    expect(first[0].document).not.toBe(second[0].document);
-    expect(first[0].document.nodes).not.toBe(second[0].document.nodes);
-    first[0].document.nodes[0].label = "壊した";
-    expect(second[0].document.nodes[0].label).not.toBe("壊した");
+    expect(first!.document).not.toBe(second!.document);
+    expect(first!.document.nodes).not.toBe(second!.document.nodes);
+    first!.document.nodes[0].label = "壊した";
+    expect(second!.document.nodes[0].label).not.toBe("壊した");
   });
 });
