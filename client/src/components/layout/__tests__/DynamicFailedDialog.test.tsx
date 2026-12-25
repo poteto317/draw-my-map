@@ -21,4 +21,12 @@ describe("DynamicFailedDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
+
+  it("Escape キーで onClose を呼ぶ", () => {
+    const onClose = jest.fn();
+    render(<DynamicFailedDialog onClose={onClose} />);
+
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "読み込みエラー" }), { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

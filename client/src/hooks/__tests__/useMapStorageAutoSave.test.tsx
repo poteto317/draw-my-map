@@ -1027,6 +1027,29 @@ describe("useMapStorageAutoSave", () => {
       expect(storage.writes).toEqual(["imported-bytes"]);
     });
 
+    it("contentRevision 進行後の requestSnapshotSave から保存済み世代へ戻ると forcedSnapshot が解消される", () => {
+      const storage = createTestStorageSession();
+      const { result, rerender } = renderHook(
+        ({ revision, snapshot }: { revision: number; snapshot: string }) => useHarness({
+          snapshot,
+          revision,
+          initialRevision: 1,
+          writeBody: storage.session.writeBody,
+        }),
+        { initialProps: { revision: 1, snapshot: emptyMapJson } },
+      );
+
+      // 編集が進んだ後に requestSnapshotSave → 保存済み世代（1）へ Undo
+      rerender({ revision: 2, snapshot: changedMapJson });
+      act(() => {
+        result.current.requestSnapshotSave("forced-at-2");
+      });
+      rerender({ revision: 1, snapshot: emptyMapJson });
+
+      expect(result.current.saveStatus).toBe("saved");
+      expect(flushInAct(result.current.flushPendingSave)).toEqual({ status: "unchanged" });
+    });
+
     it("conflict または externallyDeleted のとき自動保存も flush も拒否する", () => {
       const storage = createTestStorageSession();
       const { result, rerender } = renderHook(
