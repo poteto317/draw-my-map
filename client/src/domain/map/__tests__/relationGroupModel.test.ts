@@ -1,7 +1,4 @@
-import {
-  canCommitRelation,
-  relationConflictKey,
-} from "@/domain/map/relationConflict";
+import { canCommitRelation } from "@/domain/map/relationConflict";
 import {
   pruneAfterRemovedNodeIds,
   pruneSourceAfterBranchMove,
@@ -126,16 +123,7 @@ describe("normalizeGroups", () => {
   });
 });
 
-describe("relationConflictKey / canCommitRelation", () => {
-  it("無向は端点を正規化したキー、有向は向き付き", () => {
-    expect(relationConflictKey(relation({ id: 1, fromId: 2, toId: 1 }))).toBe(
-      relationConflictKey(relation({ id: 2, fromId: 1, toId: 2 })),
-    );
-    expect(relationConflictKey(relation({ id: 1, fromId: 1, toId: 2, directed: true }))).not.toBe(
-      relationConflictKey(relation({ id: 2, fromId: 2, toId: 1, directed: true })),
-    );
-  });
-
+describe("canCommitRelation", () => {
   it("追加・更新とも重複規則で拒否。ignoreId は自分を除外", () => {
     const existing = [
       relation({ id: 10, fromId: 1, toId: 2, directed: false }),

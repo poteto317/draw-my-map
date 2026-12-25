@@ -4,16 +4,6 @@ function sameUnorderedPair(aFrom: number, aTo: number, bFrom: number, bTo: numbe
   return Math.min(aFrom, aTo) === Math.min(bFrom, bTo) && Math.max(aFrom, aTo) === Math.max(bFrom, bTo);
 }
 
-// 無向は端点正規化キー。有向は向き付き。無向↔有向の混在衝突は canCommitRelation / dedupe 側で見る
-export function relationConflictKey(r: Pick<MapRelation, "fromId" | "toId" | "directed">): string {
-  if (!r.directed) {
-    const lo = Math.min(r.fromId, r.toId);
-    const hi = Math.max(r.fromId, r.toId);
-    return `u:${lo}:${hi}`;
-  }
-  return `d:${r.fromId}:${r.toId}`;
-}
-
 export function relationsConflict(
   a: Pick<MapRelation, "fromId" | "toId" | "directed">,
   b: Pick<MapRelation, "fromId" | "toId" | "directed">,

@@ -17,15 +17,6 @@ export type DrawableMapGroup = {
   aabb: GroupAabb;
 };
 
-/** メンバー矩形の AABB＋余白。可視が2未満なら null */
-export function computeGroupAabb(
-  nodes: readonly Node[],
-  nodeIds: readonly number[],
-  visibleNodeIds?: ReadonlySet<number>,
-): GroupAabb | null {
-  return computeIndexedGroupAabb(new Map(nodes.map((node) => [node.id, node])), nodeIds, visibleNodeIds);
-}
-
 function computeIndexedGroupAabb(
   byId: ReadonlyMap<number, Node>,
   nodeIds: readonly number[],
