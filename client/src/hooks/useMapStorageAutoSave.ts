@@ -190,13 +190,12 @@ export function useMapStorageAutoSave({
     restoreOrigin,
   });
 
-  if (trackedRevision !== contentRevision) {
+  if (
+    trackedRevision !== contentRevision
+    && (statusEvidence.hasSaveFailure || statusEvidence.forcedSnapshot !== null)
+  ) {
     setTrackedRevision(contentRevision);
-    if (
-      confirmedContentRevision !== null
-      && contentRevision === confirmedContentRevision
-      && (statusEvidence.hasSaveFailure || statusEvidence.forcedSnapshot !== null)
-    ) {
+    if (confirmedContentRevision !== null && contentRevision === confirmedContentRevision) {
       setStatusEvidence((previous) => ({
         ...previous,
         forcedSnapshot: null,
@@ -245,6 +244,7 @@ export function useMapStorageAutoSave({
       if (written.status === "failed") {
         hasSaveFailureRef.current = true;
         publishNoticeRef.current(autoSaveFailedNotice());
+        setTrackedRevision(writtenRevision);
         setStatusEvidence((previous) => ({ ...previous, hasSaveFailure: true }));
         return { status: "failed", error: written.error };
       }
@@ -259,6 +259,7 @@ export function useMapStorageAutoSave({
       }
       hasSaveFailureRef.current = false;
       clearSaveFailureNoticeRef.current();
+      setTrackedRevision(writtenRevision);
       setStatusEvidence({
         confirmedContentRevision: writtenRevision,
         forcedSnapshot: forcedStamp(forcedWatchRef.current.force),
@@ -383,15 +384,17 @@ export function useMapStorageAutoSave({
 
   const requestSnapshotSave = useCallback((snapshot: string) => {
     if (!resolveLocalSaveEnabled()) return;
+    const baseRevision = getContentRevisionRef.current();
     forceGenerationRef.current += 1;
     forcedWatchRef.current = {
       seenRevision: forcedWatchRef.current.seenRevision,
       force: {
         snapshot,
-        baseRevision: getContentRevisionRef.current(),
+        baseRevision,
         anchored: false,
       },
     };
+    setTrackedRevision(baseRevision);
     setStatusEvidence((previous) => ({ ...previous, forcedSnapshot: snapshot }));
     setSaveRequestRevision((revision) => revision + 1);
   }, [resolveLocalSaveEnabled]);

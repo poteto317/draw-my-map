@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { collectNodeIds, sameId, useNodeProjection } from "@/hooks/useNodeProjection";
 import { canUseSelectionScope } from "@/domain/exportScope/exportFormatAvailability";
 import {
   MAX_PINS_PER_MAP,
@@ -104,6 +105,11 @@ function existingNodeIdSet(nodes: readonly Node[]): ReadonlySet<number> {
   return new Set(nodes.map((node) => node.id));
 }
 
+function arePinsEqual(a: readonly NodePin[], b: readonly NodePin[]): boolean {
+  return a.length === b.length
+    && a.every((pin, i) => pin.nodeId === b[i].nodeId && pin.createdAt === b[i].createdAt);
+}
+
 // マップ単位のノードピン。更新は最新読取 → 変更 → 書き戻し（L-001 / L-002 / L-921）
 export function useNodePins(options: UseNodePinsOptions): UseNodePinsReturn {
   const {
@@ -117,6 +123,7 @@ export function useNodePins(options: UseNodePinsOptions): UseNodePinsReturn {
   } = options;
 
   const [pins, setPins] = useState<readonly NodePin[]>([]);
+  const existingNodeIds = useNodeProjection(nodes, sameId, collectNodeIds);
   const canRegister = canUseSelectionScope(selectionTargetIds);
 
   const syncPins = useCallback((options?: {
@@ -124,18 +131,18 @@ export function useNodePins(options: UseNodePinsOptions): UseNodePinsReturn {
   }): LatestPinsRead => {
     const latest = readLatestPins(storage, mapId, publishNotice);
     if (!latest.ok) {
-      setPins([]);
+      setPins((prev) => (prev.length === 0 ? prev : []));
       return latest;
     }
 
-    const pruned = pruneAbsentNodePins(latest.pins, existingNodeIdSet(nodes));
+    const pruned = pruneAbsentNodePins(latest.pins, existingNodeIds);
     const repaired = latest.repaired || pruned.repaired;
 
     if (repaired) {
       const written = writePins(storage, mapId, pruned.pins);
       if (written.status !== "ok") {
         notifyWriteFailure(publishNotice, written.status);
-        setPins(pruned.pins);
+        setPins((prev) => (arePinsEqual(prev, pruned.pins) ? prev : pruned.pins));
         return { ok: true, pins: pruned.pins, repaired };
       }
       if (options?.announceRepair !== false) {
@@ -143,9 +150,9 @@ export function useNodePins(options: UseNodePinsOptions): UseNodePinsReturn {
       }
     }
 
-    setPins(pruned.pins);
+    setPins((prev) => (arePinsEqual(prev, pruned.pins) ? prev : pruned.pins));
     return { ok: true, pins: pruned.pins, repaired };
-  }, [storage, mapId, nodes, publishNotice]);
+  }, [storage, mapId, existingNodeIds, publishNotice]);
 
   /* eslint-disable react-hooks/set-state-in-effect -- 同期ストレージ読込・不在 ID 掃除は usePartsLibrary と同型 */
   useEffect(() => {

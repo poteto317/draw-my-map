@@ -238,9 +238,10 @@ export function useMapEditorLearn({
     clearLearnNotice();
     return true;
   }, [clearLearnNotice, learnMode, publishLearnNotice]);
+  const { syncReviewCardsDeck } = learnMode;
   useEffect(() => {
-    learnMode.syncReviewCardsDeck(learn?.cards);
-  }, [learn?.cards, learnMode]);
+    syncReviewCardsDeck(learn?.cards);
+  }, [learn?.cards, syncReviewCardsDeck]);
   useLearnReviewCardsKeyboard({
     enabled: learnMode.reviewCardsPanelOpen && reviewCards.length > 0,
     onFlip: learnMode.flipReviewCard,
