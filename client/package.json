@@ -21,7 +21,7 @@
     "test:layers": "node --test lint/check-layers.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.14.0",
+    "@anthropic-ai/sdk": "1.25.0",
     "fflate": "^0.8.3",
     "lib0": "^0.2.121",
     "next": "16.5.3",
