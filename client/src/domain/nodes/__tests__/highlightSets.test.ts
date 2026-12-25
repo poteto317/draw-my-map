@@ -3,6 +3,7 @@ import {
   type HighlightMode,
 } from "@/domain/nodes/highlightSets";
 import { createTestNode } from "@/testing/createTestNode";
+import { LINEAR_READ_GROWTH_LIMIT, readGrowthOnDoubling } from "@/testing/observePropertyReads";
 
 function sorted(ids: ReadonlySet<number>): number[] {
   return [...ids].sort((a, b) => a - b);
@@ -70,5 +71,51 @@ describe("collectHighlightNodeIds", () => {
       nodes,
       allVisible,
     ))).toEqual([]);
+  });
+
+  it.each<[string, number[], number[]]>([
+    ["親と子孫の両方を選ぶ", [1, 3], [1, 2, 3]],
+    ["子孫を先に選ぶ", [3, 2, 1], [1, 2, 3]],
+    ["配列に無い ID が混ざる", [99, 4], [4, 5, 99]],
+  ])("selection で%sとき、枝の和を返す", (_name, selected, expected) => {
+    expect(sorted(collectHighlightNodeIds(
+      "selection",
+      new Set(),
+      new Set(selected),
+      nodes,
+      allVisible,
+    ))).toEqual(expected);
+  });
+
+  it("selection は親子の循環した配列でも止まり、届くノードを全部返す", () => {
+    const cyclic = [
+      createTestNode({ id: 1, parentId: 3 }),
+      createTestNode({ id: 2, parentId: 1 }),
+      createTestNode({ id: 3, parentId: 2 }),
+      createTestNode({ id: 4, parentId: null }),
+    ];
+
+    expect(sorted(collectHighlightNodeIds(
+      "selection",
+      new Set(),
+      new Set([1, 2]),
+      cyclic,
+      new Set([1, 2, 3, 4]),
+    ))).toEqual([1, 2, 3]);
+  });
+
+  it("selection でノードと選択を 2 倍にしても、項目の読み取りは 2 倍程度に収まる", () => {
+    const growth = readGrowthOnDoubling(
+      200,
+      (size) => Array.from({ length: size }, (_, index) => (
+        createTestNode({ id: index + 1, parentId: index === 0 ? null : Math.floor((index + 1) / 2) })
+      )),
+      (observed, items) => {
+        const ids = new Set(items.map(({ id }) => id));
+        expect(collectHighlightNodeIds("selection", new Set(), ids, observed, ids)).toEqual(ids);
+      },
+    );
+
+    expect(growth).toBeLessThanOrEqual(LINEAR_READ_GROWTH_LIMIT);
   });
 });

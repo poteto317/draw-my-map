@@ -1,4 +1,4 @@
-import { collectSubtreeIds } from "@/domain/nodes/nodeTree";
+import { collectSubtreesIds } from "@/domain/nodes/nodeTree";
 import type { Node } from "@/types/node";
 
 export type HighlightMode = "off" | "search" | "selection";
@@ -31,11 +31,5 @@ export function collectHighlightNodeIds(
 
   if (selectedIds.size === 0) return new Set();
 
-  const highlighted = new Set<number>();
-  for (const id of selectedIds) {
-    for (const subtreeId of collectSubtreeIds(nodes, id)) {
-      highlighted.add(subtreeId);
-    }
-  }
-  return highlighted;
+  return collectSubtreesIds(nodes, selectedIds);
 }

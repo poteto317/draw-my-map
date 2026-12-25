@@ -2,6 +2,7 @@ import {
   canConnectNodes,
   collectSelfAndAncestorIds,
   collectSubtreeIds,
+  collectSubtreesIds,
   connectNodeTree,
   indexChildNodes,
   indexFirstNodes,
@@ -106,6 +107,25 @@ describe("collectSubtreeIds", () => {
 
     expect(ids.size).toBe(depth);
     expect(elementReads).toBeLessThanOrEqual(depth * 3);
+  });
+});
+
+describe("collectSubtreesIds", () => {
+  const nodes = [node(3, 2), node(1, null), node(2, 1), node(4, null), node(5, 4), node(6, null)];
+
+  it.each<[string, number[], number[]]>([
+    ["離れた枝の和を返す", [2, 4], [2, 3, 4, 5]],
+    ["親と子孫の両方を根にしても、枝の和を返す", [3, 1], [1, 2, 3]],
+    ["同じ根が重なっても、枝を返す", [4, 4], [4, 5]],
+    ["配列に無い根も含める", [99, 6], [6, 99]],
+    ["根が無ければ空を返す", [], []],
+  ])("%s", (_name, rootIds, expected) => {
+    expect(collectSubtreesIds(nodes, rootIds)).toEqual(new Set(expected));
+  });
+
+  it("循環した配列でも止まり、届くノードを全部返す", () => {
+    expect(collectSubtreesIds([node(1, 3), node(2, 1), node(3, 2), node(4, null)], [1, 2]))
+      .toEqual(new Set([1, 2, 3]));
   });
 });
 

@@ -22,8 +22,9 @@ export function indexFirstNodes(nodes: readonly Node[]): Map<number, Node> {
   return nodesById;
 }
 
+// 複数の根の枝の和を、1 回の索引と 1 つの訪問済みの集合で集める。
 // 根は配列に無くても含める。親子関係が循環した不正な配列でも各ノードを一度だけ訪れて停止する
-export function collectSubtreeIds(nodes: readonly Node[], rootId: number): Set<number> {
+export function collectSubtreesIds(nodes: readonly Node[], rootIds: Iterable<number>): Set<number> {
   const childIdsByParentId = new Map<number, number[]>();
   for (const node of nodes) {
     if (node.parentId === null) continue;
@@ -32,8 +33,8 @@ export function collectSubtreeIds(nodes: readonly Node[], rootId: number): Set<n
     else childIdsByParentId.set(node.parentId, [node.id]);
   }
 
-  const ids = new Set<number>([rootId]);
-  const queue = [rootId];
+  const ids = new Set(rootIds);
+  const queue = [...ids];
   for (let index = 0; index < queue.length; index += 1) {
     for (const childId of childIdsByParentId.get(queue[index]) ?? []) {
       if (ids.has(childId)) continue;
@@ -43,6 +44,10 @@ export function collectSubtreeIds(nodes: readonly Node[], rootId: number): Set<n
   }
 
   return ids;
+}
+
+export function collectSubtreeIds(nodes: readonly Node[], rootId: number): Set<number> {
+  return collectSubtreesIds(nodes, [rootId]);
 }
 
 // nodeId から親をたどり、自分を含めて近い順に返す。循環した不正な配列でも停止する
