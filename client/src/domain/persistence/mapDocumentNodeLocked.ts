@@ -13,12 +13,3 @@ export function normalizeMapDocumentNodeLocked(
   }
   return { ok: true, value: undefined };
 }
-
-export function projectMapDocumentNodeLocked(
-  locked: true | undefined,
-): { locked?: true } {
-  if (locked === true) {
-    return { locked: true };
-  }
-  return {};
-}

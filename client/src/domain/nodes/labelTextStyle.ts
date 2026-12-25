@@ -75,14 +75,3 @@ export function applyProjectedLabelTextStyle(
   const { labelFontSize: _size, labelBold: _bold, labelUnderline: _underline, ...rest } = node;
   return { ...rest, ...projected };
 }
-
-export function areLabelTextStylesEqual(
-  a: LabelTextStyleFields,
-  b: LabelTextStyleFields,
-): boolean {
-  return (
-    resolveLabelFontSize(a) === resolveLabelFontSize(b) &&
-    resolveLabelBold(a) === resolveLabelBold(b) &&
-    resolveLabelUnderline(a) === resolveLabelUnderline(b)
-  );
-}

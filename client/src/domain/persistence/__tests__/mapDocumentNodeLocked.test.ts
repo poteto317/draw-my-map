@@ -1,4 +1,4 @@
-import { normalizeMapDocumentNodeLocked, projectMapDocumentNodeLocked } from "@/domain/persistence/mapDocumentNodeLocked";
+import { normalizeMapDocumentNodeLocked } from "@/domain/persistence/mapDocumentNodeLocked";
 
 describe("normalizeMapDocumentNodeLocked", () => {
   it.each([1, 2] as const)("V%sではlockedを無視する", (version) => {
@@ -16,12 +16,5 @@ describe("normalizeMapDocumentNodeLocked", () => {
 
   it.each([false, null, 1, "true"])("V3で不正なlocked=%pは項目を落とす", (raw) => {
     expect(normalizeMapDocumentNodeLocked(raw, 2, 3)).toEqual({ ok: true, value: undefined });
-  });
-});
-
-describe("projectMapDocumentNodeLocked", () => {
-  it("trueのときだけ書き出す", () => {
-    expect(projectMapDocumentNodeLocked(true)).toEqual({ locked: true });
-    expect(projectMapDocumentNodeLocked(undefined)).toEqual({});
   });
 });

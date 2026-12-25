@@ -3,7 +3,6 @@ import {
   anyNodeGeometryChanged,
   layoutNodesIfGeometryChanged,
   layoutNodesIfHeightsChanged,
-  shouldLayoutAfterGeometryChange,
   shouldLayoutAfterHeightFit,
 } from "@/domain/nodes/layoutNodesIfChanged";
 import { RECT_HEIGHT, RECT_WIDTH } from "@/config/shapes";
@@ -90,20 +89,6 @@ describe("anyNodeGeometryChanged", () => {
         { ...previous[1]!, height: 180 },
       ]),
     ).toBe(true);
-  });
-});
-
-describe("shouldLayoutAfterGeometryChange", () => {
-  it("auto かつ幅または高さ変化があるときだけ true", () => {
-    const previous = [
-      createTestNode({ id: 1, width: RECT_WIDTH, height: RECT_HEIGHT }),
-    ];
-    const wider = [{ ...previous[0]!, width: 180 }];
-    const taller = [{ ...previous[0]!, height: 120 }];
-    expect(shouldLayoutAfterGeometryChange(previous, wider, "auto")).toBe(true);
-    expect(shouldLayoutAfterGeometryChange(previous, taller, "auto")).toBe(true);
-    expect(shouldLayoutAfterGeometryChange(previous, wider, "manual")).toBe(false);
-    expect(shouldLayoutAfterGeometryChange(previous, previous, "auto")).toBe(false);
   });
 });
 

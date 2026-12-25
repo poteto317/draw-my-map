@@ -1,6 +1,5 @@
 import {
   applyProjectedLabelTextStyle,
-  areLabelTextStylesEqual,
   DEFAULT_LABEL_FONT_SIZE,
   LABEL_FONT_SIZES,
   projectLabelTextStyle,
@@ -100,18 +99,5 @@ describe("applyProjectedLabelTextStyle", () => {
         labelUnderline: true,
       }),
     ).toEqual(createTestNode({ id: 1, label: "keep", labelUnderline: true }));
-  });
-});
-
-describe("areLabelTextStylesEqual", () => {
-  it("欠落の 14 と明示 14 を同一とみなす", () => {
-    expect(areLabelTextStylesEqual({}, { labelFontSize: 14 })).toBe(true);
-    expect(areLabelTextStylesEqual({ labelBold: true }, { labelBold: true })).toBe(true);
-  });
-
-  it("実効値が違えば false", () => {
-    expect(areLabelTextStylesEqual({}, { labelFontSize: 18 })).toBe(false);
-    expect(areLabelTextStylesEqual({}, { labelBold: true })).toBe(false);
-    expect(areLabelTextStylesEqual({ labelUnderline: true }, {})).toBe(false);
   });
 });
