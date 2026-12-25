@@ -30,9 +30,9 @@
 2. **取り込み用メモの切り詰めを 1 か所にまとめる**
    - 新規ファイル `client/src/domain/exchange/exchangeNote.ts` を追加し、以下を export する。
      - `NOTE_TRUNCATE_WARNING = \`ノートを ${formatNodeNoteLength(NODE_NOTE_MAX_LENGTH)} 文字に切り詰めました\``
-     - `truncateExchangeNote(note: string, truncatedOnce: { value: boolean }): string`
-       - `note.length <= NODE_NOTE_MAX_LENGTH` の場合は `note` をそのまま返す（既存の動作と一致させ、上限以内の値は変更しない）。
-       - 超える場合は `truncatedOnce.value = true` を設定し、`stripTrailingHighSurrogate(note.slice(0, NODE_NOTE_MAX_LENGTH))` を返す。
+     - `truncateExchangeNote(note: string): TruncatedExchangeNote`（`{ note: string; truncated: boolean }` を返す純粋関数）
+       - `note.length <= NODE_NOTE_MAX_LENGTH` の場合は `{ note, truncated: false }` を返す（既存の動作と一致させ、上限以内の値は変更しない）。
+       - 超える場合は `{ note: stripTrailingHighSurrogate(note.slice(0, NODE_NOTE_MAX_LENGTH)), truncated: true }` を返す。警告フラグの更新は呼び出し側で行う。
    - `freemindCodec.ts` と `xmindCodec.ts` から重複している `NOTE_TRUNCATE_WARNING` と `truncateNote` を削除し、`exchangeNote.ts` から import して使う。
    - `nodeForestInsertion.ts` は変更しない（取り込み側の `truncateExchangeNote` で上限とサロゲートペアの整合を保証するため、また `nodeForestInsertion.ts` の既存の責務を広げないため）。
 

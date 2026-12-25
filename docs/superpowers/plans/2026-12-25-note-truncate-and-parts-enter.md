@@ -20,7 +20,8 @@
   - 既存の `normalizeNodeNote`, `NODE_NOTE_MAX_LENGTH`, `formatNodeNoteLength` のシグネチャは変更しない。
 - `client/src/domain/exchange/exchangeNote.ts`:
   - `export const NOTE_TRUNCATE_WARNING: string`
-  - `export function truncateExchangeNote(note: string, truncatedOnce: { value: boolean }): string`
+  - `export type TruncatedExchangeNote = { note: string; truncated: boolean }`
+  - `export function truncateExchangeNote(note: string): TruncatedExchangeNote`
 - `client/src/components/layout/PartsLibraryDialog.tsx`:
   - 既存の Props・UI・IME 動作は変更せず、部品名 `<input>` の `onKeyDown` での `event.repeat` の扱いのみ修正する。
 
@@ -46,7 +47,7 @@
    - `xmindCodec.test.ts`: `freemindCodec.test.ts` と同じ 2 ケースを追加する。
 2. **GREEN**:
    - `nodeNote.ts`: 末尾の対になっていない上位サロゲートを削る処理を `export function stripTrailingHighSurrogate(value: string): string` に切り出し、`normalizeNodeNote` から呼ぶ。
-   - `exchangeNote.ts`: `NOTE_TRUNCATE_WARNING` と `truncateExchangeNote(note, truncatedOnce)` を定義する（`note.length <= NODE_NOTE_MAX_LENGTH` はそのまま返す。超過時は `truncatedOnce.value = true` にして `stripTrailingHighSurrogate(note.slice(0, NODE_NOTE_MAX_LENGTH))` を返す）。
+   - `exchangeNote.ts`: `NOTE_TRUNCATE_WARNING` と `truncateExchangeNote(note)` を純粋関数として定義する（`note.length <= NODE_NOTE_MAX_LENGTH` は `{ note, truncated: false }` を返す。超過時は `{ note: stripTrailingHighSurrogate(note.slice(0, NODE_NOTE_MAX_LENGTH)), truncated: true }` を返し、フラグ更新は呼び出し側で行う）。
    - `freemindCodec.ts` / `xmindCodec.ts`: ローカルの `NOTE_TRUNCATE_WARNING` と `truncateNote` を削除し、`exchangeNote.ts` から import して使う。未使用 import（`NODE_NOTE_MAX_LENGTH`, `formatNodeNoteLength`）を消す。
 3. **検証**: 対象 3 テストを実行し、すべて通ることを確認する。
 
