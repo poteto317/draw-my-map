@@ -78,6 +78,7 @@ npx wrangler secret put SERVICE_SECRET
 
 - Dependabot が週次で PR を作る。dev 依存のマイナー・パッチは 1 つのグループ PR、本番の依存（yjs・lib0・y-protocols）とメジャー更新は個別の PR になる
 - peer で結ばれた依存（wrangler と `@cloudflare/workers-types`、jest と ts-jest・`@types/jest`）のメジャーの断片 PR は個別にマージせず、一括の PR で揃えてから閉じる
+- `typescript` の 7 以降は、`ts-jest` の peer（`typescript <7`）を満たせないため `.github/dependabot.yml` の `ignore` で止めている。`ts-jest` が TypeScript 7 に対応したら（`npm view ts-jest peerDependencies.typescript` で確かめる）、`ignore` を外して `ts-jest` と一緒に上げる
 - Dependabot の PR では CI の `collab-worker` ジョブ（`.github/workflows/ci.yml` の `npm ci`・typecheck・test）が走る。peer の断片 PR は、このチェックの `npm ci` が ERESOLVE で失敗するので分かる
 - 脆弱性の修正は `npm audit fix` を使わず、対象のパッケージだけを上げる。lockfile の差分が対象とその依存だけかを確かめる
 - `@cloudflare/workers-types` は wrangler の peer に合わせる（`overrides` で抑えない）
