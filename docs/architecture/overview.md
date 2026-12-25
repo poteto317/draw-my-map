@@ -87,7 +87,7 @@ Draw My Map では**単一責任原則（Single Responsibility Principle: SRP）
 
 | カテゴリ | 採用技術・バージョン | 設定・構成の特徴 |
 | :--- | :--- | :--- |
-| **アプリケーション基盤** | **Next.js 16.1.6** (App Router) | クライアント SPA + Route Handler（イラスト・AI 支援・共有・共同編集） |
+| **アプリケーション基盤** | **Next.js 16.5.3** (App Router) | クライアント SPA + Route Handler（イラスト・AI 支援・共有・共同編集） |
 | **所有者認証** | **Auth.js / next-auth**（Google。exact pin。版は `client/package.json`、方針は `SECURITY.md`） | 共有・共同編集の所有者／参加者識別。未ログインでもローカル編集可 |
 | **共同編集同期** | **Yjs** + **Cloudflare Durable Objects**（`collab-worker/`） | セッション中のみ DO 上の Yjs 正本。WS は短命チケット検証後 |
 | **UI ランタイム** | **React 19.2.3** (`react`, `react-dom`) | 宣言的 DOM レンダリング、カスタムフックによる状態管理 |
