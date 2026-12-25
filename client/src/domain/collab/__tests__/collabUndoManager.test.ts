@@ -1,7 +1,6 @@
 import * as Y from "yjs";
 import {
   COLLAB_LOCAL_ORIGIN,
-  collabLocalTransact,
   createCollabUndoManager,
 } from "@/domain/collab/collabUndoManager";
 
@@ -11,11 +10,11 @@ describe("createCollabUndoManager", () => {
     const nodes = doc.getMap<Y.Map<unknown>>("nodes");
     const undo = createCollabUndoManager(doc);
 
-    collabLocalTransact(doc, () => {
+    doc.transact(() => {
       const node = new Y.Map();
       node.set("label", "自分");
       nodes.set("1", node);
-    });
+    }, COLLAB_LOCAL_ORIGIN);
     expect(nodes.get("1")?.get("label")).toBe("自分");
 
     // 他者 origin

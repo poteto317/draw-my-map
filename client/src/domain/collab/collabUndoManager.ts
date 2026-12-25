@@ -47,8 +47,3 @@ export function createCollabUndoManager(doc: Y.Doc): CollabUndoManager {
     },
   };
 }
-
-/** 自操作として Yjs に書く（Undo 対象） */
-export function collabLocalTransact(doc: Y.Doc, fn: () => void): void {
-  doc.transact(fn, COLLAB_LOCAL_ORIGIN);
-}
