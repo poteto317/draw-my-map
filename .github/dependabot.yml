@@ -16,6 +16,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # ts-jest の peer が typescript <7 のため、TypeScript 7 以降は npm ci が ERESOLVE で失敗する（PR #213）。
+      # ts-jest が TypeScript 7 に対応したら外す。確かめ方と手順は collab-worker/README.md の「依存の更新」を参照（L-1538）。
+      - dependency-name: typescript
+        versions: [">=7"]
     groups:
       # dev 依存のマイナー・パッチは 1 つの PR にまとめる（wrangler と @cloudflare/workers-types の peer を同じ PR で揃える。L-1538）。
       # 本番の依存（yjs・lib0・y-protocols）とメジャー更新は個別の PR にする。
