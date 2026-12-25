@@ -190,6 +190,9 @@ export function useMapStorageAutoSave({
     restoreOrigin,
   });
 
+  // hasSaveFailure / forcedSnapshot が立っている間だけ世代の変化を追従する
+  // （通常編集のたびに描画中で setState すると MapEditor がやり直されるため、
+  //   フラグを立てる handleWriteResultRef / requestSnapshotSave 側でも setTrackedRevision を同期する）。
   if (
     trackedRevision !== contentRevision
     && (statusEvidence.hasSaveFailure || statusEvidence.forcedSnapshot !== null)
