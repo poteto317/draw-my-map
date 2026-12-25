@@ -21,6 +21,7 @@ import {
   type ShareNoticeState,
 } from "@/domain/share/shareNotice";
 import type { ShareResult } from "@/domain/share/shareResult";
+import { isRecord } from "@/domain/shared/unknownRecord";
 import {
   createShareCommentsApiClient,
   type ShareCommentsApiClient,
@@ -52,10 +53,6 @@ type ListSnapshot = {
   readonly listState: ShareCommentsListState;
   readonly value: ShareCommentListValue | null;
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 /** parseShareResult は value の無い { ok: true } も通すため、使う前に形を確かめる（L-002） */
 function isListValue(value: unknown): value is ShareCommentListValue {

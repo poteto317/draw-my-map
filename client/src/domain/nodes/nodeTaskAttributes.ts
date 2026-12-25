@@ -1,8 +1,14 @@
 import { NODE_TAG_INPUT_MAX_LENGTH, normalizeNodeTagName, nodeTagKey } from "@/domain/nodes/nodeTag";
+import { hasOnlyKeys, isRecord } from "@/domain/shared/unknownRecord";
 import type { Node, NodeCustomAttribute, NodeTask } from "@/types/node";
 
 export const MAX_CUSTOM_ATTRIBUTES = 10;
 export const MAX_CUSTOM_OPTIONS = 10;
+
+const TASK_KEYS: ReadonlySet<string> = new Set(["completed", "dueDate", "assignee"]);
+const VALUE_ATTRIBUTE_KEYS: ReadonlySet<string> = new Set(["name", "type", "value"]);
+const CHOICE_ATTRIBUTE_KEYS: ReadonlySet<string> = new Set(["name", "type", "value", "options"]);
+
 export type AttributeFailure =
   | "invalid"
   | "too-long"
@@ -28,14 +34,6 @@ function nameOf(value: unknown): AttributeResult<string> {
   return normalized.ok ? success(normalized.name) : normalized;
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasOnly(value: Record<string, unknown>, keys: readonly string[]): boolean {
-  return Object.keys(value).every((key) => keys.includes(key));
-}
-
 function isDate(value: unknown): value is string {
   if (typeof value !== "string" || value.length !== 10 || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [year, month, day] = value.split("-").map(Number);
@@ -45,7 +43,7 @@ function isDate(value: unknown): value is string {
 }
 
 export function normalizeNodeTask(raw: unknown): AttributeResult<NodeTask> {
-  if (!record(raw) || !hasOnly(raw, ["completed", "dueDate", "assignee"]) || typeof raw.completed !== "boolean") return failure();
+  if (!isRecord(raw) || !hasOnlyKeys(raw, TASK_KEYS) || typeof raw.completed !== "boolean") return failure();
   const { completed, dueDate } = raw;
   if (dueDate !== undefined && !isDate(dueDate)) return failure();
   const base = { completed, ...(dueDate === undefined ? {} : { dueDate }) };
@@ -65,17 +63,17 @@ export function parseCustomNumber(input: string): AttributeResult<number> {
 }
 
 function normalizeAttribute(raw: unknown): AttributeResult<NodeCustomAttribute> {
-  if (!record(raw)) return failure();
+  if (!isRecord(raw)) return failure();
   const name = nameOf(raw.name);
   if (!name.ok) return name;
   const { type, value } = raw;
-  if (type === "number" && hasOnly(raw, ["name", "type", "value"]) && typeof value === "number" && Number.isFinite(value)) {
+  if (type === "number" && hasOnlyKeys(raw, VALUE_ATTRIBUTE_KEYS) && typeof value === "number" && Number.isFinite(value)) {
     return success({ name: name.value, type, value: value === 0 ? 0 : value });
   }
-  if (type === "date" && hasOnly(raw, ["name", "type", "value"]) && isDate(value)) {
+  if (type === "date" && hasOnlyKeys(raw, VALUE_ATTRIBUTE_KEYS) && isDate(value)) {
     return success({ name: name.value, type, value });
   }
-  if (type !== "choice" || !hasOnly(raw, ["name", "type", "value", "options"]) || !Array.isArray(raw.options) || raw.options.length === 0) return failure();
+  if (type !== "choice" || !hasOnlyKeys(raw, CHOICE_ATTRIBUTE_KEYS) || !Array.isArray(raw.options) || raw.options.length === 0) return failure();
   if (raw.options.length > MAX_CUSTOM_OPTIONS) return failure("too-many-options");
   const options: string[] = [];
   const keys = new Set<string>();

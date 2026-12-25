@@ -131,6 +131,47 @@ describe("useShareViewerComments", () => {
     expect(result.current.value).toBeNull();
   });
 
+  it.each<[string, unknown]>([
+    ["null", null],
+    ["配列", []],
+    ["viewer が無い値", { threads: [] }],
+    ["viewer が null の値", { threads: [], viewer: null }],
+    ["viewer が配列の値", { threads: [], viewer: [] }],
+    ["canPost が真偽値でない値", { threads: [], viewer: { signedIn: true, canPost: "yes" } }],
+    ["signedIn が無い値", { threads: [], viewer: { canPost: true } }],
+  ])("一覧の応答が%sなら error（L-002）", async (_name, value) => {
+    const api = createApi({
+      list: jest.fn(async () => ({ ok: true, value }) as ShareResult<ShareCommentListValue>),
+    });
+    const { result } = renderComments({ api });
+    await waitFor(() => expect(result.current.listState).toBe("error"));
+    expect(result.current.value).toBeNull();
+  });
+
+  it.each<[string, unknown]>([["null", null], ["配列", []]])(
+    "書込みの応答が%sなら invalid-response の error にして一覧を変えない（L-002）",
+    async (_name, value) => {
+      const api = createApi({
+        resolve: jest.fn(async () => ({ ok: true, value }) as ShareResult<ShareCommentThreadView>),
+        deleteComment: jest.fn(async () => ({ ok: true, value }) as ShareResult<ShareCommentDeleteValue>),
+      });
+      const { result } = renderComments({ api });
+      await waitFor(() => expect(result.current.listState).toBe("ready"));
+      const before = result.current.value;
+
+      for (const write of [() => result.current.resolve("t1"), () => result.current.deleteComment("t1", "c1")]) {
+        await act(async () => {
+          await write();
+        });
+        expect(result.current.notice).toEqual({
+          kind: "error",
+          message: shareCommentOperationFailureMessage("invalid-response"),
+        });
+        expect(result.current.value).toBe(before);
+      }
+    },
+  );
+
   it("再読み込み中に書込みが成功し、後から届いた古い一覧は捨てる（L-040 / L-883）", async () => {
     const api = createApi();
     const { result } = renderComments({ api });

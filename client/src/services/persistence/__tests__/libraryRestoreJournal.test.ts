@@ -96,3 +96,11 @@ it("空白・改行・キー順が異なる有効なV3 bodyも原文で往復す
   const record = { ...journal, bodies: [{ id: "imported", json: nonCanonicalJson }] };
   expect(decodeLibraryRestoreJournal(encodeLibraryRestoreJournal(record))).toEqual(record);
 });
+
+it.each([
+  ["記録", () => decodeLibraryRestoreJournal("null")],
+  ["body", () => decodeChange({ bodies: [null] })],
+  ["body（配列）", () => decodeChange({ bodies: [[]] })],
+])("オブジェクトでない%sを拒否する", (_name, decode) => {
+  expect(decode()).toBeNull();
+});
