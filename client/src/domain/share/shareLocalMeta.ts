@@ -111,6 +111,7 @@ export function removeShareLocalMetaForMap(
   if (store.byMapId[mapId] === undefined) {
     return store;
   }
-  const { [mapId]: _removed, ...rest } = store.byMapId;
-  return { version: 1, byMapId: rest };
+  const byMapId = { ...store.byMapId };
+  delete byMapId[mapId];
+  return { version: 1, byMapId };
 }
