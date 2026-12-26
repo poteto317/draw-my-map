@@ -279,13 +279,13 @@ export function MapStage({
   const runtime = usePixiApplication(containerRef, setScreenSize);
   // The 2nd press of a double-click on a menu item or a dialog button lands on the canvas after
   // the overlay closed. Date.now() is read only after such an activation so normal clicks stay clock-neutral.
-  const isOverlayFollowUpClick = () => {
+  const isOverlayFollowUpClick = useCallback(() => {
     const activatedAt = menuActivatedAtRef.current;
     if (activatedAt !== null && isDoubleClickFromOverlayActivation(activatedAt, Date.now())) return true;
     // Dialog case: the 1st click closed the dialog (switch, create, delete, close).
     const dialogClickedAt = dialogMouseClickedAtRef.current ?? null;
     return dialogClickedAt !== null && isDoubleClickFromOverlayActivation(dialogClickedAt, Date.now());
-  };
+  }, [dialogMouseClickedAtRef]);
   const illustrationTextures = useIllustrationTextures(runtime, nodes);
   const editing = useNodeEditing(nodes, onUpdateLabel);
   const cancelEditing = editing.cancelEditing;
@@ -672,7 +672,7 @@ export function MapStage({
     || onConnectRelation !== undefined
     || onCreateGroup !== undefined;
 
-  const touchLongPressContextMenuHandler = useCallback((request: TouchLongPressContextRequest) => {
+  const touchLongPressContextMenuHandler = (request: TouchLongPressContextRequest) => {
     if (isOverlayFollowUpClick()) return;
     const container = containerRef.current;
     if (container === null) return;
@@ -698,21 +698,11 @@ export function MapStage({
       }
       contextMenu.open({ nodeId: action.nodeId, position: action.position });
     }
-  }, [
-    canOpenContextMenu,
-    contextMenu,
-    editing.editingNodeId,
-    hasActiveGesture,
-    onSelectNode,
-    resolvedSelectedNodeIds,
-    shortcutsEnabled,
-    visibleNodes,
-    viewportRef,
-  ]);
+  };
 
   useLayoutEffect(() => {
     touchLongPressContextMenuRef.current = touchLongPressContextMenuHandler;
-  }, [touchLongPressContextMenuHandler]);
+  });
 
   const handleContextMenu = (event: MouseEvent<HTMLDivElement>) => {
     // macOS Ctrl+click is a secondary click; the primary-button gesture it started is not a drag.
