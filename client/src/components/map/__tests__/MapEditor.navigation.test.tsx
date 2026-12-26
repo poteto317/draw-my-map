@@ -19,49 +19,55 @@ import { mapBodyKey } from "@/services/persistence/mapLibraryStorage";
 import { RELOAD_EXTERNAL_CONTENT_BUTTON_LABEL } from "@/domain/mapLibrary/mapConflictMessages";
 import { DEFAULT_WHEEL_ZOOM_SENSITIVITY } from "@/domain/uiPrefs/uiPrefs";
 
-it("選択した枝だけを表示し、解像度で隠れた集中先を残して、終了時のズームと位置を保つ", async () => {
-  const user = await renderViewNavigationEditor();
-  await navigateBySearch(user, "集中する枝");
-  await user.click(screen.getByRole("button", { name: "枝に集中" }));
-  expect(isCanvasNodeInteractive("末端ノード")).toBe(true);
-  expect(isCanvasNodeInteractive("親ルート")).toBe(false);
-  expect(isCanvasNodeInteractive("別のルート")).toBe(false);
-  await user.click(screen.getByRole("button", { name: "表示 高のみ" }));
-  expect(isCanvasNodeInteractive("集中する枝")).toBe(true);
-  expect(isCanvasNodeInteractive("末端ノード")).toBe(false);
-  act(() => {
-    stageContainer().querySelector("canvas")!.dispatchEvent(new WheelEvent("wheel", {
-      deltaY: -100, clientX: 120, clientY: 130, ctrlKey: true, cancelable: true,
-    }));
+describe("枝の集中表示と全体フィット", () => {
+  beforeEach(async () => {
+    jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    await renderViewNavigationEditor();
   });
-  const world = lastWorldContainer()!;
-  const position = world.position.set.mock.lastCall;
-  const scale = world.scale.set.mock.lastCall;
-  await user.click(screen.getByRole("button", { name: "集中表示を終了" }));
-  expect(lastWorldContainer()?.position.set.mock.lastCall).toEqual(position);
-  expect(lastWorldContainer()?.scale.set.mock.lastCall).toEqual(scale);
-  expect(isCanvasNodeInteractive("親ルート")).toBe(true);
-  expect(exportedMap().nodes).toHaveLength(6);
-});
 
-it("集中中の全体フィットは解像度で隠れた対象を含め、折りたたんだ子と枝外を除く", async () => {
-  const user = await renderViewNavigationEditor();
-  await navigateBySearch(user, "内部ノード");
-  await user.click(screen.getByRole("button", { name: "枝を折りたたむ" }));
-  await navigateBySearch(user, "集中する枝");
-  await user.click(screen.getByRole("button", { name: "枝に集中" }));
-  await user.click(screen.getByRole("button", { name: "表示 高のみ" }));
-  expect(isCanvasNodeInteractive("内部ノード")).toBe(false);
+  it("選択した枝だけを表示し、解像度で隠れた集中先を残して、終了時のズームと位置を保つ", () => {
+    selectCanvasNodeByLabel("集中する枝");
+    fireEvent.click(screen.getByRole("button", { name: "枝に集中" }));
+    expect(isCanvasNodeInteractive("末端ノード")).toBe(true);
+    expect(isCanvasNodeInteractive("親ルート")).toBe(false);
+    expect(isCanvasNodeInteractive("別のルート")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "表示 高のみ" }));
+    expect(isCanvasNodeInteractive("集中する枝")).toBe(true);
+    expect(isCanvasNodeInteractive("末端ノード")).toBe(false);
+    act(() => {
+      stageContainer().querySelector("canvas")!.dispatchEvent(new WheelEvent("wheel", {
+        deltaY: -100, clientX: 120, clientY: 130, ctrlKey: true, cancelable: true,
+      }));
+    });
+    const world = lastWorldContainer()!;
+    const position = world.position.set.mock.lastCall;
+    const scale = world.scale.set.mock.lastCall;
+    fireEvent.click(screen.getByRole("button", { name: "集中表示を終了" }));
+    expect(lastWorldContainer()?.position.set.mock.lastCall).toEqual(position);
+    expect(lastWorldContainer()?.scale.set.mock.lastCall).toEqual(scale);
+    expect(isCanvasNodeInteractive("親ルート")).toBe(true);
+    expect(exportedMap().nodes).toHaveLength(6);
+  });
 
-  await user.click(screen.getByRole("button", { name: "表示中の枝に合わせる" }));
+  it("集中中の全体フィットは解像度で隠れた対象を含め、折りたたんだ子と枝外を除く", async () => {
+    selectCanvasNodeByLabel("内部ノード");
+    fireEvent.click(screen.getByRole("button", { name: "枝を折りたたむ" }));
+    expect(screen.getByText("折りたたみで非表示: 1件")).toBeInTheDocument();
+    selectCanvasNodeByLabel("集中する枝");
+    fireEvent.click(screen.getByRole("button", { name: "枝に集中" }));
+    fireEvent.click(screen.getByRole("button", { name: "表示 高のみ" }));
+    expect(isCanvasNodeInteractive("内部ノード")).toBe(false);
 
-  const world = lastWorldContainer()!;
-  const [scale] = world.scale.set.mock.lastCall!;
-  const [x, y] = world.position.set.mock.lastCall!;
-  expect(scale).toBeLessThan(4);
-  expect(x + 330 * scale).toBeCloseTo(400);
-  expect(y + 205 * scale).toBeCloseTo(300);
-  expect(screen.getByRole("button", { name: "表示中の枝に合わせる" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "表示中の枝に合わせる" }));
+
+    const world = lastWorldContainer()!;
+    const [scale] = world.scale.set.mock.lastCall!;
+    const [x, y] = world.position.set.mock.lastCall!;
+    expect(scale).toBeLessThan(4);
+    expect(x + 330 * scale).toBeCloseTo(400);
+    expect(y + 205 * scale).toBeCloseTo(300);
+    expect(screen.getByRole("button", { name: "表示中の枝に合わせる" })).toHaveFocus();
+  });
 });
 
 it("選択フィットは単一選択と複数選択の範囲を中央へ移す", async () => {
