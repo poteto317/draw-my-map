@@ -4,8 +4,9 @@
 
 Phase 32 のダイアログと差分プレビューを **6 種の `AiAssistKind`** で再利用し、078–081 の構造提案を同じ確認・採否フローで適用します。082–084 は実装しません。
 
-- `domain/aiAssist/aiStructureProposal.ts`: 構造提案の適用計画と `applyAiStructureProposals`（stale の再照合・merge → reparent → reorder → add の順・`AiStructureApplyOutcome`）。
-- `aiAssistOutput.ts`: 4 課題の出力検証（`validateChildCandidatesOutput` など）。サーバーとクライアントで共有。
+- `domain/aiAssist/aiStructureProposalApply.ts`: 構造提案の適用 `applyAiStructureProposals`（stale の再照合・merge → reparent → reorder → add の順）。
+- `aiStructureProposal.ts`: 構造提案と適用結果の型（`AiStructureApplyOutcome` など）と、種類ごとの適用の順の表。順の表は適用と検証で共有。
+- `aiAssistOutput.ts`: 出力検証（`validateChildCandidatesOutput` など）。サーバーとクライアントで共有。分類・並べ替えの検証だけは、提案を仮に適用しながら確かめるので `aiClassifyReorderValidation.ts` に置く。
 - `aiProposal.ts` / `AiProposalReviewList`: 提案 kind の拡張（`add-child`・`add-sibling`・`reparent`・`reorder-siblings`・`merge-pair`）と表示差し替え。
 - `server/aiAssist/aiAssistTasks.ts`: `CHILD_CANDIDATES_TASK` など 4 タスクと `aiAssistPrompt.ts` の課題別メッセージ・JSON スキーマ。
 - `app/api/ai-assist/{child-candidates,classify-reorder,duplicates,missing-perspectives}/route.ts`

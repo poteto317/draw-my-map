@@ -178,7 +178,7 @@ export type Node = {
   links?: readonly string[];
   /**
    * タグ（Phase 18 以降）。正規化したタグ名（前後の空白を削り、連続する空白を半角スペース 1 個にまとめた名前）の
-   * 読み取り専用の配列。最大 10 件、各 30 文字以内。`nodeTagKey`（`U+200D`・`U+FE0E`・`U+FE0F` の除去 → NFKC → 空白のまとめと trim → 小文字化 → NFKC）で同じになるものは持たない（表記は最初のもの）。
+   * 読み取り専用の配列。最大 10 件、各 30 文字以内。`nameComparisonKey`（`U+200D`・`U+FE0E`・`U+FE0F` の除去 → NFKC → 空白のまとめと trim → 小文字化 → NFKC）で同じになるものは持たない（表記は最初のもの）。
    * タグが無いノードではプロパティ自体が存在しない（空配列も持たない）
    */
   tags?: readonly string[];
@@ -976,7 +976,7 @@ Phase 35 では、Version 3 のまま、文書級任意項目 `learn`（オブ�
 | `nodes[].illustration` | `string` | △ (任意) | 縮小 JPEG の Data URL。イラストが無い場合は **キー自体を含めない** |
 | `nodes[].note` | `string` | △ (任意) | 詳細メモ（10,000 文字以内。空白だけのメモは項目ごと持たない）。無い場合はキー自体を含めない。V1/V2 では存在しても無視する |
 | `nodes[].links` | `string[]` | △ (任意) | 添付した URL（http / https、最大 10 件、各 2,048 文字以内）。読み込みでは各要素を `URL.href` に正規化し、重複は後のものを捨て、空なら項目ごと持たない。無い場合はキー自体を含めない。V1/V2 では存在しても無視する |
-| `nodes[].tags` | `string[]` | △ (任意) | タグ（最大 10 件、各 30 文字以内）。読み込みでは各要素の前後の空白を削って連続する空白を 1 個にまとめ、`nodeTagKey`（`U+200D`・`U+FE0E`・`U+FE0F` の除去 → NFKC → 空白のまとめと trim → 小文字化 → NFKC）で同じになるものは後のものを捨て、空なら項目ごと持たない。無い場合はキー自体を含めない。V1/V2 では存在しても無視する |
+| `nodes[].tags` | `string[]` | △ (任意) | タグ（最大 10 件、各 30 文字以内）。読み込みでは各要素の前後の空白を削って連続する空白を 1 個にまとめ、`nameComparisonKey`（`U+200D`・`U+FE0E`・`U+FE0F` の除去 → NFKC → 空白のまとめと trim → 小文字化 → NFKC）で同じになるものは後のものを捨て、空なら項目ごと持たない。無い場合はキー自体を含めない。V1/V2 では存在しても無視する |
 | `nodes[].sources` | `object[]` | △ (任意) | 出典（最大 10 件。各要素は `title`（必須）と任意の `page`・`url`）。読み込みでは件数・未知キー・各文字列の長さを正規化より先に判定し、タイトル・ページ・URL を正規化し、`nodeSourceKey` が同じものは後のものを捨て、空なら項目ごと持たない。無い場合はキー自体を含めない。V1/V2 では存在しても無視する |
 | `nodes[].mapLinks` | `object[]` | △ (任意) | マップ間リンク（最大 10 件。各要素は `targetMapId`（必須・`MAP_ID_PATTERN`）と任意の `targetNodeId`（1 以上の安全な整数））。読み込みでは件数・要素のプレーンオブジェクト型・未知キー・各フィールド型を正規化より先に判定し、`normalizeNodeMapLink` を通して `nodeMapLinkKey` が同じものは後のものを捨て、空なら項目ごと持たない。無い場合はキー自体を含めない。V1/V2 では存在しても無視する |
 | `layoutStyle` | `string` | △ (任意) | `"orthogonal"` または `"radial"`（Phase 29）。欠落＝orthogonal。未知値はキー削除。`orthogonal` はエンコード時キー省略。V1/V2 では無視 |
@@ -1071,7 +1071,7 @@ export function parseMapDocumentJsonWithVersion(
 - 入力文字列を `JSON.parse` し、オブジェクトであること、`version` が `1`, `2`, `3` のいずれかであること、`layoutMode` が `"manual"` または `"auto"` であること、`nodes` が配列であることを検証します。
 - 各ノードを `normalizeMapDocumentNode` に渡し、マイグレーションと正規化を適用します。
 - 全ノードが正規化された後、`validateMapDocumentGraph` でグラフ全体の構造的整合性を検証します。
-- V3 では続けて `normalizeRelations` / `normalizeGroups`（`domain/map/relationGroupModel.ts`）で文書級配列を正規化し、不正要素だけを除去します（`mapDocumentState.ts` が状態投影を担う）。
+- V3 では続けて `normalizeMapDocumentOptionalFields`（`mapDocumentOptionalFields.ts`）で文書級の任意項目を正規化します。`relations` / `groups` は不正要素だけを除去します（`mapDocumentState.ts` が状態投影を担う）。
 - 成功時は、入力が Version 1 や 2 であっても、**常に最新の `MapDocumentV3` 形式へ自動アップグレード** されて返却されます（元のバージョンは `sourceVersion` として返されます）。
 
 ### 4.2 バージョンマイグレーション規則
@@ -1125,8 +1125,8 @@ export function parseMapDocumentJsonWithVersion(
    - エラー: `"node[${index}].linksは、http または https の URL（2048文字以内）の配列（最大10件）である必要があります。"`
 11. **`tags`**（`mapDocumentNodeTags.ts`）:
    - Version 3 のみ検証。V1 / V2 では存在しても無視（`undefined`）。`undefined` は項目なし。
-   - 条件: 配列で、件数が 10 以下、各要素が文字列で `length` が 256 以下（前後の空白を削る前の値。件数と長さは正規化より先に判定する）、各要素が `normalizeNodeTagName`（前後の空白を削って空でない、連続する空白を半角スペース 1 個にまとめた後に制御文字、見えない書式文字（`\p{Default_Ignorable_Code_Point}` と `U+FFF9`〜`U+FFFB`。ゼロ幅スペース `U+200B`・双方向制御・`U+2060` など。ゼロ幅結合子 `U+200D` と異体字セレクタ `U+FE0E`・`U+FE0F` は除く）を含まない、この 3 文字と空白だけの要素（例: `U+200D`・空白・`U+200D`。`nodeTagKey` が空になる）でない（そのような要素は invalid で読み込みを失敗させる）、まとめた後の長さが 30 以下）を通る。
-   - 通った要素はまとめた名前にし、`nodeTagKey`（`U+200D`・`U+FE0E`・`U+FE0F` の除去 → NFKC → 空白のまとめと trim → 小文字化 → NFKC）が同じものは後のものを捨てる（保存する名前は変えない）。空になれば `undefined`（項目ごと持たない）。
+   - 条件: 配列で、件数が 10 以下、各要素が文字列で `length` が 256 以下（前後の空白を削る前の値。件数と長さは正規化より先に判定する）、各要素が `normalizeNodeTagName`（前後の空白を削って空でない、連続する空白を半角スペース 1 個にまとめた後に制御文字、見えない書式文字（`\p{Default_Ignorable_Code_Point}` と `U+FFF9`〜`U+FFFB`。ゼロ幅スペース `U+200B`・双方向制御・`U+2060` など。ゼロ幅結合子 `U+200D` と異体字セレクタ `U+FE0E`・`U+FE0F` は除く）を含まない、この 3 文字と空白だけの要素（例: `U+200D`・空白・`U+200D`。`nameComparisonKey` が空になる）でない（そのような要素は invalid で読み込みを失敗させる）、まとめた後の長さが 30 以下）を通る。
+   - 通った要素はまとめた名前にし、`nameComparisonKey`（`U+200D`・`U+FE0E`・`U+FE0F` の除去 → NFKC → 空白のまとめと trim → 小文字化 → NFKC）が同じものは後のものを捨てる（保存する名前は変えない）。空になれば `undefined`（項目ごと持たない）。
    - エラー: `"node[${index}].tagsは、30文字以内のタグ名の配列（最大10件）である必要があります。"`
 12. **`sources`**（`mapDocumentNodeSources.ts`）:
    - Version 3 のみ検証。V1 / V2 では存在しても無視（`undefined`）。`undefined` は項目なし。
@@ -1252,7 +1252,7 @@ Phase 12 から、名前を付けた複数のマップを保存します。マ�
 // client/src/domain/persistence/mapDocumentEncoder.ts
 export function serializeMapDocument(document: MapDocument): string {
   return `${JSON.stringify(
-    projectMapDocument(document.nodes, document.layoutMode),
+    createMapDocument(document.nodes, document.layoutMode, document),
     null,
     2,
   )}\n`;
@@ -1714,7 +1714,7 @@ type LibraryBackupV1 = {
 
 メイン一覧とマップ本体の書き込みが確定した**後**、`libraryMetaStatus === "ready"` かつバックアップに `folders` または `mapMeta` が含まれる場合、`mergeLibraryMetaForRestore` で既存メタデータと統合して `draw-my-map.library-meta.v1` を 1 回だけ保存します：
 
-1. バックアップの各フォルダーについて、既存フォルダーに同じ `mapFolderNameKey` があればそこへ合流します（`folderIdMapping` に既存 ID を記録）。
+1. バックアップの各フォルダーについて、`nameComparisonKey` が同じ既存フォルダーがあればそこへ合流します（`folderIdMapping` に既存 ID を記録）。
 2. 無ければ、合計フォルダー数が 50 件（`MAX_MAP_FOLDERS`）未満のときだけ追加します（ID が既存フォルダーと衝突する場合は新 ID を採番）。
 3. 50 件上限に達していた場合は追加せず `droppedFolderCount` として数え、そのフォルダーに属していた復元マップは `folderId` を外して未分類化します（完了後に警告通知）。
 4. 各 `mapMeta[oldMapId]` を `newMapId` へ付け替え、`folderId` は `folderIdMapping` で変換します。メタデータの保存失敗や上限超過があっても、確定済みのマップ本体復元は巻き戻さず警告通知に留めます。
@@ -1939,15 +1939,15 @@ export type MapLibraryMetaStatus = "ready" | "corrupt" | "unavailable";
 
 #### 2. フォルダー名正規化・デコード・修復規則
 
-- **フォルダー名正規化（`normalizeMapFolderName` / `mapFolderNameKey`）**:
+- **フォルダー名正規化（`normalizeMapFolderName` / `nameComparisonKey`）**:
   1. 前後の空白を削り、空なら `empty`、256 文字超過なら `too-long`。
   2. 連続する空白（`\s+`）を半角スペース 1 個へまとめる。
   3. 制御文字および不可視書式文字（`\p{Default_Ignorable_Code_Point}` と `U+FFF9`〜`U+FFFB`。絵文字結合子 `U+200D`・異体字セレクタ `U+FE0E`・`U+FE0F` のみ例外許可）を含む場合は `invalid`。
-  4. 重複判定鍵 `mapFolderNameKey`: `U+200D` / `U+FE0E` / `U+FE0F` を除去 → `NFKC` → 連続空白まとめ・`trim` → `toLowerCase` → `NFKC`。鍵が空文字列なら `invalid`。
+  4. 重複判定鍵 `nameComparisonKey`: `U+200D` / `U+FE0E` / `U+FE0F` を除去 → `NFKC` → 連続空白まとめ・`trim` → `toLowerCase` → `NFKC`。鍵が空文字列なら `invalid`。
   5. 正規化後のコードポイント数（`Array.from(collapsed).length`）が 50 を超える場合は `too-long`。
 - **デコード（`decodeMapLibraryMeta(raw)`）**:
   - `raw === null`（初回未作成）: `{ ok: true, meta: createEmptyMapLibraryMeta(), repaired: false }`。
-  - JSON 構文不正、トップレベルがプレーンオブジェクトでない・未知キーあり・`version !== 1`、`folders` が配列でないまたは 50 件超過、`folders` 要素の未知キー・`id` 不正・重複 `id`・未正規化または不正な `name`・重複 `mapFolderNameKey`・厳密 ISO 8601 でない日時、`mapMeta` がプレーンオブジェクトでない・キーが `isValidMapId` 違反・要素の未知キー・型不正（`favorite` が boolean でない、`lastOpenedAt` が厳密 ISO 8601 でない、`folderId` が `MAP_FOLDER_ID_PATTERN` 違反、`archivedAt` が厳密 ISO 8601 でない）のいずれかに該当すると `{ ok: false, reason: "corrupt" }` を返します。
+  - JSON 構文不正、トップレベルがプレーンオブジェクトでない・未知キーあり・`version !== 1`、`folders` が配列でないまたは 50 件超過、`folders` 要素の未知キー・`id` 不正・重複 `id`・未正規化または不正な `name`・`nameComparisonKey` の重複・厳密 ISO 8601 でない日時、`mapMeta` がプレーンオブジェクトでない・キーが `isValidMapId` 違反・要素の未知キー・型不正（`favorite` が boolean でない、`lastOpenedAt` が厳密 ISO 8601 でない、`folderId` が `MAP_FOLDER_ID_PATTERN` 違反、`archivedAt` が厳密 ISO 8601 でない）のいずれかに該当すると `{ ok: false, reason: "corrupt" }` を返します。
   - 孤立フォルダー参照（`mapMeta[mapId].folderId` が `folders` に存在しない ID）と `favorite: false` だけは安全に取り除いて `repaired: true` とし、全フィールドが空になった `mapMeta` エントリも除外します。
 - **一覧の絞り込み・並び順（`filterAndSortMapsForList`）**:
   - ①先に `folderFilter`（`all` / `unclassified` / `folder`）で絞り込み、②次に `tab`（`MapListTab`）を適用します。
