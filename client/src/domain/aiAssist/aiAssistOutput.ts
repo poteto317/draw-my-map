@@ -2,6 +2,7 @@ import { excerptText } from "@/domain/aiAssist/aiBranchInput";
 import { isNodeImportanceValue } from "@/domain/nodes/nodeImportance";
 import { planNodeMerge } from "@/domain/nodes/nodeMerge";
 import { MERGE_DEFAULT_SEPARATOR } from "@/domain/nodes/nodeSeparator";
+import { nodeById } from "@/domain/nodes/nodeTree";
 import { isSafeInteger } from "@/domain/shared/safeInteger";
 import { hasOnlyKeys, hasOwn, isPlainRecord } from "@/domain/shared/unknownRecord";
 import type { Node } from "@/types/node";
@@ -127,10 +128,6 @@ export function validateMissingPerspectivesOutput(
   }
   if (items.length === 0) return { ok: false };
   return { ok: true, items };
-}
-
-export function nodeById(nodes: readonly Node[], id: number): Node | undefined {
-  return nodes.find((node) => node.id === id);
 }
 
 export type AiDuplicatesMergeContext = {

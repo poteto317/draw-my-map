@@ -7,6 +7,7 @@ import {
   indexChildNodes,
   indexFirstNodes,
   moveNodeSubtree,
+  nodeById,
 } from "@/domain/nodes/nodeTree";
 import type { Node } from "@/types/node";
 import { createTestNode } from "@/testing/createTestNode";
@@ -330,6 +331,18 @@ describe("moveNodeSubtree", () => {
 
     expect(moveNodeSubtree(observed, 1, 20, 20)).not.toBeNull();
     expect(reads).toBeLessThanOrEqual(count * 3);
+  });
+});
+
+describe("nodeById", () => {
+  it("同じIDが重なっていると、配列で最初に出会ったノードを返す", () => {
+    const nodes = [node(1, null), node(2, 1, 0, 0), node(2, 1, 50, 50)];
+
+    expect(nodeById(nodes, 2)).toBe(nodes[1]);
+  });
+
+  it("無いIDにはundefinedを返す", () => {
+    expect(nodeById([node(1, null)], 99)).toBeUndefined();
   });
 });
 

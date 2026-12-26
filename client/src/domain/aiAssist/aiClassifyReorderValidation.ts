@@ -1,4 +1,3 @@
-import { nodeById } from "@/domain/aiAssist/aiAssistOutput";
 import { STRUCTURE_KIND_SORT, type StructureAiProposal } from "@/domain/aiAssist/aiStructureProposal";
 import {
   DEFAULT_LAYOUT_NODE_FOREST_OPTIONS,
@@ -10,7 +9,7 @@ import {
   resolveLayoutSpacing,
   type NodeMapLayoutContext,
 } from "@/domain/nodes/nodeMapLayoutContext";
-import { collectSubtreeIds } from "@/domain/nodes/nodeTree";
+import { collectSubtreeIds, nodeById } from "@/domain/nodes/nodeTree";
 import { reorderAllSiblings, sameIdMultiset } from "@/domain/nodes/reorderAllSiblings";
 import { DEFAULT_LAYOUT_SPACING } from "@/domain/persistence/mapDocumentLayoutSpacing";
 import { isSafeInteger } from "@/domain/shared/safeInteger";
