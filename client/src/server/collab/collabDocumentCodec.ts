@@ -1,5 +1,6 @@
 import * as Y from "yjs";
-import { mapDocumentToYDoc, recoverArtifactDocument, yDocToMapDocument } from "@/domain/collab/mapDocumentYjs";
+import { recoverArtifactDocument, yDocToMapDocument } from "@/domain/collab/mapDocumentYjsRead";
+import { mapDocumentToYDoc } from "@/domain/collab/mapDocumentYjsWrite";
 import {
   parseMapDocumentJson,
   serializeMapDocument,

@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import { mapDocumentToYDoc } from "@/domain/collab/mapDocumentYjs";
+import { mapDocumentToYDoc } from "@/domain/collab/mapDocumentYjsWrite";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 
 /**

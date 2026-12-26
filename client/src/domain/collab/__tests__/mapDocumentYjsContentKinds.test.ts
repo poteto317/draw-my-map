@@ -4,7 +4,8 @@
  */
 import * as Y from "yjs";
 import { ILLUSTRATED_NODE_HEIGHT } from "@/config/shapes";
-import { applyMapDocumentToYDoc, yDocToMapDocument } from "@/domain/collab/mapDocumentYjs";
+import { yDocToMapDocument } from "@/domain/collab/mapDocumentYjsRead";
+import { applyMapDocumentToYDoc } from "@/domain/collab/mapDocumentYjsWrite";
 import { encodeDocumentJson, recompactYjsUpdate } from "@/server/collab/collabDocumentCodec";
 import { createCollabDocumentSession } from "@/services/collab/collabDocumentSession";
 import { createTestNode } from "@/testing/createTestNode";

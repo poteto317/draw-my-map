@@ -1,6 +1,7 @@
 import * as Y from "yjs";
 import { isSameCollabDocument } from "@/domain/collab/isSameCollabDocument";
-import { applyMapDocumentToYDoc, mapDocumentToYDoc, yDocToMapDocument } from "@/domain/collab/mapDocumentYjs";
+import { yDocToMapDocument } from "@/domain/collab/mapDocumentYjsRead";
+import { applyMapDocumentToYDoc, mapDocumentToYDoc } from "@/domain/collab/mapDocumentYjsWrite";
 import { parseMapDocumentJson, serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 
