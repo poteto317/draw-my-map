@@ -17,8 +17,10 @@ import {
   resetMapStageTestRuntime,
 } from "@/components/map/testing/mapStageTestRuntime";
 import { seedMapLibrary } from "@/testing/mapLibraryTestStorage";
+// 実物の Markdown モジュールの初回評価をテスト時間から切り離し、表示は製品の動的読み込みを通す。
+import "@/components/layout/NodeNoteMarkdown";
 
-// Pixi・イラスト生成・ダウンロード・画像化だけを差し替え、Home から MapEditor・右パネル・
+// Pixi・イラスト生成・ダウンロード・画像化・Canvas API を差し替え、Home から MapEditor・右パネル・
 // ヘッダー・ダイアログまでは本物を通す
 jest.mock("pixi.js", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").createPagePixiModuleMock());
 
@@ -34,6 +36,8 @@ jest.mock("@/services/download/downloadBlob", () => jest.requireActual<typeof im
 jest.mock("@/services/imageExport/mapPngRasterizer", () => jest.requireActual<typeof import("@/app/testing/pageModuleMocks")>("@/app/testing/pageModuleMocks").mapPngRasterizer());
 
 beforeEach(() => {
+  // jsdom では getContext が未実装のため、詳細メモの検証に不要なミニマップ描画を省く。
+  jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   resetMapStageTestRuntime();
   window.localStorage.clear();
   mockDownloadMapJson.mockReset();
@@ -232,6 +236,7 @@ describe("詳細メモ", () => {
     expect(noteBox()).toHaveValue("リンゴのメモ");
 
     fireEvent.click(screen.getByRole("button", { name: "アウトライン" }));
+    expect(await screen.findByRole("region", { name: "アウトライン" })).toBeVisible();
 
     expect(screen.queryByText(/件選択中。主選択のノードのメモを編集します/)).toBeNull();
     expect(noteBox()).toHaveValue("リンゴのメモ");
@@ -251,7 +256,7 @@ describe("詳細メモ", () => {
 
     // Phase 21 のパンくずも listitem を持つため、詳細メモのプレビュー枠に限定する
     const preview = screen.getByRole("tabpanel", { name: "プレビュー" });
-    expect(within(preview).getByRole("heading", { level: 1, name: "概要" })).toBeVisible();
+    expect(await within(preview).findByRole("heading", { level: 1, name: "概要" })).toBeVisible();
     expect(within(preview).getByRole("listitem")).toHaveTextContent("項目1");
     const refLink = within(preview).getByRole("link", { name: "参考" });
     expect(refLink).toHaveAttribute("href", "https://example.com/ref");
@@ -260,10 +265,12 @@ describe("詳細メモ", () => {
 
     const previewTab = screen.getByRole("tab", { name: "プレビュー" });
     act(() => previewTab.focus());
+    expect(previewTab).toHaveFocus();
     fireEvent.keyDown(previewTab, { key: "Delete" });
     fireEvent.keyDown(previewTab, { key: "Backspace" });
 
     act(() => refLink.focus());
+    expect(refLink).toHaveFocus();
     fireEvent.keyDown(refLink, { key: "Delete" });
     fireEvent.keyDown(refLink, { key: "Backspace" });
 
