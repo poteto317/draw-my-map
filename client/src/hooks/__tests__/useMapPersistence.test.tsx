@@ -39,13 +39,14 @@ function presentFrom(props: PersistenceHarnessProps): NodeMapState {
 }
 
 function useMapPersistence(props: PersistenceHarnessProps) {
+  const { replaceMap: onReplaceMap, contentNonce, acceptReplaceRef } = props;
   const presentRef = useRef<NodeMapState>(presentFrom(props));
   const revisionRef = useRef(1);
   const seenPropsRef = useRef<string | null>(null);
   const fingerprint = JSON.stringify({
     nodes: props.nodes,
     layoutMode: props.layoutMode,
-    contentNonce: props.contentNonce ?? 0,
+    contentNonce: contentNonce ?? 0,
   });
   // 被テストの hook は同じ描画で getPresent / getContentRevision を読む。親の effect は子より遅く、値が古くなる。
   /* eslint-disable react-hooks/refs -- テストハーネスが同じ描画の最新値を ref に写す */
@@ -58,8 +59,8 @@ function useMapPersistence(props: PersistenceHarnessProps) {
   presentRef.current = presentFrom(props);
   /* eslint-enable react-hooks/refs */
   const replaceMap = useCallback((state: NodeMapState) => {
-    if (props.acceptReplaceRef && !props.acceptReplaceRef.current) {
-      props.replaceMap(state);
+    if (acceptReplaceRef && !acceptReplaceRef.current) {
+      onReplaceMap(state);
       return;
     }
     revisionRef.current += 1;
@@ -67,10 +68,10 @@ function useMapPersistence(props: PersistenceHarnessProps) {
     seenPropsRef.current = JSON.stringify({
       nodes: state.nodes,
       layoutMode: state.layoutMode,
-      contentNonce: props.contentNonce ?? 0,
+      contentNonce: contentNonce ?? 0,
     });
-    props.replaceMap(state);
-  }, [props.replaceMap, props.contentNonce, props.acceptReplaceRef]);
+    onReplaceMap(state);
+  }, [onReplaceMap, contentNonce, acceptReplaceRef]);
   const getPresent = useCallback(() => presentRef.current, []);
   const getContentRevision = useCallback(() => revisionRef.current, []);
   return useMapPersistenceImpl({
