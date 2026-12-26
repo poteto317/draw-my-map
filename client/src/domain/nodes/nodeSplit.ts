@@ -2,6 +2,7 @@ import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import { hasInvalidNodeGeometry } from "@/domain/nodes/nodeGeometryValidation";
 import { indexNodeForest } from "@/domain/nodes/nodeLayoutForest";
 import { createSiblingNode } from "@/domain/nodes/nodePlacement";
+import { isPositiveSafeInteger } from "@/domain/shared/safeInteger";
 import type { Node } from "@/types/node";
 
 export const MAX_SPLIT_FRAGMENTS = 200;
@@ -90,7 +91,7 @@ function hasUsableNewIds(
   if (new Set(newNodeIds).size !== newNodeIds.length) return false;
   const existingIds = new Set(nodes.map((node) => node.id));
   // 保存データの検証（normalizeMapDocumentNode）と同じく、1 以上の安全な整数だけを新しい ID として使える
-  return newNodeIds.every((id) => Number.isSafeInteger(id) && id > 0 && !existingIds.has(id));
+  return newNodeIds.every((id) => isPositiveSafeInteger(id) && !existingIds.has(id));
 }
 
 // 最初の断片は元のノードに残し（ラベルだけ更新）、残りは元のノードの直後の兄弟として断片順に差し込む。

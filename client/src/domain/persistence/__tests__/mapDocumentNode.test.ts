@@ -50,6 +50,7 @@ describe("normalizeMapDocumentNode", () => {
 
   it.each([
     ["id", 0, "node[0].idは1以上の安全な整数である必要があります。"],
+    ["id", -1, "node[0].idは1以上の安全な整数である必要があります。"],
     ["id", 1.5, "node[0].idは1以上の安全な整数である必要があります。"],
     ["id", Number.MAX_SAFE_INTEGER + 1, "node[0].idは1以上の安全な整数である必要があります。"],
     ["parentId", -1, "node[0].parentIdはnullまたは1以上の安全な整数である必要があります。"],
