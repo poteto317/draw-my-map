@@ -618,3 +618,17 @@ it("英大文字の長文を文字単位で正規化しない", () => {
     spy.mockRestore();
   }
 });
+
+it("decodeURI で変わらない URL は、一度だけ正規化する", () => {
+  const node = createTestNode({ id: 1, label: "表題", links: ["https://example.com/Plain"] });
+  const corpus = makeCorpus({
+    readableMaps: [{ mapId: "1", mapName: "図", isCurrent: true, isArchived: false, nodes: [node] }],
+  });
+  const spy = jest.spyOn(String.prototype, "normalize");
+  try {
+    expect(searchCrossMapCorpus(corpus, "plain").matches[0].matchedBy).toBe("link");
+    expect(spy.mock.contexts.map(String)).toEqual(["plain", "表題", "https://example.com/Plain"]);
+  } finally {
+    spy.mockRestore();
+  }
+});
