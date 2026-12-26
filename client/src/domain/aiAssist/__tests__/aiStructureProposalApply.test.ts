@@ -308,7 +308,7 @@ describe("applyAiStructureProposals", () => {
   });
 });
 
-describe("AI 構造提案のプレビューと適用境界", () => {
+describe("findStaleAiStructureProposals と applyAiStructureProposals の境界条件", () => {
   const nodes = [
     createTestNode({ id: 1, label: "根" }),
     createTestNode({ id: 2, parentId: 1, label: "先" }),

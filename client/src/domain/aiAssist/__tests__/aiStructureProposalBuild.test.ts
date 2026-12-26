@@ -2,6 +2,7 @@ import {
   addChildProposalKey,
   buildChildCandidateProposals,
   buildDuplicatePairProposals,
+  buildMissingPerspectiveProposals,
 } from "@/domain/aiAssist/aiStructureProposalBuild";
 import { planNodeMerge } from "@/domain/nodes/nodeMerge";
 import { MERGE_DEFAULT_SEPARATOR } from "@/domain/nodes/nodeSeparator";
@@ -10,6 +11,13 @@ import {
   PROPOSAL_VISIBLE_NODE_IDS as ALL,
 } from "@/testing/aiStructureProposalFixtures";
 import { createTestNode } from "@/testing/createTestNode";
+
+const nodes = [
+  createTestNode({ id: 1, label: "根" }),
+  createTestNode({ id: 2, parentId: 1, label: "先" }),
+  createTestNode({ id: 3, parentId: 1, label: "後" }),
+  createTestNode({ id: 4, label: "別の根" }),
+];
 
 describe("buildChildCandidateProposals", () => {
   it("同一ラベルでも key は index で一意になる", () => {
@@ -22,6 +30,32 @@ describe("buildChildCandidateProposals", () => {
       addChildProposalKey(1, "同じ", 0),
       addChildProposalKey(1, "同じ", 1),
     ]);
+  });
+
+  it("根が無ければ空を返す", () => {
+    expect(buildChildCandidateProposals(nodes, 99, [{ label: "候補" }])).toEqual([]);
+  });
+});
+
+describe("buildMissingPerspectiveProposals", () => {
+  function missingPerspectives(rootId: number) {
+    return buildMissingPerspectiveProposals(nodes, rootId, [
+      { label: "視点", placement: "child" }, { label: "   ", placement: "sibling" },
+    ]);
+  }
+
+  it("同じ観点の子・兄弟提案を順に作る", () => {
+    expect(missingPerspectives(2)).toEqual([
+      expect.objectContaining({ key: "add-child:2:0:視点", kind: "add-child", parentId: 2, label: "視点" }),
+      expect.objectContaining({
+        key: "add-sibling:2:1:   ", kind: "add-sibling", anchorId: 2,
+        baseline: expect.objectContaining({ anchorId: 2, parentId: 1 }),
+      }),
+    ]);
+  });
+
+  it("根が無ければ空を返す", () => {
+    expect(missingPerspectives(99)).toEqual([]);
   });
 });
 
@@ -44,15 +78,6 @@ describe("buildDuplicatePairProposals", () => {
     const plan = planNodeMerge(nodes, [2, 3], 2, MERGE_DEFAULT_SEPARATOR, ALL, MAP_ID);
     expect(proposal.expectedPlan).toEqual(plan);
   });
-});
-
-describe("AI 構造提案のプレビューと適用境界", () => {
-  const nodes = [
-    createTestNode({ id: 1, label: "根" }),
-    createTestNode({ id: 2, parentId: 1, label: "先" }),
-    createTestNode({ id: 3, parentId: 1, label: "後" }),
-    createTestNode({ id: 4, label: "別の根" }),
-  ];
 
   it("入力に無いノードや統合できないペアは重複提案から除く", () => {
     const pairs = [
