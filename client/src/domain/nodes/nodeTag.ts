@@ -2,6 +2,7 @@ import { assertNodesEditable, isRejectedByLock } from "@/domain/nodes/nodeEditLo
 import { NODE_LOCKED_MESSAGE } from "@/domain/nodes/nodeEditMessages";
 import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 import { normalizeSingleLineName } from "@/domain/shared/normalizeSingleLineName";
+import { uniqueByKey } from "@/domain/shared/uniqueByKey";
 import type { Node } from "@/types/node";
 
 // 1 ノードに付けられるタグの件数の上限
@@ -45,15 +46,7 @@ export function normalizeNodeTagName(input: string): NodeTagNameResult {
 // 同じタグとみなすもの（nameComparisonKey が同じ）は、最初に出てきたものを残して除く（順と表記は最初のもの。元の並びは変えない）。
 // 統合の連結（nodeMerge.ts）と保存データの検証（mapDocumentNodeTags.ts）が使う
 export function uniqueNodeTags(tags: readonly string[]): string[] {
-  const keys = new Set<string>();
-  const unique: string[] = [];
-  for (const tag of tags) {
-    const key = nameComparisonKey(tag);
-    if (keys.has(key)) continue;
-    keys.add(key);
-    unique.push(tag);
-  }
-  return unique;
+  return uniqueByKey(tags, nameComparisonKey);
 }
 
 // 2 つのタグの並びが同じか（要素ごと。順も区別する）。undefined は空の並びと同じに扱う

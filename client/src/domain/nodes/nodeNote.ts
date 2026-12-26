@@ -44,9 +44,6 @@ export function withNodeNote(node: Node, note: string | undefined): Node {
   return rest;
 }
 
-// 1 ノードのメモを置き換える。note は正規化前の入力で、normalizeNodeNote を通した値で判定する。
-// 対象が無い・正規化後の値が今と同じ・正規化後の値が上限超過のときは null（何も変えない。無変更は履歴に積まない。L-135）。
-// メモなし（undefined）にするときは note のキーごと外す（withNodeNote）
 export type PlanVoiceNoteAppendResult =
   | { ok: true; note: string }
   | { ok: false; reason: "note-too-long" | "unchanged" };
@@ -74,6 +71,9 @@ export function planVoiceNoteAppend(
   return { ok: true, note };
 }
 
+// 1 ノードのメモを置き換える。note は正規化前の入力で、normalizeNodeNote を通した値で判定する。
+// 対象が無い・正規化後の値が今と同じ・正規化後の値が上限超過のときは null（何も変えない。無変更は履歴に積まない。L-135）。
+// メモなし（undefined）にするときは note のキーごと外す（withNodeNote）
 export function replaceNodeNote(nodes: readonly Node[], id: number, note: string): Node[] | null {
   const target = nodes.find((node) => node.id === id);
   if (target === undefined) return null;
