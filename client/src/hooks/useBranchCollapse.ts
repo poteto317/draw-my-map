@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import {
   canCollapse,
-  collectSubtreeIds,
+  collectIndexedSubtreeIds,
   createNodeCollapseIndex,
   deriveNodeCollapse,
   expandCollapsedNodes,
@@ -117,7 +117,7 @@ export function useBranchCollapse({
 
   const setSubtreeCollapsed = useCallback((nodeId: number, collapsed: boolean) => {
     if (!index) return;
-    const subtreeIds = collectSubtreeIds(index, nodeId);
+    const subtreeIds = collectIndexedSubtreeIds(index, nodeId);
     if (!subtreeIds) return;
     setState((current) => transitionState(current, documentRevision, index, (ids) =>
       updateSubtreeCollapsedIds(index, ids, subtreeIds, collapsed),

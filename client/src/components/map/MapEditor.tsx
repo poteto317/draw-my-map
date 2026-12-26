@@ -199,7 +199,7 @@ import { useNodeOnlyDeletionAction } from "@/hooks/useNodeOnlyDeletionAction";
 import { useNodeParentInsertionAction } from "@/hooks/useNodeParentInsertionAction";
 import { filterSelectedFitNodes } from "@/domain/nodes/fitSelection";
 import { buildNodeBreadcrumb } from "@/domain/nodes/nodeBreadcrumb";
-import { collectSubtreeIds } from "@/domain/nodes/nodeCollapse";
+import { collectIndexedSubtreeIds } from "@/domain/nodes/nodeCollapse";
 import { subtreeCollapseActionAvailability } from "@/domain/nodes/subtreeCollapseAvailability";
 import type { MapStorageSession } from "@/types/mapStorageSession";
 import type { OperationNotice } from "@/types/operationNotice";
@@ -493,7 +493,7 @@ export function MapEditor({
     [collapseIndex, selectedNodeId],
   );
   const selectedBranchIds = useMemo(() => (
-    collapseIndex && selectedNodeId !== null ? collectSubtreeIds(collapseIndex, selectedNodeId) : null
+    collapseIndex && selectedNodeId !== null ? collectIndexedSubtreeIds(collapseIndex, selectedNodeId) : null
   ), [collapseIndex, selectedNodeId]);
   const selectedInternalIds = useMemo(
     () => Array.from(selectedBranchIds ?? []).filter(branchCollapse.canToggle),
