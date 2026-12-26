@@ -1,13 +1,9 @@
 import * as normalization from "@/domain/persistence/mapDocumentNode";
 import * as Y from "yjs";
 import { createMapDocument } from "@/domain/persistence/mapDocumentEncoder";
-import {
-  applyMapDocumentToYDoc,
-  createMapDocumentProjection,
-  initialNextId,
-  mapDocumentToYDoc,
-  yDocToMapDocument,
-} from "@/domain/collab/mapDocumentYjs";
+import { DEFAULT_LAYOUT_SPACING } from "@/domain/persistence/mapDocumentLayoutSpacing";
+import { createMapDocumentProjection, yDocToMapDocument } from "@/domain/collab/mapDocumentYjsRead";
+import { applyMapDocumentToYDoc, initialNextId, mapDocumentToYDoc } from "@/domain/collab/mapDocumentYjsWrite";
 import { createCollabUndoManager } from "@/domain/collab/collabUndoManager";
 import { createTestNode } from "@/testing/createTestNode";
 import { readCollabWorkerConstant } from "@/testing/readCollabWorkerConstant";
@@ -321,6 +317,48 @@ describe("mapDocumentToYDoc / yDocToMapDocument", () => {
       ok: false,
       reason: "invalid-document",
     });
+  });
+});
+
+describe("任意項目の正規化", () => {
+  const nodes = [node(1, null), node(2, 1), node(3, 1)];
+  const relations = [{ id: 10, fromId: 2, toId: 3, kind: "related" as const, directed: false }];
+  const groups = [
+    { id: 10, nodeIds: [1, 2], label: "重複" },
+    { id: 11, nodeIds: [2, 3], label: "残る" },
+  ];
+
+  it("encode: relation と group の ID が重なると、relation を残して group を落とす", () => {
+    const encoded = mapDocumentToYDoc({ version: 3, layoutMode: "manual", nodes, relations, groups });
+    if (!encoded.ok) throw new Error(encoded.reason);
+    const meta = encoded.value.getMap("meta");
+    expect(meta.get("relations")).toEqual(relations);
+    expect(meta.get("groups")).toEqual([groups[1]]);
+  });
+
+  it("decode: relation と group の ID が重なると、relation を残して group を落とす", () => {
+    const { a } = seededPair(nodes);
+    a.getMap("meta").set("groups", groups);
+    a.getMap("meta").set("relations", relations);
+    expect(yDocToMapDocument(a)).toEqual({
+      ok: true,
+      value: { version: 3, layoutMode: "manual", nodes, relations, groups: [groups[1]] },
+    });
+  });
+
+  it("decode: 既定値と同じ任意項目は省き、残りは決まった順で並べる", () => {
+    const { a } = seededPair(nodes);
+    const meta = a.getMap("meta");
+    meta.set("learn", { version: 1, revealedNodeIds: [1] });
+    meta.set("relations", relations);
+    meta.set("branchLayouts", [{ nodeId: 2, direction: "rl" }]);
+    meta.set("layoutStyle", "radial");
+    meta.set("layoutSpacing", DEFAULT_LAYOUT_SPACING);
+    meta.set("treeDirection", "lr");
+    const decoded = yDocToMapDocument(a);
+    expect(decoded.ok && Object.keys(decoded.value)).toEqual([
+      "version", "layoutMode", "nodes", "layoutStyle", "branchLayouts", "relations", "learn",
+    ]);
   });
 });
 

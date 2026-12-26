@@ -4,10 +4,8 @@ import {
   COLLAB_LOCAL_UPDATE_BATCH_MAX_BYTES,
   COLLAB_LOCAL_UPDATE_SEND_INTERVAL_MS,
 } from "@/domain/collab/collabRoomPolicy";
-import {
-  applyMapDocumentToYDoc,
-  yDocToMapDocument,
-} from "@/domain/collab/mapDocumentYjs";
+import { yDocToMapDocument } from "@/domain/collab/mapDocumentYjsRead";
+import { applyMapDocumentToYDoc } from "@/domain/collab/mapDocumentYjsWrite";
 import {
   createCollabDocumentSession,
   type CollabDocumentSession,

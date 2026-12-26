@@ -1,7 +1,5 @@
-import {
-  applyMapDocumentToYDoc,
-  createMapDocumentProjection,
-} from "@/domain/collab/mapDocumentYjs";
+import { createMapDocumentProjection } from "@/domain/collab/mapDocumentYjsRead";
+import { applyMapDocumentToYDoc } from "@/domain/collab/mapDocumentYjsWrite";
 import {
   collabParticipantsFromAwarenessStates,
   type CollabAwarenessFields,

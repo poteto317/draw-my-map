@@ -6,7 +6,7 @@ import {
 } from "@/server/collab/collabDocumentCodec";
 import { createFullRewriteYjsUpdate } from "@/server/collab/testing/fullRewriteYjsUpdate";
 import * as Y from "yjs";
-import { applyMapDocumentToYDoc, mapDocumentToYDoc } from "@/domain/collab/mapDocumentYjs";
+import { applyMapDocumentToYDoc, mapDocumentToYDoc } from "@/domain/collab/mapDocumentYjsWrite";
 import {
   createMapDocument,
   parseMapDocumentJson,
