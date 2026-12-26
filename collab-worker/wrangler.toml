@@ -13,7 +13,8 @@ bindings = [
 
 [[migrations]]
 tag = "v1"
-new_classes = ["CollabRoom"]
+# 保存方式はデプロイ後に変えられない。key-value 方式（new_classes）は Free プランと、その namespace をまだ持たないアカウントでは作れない。
+new_sqlite_classes = ["CollabRoom"]
 
 # 秘密はダッシュボード / `wrangler secret put` で設定（リポジトリに書かない）:
 # TICKET_SECRET, SERVICE_SECRET
