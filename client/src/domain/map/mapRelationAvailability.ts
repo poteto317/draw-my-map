@@ -1,15 +1,12 @@
-import { isDocumentBlocked } from "@/domain/map/mapDocumentEditGuards";
+import { isDocumentBlocked, type DocumentEditGuardInput } from "@/domain/map/mapDocumentEditGuards";
 import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
 import { canCommitRelation } from "@/domain/map/relationConflict";
 import type { MapRelation } from "@/types/mapRelation";
 import type { Node } from "@/types/node";
 import type { EditorViewMode } from "@/domain/view/editorViewMode";
 
-export type RelationMutationGuardInput = {
+export type RelationMutationGuardInput = DocumentEditGuardInput & {
   viewMode: EditorViewMode;
-  isProtectedMode: boolean;
-  hasConflict: boolean;
-  isExternallyDeleted: boolean;
 };
 
 export type RelationAddMenuInput = RelationMutationGuardInput & {

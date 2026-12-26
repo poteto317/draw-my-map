@@ -1,7 +1,5 @@
-import {
-  groupSelection,
-  isNodeTargetOperationBlocked,
-} from "@/domain/map/mapCanvasSelectionGuards";
+import { isNodeTargetOperationBlocked } from "@/domain/map/mapCanvasSelectionGuards";
+import { groupSelection } from "@/testing/mapCanvasSelections";
 import {
   resolveBranchGroupContextMenu,
   resolveGroupCreateContextMenu,

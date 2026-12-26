@@ -28,10 +28,7 @@ import { useNodes } from "@/hooks/useNodes";
 import type { Node } from "@/types/node";
 import { createTestNode } from "@/testing/createTestNode";
 import { createTestMapHistoryLease } from "@/testing/createTestMapHistoryLease";
-import {
-  groupSelection,
-  relationSelection,
-} from "@/domain/map/mapCanvasSelectionGuards";
+import { groupSelection, relationSelection } from "@/testing/mapCanvasSelections";
 
 jest.mock("pixi.js", () => {
   const runtime = jest.requireActual<typeof import("@/components/map/testing/mapStageTestRuntime")>(

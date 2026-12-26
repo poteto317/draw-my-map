@@ -1,11 +1,10 @@
 import {
-  groupSelection,
   isNodeTargetOperationBlocked,
   nodesSelection,
-  relationSelection,
   selectedGroupId,
   selectedRelationId,
 } from "@/domain/map/mapCanvasSelectionGuards";
+import { groupSelection, relationSelection } from "@/testing/mapCanvasSelections";
 
 describe("mapCanvasSelectionGuards", () => {
   it("relation / group 選択中はノード対象操作をブロックする", () => {

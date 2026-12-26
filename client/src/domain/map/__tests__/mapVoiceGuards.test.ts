@@ -6,7 +6,8 @@ import {
   resolveVoiceExclusiveStopRequested,
   resolveVoiceInputControlDisabled,
 } from "@/domain/map/mapVoiceGuards";
-import { groupSelection, nodesSelection, relationSelection } from "@/domain/map/mapCanvasSelectionGuards";
+import { nodesSelection } from "@/domain/map/mapCanvasSelectionGuards";
+import { groupSelection, relationSelection } from "@/testing/mapCanvasSelections";
 
 const base = {
   listening: false,

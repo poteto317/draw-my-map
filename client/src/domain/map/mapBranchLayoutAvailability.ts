@@ -1,6 +1,7 @@
 import {
   isDocumentBlocked,
   isNonNodeSelection,
+  type DocumentEditGuardInput,
 } from "@/domain/map/mapDocumentEditGuards";
 import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
 import { effectiveBranchDirection, buildParentById } from "@/domain/nodes/nodeBranchLayout";
@@ -11,11 +12,8 @@ import type { Node } from "@/types/node";
 import type { TreeDirection } from "@/types/treeDirection";
 import type { EditorViewMode } from "@/domain/view/editorViewMode";
 
-export type BranchLayoutGuardInput = {
+export type BranchLayoutGuardInput = DocumentEditGuardInput & {
   viewMode: EditorViewMode;
-  isProtectedMode: boolean;
-  hasConflict: boolean;
-  isExternallyDeleted: boolean;
   canvasSelection?: MapCanvasSelection;
 };
 

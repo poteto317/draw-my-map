@@ -25,11 +25,3 @@ export function selectedGroupId(
 export function nodesSelection(ids: readonly number[]): MapCanvasSelection {
   return { type: "nodes", ids };
 }
-
-export function relationSelection(id: number): MapCanvasSelection {
-  return { type: "relation", id };
-}
-
-export function groupSelection(id: number): MapCanvasSelection {
-  return { type: "group", id };
-}

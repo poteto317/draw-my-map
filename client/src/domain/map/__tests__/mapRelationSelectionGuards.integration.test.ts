@@ -1,7 +1,5 @@
-import {
-  isNodeTargetOperationBlocked,
-  relationSelection,
-} from "@/domain/map/mapCanvasSelectionGuards";
+import { isNodeTargetOperationBlocked } from "@/domain/map/mapCanvasSelectionGuards";
+import { relationSelection } from "@/testing/mapCanvasSelections";
 import {
   resolveRelationAddContextMenu,
   resolveRelationConnectContextMenu,
