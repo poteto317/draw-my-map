@@ -26,7 +26,8 @@ export function applySetNodeLayoutPinned(
   const nextNodes = nodes.map((node) => {
     if (node.id !== nodeId) return node;
     if (pinned) return { ...node, layoutPinned: true as const };
-    const { layoutPinned: _removed, ...rest } = node;
+    const rest = { ...node };
+    delete rest.layoutPinned;
     return rest;
   });
   return { ok: true, nodes: nextNodes };
