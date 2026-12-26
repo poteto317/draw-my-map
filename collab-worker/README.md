@@ -87,7 +87,7 @@ npx wrangler secret put SERVICE_SECRET
 - Dependabot が週次で PR を作る。dev 依存のマイナー・パッチは 1 つのグループ PR、本番の依存（yjs・lib0・y-protocols）とメジャー更新は個別の PR になる
 - peer で結ばれた依存（wrangler と `@cloudflare/workers-types`、jest と ts-jest・`@types/jest`）のメジャーの断片 PR は個別にマージせず、一括の PR で揃えてから閉じる
 - `typescript` の 7 以降は、`ts-jest` の peer（`typescript <7`）を満たせないため `.github/dependabot.yml` の `ignore` で止めている。`ts-jest` が TypeScript 7 に対応したら（`npm view ts-jest peerDependencies.typescript` で確かめる）、`ignore` を外して `ts-jest` と一緒に上げる
-- Dependabot の PR では CI の `collab-worker` ジョブ（`.github/workflows/ci.yml` の `npm ci`・typecheck・test）が走る。peer の断片 PR は、このチェックの `npm ci` が ERESOLVE で失敗するので分かる
+- Dependabot の PR は、マージの前に、PR のブランチで [developer-guide.md の 1.4](../docs/development/developer-guide.md#14-github-actions-とローカル検証) のローカル検証（`collab-worker/` の行）を実行する。peer の断片 PR は `npm ci` が ERESOLVE で失敗するので分かる
 - 脆弱性の修正は `npm audit fix` を使わず、対象のパッケージだけを上げる。lockfile の差分が対象とその依存だけかを確かめる
 - `@cloudflare/workers-types` は wrangler の peer に合わせる（`overrides` で抑えない）
 - `@cloudflare/workers-types` 5 のルートの型は最新の Workers ランタイムのもので、`wrangler.toml` の `compatibility_date` とは一致しない（v5 には日付別のエントリが無い）。新しい Workers API を使うときは、その API が `compatibility_date` で使えるかを確かめる
