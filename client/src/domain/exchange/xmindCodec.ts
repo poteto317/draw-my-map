@@ -1,12 +1,9 @@
 import { unzipSync, strFromU8 } from "fflate";
+import { collectForestItemsWithTruncatedNotes } from "@/domain/exchange/collectForestItems";
 import {
   EXCHANGE_MAX_FILE_BYTES,
   EXCHANGE_MAX_TEXT_LENGTH,
 } from "@/domain/exchange/exchangeLimits";
-import {
-  NOTE_TRUNCATE_WARNING,
-  truncateExchangeNote,
-} from "@/domain/exchange/exchangeNote";
 import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
 import { isRecord } from "@/domain/shared/unknownRecord";
 
@@ -50,38 +47,6 @@ function attachedChildren(topic: XmindTopic): XmindTopic[] {
     if (isRecord(child)) result.push(child);
   }
   return result;
-}
-
-function collectTopicItems(root: XmindTopic): {
-  items: ForestItem[];
-  warnings: string[];
-} {
-  const items: ForestItem[] = [];
-  let noteTruncated = false;
-  type Frame = { topic: XmindTopic; parentIndex: number | null };
-  const stack: Frame[] = [{ topic: root, parentIndex: null }];
-  while (stack.length > 0) {
-    const { topic, parentIndex } = stack.pop()!;
-    const label = topicLabel(topic);
-    const rawNote = topicPlainNote(topic);
-    const item: ForestItem = { label, parentIndex };
-    if (rawNote !== undefined) {
-      const result = truncateExchangeNote(rawNote);
-      item.note = result.note;
-      noteTruncated = noteTruncated || result.truncated;
-    }
-    const itemIndex = items.length;
-    items.push(item);
-    const children = attachedChildren(topic);
-    for (let index = children.length - 1; index >= 0; index -= 1) {
-      stack.push({ topic: children[index]!, parentIndex: itemIndex });
-    }
-  }
-  // 切詰警告は decode 全体で同一文を1回だけ（Preview の key={warning} 重複を避ける）
-  return {
-    items,
-    warnings: noteTruncated ? [NOTE_TRUNCATE_WARNING] : [],
-  };
 }
 
 function extractSheets(root: unknown):
@@ -191,7 +156,11 @@ export function decodeXmind(bytes: ArrayBuffer | Uint8Array): XmindDecodeResult 
     );
   }
 
-  const collected = collectTopicItems(rootTopic);
+  const collected = collectForestItemsWithTruncatedNotes<XmindTopic>([rootTopic], {
+    childrenOf: attachedChildren,
+    labelOf: topicLabel,
+    noteOf: topicPlainNote,
+  });
   warnings.push(...collected.warnings);
   if (collected.items.length === 0) return { ok: false, reason: "empty" };
 

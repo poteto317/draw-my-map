@@ -1,4 +1,5 @@
 import { encodeOpml, decodeOpml } from "@/domain/exchange/opmlCodec";
+import { NODE_NOTE_MAX_LENGTH } from "@/domain/nodes/nodeNote";
 import { createTestNode } from "@/testing/createTestNode";
 import { LINEAR_READ_GROWTH_LIMIT, readGrowthOnDoubling } from "@/testing/observePropertyReads";
 import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
@@ -64,6 +65,30 @@ describe("encodeOpml / decodeOpml", () => {
     expect(decodeOpml(xml)).toEqual({
       ok: true,
       items: [{ label: "A", parentIndex: null, note: "本文" }],
+    });
+  });
+
+  it("複数の根と兄弟を、深さ優先の文書順で並べる", () => {
+    const xml = '<opml version="2.0"><body><outline text="A"><outline text="A1"><outline text="A1a"/><outline text="A1b"/></outline><outline text="A2"/></outline><outline text="B"><outline text="B1"/></outline></body></opml>';
+    expect(decodeOpml(xml)).toEqual({
+      ok: true,
+      items: [
+        { label: "A", parentIndex: null },
+        { label: "A1", parentIndex: 0 },
+        { label: "A1a", parentIndex: 1 },
+        { label: "A1b", parentIndex: 1 },
+        { label: "A2", parentIndex: 0 },
+        { label: "B", parentIndex: null },
+        { label: "B1", parentIndex: 5 },
+      ],
+    });
+  });
+
+  it("上限を超える note も切り詰めず、警告も付けない", () => {
+    const note = "あ".repeat(NODE_NOTE_MAX_LENGTH + 1);
+    expect(decodeOpml(`<opml version="2.0"><body><outline text="A" _note="${note}"/></body></opml>`)).toEqual({
+      ok: true,
+      items: [{ label: "A", parentIndex: null, note }],
     });
   });
 

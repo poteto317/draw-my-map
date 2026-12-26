@@ -24,6 +24,22 @@ describe("decodeFreemind", () => {
     });
   });
 
+  it("複数の根と兄弟を、深さ優先の文書順で並べる", () => {
+    const xml = '<map><node TEXT="A"><node TEXT="A1"><node TEXT="A1a"/><node TEXT="A1b"/></node><node TEXT="A2"/></node><node TEXT="B"><node TEXT="B1"/></node></map>';
+    expect(decodeFreemind(xml)).toEqual({
+      ok: true,
+      items: [
+        { label: "A", parentIndex: null },
+        { label: "A1", parentIndex: 0 },
+        { label: "A1a", parentIndex: 1 },
+        { label: "A1b", parentIndex: 1 },
+        { label: "A2", parentIndex: 0 },
+        { label: "B", parentIndex: null },
+        { label: "B1", parentIndex: 5 },
+      ],
+    });
+  });
+
   it("<map> に <node> が無いとき empty を返す", () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?><map version="1.0.1"></map>`;
     expect(decodeFreemind(xml)).toEqual({ ok: false, reason: "empty" });

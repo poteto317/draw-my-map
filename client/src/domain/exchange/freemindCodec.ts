@@ -1,7 +1,4 @@
-import {
-  NOTE_TRUNCATE_WARNING,
-  truncateExchangeNote,
-} from "@/domain/exchange/exchangeNote";
+import { collectForestItemsWithTruncatedNotes } from "@/domain/exchange/collectForestItems";
 import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
 
 export type FreemindDecodeResult =
@@ -22,39 +19,8 @@ function notePlainText(node: Element): string | undefined {
   return undefined;
 }
 
-function collectNodeItems(map: Element): { items: ForestItem[]; warnings: string[] } {
-  const items: ForestItem[] = [];
-  let noteTruncated = false;
-  const roots = map.querySelectorAll(":scope > node");
-  type Frame = { element: Element; parentIndex: number | null };
-  const stack: Frame[] = [];
-  const rootList = Array.from(roots);
-  for (let index = rootList.length - 1; index >= 0; index -= 1) {
-    stack.push({ element: rootList[index]!, parentIndex: null });
-  }
-  while (stack.length > 0) {
-    const { element, parentIndex } = stack.pop()!;
-    const label = nodeLabel(element);
-    const rawNote = notePlainText(element);
-    const item: ForestItem = { label, parentIndex };
-    if (rawNote !== undefined) {
-      const result = truncateExchangeNote(rawNote);
-      item.note = result.note;
-      noteTruncated = noteTruncated || result.truncated;
-    }
-    const itemIndex = items.length;
-    items.push(item);
-    const children = element.querySelectorAll(":scope > node");
-    const childList = Array.from(children);
-    for (let index = childList.length - 1; index >= 0; index -= 1) {
-      stack.push({ element: childList[index]!, parentIndex: itemIndex });
-    }
-  }
-  // 切詰警告は decode 全体で同一文を1回だけ（Preview の key={warning} 重複を避ける）
-  return {
-    items,
-    warnings: noteTruncated ? [NOTE_TRUNCATE_WARNING] : [],
-  };
+function childNodes(parent: Element): Element[] {
+  return Array.from(parent.querySelectorAll(":scope > node"));
 }
 
 export function decodeFreemind(text: string): FreemindDecodeResult {
@@ -68,7 +34,11 @@ export function decodeFreemind(text: string): FreemindDecodeResult {
   const map = doc.querySelector("map");
   if (!map) return { ok: false, reason: "empty" };
 
-  const { items, warnings } = collectNodeItems(map);
+  const { items, warnings } = collectForestItemsWithTruncatedNotes(childNodes(map), {
+    childrenOf: childNodes,
+    labelOf: nodeLabel,
+    noteOf: notePlainText,
+  });
   if (items.length === 0) return { ok: false, reason: "empty" };
 
   if (warnings.length > 0) return { ok: true, items, warnings };
