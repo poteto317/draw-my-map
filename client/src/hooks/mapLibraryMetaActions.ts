@@ -35,7 +35,6 @@ import {
 } from "@/services/persistence/mapLibraryMetaStorage";
 import type { MapLibraryStorage } from "@/services/persistence/mapLibraryStorage";
 import {
-  metaProtectedUnavailableNotice,
   metaStatusBlockedNotice,
   metaWriteFailedNotice,
 } from "@/domain/mapLibrary/mapLibraryMessages";
