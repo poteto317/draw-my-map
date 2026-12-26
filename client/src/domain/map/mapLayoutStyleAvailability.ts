@@ -1,6 +1,7 @@
 import {
   isDocumentBlocked,
   isNonNodeSelection,
+  type DocumentEditGuardInput,
 } from "@/domain/map/mapDocumentEditGuards";
 import type {
   HeaderControlDisabledReason,
@@ -18,11 +19,8 @@ export type {
   TreeDirectionHeaderControlState,
 } from "@/domain/map/mapHeaderLayoutControlTypes";
 
-export type LayoutStyleGuardInput = {
+export type LayoutStyleGuardInput = DocumentEditGuardInput & {
   viewMode: EditorViewMode;
-  isProtectedMode: boolean;
-  hasConflict: boolean;
-  isExternallyDeleted: boolean;
   canvasSelection?: MapCanvasSelection;
   layoutMode: NodeLayoutMode;
 };

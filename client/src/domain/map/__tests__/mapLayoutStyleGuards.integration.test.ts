@@ -1,8 +1,5 @@
-import {
-  isNodeTargetOperationBlocked,
-  relationSelection,
-  groupSelection,
-} from "@/domain/map/mapCanvasSelectionGuards";
+import { isNodeTargetOperationBlocked } from "@/domain/map/mapCanvasSelectionGuards";
+import { groupSelection, relationSelection } from "@/testing/mapCanvasSelections";
 import {
   resolveLayoutStyleHeaderControl,
   resolveTreeDirectionHeaderControl,

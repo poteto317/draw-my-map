@@ -1,11 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { InsertForestResult } from "@/hooks/useNodes";
 import { useMapEditorVoice } from "@/hooks/useMapEditorVoice";
-import {
-  groupSelection,
-  nodesSelection,
-  relationSelection,
-} from "@/domain/map/mapCanvasSelectionGuards";
+import { nodesSelection } from "@/domain/map/mapCanvasSelectionGuards";
+import { groupSelection, relationSelection } from "@/testing/mapCanvasSelections";
 import { MAP_VOICE_MESSAGES } from "@/domain/map/mapVoiceGuards";
 import {
   NODE_NOTE_MAX_LENGTH,

@@ -1,17 +1,15 @@
 import {
   isDocumentBlocked,
   isNonNodeSelection,
+  type DocumentEditGuardInput,
 } from "@/domain/map/mapDocumentEditGuards";
 import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
 import type { MapCanvasSelection } from "@/types/mapCanvasSelection";
 import type { Node } from "@/types/node";
 import type { EditorViewMode } from "@/domain/view/editorViewMode";
 
-export type LayoutPinnedGuardInput = {
+export type LayoutPinnedGuardInput = DocumentEditGuardInput & {
   viewMode: EditorViewMode;
-  isProtectedMode: boolean;
-  hasConflict: boolean;
-  isExternallyDeleted: boolean;
   canvasSelection?: MapCanvasSelection;
 };
 

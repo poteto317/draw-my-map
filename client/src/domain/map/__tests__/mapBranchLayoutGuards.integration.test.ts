@@ -1,8 +1,5 @@
-import {
-  isNodeTargetOperationBlocked,
-  relationSelection,
-  groupSelection,
-} from "@/domain/map/mapCanvasSelectionGuards";
+import { isNodeTargetOperationBlocked } from "@/domain/map/mapCanvasSelectionGuards";
+import { groupSelection, relationSelection } from "@/testing/mapCanvasSelections";
 import { resolveBranchLayoutContextMenu } from "@/domain/map/mapBranchLayoutAvailability";
 import { applySetBranchLayout } from "@/domain/nodes/nodeBranchLayout";
 import { createTestNode } from "@/testing/createTestNode";
