@@ -241,6 +241,11 @@ describe("useCrossMapCorpus", () => {
     expect(mapBBefore?.isArchived).toBe(false);
     expect(searchCrossMapCorpus(result.current.corpus, "検索").matches[0]?.isMapArchived).toBe(false);
 
+    const beforeFavorite = result.current.corpus;
+    rerender({ libraryMeta: { ...libraryMeta, mapMeta: { "map-b": { favorite: true } } } });
+    expect(result.current.corpus).toBe(beforeFavorite);
+    expect(getItemSpy).toHaveBeenCalledTimes(1);
+
     const archivedMeta = archiveMapMeta(libraryMeta, "map-b", "2026-11-01T00:00:00.000Z");
     rerender({ libraryMeta: archivedMeta });
 
