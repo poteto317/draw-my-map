@@ -24,6 +24,7 @@ it.each(["コマンドパレット", "全マップ検索"])(
           definition: {
             id: "edit.undo", categoryId: "edit", categoryLabel: "編集", label: "test",
             aliases: [], opensDialog: false, requiredInV1: true,
+            requiredViewMode: null, mutatesDocument: false, blockedInCollab: false,
           },
           availability: { enabled: true, modeMismatch: false, disabledReason: null },
           displayLabel: "test",

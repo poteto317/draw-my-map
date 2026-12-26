@@ -22,6 +22,9 @@ function makeItem(options: {
       aliases: [],
       opensDialog: false,
       requiredInV1: true,
+      requiredViewMode: null,
+      mutatesDocument: false,
+      blockedInCollab: false,
     },
     availability: {
       enabled,

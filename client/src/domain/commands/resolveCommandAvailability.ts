@@ -3,66 +3,9 @@ import { MAP_VOICE_MESSAGES } from "@/domain/map/mapVoiceGuards";
 import type {
   CommandAvailability,
   CommandAvailabilityContext,
+  CommandDefinition,
   CommandId,
 } from "@/domain/commands/commandTypes";
-
-const MAP_ONLY_IDS = new Set<CommandId>([
-  "view.fit-all",
-  "view.fit-selection",
-  "view.focus-branch",
-  "view.focus-clear",
-  "view.expand-subtree",
-  "view.collapse-subtree",
-  "search.focus-in-map",
-  "edit.duplicate-branch",
-  "edit.insert-parent",
-  "edit.open-label-replace",
-  "edit.open-branch-move",
-  "edit.open-node-split",
-  "edit.open-node-merge",
-]);
-
-const OUTLINE_ONLY_IDS = new Set<CommandId>([
-  "outline.add-root",
-  "outline.add-child",
-  "outline.add-sibling",
-  "outline.begin-edit",
-]);
-
-const MUTATING_IDS = new Set<CommandId>([
-  "edit.duplicate-branch",
-  "edit.delete-node-only",
-  "edit.insert-parent",
-  "edit.move-sibling-up",
-  "edit.move-sibling-down",
-  "edit.indent",
-  "edit.outdent",
-  "edit.open-label-replace",
-  "edit.open-branch-move",
-  "edit.open-node-split",
-  "edit.open-node-merge",
-  "edit.open-ai-branch-summary",
-  "edit.open-ai-importance",
-  "edit.open-ai-child-candidates",
-  "edit.open-ai-classify-reorder",
-  "edit.open-ai-duplicates",
-  "edit.open-ai-missing-perspectives",
-  "edit.register-part",
-  "edit.insert-part",
-  "edit.delete-part",
-  "outline.add-root",
-  "outline.add-child",
-  "outline.add-sibling",
-  "outline.begin-edit",
-]);
-
-/** P36-E18b: 一括／全文置換系。共同編集中は拒否（単発 MUTATING は Yjs経由で残す） */
-const COLLAB_BULK_MUTATING_IDS = new Set<CommandId>([
-  "edit.open-label-replace",
-  "edit.open-branch-move",
-  "edit.open-node-split",
-  "edit.open-node-merge",
-]);
 
 function disabled(reason: string, modeMismatch = false): CommandAvailability {
   return { enabled: false, modeMismatch, disabledReason: reason };
@@ -77,23 +20,23 @@ function fromFlag(can: boolean, reason: string): CommandAvailability {
 }
 
 function resolveModeMismatch(
-  id: CommandId,
+  definition: CommandDefinition,
   context: CommandAvailabilityContext,
 ): CommandAvailability | null {
-  if (MAP_ONLY_IDS.has(id) && context.viewMode === "outline") {
+  if (definition.requiredViewMode === "map" && context.viewMode === "outline") {
     return disabled("マップ表示でのみ利用できます", true);
   }
-  if (OUTLINE_ONLY_IDS.has(id) && context.viewMode === "map") {
+  if (definition.requiredViewMode === "outline" && context.viewMode === "map") {
     return disabled("アウトライン表示でのみ利用できます", true);
   }
   return null;
 }
 
 function resolveGlobalBlockers(
-  id: CommandId,
+  definition: CommandDefinition,
   context: CommandAvailabilityContext,
 ): CommandAvailability | null {
-  if (!MUTATING_IDS.has(id)) return null;
+  if (!definition.mutatesDocument) return null;
   if (context.isExternallyDeleted) {
     return disabled("マップが外部で削除されているため実行できません");
   }
@@ -132,11 +75,11 @@ function resolveVoiceListeningBlockers(
 }
 
 function resolveCollabBulkBlockers(
-  id: CommandId,
+  definition: CommandDefinition,
   context: CommandAvailabilityContext,
 ): CommandAvailability | null {
   if (context.collabBulkBlockedReason === null) return null;
-  if (!COLLAB_BULK_MUTATING_IDS.has(id)) return null;
+  if (!definition.blockedInCollab) return null;
   return disabled(context.collabBulkBlockedReason);
 }
 
@@ -287,20 +230,21 @@ export function resolveCommandAvailability(
   id: CommandId,
   context: CommandAvailabilityContext,
 ): CommandAvailability {
-  if (getCommandDefinition(id) === undefined) {
+  const definition = getCommandDefinition(id);
+  if (definition === undefined) {
     return disabled("未知のコマンドです");
   }
 
-  const modeMismatch = resolveModeMismatch(id, context);
+  const modeMismatch = resolveModeMismatch(definition, context);
   if (modeMismatch !== null) return modeMismatch;
 
-  const globalBlock = resolveGlobalBlockers(id, context);
+  const globalBlock = resolveGlobalBlockers(definition, context);
   if (globalBlock !== null) return globalBlock;
 
   const voiceBlock = resolveVoiceListeningBlockers(id, context);
   if (voiceBlock !== null) return voiceBlock;
 
-  const collabBulkBlock = resolveCollabBulkBlockers(id, context);
+  const collabBulkBlock = resolveCollabBulkBlockers(definition, context);
   if (collabBulkBlock !== null) return collabBulkBlock;
 
   return resolveOperationAvailability(id, context);
