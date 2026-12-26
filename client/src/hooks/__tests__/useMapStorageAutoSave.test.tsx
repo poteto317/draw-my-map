@@ -353,8 +353,8 @@ describe("useMapStorageAutoSave", () => {
   });
 
   it("予約した保存先と発火時の保存先が違えば書かない", () => {
-    const writeA = jest.fn((_json: string): MapBodyWriteResult => ({ status: "saved" }));
-    const writeB = jest.fn((_json: string): MapBodyWriteResult => ({ status: "saved" }));
+    const writeA = jest.fn<MapBodyWriteResult, [string]>(() => ({ status: "saved" }));
+    const writeB = jest.fn<MapBodyWriteResult, [string]>(() => ({ status: "saved" }));
     const { rerender } = renderHook(
       ({ revision, saveTarget, writeBody }: Pick<HarnessProps, "revision" | "saveTarget" | "writeBody">) => useHarness({
         snapshot: changedMapJson,
@@ -372,8 +372,8 @@ describe("useMapStorageAutoSave", () => {
   });
 
   it("切替前の flush は予約した保存先へ最新の内容を書く", () => {
-    const writeA = jest.fn((json: string): MapBodyWriteResult => ({ status: "saved" }));
-    const writeB = jest.fn((_json: string): MapBodyWriteResult => ({ status: "saved" }));
+    const writeA = jest.fn<MapBodyWriteResult, [string]>(() => ({ status: "saved" }));
+    const writeB = jest.fn<MapBodyWriteResult, [string]>(() => ({ status: "saved" }));
     const { result, rerender } = renderHook(
       ({ snapshot, revision, saveTarget, writeBody }: Pick<HarnessProps, "snapshot" | "revision" | "saveTarget" | "writeBody">) => useHarness({
         snapshot,
