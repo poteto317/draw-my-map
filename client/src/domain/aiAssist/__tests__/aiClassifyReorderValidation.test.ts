@@ -48,6 +48,14 @@ describe("validateClassifyReorderOutput", () => {
     });
   });
 
+  it("reorder → reparent の順で渡しても付け替えを先に試し、入力の順のまま返す", () => {
+    const moves = [
+      { type: "reorder", parentId: 1, childIds: [2] },
+      { type: "reparent", nodeId: 3, newParentId: 2 },
+    ];
+    expect(validateClassifyReorderOutput({ moves }, branchIds, nodes)).toEqual({ ok: true, moves });
+  });
+
   it("残り 0 件なら不正", () => {
     expect(validateClassifyReorderOutput({ moves: [{ type: "reparent", nodeId: 4, newParentId: 1 }] }, branchIds, nodes))
       .toEqual({ ok: false });

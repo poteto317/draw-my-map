@@ -1,8 +1,9 @@
 import type { AiAssistKind } from "@/domain/aiAssist/aiAssistEntryAvailability";
-import type {
-  AcceptedAiStructureProposal,
-  ApplyAiStructureProposalsResult,
-  StructureAiProposal,
+import {
+  STRUCTURE_KIND_SORT,
+  type AcceptedAiStructureProposal,
+  type ApplyAiStructureProposalsResult,
+  type StructureAiProposal,
 } from "@/domain/aiAssist/aiStructureProposal";
 import { rewriteAfterNodeMerge } from "@/domain/map/relationGroupLifecycle";
 import { rewriteBranchLayoutsAfterNodeMerge } from "@/domain/map/branchLayoutLifecycle";
@@ -34,14 +35,6 @@ import {
 } from "@/domain/nodes/reorderAllSiblings";
 import type { Node } from "@/types/node";
 import type { NodeMapState } from "@/types/nodeMapState";
-
-const STRUCTURE_KIND_SORT: Record<StructureAiProposal["kind"], number> = {
-  "merge-pair": 0,
-  reparent: 1,
-  "reorder-siblings": 2,
-  "add-child": 3,
-  "add-sibling": 3,
-};
 
 function fingerprintRootForKind(proposal: StructureAiProposal): number {
   switch (proposal.kind) {
