@@ -108,16 +108,10 @@ export function moveNodeSubtree(
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
 
   let root: Node | undefined;
-  const childrenByParent = new Map<number, number[]>();
   const nodesById = new Map<number, Node>();
   for (const current of nodes) {
     nodesById.set(current.id, current);
     if (current.id === rootId) root = current;
-    if (current.parentId !== null) {
-      const children = childrenByParent.get(current.parentId);
-      if (children) children.push(current.id);
-      else childrenByParent.set(current.parentId, [current.id]);
-    }
   }
   if (!root) return null;
 
@@ -125,6 +119,7 @@ export function moveNodeSubtree(
   const dy = y - root.y;
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return null;
 
+  const childrenByParentId = indexChildNodes(nodes);
   const subtreeIds = new Set<number>();
   const queue = [rootId];
   for (let index = 0; index < queue.length; index += 1) {
@@ -132,7 +127,7 @@ export function moveNodeSubtree(
     if (subtreeIds.has(id)) continue;
     if (nodesById.get(id)?.locked === true) return null;
     subtreeIds.add(id);
-    for (const childId of childrenByParent.get(id) ?? []) queue.push(childId);
+    for (const child of childrenByParentId.get(id) ?? []) queue.push(child.id);
   }
 
   const movedNodes: Node[] = [];
