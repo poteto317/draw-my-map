@@ -6,21 +6,14 @@ import {
 } from "@/domain/persistence/mapDocumentLayoutSpacing";
 
 describe("normalizeMapDocumentLayoutSpacing", () => {
-  it.each([1, 2, 3] as const)("V%sで欠落はundefinedを返す", (version) => {
-    expect(normalizeMapDocumentLayoutSpacing(undefined, version)).toEqual({ ok: true, value: undefined });
+  it("欠落はundefinedを返す", () => {
+    expect(normalizeMapDocumentLayoutSpacing(undefined)).toEqual({ ok: true, value: undefined });
   });
 
-  it("V3で有効な間隔を返す", () => {
-    expect(normalizeMapDocumentLayoutSpacing({ childGap: 100, siblingGap: 24 }, 3)).toEqual({
+  it("有効な間隔を返す", () => {
+    expect(normalizeMapDocumentLayoutSpacing({ childGap: 100, siblingGap: 24 })).toEqual({
       ok: true,
       value: { childGap: 100, siblingGap: 24 },
-    });
-  });
-
-  it.each([1, 2] as const)("V%sではオブジェクトを無視してundefinedを返す", (version) => {
-    expect(normalizeMapDocumentLayoutSpacing({ childGap: 100, siblingGap: 24 }, version)).toEqual({
-      ok: true,
-      value: undefined,
     });
   });
 
@@ -32,8 +25,8 @@ describe("normalizeMapDocumentLayoutSpacing", () => {
     [{ childGap: 120.5, siblingGap: 40 }, "8以上400以下の正の整数"],
     [null, "オブジェクト"],
     ["gap", "オブジェクト"],
-  ] as const)("V3で不正なlayoutSpacing%pを拒否する", (raw, fragment) => {
-    const result = normalizeMapDocumentLayoutSpacing(raw, 3);
+  ] as const)("不正なlayoutSpacing%pを拒否する", (raw, fragment) => {
+    const result = normalizeMapDocumentLayoutSpacing(raw);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error).toContain(fragment);

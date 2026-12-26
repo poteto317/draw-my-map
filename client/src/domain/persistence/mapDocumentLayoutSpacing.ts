@@ -1,6 +1,6 @@
 import { CHILD_HORIZONTAL_GAP, SIBLING_VERTICAL_GAP } from "@/config/shapes";
 import { isRecord } from "@/domain/shared/unknownRecord";
-import type { MapDocumentResult, MapDocumentVersion } from "@/types/mapDocument";
+import type { MapDocumentResult } from "@/types/mapDocument";
 import type { LayoutSpacing } from "@/types/layoutSpacing";
 
 export const DEFAULT_LAYOUT_SPACING: LayoutSpacing = {
@@ -22,11 +22,7 @@ function isPositiveIntegerInRange(value: unknown): value is number {
 
 export function normalizeMapDocumentLayoutSpacing(
   raw: unknown,
-  version: MapDocumentVersion,
 ): MapDocumentResult<LayoutSpacing | undefined> {
-  if (version !== 3) {
-    return { ok: true, value: undefined };
-  }
   if (raw === undefined) {
     return { ok: true, value: undefined };
   }

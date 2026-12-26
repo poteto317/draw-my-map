@@ -1,13 +1,9 @@
-import type { MapDocumentResult, MapDocumentVersion } from "@/types/mapDocument";
+import type { MapDocumentResult } from "@/types/mapDocument";
 import type { TreeDirection } from "@/types/treeDirection";
 
 export function normalizeMapDocumentTreeDirection(
   raw: unknown,
-  version: MapDocumentVersion,
 ): MapDocumentResult<TreeDirection> {
-  if (version !== 3) {
-    return { ok: true, value: "lr" };
-  }
   if (raw === undefined) {
     return { ok: true, value: "lr" };
   }
