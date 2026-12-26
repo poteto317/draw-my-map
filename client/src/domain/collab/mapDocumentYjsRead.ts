@@ -9,6 +9,7 @@ import {
   type CollabCodecResult,
 } from "@/domain/collab/mapDocumentYjsShared";
 import { normalizeMapDocumentNode } from "@/domain/persistence/mapDocumentNode";
+import { MAP_DOCUMENT_OPTIONAL_KEYS } from "@/domain/persistence/mapDocumentOptionalFields";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 import type { Node } from "@/types/node";
 
@@ -102,16 +103,7 @@ function readYDoc(
     if (!nodesResult.ok) return nodesResult;
 
     const metaResult = normalizeOptionalMeta(
-      {
-        treeDirection: meta.get("treeDirection"),
-        layoutSpacing: meta.get("layoutSpacing"),
-        layoutStyle: meta.get("layoutStyle"),
-        branchLayouts: meta.get("branchLayouts"),
-        relations: meta.get("relations"),
-        groups: meta.get("groups"),
-        tour: meta.get("tour"),
-        learn: meta.get("learn"),
-      },
+      Object.fromEntries(MAP_DOCUMENT_OPTIONAL_KEYS.map((key) => [key, meta.get(key)])),
       nodesResult.value,
     );
     if (!metaResult.ok) return metaResult;

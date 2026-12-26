@@ -1,42 +1,61 @@
 import { DEFAULT_LAYOUT_SPACING } from "@/domain/persistence/mapDocumentLayoutSpacing";
 import {
+  areMapDocumentOptionalFieldsEqual,
+  MAP_DOCUMENT_OPTIONAL_KEYS,
   normalizeMapDocumentOptionalFields,
   projectMapDocumentOptionalFields,
   type MapDocumentOptionalFields,
 } from "@/domain/persistence/mapDocumentOptionalFields";
-import { createTestNode } from "@/testing/createTestNode";
+import {
+  OPTIONAL_FIELDS_SAMPLE,
+  OPTIONAL_FIELDS_SAMPLE_NODES,
+} from "@/testing/mapDocumentOptionalFieldsSample";
 
-const nodes = [
-  createTestNode({ id: 1, parentId: null }),
-  createTestNode({ id: 2, parentId: 1 }),
-  createTestNode({ id: 3, parentId: 1 }),
-];
+const nodes = OPTIONAL_FIELDS_SAMPLE_NODES;
+const fields = OPTIONAL_FIELDS_SAMPLE;
 
-const fields: MapDocumentOptionalFields = {
-  treeDirection: "tb",
-  layoutSpacing: { childGap: 100, siblingGap: 24 },
-  layoutStyle: "radial",
-  branchLayouts: [{ nodeId: 2, direction: "rl" }],
-  relations: [{ id: 10, fromId: 2, toId: 3, kind: "related", directed: false }],
-  groups: [{ id: 11, nodeIds: [2, 3], label: "g" }],
-  tour: {
-    version: 1,
-    title: "ツアー",
-    steps: [{
-      id: "s1",
-      snapshot: {
-        viewport: { offsetX: 0, offsetY: 0, scale: 1 },
-        selectedNodeId: 1,
-        selectedNodeIds: [1],
-        focusRootId: null,
-        collapsedNodeIds: [],
-        resolutionMode: "all",
-        autoResolutionLevel: "all",
-      },
-    }],
-  },
-  learn: { version: 1, revealedNodeIds: [1] },
-};
+it("MAP_DOCUMENT_OPTIONAL_KEYS の順は決まっている（Yjs へ書く順になる）", () => {
+  expect(MAP_DOCUMENT_OPTIONAL_KEYS).toEqual([
+    "treeDirection", "layoutSpacing", "layoutStyle", "branchLayouts", "relations", "groups", "tour", "learn",
+  ]);
+});
+
+describe("areMapDocumentOptionalFieldsEqual", () => {
+  const others: Required<MapDocumentOptionalFields> = {
+    treeDirection: "lr",
+    layoutSpacing: { ...fields.layoutSpacing, childGap: 101 },
+    layoutStyle: "orthogonal",
+    branchLayouts: [{ nodeId: 2, direction: "bt" }],
+    relations: [{ ...fields.relations[0], directed: true }],
+    groups: [{ ...fields.groups[0], label: "別" }],
+    tour: { ...fields.tour, title: "別" },
+    learn: { ...fields.learn, revealedNodeIds: [2] },
+  };
+
+  it("内容が同じなら、別のオブジェクトでも等しい", () => {
+    expect(areMapDocumentOptionalFieldsEqual(fields, JSON.parse(JSON.stringify(fields)))).toBe(true);
+    expect(areMapDocumentOptionalFieldsEqual({}, {})).toBe(true);
+  });
+
+  it.each(Object.entries(others))("%s だけ違うと等しくない", (key, value) => {
+    const changed = { ...fields, [key]: value };
+    expect(areMapDocumentOptionalFieldsEqual(fields, changed)).toBe(false);
+    expect(areMapDocumentOptionalFieldsEqual(changed, fields)).toBe(false);
+  });
+
+  it.each<[string, MapDocumentOptionalFields]>([
+    ["treeDirection の lr", { treeDirection: "lr" }],
+    ["既定の layoutSpacing", { layoutSpacing: { ...DEFAULT_LAYOUT_SPACING } }],
+    ["layoutStyle の orthogonal", { layoutStyle: "orthogonal" }],
+    ["空の branchLayouts", { branchLayouts: [] }],
+    ["空の relations", { relations: [] }],
+    ["空の groups", { groups: [] }],
+    ["undefined の tour と learn", { tour: undefined, learn: undefined }],
+  ])("無い項目と、%sは等しい", (_name, value) => {
+    expect(areMapDocumentOptionalFieldsEqual({}, value)).toBe(true);
+    expect(areMapDocumentOptionalFieldsEqual(value, {})).toBe(true);
+  });
+});
 
 describe("normalizeMapDocumentOptionalFields", () => {
   it("正しい 8 項目を残し、ほかの項目は読まない", () => {

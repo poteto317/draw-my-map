@@ -1,10 +1,5 @@
 import { areNodesEqual } from "@/domain/nodes/nodeEquality";
-import { areGroupsEqual, areRelationsEqual } from "@/domain/map/relationGroupModel";
-import { areLayoutSpacingEqual } from "@/domain/persistence/mapDocumentLayoutSpacing";
-import { areBranchLayoutsEqual } from "@/types/branchLayout";
-import { areLayoutStylesEqual } from "@/types/layoutStyle";
-import { areMapLearnsEqual } from "@/domain/map/mapLearn";
-import { areMapToursEqual } from "@/domain/map/mapTour";
+import { areMapDocumentOptionalFieldsEqual } from "@/domain/persistence/mapDocumentOptionalFields";
 import type { NodeMapState } from "@/types/nodeMapState";
 
 export const MAP_HISTORY_LIMIT = 100;
@@ -50,14 +45,7 @@ export function createMapHistory(initial: NodeMapState, previousRevision = 0): M
 export function areMapStatesEqual(a: NodeMapState, b: NodeMapState): boolean {
   if (a === b) return true;
   if (a.layoutMode !== b.layoutMode || a.nodes.length !== b.nodes.length) return false;
-  if ((a.treeDirection ?? "lr") !== (b.treeDirection ?? "lr")) return false;
-  if (!areLayoutSpacingEqual(a.layoutSpacing, b.layoutSpacing)) return false;
-  if (!areLayoutStylesEqual(a.layoutStyle, b.layoutStyle)) return false;
-  if (!areBranchLayoutsEqual(a.branchLayouts, b.branchLayouts)) return false;
-  if (!areRelationsEqual(a.relations, b.relations)) return false;
-  if (!areGroupsEqual(a.groups, b.groups)) return false;
-  if (!areMapToursEqual(a.tour, b.tour)) return false;
-  if (!areMapLearnsEqual(a.learn, b.learn)) return false;
+  if (!areMapDocumentOptionalFieldsEqual(a, b)) return false;
   return a.nodes.every((node, index) => areNodesEqual(node, b.nodes[index]));
 }
 

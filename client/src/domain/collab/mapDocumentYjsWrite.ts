@@ -10,6 +10,7 @@ import {
 } from "@/domain/collab/mapDocumentYjsShared";
 import { selectRawParentIdsToKeep } from "@/domain/collab/repairMapDocumentGraph";
 import { normalizeMapDocumentNode } from "@/domain/persistence/mapDocumentNode";
+import { MAP_DOCUMENT_OPTIONAL_KEYS } from "@/domain/persistence/mapDocumentOptionalFields";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 import type { Node } from "@/types/node";
 
@@ -174,16 +175,7 @@ function writeMeta(meta: Y.Map<unknown>, document: MapDocumentV3, baseline?: Map
   setIfChanged(meta, "version", document.version);
   if (baseline?.layoutMode !== document.layoutMode) setIfChanged(meta, "layoutMode", document.layoutMode);
 
-  for (const key of [
-    "treeDirection",
-    "layoutSpacing",
-    "layoutStyle",
-    "branchLayouts",
-    "relations",
-    "groups",
-    "tour",
-    "learn",
-  ] as const) {
+  for (const key of MAP_DOCUMENT_OPTIONAL_KEYS) {
     if (baseline && equalityDeep(baseline[key], document[key])) continue;
     // 無いキーと undefined のキーは delete（setIfChanged が undefined を delete する）
     setIfChanged(meta, key, Object.hasOwn(document, key) ? document[key] : undefined);

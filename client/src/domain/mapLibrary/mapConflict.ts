@@ -1,11 +1,6 @@
 import { areNodesEqual } from "@/domain/nodes/nodeEquality";
-import { areGroupsEqual, areRelationsEqual } from "@/domain/map/relationGroupModel";
-import { areLayoutSpacingEqual } from "@/domain/persistence/mapDocumentLayoutSpacing";
+import { areMapDocumentOptionalFieldsEqual } from "@/domain/persistence/mapDocumentOptionalFields";
 import { MAX_MAP_NAME_LENGTH } from "@/domain/mapLibrary/mapName";
-import { areBranchLayoutsEqual } from "@/types/branchLayout";
-import { areLayoutStylesEqual } from "@/types/layoutStyle";
-import { areMapLearnsEqual } from "@/domain/map/mapLearn";
-import { areMapToursEqual } from "@/domain/map/mapTour";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 
 export type ConflictState =
@@ -63,16 +58,7 @@ export function isDocumentContentEqual(
   if (docA.version !== docB.version || docA.layoutMode !== docB.layoutMode) {
     return false;
   }
-  if ((docA.treeDirection ?? "lr") !== (docB.treeDirection ?? "lr")) {
-    return false;
-  }
-  if (!areLayoutSpacingEqual(docA.layoutSpacing, docB.layoutSpacing)) {
-    return false;
-  }
-  if (!areLayoutStylesEqual(docA.layoutStyle, docB.layoutStyle)) {
-    return false;
-  }
-  if (!areBranchLayoutsEqual(docA.branchLayouts, docB.branchLayouts)) {
+  if (!areMapDocumentOptionalFieldsEqual(docA, docB)) {
     return false;
   }
 
@@ -87,19 +73,6 @@ export function isDocumentContentEqual(
     if (!areNodesEqual(sortedA[i], sortedB[i])) {
       return false;
     }
-  }
-
-  if (!areRelationsEqual(docA.relations, docB.relations)) {
-    return false;
-  }
-  if (!areGroupsEqual(docA.groups, docB.groups)) {
-    return false;
-  }
-  if (!areMapToursEqual(docA.tour, docB.tour)) {
-    return false;
-  }
-  if (!areMapLearnsEqual(docA.learn, docB.learn)) {
-    return false;
   }
 
   return true;

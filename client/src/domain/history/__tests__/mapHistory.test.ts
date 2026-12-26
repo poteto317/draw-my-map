@@ -13,6 +13,7 @@ import {
   undoMapHistory,
   wasDocumentReplacementApplied,
 } from "@/domain/history/mapHistory";
+import { DEFAULT_LAYOUT_SPACING } from "@/domain/persistence/mapDocumentLayoutSpacing";
 import { createTestNode } from "@/testing/createTestNode";
 import type { NodeMapState } from "@/types/nodeMapState";
 
@@ -506,6 +507,50 @@ describe("mapHistory", () => {
       it("revealed の順序違いは等価", () => {
         const learn = { version: 1 as const, revealedNodeIds: [2, 1] };
         expect(areMapStatesEqual(base({ learn }), base({ learn: { ...learn, revealedNodeIds: [1, 2] } }))).toBe(true);
+      });
+    });
+
+    describe("文書級 treeDirection / layoutSpacing / layoutStyle / branchLayouts", () => {
+      const base = make({});
+
+      it.each<[string, Partial<NodeMapState>]>([
+        ["treeDirection", { treeDirection: "tb" }],
+        ["layoutSpacing", { layoutSpacing: { ...DEFAULT_LAYOUT_SPACING, childGap: DEFAULT_LAYOUT_SPACING.childGap + 1 } }],
+        ["layoutStyle", { layoutStyle: "radial" }],
+        ["branchLayouts", { branchLayouts: [{ nodeId: 1, direction: "rl" }] }],
+      ])("%s だけ違うと等しくない", (_name, override) => {
+        expect(areMapStatesEqual(base, { ...base, ...override })).toBe(false);
+        expect(areMapStatesEqual({ ...base, ...override }, base)).toBe(false);
+      });
+
+      it.each<[string, Partial<NodeMapState>]>([
+        ["treeDirection", { treeDirection: "lr" }],
+        ["layoutSpacing", { layoutSpacing: { ...DEFAULT_LAYOUT_SPACING } }],
+        ["layoutStyle", { layoutStyle: "orthogonal" }],
+        ["branchLayouts", { branchLayouts: [] }],
+      ])("%s の未定義と既定値は等しい", (_name, override) => {
+        expect(areMapStatesEqual(base, { ...base, ...override })).toBe(true);
+        expect(areMapStatesEqual({ ...base, ...override }, base)).toBe(true);
+      });
+    });
+
+    describe("比べる順", () => {
+      const unreadable = <T extends object>(target: T, key: keyof T): T =>
+        Object.defineProperty({ ...target }, key, {
+          get: () => {
+            throw new Error(`${String(key)} を読んだ`);
+          },
+        });
+
+      it("ノード数が違えば、任意項目を比べない", () => {
+        const left = unreadable<NodeMapState>({ layoutMode: "manual", nodes: [n1] }, "relations");
+        expect(areMapStatesEqual(left, { layoutMode: "manual", nodes: [n1, n2] })).toBe(false);
+      });
+
+      it("任意項目が違えば、ノードの中身を比べない", () => {
+        const left: NodeMapState = { layoutMode: "manual", nodes: [unreadable(n1, "label")] };
+        expect(areMapStatesEqual(left, { layoutMode: "manual", nodes: [n1], learn: { version: 1, revealedNodeIds: [1] } }))
+          .toBe(false);
       });
     });
   });
