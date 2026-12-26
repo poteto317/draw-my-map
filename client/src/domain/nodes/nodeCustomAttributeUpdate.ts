@@ -7,7 +7,8 @@ import {
   type AttributeFailure,
   type AttributeResult,
 } from "@/domain/nodes/nodeTaskAttributes";
-import { nodeTagKey, normalizeNodeTagName, NODE_TAG_INPUT_MAX_LENGTH } from "@/domain/nodes/nodeTag";
+import { normalizeNodeTagName, NODE_TAG_INPUT_MAX_LENGTH } from "@/domain/nodes/nodeTag";
+import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 import type { Node, NodeCustomAttribute } from "@/types/node";
 
 function failure(reason: AttributeFailure = "invalid"): AttributeResult<never> {
@@ -45,7 +46,7 @@ export function parseChoiceOptions(input: string): AttributeResult<readonly stri
     if (line.length > NODE_TAG_INPUT_MAX_LENGTH) return failure("too-long");
     const normalized = normalizeNodeTagName(line);
     if (!normalized.ok) return failure(normalized.reason === "empty" ? "empty" : "invalid");
-    const key = nodeTagKey(normalized.name);
+    const key = nameComparisonKey(normalized.name);
     if (keys.has(key)) return failure("duplicate");
     keys.add(key);
     options.push(normalized.name);
@@ -60,7 +61,7 @@ export function findCustomAttributeIndex(
   editKey: string,
 ): number {
   if (!attributes) return -1;
-  return attributes.findIndex((attribute) => nodeTagKey(attribute.name) === editKey);
+  return attributes.findIndex((attribute) => nameComparisonKey(attribute.name) === editKey);
 }
 
 function findMatchingIndex(
@@ -78,9 +79,9 @@ function hasDuplicateName(
   name: string,
   exceptKey: string | null,
 ): boolean {
-  const key = nodeTagKey(name);
+  const key = nameComparisonKey(name);
   return attributes.some((attribute) => {
-    const attributeKey = nodeTagKey(attribute.name);
+    const attributeKey = nameComparisonKey(attribute.name);
     if (exceptKey !== null && attributeKey === exceptKey) return false;
     return attributeKey === key;
   });
@@ -154,7 +155,7 @@ export function computeNextCustomAttributes(
     if (!normalized.ok) return normalized;
     const index = findMatchingIndex(list, editKey, original);
     if (index === -1) return failure();
-    const nextKey = nodeTagKey(normalized.value.name);
+    const nextKey = nameComparisonKey(normalized.value.name);
     if (hasDuplicateName(list, normalized.value.name, editKey)) return failure("duplicate");
     list[index] = normalized.value;
     if (editKey !== nextKey && findCustomAttributeIndex(list, editKey) !== -1) return failure("duplicate");

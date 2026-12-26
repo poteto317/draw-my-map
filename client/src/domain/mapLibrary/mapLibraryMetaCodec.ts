@@ -1,10 +1,10 @@
+import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 import { hasOnlyKeys, hasOwn, isPlainRecord } from "@/domain/shared/unknownRecord";
 import { isValidMapId } from "./mapIndex";
 import {
   buildMapUserMeta,
   createEmptyMapLibraryMeta,
   isValidMapFolderId,
-  mapFolderNameKey,
   MAX_MAP_FOLDERS,
   normalizeMapFolderName,
   setOwnMapUserMeta,
@@ -58,7 +58,7 @@ function decodeStrictFolders(
     if (!normalized.ok || normalized.name !== item.name) {
       return { ok: false, error: "フォルダー名が不正です。" };
     }
-    const nameKey = mapFolderNameKey(normalized.name);
+    const nameKey = nameComparisonKey(normalized.name);
     if (seenNameKeys.has(nameKey)) {
       return { ok: false, error: "フォルダー名が重複しています。" };
     }

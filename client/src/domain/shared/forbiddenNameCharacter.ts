@@ -6,8 +6,7 @@
 const INVISIBLE_FORMAT = /[\p{Default_Ignorable_Code_Point}\u{FFF9}-\u{FFFB}]/u;
 
 // 絵文字に要るので許可する見えない書式文字: ゼロ幅結合子 U+200D（連結）、異体字セレクタ U+FE0E・U+FE0F（表示の切り替え）。
-// 重複を判定する鍵（domain/nodes/nodeTag.ts の nodeTagKey、domain/mapLibrary/mapLibraryMetaModel.ts の mapFolderNameKey）は
-// この 3 文字を除いて比べるので、許す文字を変えるときは両方の鍵も見直す
+// 重複を判定する鍵（nameComparisonKey.ts）はこの 3 文字を除いて比べるので、許す文字を変えるときは鍵も見直す
 function isAllowedInvisibleCodePoint(codePoint: number): boolean {
   return codePoint === 0x200d || codePoint === 0xfe0e || codePoint === 0xfe0f;
 }

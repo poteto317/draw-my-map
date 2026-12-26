@@ -9,7 +9,8 @@ import {
   parseChoiceOptions,
   type CustomAttributeFormDraft,
 } from "@/domain/nodes/nodeCustomAttributeUpdate";
-import { NODE_TAG_INPUT_MAX_LENGTH, nodeTagKey } from "@/domain/nodes/nodeTag";
+import { NODE_TAG_INPUT_MAX_LENGTH } from "@/domain/nodes/nodeTag";
+import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 import type { AttributeEditTarget, CommitCustomAttribute } from "@/hooks/useNodeTaskAttributeEditing";
 import type { NodeCustomAttribute } from "@/types/node";
 
@@ -42,7 +43,7 @@ const EMPTY_DRAFT: DraftState = {
 function draftFromAttribute(attribute: NodeCustomAttribute): DraftState {
   return {
     mode: "edit",
-    editKey: nodeTagKey(attribute.name),
+    editKey: nameComparisonKey(attribute.name),
     original: attribute,
     type: attribute.type,
     name: attribute.name,
@@ -145,14 +146,14 @@ export function NodeCustomAttributesSection({
     if (disabled) return;
     const result = commitCustomAttribute(
       target,
-      nodeTagKey(attribute.name),
+      nameComparisonKey(attribute.name),
       attribute,
       null,
       generation,
     );
     if (result.ok) {
       setError(null);
-      if (draft?.editKey === nodeTagKey(attribute.name)) setDraft(null);
+      if (draft?.editKey === nameComparisonKey(attribute.name)) setDraft(null);
       addButtonRef.current?.focus();
     } else {
       setError(result.reason);
@@ -173,9 +174,9 @@ export function NodeCustomAttributesSection({
               : attribute.type === "date"
                 ? `${attribute.name}（${attribute.value}）`
                 : `${attribute.name}（${attribute.value}）`;
-            const generation = getAttributeGeneration(nodeTagKey(attribute.name));
+            const generation = getAttributeGeneration(nameComparisonKey(attribute.name));
             return (
-              <li key={nodeTagKey(attribute.name)} className="flex items-center gap-2">
+              <li key={nameComparisonKey(attribute.name)} className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-sm" title={summary}>{summary}</span>
                 <button type="button" aria-label={`編集: ${attribute.name}`} disabled={disabled}
                   className="rounded px-2 py-1 text-xs hover:bg-zinc-100 disabled:opacity-60"

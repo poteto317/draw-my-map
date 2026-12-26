@@ -1,4 +1,4 @@
-import { nodeTagKey } from "@/domain/nodes/nodeTag";
+import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 import {
   buildCustomAttributeFromDraft,
   computeNextCustomAttributes,
@@ -53,11 +53,20 @@ describe("computeNextCustomAttributes", () => {
     expect(computeNextCustomAttributes(full, null, null, dateAttr).ok).toBe(false);
   });
 
+  it("保存済みの名前と全角・大文字だけが違う追加を拒否する", () => {
+    expect(computeNextCustomAttributes(
+      [{ name: "ＡＢＣ", type: "number", value: 1 }],
+      null,
+      null,
+      { name: "abc", type: "number", value: 2 },
+    )).toEqual({ ok: false, reason: "duplicate" });
+  });
+
   it("改名時は自分自身を重複判定から除く", () => {
     const renamed = { ...numberAttr, name: "数量" };
     const result = computeNextCustomAttributes(
       [numberAttr, dateAttr],
-      nodeTagKey(numberAttr.name),
+      nameComparisonKey(numberAttr.name),
       numberAttr,
       renamed,
     );
@@ -68,7 +77,7 @@ describe("computeNextCustomAttributes", () => {
     const renamed = { ...numberAttr, name: "ＡＢＣ" };
     const result = computeNextCustomAttributes(
       [{ name: "abc", type: "number", value: 1 }],
-      nodeTagKey("abc"),
+      nameComparisonKey("abc"),
       { name: "abc", type: "number", value: 1 },
       renamed,
     );
@@ -81,7 +90,7 @@ describe("computeNextCustomAttributes", () => {
     expect(
       computeNextCustomAttributes(
         [numberAttr, choiceAttr, dateAttr],
-        nodeTagKey(choiceAttr.name),
+        nameComparisonKey(choiceAttr.name),
         choiceAttr,
         edited,
       ),
@@ -90,7 +99,7 @@ describe("computeNextCustomAttributes", () => {
     expect(
       computeNextCustomAttributes(
         [numberAttr, choiceAttr],
-        nodeTagKey(choiceAttr.name),
+        nameComparisonKey(choiceAttr.name),
         choiceAttr,
         null,
       ),
@@ -101,7 +110,7 @@ describe("computeNextCustomAttributes", () => {
     expect(
       computeNextCustomAttributes(
         [choiceAttr],
-        nodeTagKey(choiceAttr.name),
+        nameComparisonKey(choiceAttr.name),
         { ...choiceAttr, value: "B" },
         null,
       ).ok,
@@ -109,7 +118,7 @@ describe("computeNextCustomAttributes", () => {
     expect(
       computeNextCustomAttributes(
         [numberAttr],
-        nodeTagKey(numberAttr.name),
+        nameComparisonKey(numberAttr.name),
         dateAttr,
         { ...numberAttr, value: 9 },
       ).ok,
@@ -119,7 +128,7 @@ describe("computeNextCustomAttributes", () => {
 
 describe("findCustomAttributeIndex", () => {
   it("名前鍵で位置を返す", () => {
-    expect(findCustomAttributeIndex([numberAttr, dateAttr], nodeTagKey(dateAttr.name))).toBe(1);
+    expect(findCustomAttributeIndex([numberAttr, dateAttr], nameComparisonKey(dateAttr.name))).toBe(1);
   });
 });
 

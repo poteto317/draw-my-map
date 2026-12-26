@@ -21,7 +21,7 @@ function isBoundedStringArray(values: readonly unknown[]): values is readonly st
 }
 
 // タグは version 3 の任意項目。それ以前の version では、あっても無視する。
-// 各要素は normalizeNodeTagName で正規化した名前にし（1 件でも不正なら失敗）、uniqueNodeTags で nodeTagKey が同じものは
+// 各要素は normalizeNodeTagName で正規化した名前にし（1 件でも不正なら失敗）、uniqueNodeTags で nameComparisonKey が同じものは
 // 後のものを捨て、空になれば undefined
 export function normalizeMapDocumentNodeTags(
   tags: unknown,
