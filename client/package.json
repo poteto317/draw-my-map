@@ -17,7 +17,7 @@
     "typecheck": "tsc --noEmit",
     "tailwind:scan": "tailwindcss --input ./src/app/globals.css",
     "test": "jest --passWithNoTests",
-    "verify": "npm run tailwind:scan && npm run lint && npm run test:layers && npm run typecheck && npm test -- --runInBand && npm run build",
+    "verify": "npm run tailwind:scan && npm run lint -- --max-warnings 0 && npm run test:layers && npm run typecheck && npm test -- --runInBand && npm run build",
     "test:layers": "node --test lint/check-layers.mjs"
   },
   "dependencies": {
