@@ -34,7 +34,7 @@ Actions が無効である事実・理由・代わりに行うローカル検証
    - `collab-worker/README.md` の「依存の更新」の、Dependabot の PR で CI が走るという行。断片 PR は手元の `npm ci` の ERESOLVE で分かることを残す。
    - `SECURITY.md` の next-auth の更新手順 6（英語）
    - `docs/setup/share-setup.md` の「実 DO が無い CI はモック契約テストで固定します」（CI に依存しない「実 DO が無い環境の自動テスト」という文にする）
-3. マージの条件に「CI の `client` と `collab-worker` のチェックが両方とも成功していないときは、1.4 のローカル検証の条件を満たすことを確かめる」を足す。`AGENTS.md` と `.github/copilot-instructions.md` の両方を同じ意味にする。
+3. マージの条件に「CI の `client` と `collab-worker` のどちらか一方でも成功していないとき（チェックが無い場合を含む）は、1.4 のローカル検証の条件を満たすことを確かめる」を足す。`AGENTS.md` と `.github/copilot-instructions.md` の両方を同じ意味にする。
 4. `ROADMAP.md` の「現在地」と「最終更新」を更新し、現在地から外した内容を `docs/roadmap-history.md` に移す。
 
 ## 対象外
