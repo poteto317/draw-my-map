@@ -4,13 +4,25 @@ import { join } from "node:path";
 
 jest.mock("@/auth", () => ({ auth: jest.fn() }));
 
+function normalizeRoutePath(file: string): string {
+  return file.replaceAll("\\", "/");
+}
+
+it.each(["maps/edit/route.ts", "maps\\edit\\route.ts", "maps/edit\\route.ts"])(
+  "経路の相対パス %s の区切りをスラッシュに統一する",
+  (file) => {
+    expect(normalizeRoutePath(file)).toBe("maps/edit/route.ts");
+  },
+);
+
 it("共有・共同編集の全変更ルートで依存生成前に送信元と形式を検査する", async () => {
   jest.replaceProperty(process, "env", { NODE_ENV: "test" });
   let count = 0;
   try {
     for (const group of ["share", "collab"]) {
       const root = join(__dirname, "../..", group);
-      for (const file of readdirSync(root, { recursive: true, encoding: "utf8" })) {
+      for (const entry of readdirSync(root, { recursive: true, encoding: "utf8" })) {
+        const file = normalizeRoutePath(entry);
         if (!file.endsWith("/route.ts")) continue;
         const routes = await import(join(root, file));
         for (const method of ["POST", "PATCH", "PUT", "DELETE"]) {
