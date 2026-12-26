@@ -59,6 +59,14 @@ npx wrangler secret put SERVICE_SECRET
 - 管理 API の `seed` も同じ上限で判定し、超えるなら 413（ログ `seed-too-large`）。Next は `seed-failed` になる
 - 文書・メッセージの上限の値は `src/constants.ts` の 1 か所で変える。close コードと理由を変えるときは client の `client/src/domain/collab/collabRoomPolicy.ts` も合わせ、`collabRoomPolicy.sync.test.ts` を通す
 
+## 保存方式
+
+`CollabRoom` は SQLite 方式の Durable Object として作る（`wrangler.toml` の `new_sqlite_classes`）。key-value 方式は Free プランと、その namespace をまだ持たないアカウントでは作れない。
+
+- 保存方式は配備の後に変えられない。`new_classes` で既に配備した環境は、この設定にしても SQLite 方式にならない。保存処理は両方式に共通の API だけを使うので、そのまま使い続けられる。
+- `state.storage.sql` は、key-value 方式の環境では例外になるため使わない。
+- Free プランの上限は[手順書](../docs/setup/share-setup.md)の 4.4 節を見る。
+
 ## 配備の順序
 
 #130 では `COLLAB_ALLOWED_ORIGINS` が必須。画面の Origin をカンマ区切りで指定する（`wrangler.toml` の例を参照）。[接続前認証の切替手順](../docs/setup/share-setup.md#接続前認証の切替130)に従い、メンテナンス中に許可リスト、Worker、Next.js をまとめて切り替える。旧画面は再読み込みが必要。初回・再接続とも `Sec-WebSocket-Protocol` に `dmm-v1` と `ticket.<短命チケット>` を提示するため、ヘッダーをログに残さない。
