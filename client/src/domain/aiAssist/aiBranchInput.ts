@@ -1,4 +1,5 @@
 import type { AiAssistKind } from "@/domain/aiAssist/aiAssistEntryAvailability";
+import { isSafeInteger } from "@/domain/shared/safeInteger";
 import { hasOnlyKeys, hasOwn, isPlainRecord } from "@/domain/shared/unknownRecord";
 import { isNodeImportanceValue } from "@/domain/nodes/nodeImportance";
 import type { Node } from "@/types/node";
@@ -40,10 +41,6 @@ export function aiBranchRootHasParent(branch: AiBranchInput): boolean {
 export type BuildAiBranchInputResult =
   | { ok: true; input: AiBranchInput; truncatedCount: number; totalLength: number }
   | { ok: false; reason: "node-missing" | "too-many-nodes" | "too-large" };
-
-function isSafeInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value);
-}
 
 function isHighSurrogate(code: number): boolean {
   return code >= 0xd800 && code <= 0xdbff;

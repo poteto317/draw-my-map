@@ -1,4 +1,4 @@
-import { buildDuplicatePairProposals } from "@/domain/aiAssist/aiStructureProposal";
+import { buildDuplicatePairProposals } from "@/domain/aiAssist/aiStructureProposalBuild";
 import { buildAiProposalViews } from "@/hooks/aiAssistDialogView";
 import { buildImportanceProposals, buildNoteProposal } from "@/domain/aiAssist/aiProposal";
 import { NODE_NOTE_MAX_LENGTH } from "@/domain/nodes/nodeNote";

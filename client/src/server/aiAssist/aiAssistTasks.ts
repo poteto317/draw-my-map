@@ -1,11 +1,11 @@
 import {
   validateBranchSummaryOutput,
   validateChildCandidatesOutput,
-  validateClassifyReorderOutput,
   validateDuplicatesOutput,
   validateImportanceOutput,
   validateMissingPerspectivesOutput,
 } from "@/domain/aiAssist/aiAssistOutput";
+import { validateClassifyReorderOutput } from "@/domain/aiAssist/aiClassifyReorderValidation";
 import {
   AI_CHILD_CANDIDATES_MAX_NODES,
   AI_CLASSIFY_REORDER_MAX_NODES,

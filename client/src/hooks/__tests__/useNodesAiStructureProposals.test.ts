@@ -1,10 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
+import type { AiStructureApplyOutcome } from "@/domain/aiAssist/aiStructureProposal";
 import {
   addChildProposalKey,
   buildDuplicatePairProposals,
   structureInputFingerprintOf,
-  type AiStructureApplyOutcome,
-} from "@/domain/aiAssist/aiStructureProposal";
+} from "@/domain/aiAssist/aiStructureProposalBuild";
 import type { AiProposal } from "@/domain/aiAssist/aiProposal";
 import { useNodes } from "@/hooks/useNodes";
 import { createTestNode } from "@/testing/createTestNode";

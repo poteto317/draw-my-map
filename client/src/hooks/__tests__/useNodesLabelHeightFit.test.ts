@@ -10,7 +10,7 @@ import type { NodeMapState } from "@/types/nodeMapState";
 import {
   addChildProposalKey,
   structureInputFingerprintOf,
-} from "@/domain/aiAssist/aiStructureProposal";
+} from "@/domain/aiAssist/aiStructureProposalBuild";
 
 jest.mock("@/domain/nodes/nodeAutoLayout", () => {
   const actual = jest.requireActual<typeof import("@/domain/nodes/nodeAutoLayout")>(
