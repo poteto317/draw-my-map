@@ -37,7 +37,6 @@ import {
   type AiAssistDialogState,
   type AiAssistFocusRequest,
   type AiAssistOpenedFrom,
-  type AiAssistReviewInput,
 } from "@/hooks/aiAssistDialogState";
 import {
   aiApplyBlockedMessage,
