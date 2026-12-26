@@ -3,6 +3,7 @@ import {
   encodeMapDocumentJson,
   serializeMapDocument,
 } from "@/domain/persistence/mapDocumentEncoder";
+import { DEFAULT_LAYOUT_SPACING } from "@/domain/persistence/mapDocumentLayoutSpacing";
 import type { MapDocument } from "@/types/mapDocument";
 import type { Node } from "@/types/node";
 import { createTestNode } from "@/testing/createTestNode";
@@ -150,5 +151,54 @@ describe("MapDocument Encoder", () => {
     expect(encodeMapDocumentJson(nodes, "auto", options)).toBe(
       serializeMapDocument(createMapDocument(nodes, "auto", options)),
     );
+  });
+
+  it("渡す順によらず決まった順で項目を書き出し、既定値と同じ項目は省く", () => {
+    const options = {
+      learn: { version: 1 as const, revealedNodeIds: [1] },
+      tour: {
+        version: 1 as const,
+        title: "ツアー",
+        steps: [{
+          id: "s1",
+          snapshot: {
+            viewport: { offsetX: 0, offsetY: 0, scale: 1 },
+            selectedNodeId: 1,
+            selectedNodeIds: [1],
+            focusRootId: null,
+            collapsedNodeIds: [],
+            resolutionMode: "all" as const,
+            autoResolutionLevel: "all" as const,
+          },
+        }],
+      },
+      groups: [{ id: 11, label: "グループ", nodeIds: [1, 2] }],
+      relations: [{ id: 10, fromId: 1, toId: 2, kind: "related" as const, directed: false }],
+      branchLayouts: [{ nodeId: 2, direction: "rl" as const }],
+      layoutStyle: "radial" as const,
+      layoutSpacing: { childGap: 100, siblingGap: 24 },
+      treeDirection: "tb" as const,
+    };
+    const nodes = [node(1, null), node(2, 1)];
+    const document = createMapDocument(nodes, "manual", options);
+    const expectedKeys = [
+      "version", "layoutMode", "nodes",
+      "treeDirection", "layoutSpacing", "layoutStyle", "branchLayouts", "relations", "groups", "tour", "learn",
+    ];
+    expect(Object.keys(document)).toEqual(expectedKeys);
+    expect(document).toEqual({ version: 3, layoutMode: "manual", nodes, ...options });
+    expect(Object.keys(JSON.parse(serializeMapDocument({ ...options, nodes, layoutMode: "manual", version: 3 }))))
+      .toEqual(expectedKeys);
+
+    expect(Object.keys(createMapDocument(nodes, "manual", {
+      treeDirection: "lr",
+      layoutSpacing: DEFAULT_LAYOUT_SPACING,
+      layoutStyle: "orthogonal",
+      branchLayouts: [],
+      relations: [],
+      groups: [],
+      tour: { version: 1, title: "空", steps: [] },
+      learn: { version: 1, revealedNodeIds: [] },
+    }))).toEqual(["version", "layoutMode", "nodes"]);
   });
 });

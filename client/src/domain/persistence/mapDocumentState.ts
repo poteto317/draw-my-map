@@ -1,3 +1,4 @@
+import type { MapDocumentOptionalFields } from "@/domain/persistence/mapDocumentOptionalFields";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 import type { NodeMapState } from "@/types/nodeMapState";
 
@@ -17,17 +18,7 @@ export function nodeMapStateFromDocument(document: MapDocumentV3): NodeMapState 
   };
 }
 
-type MapDocumentStateFields = Pick<
-  NodeMapState,
-  "treeDirection" | "layoutSpacing" | "layoutStyle" | "branchLayouts" | "relations" | "groups" | "tour" | "learn"
->;
-
-type MapDocumentOptions = Pick<
-  MapDocumentV3,
-  "treeDirection" | "layoutSpacing" | "layoutStyle" | "branchLayouts" | "relations" | "groups" | "tour" | "learn"
->;
-
-function mapDocumentLayoutOptions(state: MapDocumentStateFields): Omit<MapDocumentOptions, "tour" | "learn"> {
+function mapDocumentLayoutOptions(state: MapDocumentOptionalFields): Omit<MapDocumentOptionalFields, "tour" | "learn"> {
   return {
     treeDirection: state.treeDirection,
     layoutSpacing: state.layoutSpacing,
@@ -38,7 +29,7 @@ function mapDocumentLayoutOptions(state: MapDocumentStateFields): Omit<MapDocume
   };
 }
 
-export function mapDocumentOptionsFromState(state: MapDocumentStateFields): MapDocumentOptions {
+export function mapDocumentOptionsFromState(state: MapDocumentOptionalFields): MapDocumentOptionalFields {
   return {
     ...mapDocumentLayoutOptions(state),
     tour: state.tour,
@@ -48,8 +39,8 @@ export function mapDocumentOptionsFromState(state: MapDocumentStateFields): MapD
 
 /** §3.2: 別名保存・新規作成・テンプレ新規・枝切り出し先では tour / learn を含めない */
 export function mapDocumentOptionsForNewMap(
-  state: MapDocumentStateFields,
-): Omit<MapDocumentOptions, "tour" | "learn"> {
+  state: MapDocumentOptionalFields,
+): Omit<MapDocumentOptionalFields, "tour" | "learn"> {
   return mapDocumentLayoutOptions(state);
 }
 

@@ -1,15 +1,11 @@
-import { normalizeGroups, normalizeRelations } from "@/domain/map/relationGroupModel";
 import { remapClosedForNodeIdMap } from "@/domain/map/relationGroupLifecycle";
 import { collectSubtreeIds } from "@/domain/nodes/nodeTree";
 import { validateMapDocumentGraph } from "@/domain/persistence/mapDocumentGraph";
 import { normalizeMapDocumentNode } from "@/domain/persistence/mapDocumentNode";
+import { normalizeMapDocumentRelatedEntities } from "@/domain/persistence/mapDocumentRelatedEntities";
 import { isRecord } from "@/domain/shared/unknownRecord";
 import { remapClosedBranchLayouts } from "@/domain/map/branchLayoutLifecycle";
-import {
-  normalizeBranchLayouts,
-  projectBranchLayouts,
-  type BranchLayout,
-} from "@/types/branchLayout";
+import { projectBranchLayouts, type BranchLayout } from "@/types/branchLayout";
 import type { MapGroup } from "@/types/mapGroup";
 import type { MapRelation } from "@/types/mapRelation";
 import type { Node } from "@/types/node";
@@ -82,11 +78,10 @@ export function validateSubtreeClipboardNodes(
   const graph = validateMapDocumentGraph(nodes);
   if (!graph.ok) return INVALID;
   const nodeIdSet = new Set(graph.value.map((node) => node.id));
-  const relations = normalizeRelations(relationsRaw, nodeIdSet);
-  const reservedEntityIds = new Set(nodeIdSet);
-  for (const relation of relations ?? []) reservedEntityIds.add(relation.id);
-  const groups = normalizeGroups(groupsRaw, nodeIdSet, reservedEntityIds);
-  const branchLayouts = normalizeBranchLayouts(branchLayoutsRaw, nodeIdSet);
+  const { relations, groups, branchLayouts } = normalizeMapDocumentRelatedEntities(
+    { relations: relationsRaw, groups: groupsRaw, branchLayouts: branchLayoutsRaw },
+    nodeIdSet,
+  );
   return {
     ok: true,
     value: withClosedSlice({ nodes: graph.value, rootId }, relations, groups, branchLayouts),

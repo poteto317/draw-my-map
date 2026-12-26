@@ -1,4 +1,5 @@
 import { parseMapDocumentJson, parseMapDocumentJsonWithVersion } from "@/domain/persistence/mapDocumentDecoder";
+import { DEFAULT_LAYOUT_SPACING } from "@/domain/persistence/mapDocumentLayoutSpacing";
 import type { Node } from "@/types/node";
 import { createTestNode } from "@/testing/createTestNode";
 import { createJpegDataUrl } from "@/testing/jpegFixture";
@@ -377,6 +378,13 @@ describe("version 3 の treeDirection と layoutSpacing", () => {
     expect(parsed.ok && "layoutSpacing" in parsed.value).toBe(false);
   });
 
+  it("既定値と同じlayoutSpacingも文書に残す", () => {
+    expect(parseMapDocumentJson(JSON.stringify({ ...baseDoc, layoutSpacing: DEFAULT_LAYOUT_SPACING }))).toEqual({
+      ok: true,
+      value: { ...baseDoc, layoutSpacing: DEFAULT_LAYOUT_SPACING },
+    });
+  });
+
   it("V3の不正なtreeDirectionを拒否する", () => {
     expect(parseMapDocumentJson(JSON.stringify({ ...baseDoc, treeDirection: "rl" }))).toEqual({
       ok: false,
@@ -422,6 +430,22 @@ describe("version 3 の relations / groups", () => {
         relations: [{ id: 10, fromId: 1, toId: 2, kind: "related", directed: false }],
         groups: [{ id: 20, nodeIds: [1, 2], label: "g" }],
       },
+    });
+  });
+
+  it("relation と group の ID が重なると、relation を残して group を落とす", () => {
+    const relations = [{ id: 10, fromId: 1, toId: 2, kind: "related", directed: false }];
+    const result = parseMapDocumentJson(JSON.stringify({
+      ...baseDoc,
+      relations,
+      groups: [
+        { id: 10, nodeIds: [1, 2], label: "重複" },
+        { id: 11, nodeIds: [2, 3], label: "残る" },
+      ],
+    }));
+    expect(result).toEqual({
+      ok: true,
+      value: { ...baseDoc, relations, groups: [{ id: 11, nodeIds: [2, 3], label: "残る" }] },
     });
   });
 
@@ -642,5 +666,55 @@ describe("version 3 の learn", () => {
     expect(result.ok && result.value.learn?.cards?.length).toBe(100);
     expect(result.ok && result.value.learn?.cards?.[0]?.id).toBe("c0");
     expect(result.ok && result.value.learn?.cards?.[99]?.id).toBe("c99");
+  });
+});
+
+describe("文書の任意項目", () => {
+  const nodes = [node(1, null), node(2, 1), node(3, 1)];
+  const optionalFields = {
+    treeDirection: "tb",
+    layoutSpacing: DEFAULT_LAYOUT_SPACING,
+    layoutStyle: "radial",
+    branchLayouts: [{ nodeId: 2, direction: "rl" }],
+    relations: [{ id: 10, fromId: 2, toId: 3, kind: "related", directed: false }],
+    groups: [{ id: 11, nodeIds: [2, 3], label: "グループ" }],
+    tour: {
+      version: 1,
+      title: "ツアー",
+      steps: [{
+        id: "s1",
+        snapshot: {
+          viewport: { offsetX: 0, offsetY: 0, scale: 1 },
+          selectedNodeId: 1,
+          selectedNodeIds: [1],
+          focusRootId: null,
+          collapsedNodeIds: [],
+          resolutionMode: "all",
+          autoResolutionLevel: "all",
+        },
+      }],
+    },
+    learn: { version: 1, revealedNodeIds: [1] },
+  };
+
+  it("version 3 は、入力の順によらず決まった順で項目を並べる", () => {
+    const reversed = Object.fromEntries(Object.entries(optionalFields).reverse());
+    const result = parseMapDocumentJson(JSON.stringify({ ...reversed, nodes, layoutMode: "manual", version: 3 }));
+    expect(result).toEqual({ ok: true, value: { version: 3, layoutMode: "manual", nodes, ...optionalFields } });
+    expect(result.ok && Object.keys(result.value)).toEqual([
+      "version", "layoutMode", "nodes",
+      "treeDirection", "layoutSpacing", "layoutStyle", "branchLayouts", "relations", "groups", "tour", "learn",
+    ]);
+  });
+
+  it.each([1, 2])("version %i は、正しい任意項目も読まない", (version) => {
+    expect(parseMapDocumentJson(JSON.stringify({ version, layoutMode: "manual", nodes, ...optionalFields })))
+      .toEqual({ ok: true, value: { version: 3, layoutMode: "manual", nodes } });
+  });
+
+  it.each([1, 2])("version %i は、不正な任意項目があっても失敗しない", (version) => {
+    const invalidFields = Object.fromEntries(Object.keys(optionalFields).map((key) => [key, "不正"]));
+    expect(parseMapDocumentJson(JSON.stringify({ version, layoutMode: "manual", nodes, ...invalidFields })))
+      .toEqual({ ok: true, value: { version: 3, layoutMode: "manual", nodes } });
   });
 });

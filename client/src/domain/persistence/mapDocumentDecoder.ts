@@ -1,13 +1,11 @@
-import { normalizeGroups, normalizeRelations } from "@/domain/map/relationGroupModel";
 import { validateMapDocumentGraph } from "@/domain/persistence/mapDocumentGraph";
-import { normalizeMapDocumentLayoutSpacing } from "@/domain/persistence/mapDocumentLayoutSpacing";
 import { normalizeMapDocumentNode } from "@/domain/persistence/mapDocumentNode";
-import { normalizeMapDocumentTreeDirection } from "@/domain/persistence/mapDocumentTreeDirection";
+import {
+  normalizeMapDocumentOptionalFields,
+  projectMapDocumentOptionalFields,
+} from "@/domain/persistence/mapDocumentOptionalFields";
+import { projectMapDocumentTreeDirection } from "@/domain/persistence/mapDocumentTreeDirection";
 import { isRecord } from "@/domain/shared/unknownRecord";
-import { normalizeBranchLayouts } from "@/types/branchLayout";
-import { normalizeLayoutStyle, projectLayoutStyle } from "@/types/layoutStyle";
-import { normalizeLearn, projectLearn } from "@/domain/map/mapLearn";
-import { normalizeTour, projectTour } from "@/domain/map/mapTour";
 import type { MapDocumentResult, MapDocumentV3, MapDocumentVersion } from "@/types/mapDocument";
 import type { Node } from "@/types/node";
 
@@ -51,34 +49,13 @@ export function parseMapDocumentJsonWithVersion(
   const graph = validateMapDocumentGraph(nodes);
   if (!graph.ok) return graph;
 
-  const treeDirectionResult = normalizeMapDocumentTreeDirection(record.treeDirection, record.version);
-  if (!treeDirectionResult.ok) return treeDirectionResult;
-  const layoutSpacingResult = normalizeMapDocumentLayoutSpacing(record.layoutSpacing, record.version);
-  if (!layoutSpacingResult.ok) return layoutSpacingResult;
-
-  const treeDirection = treeDirectionResult.value;
-  const layoutSpacing = layoutSpacingResult.value;
-  const nodeIdSet = new Set(graph.value.map((node) => node.id));
-  const layoutStyle = record.version === 3
-    ? normalizeLayoutStyle(record.layoutStyle)
-    : undefined;
-  const branchLayouts = record.version === 3
-    ? normalizeBranchLayouts(record.branchLayouts, nodeIdSet)
-    : undefined;
-  const relations = record.version === 3
-    ? normalizeRelations(record.relations, nodeIdSet)
-    : undefined;
-  const reservedEntityIds = new Set(nodeIdSet);
-  for (const relation of relations ?? []) reservedEntityIds.add(relation.id);
-  const groups = record.version === 3
-    ? normalizeGroups(record.groups, nodeIdSet, reservedEntityIds)
-    : undefined;
-  const tour = record.version === 3
-    ? normalizeTour(record.tour, nodeIdSet, graph.value)
-    : undefined;
-  const learn = record.version === 3
-    ? normalizeLearn(record.learn)
-    : undefined;
+  // version 1・2 に任意項目は無いので、書かれていても読まない（不正でも失敗にしない）
+  const optionalFields = normalizeMapDocumentOptionalFields(
+    record.version === 3 ? record : {},
+    graph.value,
+  );
+  if (!optionalFields.ok) return optionalFields;
+  const { treeDirection, layoutSpacing } = optionalFields.value;
 
   return {
     ok: true,
@@ -87,14 +64,10 @@ export function parseMapDocumentJsonWithVersion(
         version: 3,
         layoutMode: record.layoutMode,
         nodes: graph.value,
-        ...(treeDirection === "lr" ? {} : { treeDirection }),
+        // layoutSpacing は、読み込みでは既定値と同じでも残す。キーの順を保つため、共有の書き出しより前に置く
+        ...projectMapDocumentTreeDirection(treeDirection),
         ...(layoutSpacing === undefined ? {} : { layoutSpacing }),
-        ...projectLayoutStyle(layoutStyle),
-        ...(branchLayouts === undefined ? {} : { branchLayouts }),
-        ...(relations === undefined ? {} : { relations }),
-        ...(groups === undefined ? {} : { groups }),
-        ...projectTour(tour),
-        ...projectLearn(learn),
+        ...projectMapDocumentOptionalFields(optionalFields.value),
       },
       sourceVersion: record.version,
     },

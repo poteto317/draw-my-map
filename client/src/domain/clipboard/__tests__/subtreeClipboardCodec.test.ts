@@ -358,6 +358,22 @@ describe("閉じた relations / groups の写し", () => {
     });
   });
 
+  it("relation と group の ID が重なると、relation を残して group を落とす", () => {
+    const nodes = [node(1, null), node(2, 1), node(3, 1)];
+    const relations = [{ id: 10, fromId: 2, toId: 3, kind: "related", directed: false }];
+    const decoded = decodeSubtreeClipboard(clipboardText(nodes, {
+      relations,
+      groups: [
+        { id: 10, nodeIds: [1, 2], label: "重複" },
+        { id: 11, nodeIds: [2, 3], label: "残る" },
+      ],
+    }));
+    expect(decoded).toEqual({
+      ok: true,
+      value: { rootId: 1, nodes, relations, groups: [{ id: 11, nodeIds: [2, 3], label: "残る" }] },
+    });
+  });
+
   it("閉じた branchLayouts を往復し、layoutPinned は値コピーする", () => {
     const nodes = [
       { ...node(1, null), layoutPinned: true as const },
