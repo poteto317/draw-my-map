@@ -4,7 +4,7 @@
 
 ## 現在地
 
-- #200 で、`ts-jest` が対応していない TypeScript 7 以降の更新 PR が `/collab-worker` に届かないように Dependabot の `ignore` を設定し、外す条件と手順を `collab-worker/README.md` に書いた。実際に 7 系が止まるかは、Dependabot の次の週次の実行まで未確認である。
+- #201 で、共同編集 Worker の `CollabRoom` を SQLite 方式の Durable Object として新規作成する設定に変えた。保存処理のコードは変えず、ローカルの workerd で保存・復元・退避を確認した。実際の Cloudflare へのデプロイは未実施で、本番環境の構築（#175）で行う。
 - 進行中の各 Phase で次に取り組む項目は、Phase 26「ファイル添付」（候補074）、Phase 27「既存マップの取り込み・統合」（候補059）、Phase 33「文章・議事録からの構造化」（候補082）。
 - 全体の次の未完了項目は Phase 20「名前付きスナップショット」（候補014）。
 
