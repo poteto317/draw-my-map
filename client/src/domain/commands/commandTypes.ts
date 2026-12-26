@@ -10,6 +10,16 @@ export type CommandDefinition = {
   readonly aliases: readonly string[];
   readonly opensDialog: boolean;
   readonly requiredInV1: boolean;
+  /** 使える表示。null はどちらの表示でも使える */
+  readonly requiredViewMode: "map" | "outline" | null;
+  /**
+   * 保護モード・競合・外部削除・学習・音声入力の間に、一律で拒否するか。
+   * 文書を変えるコマンドのほか、部品の登録・挿入・削除も true。
+   * 元に戻す・やり直す・学習のコマンドは、文書を変えても false で、個別の可否（can*）で判定する。
+   */
+  readonly mutatesDocument: boolean;
+  /** P36-E18b: 一括／全文置換系。共同編集中は拒否（単発の変更は Yjs 経由で残す） */
+  readonly blockedInCollab: boolean;
 };
 
 export type CommandAvailability = {
@@ -85,7 +95,7 @@ export type CommandAvailabilityContext = {
   readonly canVoiceInputStart: boolean;
   readonly canVoiceInputStop: boolean;
   readonly voiceStartDisabledReason: string | null;
-  /** P36-E18b パレット MUTATING 一括。非 null なら一括系コマンドを拒否 */
+  /** P36-E18b: 共同編集中の拒否の理由。非 null なら blockedInCollab のコマンドを拒否 */
   readonly collabBulkBlockedReason: string | null;
 };
 

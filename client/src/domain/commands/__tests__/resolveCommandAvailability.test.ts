@@ -1,5 +1,6 @@
+import { COMMAND_CATALOG } from "@/domain/commands/commandCatalog";
 import { resolveCommandAvailability } from "@/domain/commands/resolveCommandAvailability";
-import type { CommandAvailabilityContext, CommandId } from "@/domain/commands/commandTypes";
+import type { CommandAvailabilityContext, CommandDefinition, CommandId } from "@/domain/commands/commandTypes";
 
 function baseContext(overrides: Partial<CommandAvailabilityContext> = {}): CommandAvailabilityContext {
   return {
@@ -321,5 +322,80 @@ describe("resolveCommandAvailability", () => {
       canLearnGenerateCards: false,
       learnGenerateDisabledReason: "保護モードのため実行できません",
     })).disabledReason).toBe("保護モードのため実行できません");
+  });
+});
+
+// [ID, 使える表示, 文書を変えるか, 共同編集中に拒否するか]
+const COMMAND_TRAITS: ReadonlyArray<
+  readonly [CommandId, CommandDefinition["requiredViewMode"], boolean, boolean]
+> = [
+  ["view.map", null, false, false],
+  ["view.outline", null, false, false],
+  ["view.fit-all", "map", false, false],
+  ["view.fit-selection", "map", false, false],
+  ["view.focus-branch", "map", false, false],
+  ["view.focus-clear", "map", false, false],
+  ["view.expand-subtree", "map", false, false],
+  ["view.collapse-subtree", "map", false, false],
+  ["edit.undo", null, false, false],
+  ["edit.redo", null, false, false],
+  ["edit.duplicate-branch", "map", true, false],
+  ["edit.delete-node-only", null, true, false],
+  ["edit.insert-parent", "map", true, false],
+  ["edit.move-sibling-up", null, true, false],
+  ["edit.move-sibling-down", null, true, false],
+  ["edit.indent", null, true, false],
+  ["edit.outdent", null, true, false],
+  ["edit.open-label-replace", "map", true, true],
+  ["edit.open-branch-move", "map", true, true],
+  ["edit.open-node-split", "map", true, true],
+  ["edit.open-node-merge", "map", true, true],
+  ["edit.open-ai-branch-summary", null, true, false],
+  ["edit.open-ai-importance", null, true, false],
+  ["edit.open-ai-child-candidates", null, true, false],
+  ["edit.open-ai-classify-reorder", null, true, false],
+  ["edit.open-ai-duplicates", null, true, false],
+  ["edit.open-ai-missing-perspectives", null, true, false],
+  ["edit.register-part", null, true, false],
+  ["edit.insert-part", null, true, false],
+  ["edit.delete-part", null, true, false],
+  ["voice-input.start", null, false, false],
+  ["voice-input.stop", null, false, false],
+  ["learn.start", null, false, false],
+  ["learn.end", null, false, false],
+  ["learn.reset-progress", null, false, false],
+  ["learn.generate-cards", null, false, false],
+  ["learn.open-cards", null, false, false],
+  ["search.focus-in-map", "map", false, false],
+  ["search.open-cross-map", null, false, false],
+  ["outline.add-root", "outline", true, false],
+  ["outline.add-child", "outline", true, false],
+  ["outline.add-sibling", "outline", true, false],
+  ["outline.begin-edit", "outline", true, false],
+];
+
+describe("コマンドの性質", () => {
+  it("表に、登録した全コマンドがある", () => {
+    expect(COMMAND_TRAITS.map(([id]) => id)).toEqual(COMMAND_CATALOG.map((definition) => definition.id));
+  });
+
+  it.each(COMMAND_TRAITS)("%s の定義が性質を持つ", (id, requiredViewMode, mutatesDocument, blockedInCollab) => {
+    expect(COMMAND_CATALOG.find((definition) => definition.id === id)).toMatchObject({
+      requiredViewMode,
+      mutatesDocument,
+      blockedInCollab,
+    });
+  });
+
+  it.each(COMMAND_TRAITS)("%s の可否が性質のとおりになる", (id, requiredViewMode, mutatesDocument, blockedInCollab) => {
+    const resolve = (overrides: Partial<CommandAvailabilityContext>) =>
+      resolveCommandAvailability(id, baseContext({ viewMode: requiredViewMode ?? "map", ...overrides }));
+
+    expect({
+      map: resolve({ viewMode: "map" }).modeMismatch,
+      outline: resolve({ viewMode: "outline" }).modeMismatch,
+    }).toEqual({ map: requiredViewMode === "outline", outline: requiredViewMode === "map" });
+    expect(resolve({ isProtectedMode: true }).disabledReason === "保護モードのため実行できません").toBe(mutatesDocument);
+    expect(resolve({ collabBulkBlockedReason: "共同編集中" }).disabledReason === "共同編集中").toBe(blockedInCollab);
   });
 });
