@@ -16,8 +16,8 @@ describe("wrapShareWriteOnSuccess", () => {
 
   it("失敗時は onSuccess を呼ばない", async () => {
     const onSuccess = jest.fn();
-    const write = jest.fn(
-      async (_arg: string, _n: number): Promise<ShareResult<null>> => ({
+    const write = jest.fn<Promise<ShareResult<null>>, [string, number]>(
+      async () => ({
         ok: false,
         reason: "storage-error",
       }),
