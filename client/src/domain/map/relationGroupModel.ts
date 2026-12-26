@@ -1,3 +1,4 @@
+import { isPositiveSafeInteger } from "@/domain/shared/safeInteger";
 import { isRecord } from "@/domain/shared/unknownRecord";
 import { dedupeRelationsByConflict } from "@/domain/map/relationConflict";
 import { MAP_GROUP_LABEL_MAX_CODEPOINTS, type MapGroup } from "@/types/mapGroup";
@@ -5,10 +6,6 @@ import { RELATION_KINDS, type MapRelation, type RelationKind } from "@/types/map
 import type { NodeMapState } from "@/types/nodeMapState";
 
 const RELATION_KIND_SET = new Set<string>(RELATION_KINDS);
-
-function isPositiveSafeInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
-}
 
 function isRelationKind(value: unknown): value is RelationKind {
   return typeof value === "string" && RELATION_KIND_SET.has(value);
