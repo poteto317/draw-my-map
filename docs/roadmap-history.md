@@ -6,6 +6,7 @@
 
 ## 改善と検証の記録
 
+- PR #226 で、client の未使用の宣言と不要な警告抑制を削除し、React Hooks の依存関係と共有コメント欄の ARIA 属性を修正して、ESLint の警告 40 件を解消した。
 - PR #225 で、本番ビルドでアウトラインを初めて開くとエラーになる不具合と、Windows の改行コードやパス区切りの違いで共有機能のテストが失敗する問題を修正した。
 - #201 で、共同編集 Worker の `CollabRoom` を SQLite 方式の Durable Object として新規作成する設定に変えた。保存処理のコードは変えず、ローカルの workerd で保存・復元・退避を確認した。実際の Cloudflare へのデプロイは未実施で、本番環境の構築（#175）で行う。
 - #200 で、`ts-jest` が対応していない TypeScript 7 以降の更新 PR が `/collab-worker` に届かないように Dependabot の `ignore` を設定し、外す条件と手順を `collab-worker/README.md` に書いた。実際に 7 系が止まるかは、Dependabot の次の週次の実行まで未確認である。
