@@ -44,7 +44,7 @@ jest.mock("@/services/persistence/mapJsonDownload", () => ({
   downloadMapJson: (json: string, mapName: string) => mockDownloadMapJson(json, mapName),
 }));
 
-const mockPushLocalDocumentJson = jest.fn((_documentJson: string) => true);
+const mockPushLocalDocumentJson = jest.fn<boolean, [string]>(() => true);
 let capturedOnYjsDocument: ((document: MapDocumentV3) => void) | undefined;
 
 jest.mock("@/hooks/useMapEditorCollab", () => {
@@ -145,7 +145,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
   delete (globalThis as { fetch?: typeof fetch }).fetch;
 });
 
