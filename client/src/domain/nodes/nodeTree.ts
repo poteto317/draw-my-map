@@ -13,6 +13,10 @@ export function indexChildNodes(nodes: readonly Node[]): ReadonlyMap<number, rea
   return childrenByParentId;
 }
 
+export function nodeById(nodes: readonly Node[], id: number): Node | undefined {
+  return nodes.find((node) => node.id === id);
+}
+
 // ID ごとに、配列で最初に出会ったノードを引けるようにする
 export function indexFirstNodes(nodes: readonly Node[]): Map<number, Node> {
   const nodesById = new Map<number, Node>();
