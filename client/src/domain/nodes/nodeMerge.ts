@@ -1,7 +1,7 @@
 import { areNodeTaskAttributeMergesEqual, planNodeTaskAttributeMerge, type NodeTaskAttributeMerge } from "@/domain/nodes/nodeTaskAttributeMerge";
 import { withCustomAttributes, withNodeTask } from "@/domain/nodes/nodeTaskAttributes";
 import { ILLUSTRATED_NODE_HEIGHT } from "@/config/shapes";
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import { keepFirstRootPosition } from "@/domain/nodes/nodeFirstRootPosition";
 import { hasInvalidNodeGeometry } from "@/domain/nodes/nodeGeometryValidation";
 import { maxNodeImportance } from "@/domain/nodes/nodeImportance";
@@ -141,8 +141,7 @@ function validateMergeSelection(
   for (const id of idSet) {
     if (!visibleNodeIds.has(id)) return failed("node-hidden");
   }
-  const lockedCheck = assertNodesEditable([...idSet], nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") return failed("locked");
+  if (isRejectedByLock([...idSet], nodes)) return failed("locked");
 
   // 選択の ID はすべて配列にあるので、primaryId が選択に含まれていれば find は必ず見つかる
   const survivor = primaryId !== null && idSet.has(primaryId)

@@ -1,4 +1,4 @@
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import {
   buildReorderedSiblings,
   findReorderEndpoints,
@@ -121,8 +121,7 @@ export function reorderSiblingNodes(
   if (endpoints === null) return { ok: false, reason: "node-missing" };
   const { node, anchor, anchorFirst } = endpoints;
   if (!visibleNodeIds.has(node.id)) return { ok: false, reason: "node-hidden" };
-  const lockedCheck = assertNodesEditable([node.id], nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") return { ok: false, reason: "locked" };
+  if (isRejectedByLock([node.id], nodes)) return { ok: false, reason: "locked" };
   if (
     anchor === null
     || anchor.id === node.id

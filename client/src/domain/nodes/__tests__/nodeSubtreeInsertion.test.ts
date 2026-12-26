@@ -1,5 +1,5 @@
 import { createNodeIdAllocator } from "@/domain/nodes/nodeIdAllocator";
-import { insertNodeSubtree } from "@/domain/nodes/nodeSubtreeInsertion";
+import { assertSubtreeClipboardInsertion, insertNodeSubtree } from "@/domain/nodes/nodeSubtreeInsertion";
 import { createTestNode } from "@/testing/createTestNode";
 import type { Node } from "@/types/node";
 
@@ -332,5 +332,17 @@ describe("insertNodeSubtree", () => {
     const totalNodes = count * 2;
     expect(elementReads).toBeLessThanOrEqual(totalNodes * 8);
     expect(idReads).toBeLessThanOrEqual(totalNodes * 8);
+  });
+});
+
+describe("assertSubtreeClipboardInsertion", () => {
+  const current = [createTestNode({ id: 1 }), createTestNode({ id: 2, locked: true })];
+
+  it("貼り付け先の親が locked なら拒否する", () => {
+    expect(assertSubtreeClipboardInsertion(current, [], 2)).toEqual({ ok: false, reason: "locked" });
+  });
+
+  it.each([["locked でない親", 1], ["配列に無い親", 99], ["ルート", null]])("%sは拒否しない", (_name, parentId) => {
+    expect(assertSubtreeClipboardInsertion(current, [], parentId)).toEqual({ ok: true });
   });
 });

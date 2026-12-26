@@ -1,4 +1,4 @@
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import { applyNodePositionUpdates } from "@/domain/nodes/selectionLayoutShared";
 import type { Node } from "@/types/node";
 
@@ -15,8 +15,7 @@ export function applySetNodeLayoutPinned(
   const target = nodes.find((node) => node.id === nodeId);
   if (target === undefined) return { ok: false, reason: "node-missing" };
 
-  const lockedCheck = assertNodesEditable([nodeId], nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") {
+  if (isRejectedByLock([nodeId], nodes)) {
     return { ok: false, reason: "locked" };
   }
 

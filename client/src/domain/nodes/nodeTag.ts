@@ -1,4 +1,5 @@
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { assertNodesEditable, isRejectedByLock } from "@/domain/nodes/nodeEditLock";
+import { NODE_LOCKED_MESSAGE } from "@/domain/nodes/nodeEditMessages";
 import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 import { normalizeSingleLineName } from "@/domain/shared/normalizeSingleLineName";
 import type { Node } from "@/types/node";
@@ -76,7 +77,7 @@ export function formatNodeTagFailure(reason: Exclude<AddNodeTagFailureReason, "e
     case "node-missing":
       return "ノードが見つかりません。";
     case "locked":
-      return "ロックされたノードは編集できません。";
+      return NODE_LOCKED_MESSAGE;
     default: {
       const unreachable: never = reason;
       return unreachable;
@@ -98,8 +99,7 @@ export function withNodeTags(node: Node, tags: readonly string[] | undefined): N
 export function addNodeTag(nodes: readonly Node[], id: number, input: string): AddNodeTagResult {
   const target = nodes.find((node) => node.id === id);
   if (target === undefined) return { ok: false, reason: "node-missing" };
-  const lockedCheck = assertNodesEditable([id], nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") return { ok: false, reason: "locked" };
+  if (isRejectedByLock([id], nodes)) return { ok: false, reason: "locked" };
   const normalized = normalizeNodeTagName(input);
   if (!normalized.ok) return normalized;
   const current = target.tags ?? [];

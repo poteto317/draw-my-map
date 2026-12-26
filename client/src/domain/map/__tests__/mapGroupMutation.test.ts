@@ -112,6 +112,14 @@ describe("planRemoveGroup", () => {
     })).toEqual({ ok: false, reason: "locked" });
   });
 
+  it("メンバーに無い ID と locked が混ざると、ロックでは拒否せず削除する", () => {
+    expect(planRemoveGroup({
+      nodes,
+      groups: [group({ id: 20, nodeIds: [4, 99] })],
+      groupId: 20,
+    })).toEqual({ ok: true, groups: undefined });
+  });
+
   it("存在しない id は missing", () => {
     expect(planRemoveGroup({
       nodes,
@@ -145,6 +153,16 @@ describe("planUpdateGroupLabel", () => {
       groupId: 20,
       label: tooLong,
     })).toEqual({ ok: false, reason: "too-long" });
+  });
+
+  it("メンバーに無い ID と locked が混ざると、ロックでは拒否せず更新する", () => {
+    const updated = group({ id: 20, nodeIds: [4, 99], label: "y" });
+    expect(planUpdateGroupLabel({
+      nodes,
+      groups: [group({ id: 20, nodeIds: [4, 99], label: "x" })],
+      groupId: 20,
+      label: "y",
+    })).toEqual({ ok: true, group: updated, groups: [updated] });
   });
 
   it("メンバー locked / 無変更 / 欠落を拒否する", () => {

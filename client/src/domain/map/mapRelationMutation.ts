@@ -1,4 +1,4 @@
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { assertNodesEditable, isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import { canCommitRelation } from "@/domain/map/relationConflict";
 import type { MapRelation } from "@/types/mapRelation";
 import type { Node } from "@/types/node";
@@ -80,8 +80,7 @@ export function planRemoveRelation(args: {
   const existing = (relations ?? []).find((relation) => relation.id === relationId);
   if (existing === undefined) return { ok: false, reason: "missing" };
 
-  const lockedCheck = assertNodesEditable([existing.fromId, existing.toId], nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") {
+  if (isRejectedByLock([existing.fromId, existing.toId], nodes)) {
     return { ok: false, reason: "locked" };
   }
 
@@ -103,8 +102,7 @@ export function planUpdateRelation(args: {
   const existing = (relations ?? []).find((relation) => relation.id === relationId);
   if (existing === undefined) return { ok: false, reason: "missing" };
 
-  const lockedCheck = assertNodesEditable([existing.fromId, existing.toId], nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") {
+  if (isRejectedByLock([existing.fromId, existing.toId], nodes)) {
     return { ok: false, reason: "locked" };
   }
 

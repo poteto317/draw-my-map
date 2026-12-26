@@ -95,3 +95,10 @@ describe("ノードだけ削除", () => {
     expect(next).toEqual(nodes.filter(n => n.id !== 3000).map(n => n.id === 3001 ? { ...n, parentId: 2999 } : n));
   });
 });
+
+describe("ノードだけ削除（locked）", () => {
+  it("対象が locked なら拒否する", () => {
+    const nodes = [node(1), { ...node(2, 1), locked: true as const }];
+    expect(deleteNodeOnly(nodes, 2, visible, "manual")).toEqual({ ok: false, reason: "locked" });
+  });
+});

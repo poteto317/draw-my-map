@@ -304,6 +304,7 @@ describe("formatNodeSourceFailure", () => {
     ["duplicate", "同じ出典がすでに追加されています。"],
     ["too-many", "出典は 1 つのノードに 10 件まで追加できます。"],
     ["node-missing", "ノードが見つかりません。"],
+    ["locked", "ロックされたノードは編集できません。"],
   ])("%s は「%s」", (reason, message) => {
     expect(formatNodeSourceFailure(reason)).toBe(message);
   });
@@ -438,5 +439,12 @@ describe("removeNodeSource", () => {
     ["index が範囲外", 1, 2],
   ])("%s ときは null（何も変えない）", (_name, id, index) => {
     expect(removeNodeSource(nodes, id, index)).toBeNull();
+  });
+});
+
+describe("addNodeSource（locked）", () => {
+  it("対象が locked なら拒否する", () => {
+    const nodes = [createTestNode({ id: 1, label: "対象", locked: true })];
+    expect(addNodeSource(nodes, 1, { title: "設計" })).toEqual({ ok: false, reason: "locked" });
   });
 });

@@ -147,6 +147,7 @@ describe("formatNodeLinkFailure", () => {
     ["duplicate", "同じ URL がすでに追加されています。"],
     ["too-many", "リンクは 1 つのノードに 10 件まで追加できます。"],
     ["node-missing", "ノードが見つかりません。"],
+    ["locked", "ロックされたノードは編集できません。"],
   ])("%s は「%s」", (reason, message) => {
     expect(formatNodeLinkFailure(reason)).toBe(message);
   });
@@ -246,5 +247,12 @@ describe("removeNodeLink", () => {
     ["正規化前の表記（保存した値と完全に一致しない）", 2, "HTTPS://EXAMPLE.COM/a"],
   ])("%s ときは null（何も変えない）", (_name, id, url) => {
     expect(removeNodeLink(nodes, id, url)).toBeNull();
+  });
+});
+
+describe("addNodeLink（locked）", () => {
+  it("対象が locked なら拒否する", () => {
+    const nodes = [createTestNode({ id: 1, label: "対象", locked: true })];
+    expect(addNodeLink(nodes, 1, A)).toEqual({ ok: false, reason: "locked" });
   });
 });

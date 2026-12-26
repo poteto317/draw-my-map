@@ -2,6 +2,7 @@ import type { AiAssistKind } from "@/domain/aiAssist/aiAssistEntryAvailability";
 import { isSafeInteger } from "@/domain/shared/safeInteger";
 import { hasOnlyKeys, hasOwn, isPlainRecord } from "@/domain/shared/unknownRecord";
 import { isNodeImportanceValue } from "@/domain/nodes/nodeImportance";
+import { indexChildNodes } from "@/domain/nodes/nodeTree";
 import type { Node } from "@/types/node";
 import type { NodeImportance } from "@/types/nodeImportance";
 
@@ -70,13 +71,7 @@ function canonicalNode(node: AiBranchInputNode): AiBranchInputNode {
 
 // 根から先行順に集める。maxNodes を超えた時点で null。循環した不正な配列でも各ノードを一度だけ訪れる
 function collectPreorder(nodes: readonly Node[], root: Node, maxNodes: number): Node[] | null {
-  const childrenByParentId = new Map<number, Node[]>();
-  for (const node of nodes) {
-    if (node.parentId === null) continue;
-    const children = childrenByParentId.get(node.parentId);
-    if (children) children.push(node);
-    else childrenByParentId.set(node.parentId, [node]);
-  }
+  const childrenByParentId = indexChildNodes(nodes);
   const ordered: Node[] = [];
   const visited = new Set<number>();
   const stack: Node[] = [root];

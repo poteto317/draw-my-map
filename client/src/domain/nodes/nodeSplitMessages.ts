@@ -1,3 +1,4 @@
+import { NODE_LOCKED_MESSAGE } from "@/domain/nodes/nodeEditMessages";
 import { MAX_SPLIT_FRAGMENTS, type NodeSplitFailureReason } from "@/domain/nodes/nodeSplit";
 import type { OperationNotice } from "@/types/operationNotice";
 
@@ -20,7 +21,7 @@ export function formatNodeSplitFailureNotice(reason: NodeSplitFailureReason): Op
     case "placement-failed":
       return { kind: "error", message: "ノードを分割できませんでした。" };
     case "locked":
-      return { kind: "error", message: "ロックされたノードは編集できません。" };
+      return { kind: "error", message: NODE_LOCKED_MESSAGE };
     default: {
       const unreachable: never = reason;
       return unreachable;

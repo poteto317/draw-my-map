@@ -39,6 +39,18 @@ describe("resolveSelectedNodes", () => {
     expect(result).toEqual({ ok: true, selectedNodes: [nodes[1], nodes[0]] });
   });
 
+  it("選択に locked があれば拒否する", () => {
+    const withLocked = [...nodes, createTestNode({ id: 4, locked: true })];
+
+    expect(resolveSelectedNodes(withLocked, [1, 4])).toEqual({ ok: false, reason: "locked" });
+  });
+
+  it("存在しない ID が混ざると、locked があっても残りの 2 件で解決する", () => {
+    const withLocked = [...nodes, createTestNode({ id: 4, locked: true })];
+
+    expect(resolveSelectedNodes(withLocked, [1, 99, 4])).toEqual({ ok: true, selectedNodes: [nodes[0], withLocked[3]] });
+  });
+
   it("ノードと選択を 2 倍にしても、項目の読み取りは 2 倍程度に収まる", () => {
     const growth = readGrowthOnDoubling(
       200,

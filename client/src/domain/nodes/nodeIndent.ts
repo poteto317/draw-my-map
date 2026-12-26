@@ -1,4 +1,4 @@
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import {
   applyBranchPlacement,
   calculateIndentTranslation,
@@ -145,8 +145,7 @@ function indentNode(
   }
   const editableIds = [target.id, parent.id];
   if (target.parentId !== null) editableIds.push(target.parentId);
-  const lockedCheck = assertNodesEditable(editableIds, nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") {
+  if (isRejectedByLock(editableIds, nodes)) {
     return { ok: false, reason: "locked" };
   }
 
@@ -197,8 +196,7 @@ function outdentNode(
   if (parent === undefined) return { ok: false, reason: "invalid-structure" };
   const editableIds = [target.id, parent.id];
   if (parent.parentId !== null) editableIds.push(parent.parentId);
-  const lockedCheck = assertNodesEditable(editableIds, nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") {
+  if (isRejectedByLock(editableIds, nodes)) {
     return { ok: false, reason: "locked" };
   }
   let newParentLabel: string | null = null;

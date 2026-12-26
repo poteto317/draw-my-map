@@ -110,4 +110,11 @@ describe("formatNodeIndentNotice", () => {
       message: "枝の階層を変更できませんでした。",
     });
   });
+
+  it("失敗: locked", () => {
+    expect(formatNodeIndentNotice({ ok: false, reason: "locked" })).toEqual({
+      kind: "error",
+      message: "ロックされたノードは編集できません。",
+    });
+  });
 });

@@ -407,6 +407,11 @@ describe("親の挿入とタグ", () => {
 });
 
 describe("insertParentNode（locked）", () => {
+  it("対象の親が配列に無ければ、対象が locked でも構造の不正として拒否する", () => {
+    const nodes = [{ ...n(2, 99), locked: true as const }];
+    expect(insertParentNode(nodes, 2, 50, all(nodes), "auto")).toEqual({ ok: false, reason: "invalid-structure" });
+  });
+
   it("対象が locked なら拒否する", () => {
     const nodes = [n(1, null), { ...n(2, 1), locked: true as const }];
     expect(insertParentNode(nodes, 2, 50, all(nodes), "auto")).toEqual({ ok: false, reason: "locked" });

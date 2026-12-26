@@ -15,7 +15,7 @@ import {
   lockSubtree,
   toggleNodeLock,
   unlockSubtree,
-} from "@/domain/nodes/nodeEditLock";
+} from "@/domain/nodes/nodeLockUpdate";
 import {
   applySetNodeLayoutPinned,
   movePinnedNodeCoordinate,

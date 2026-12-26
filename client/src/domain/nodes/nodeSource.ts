@@ -3,7 +3,8 @@ import {
   normalizeNodeLinkUrl,
   type NodeLinkUrlFailureReason,
 } from "@/domain/nodes/nodeLink";
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { assertNodesEditable, isRejectedByLock } from "@/domain/nodes/nodeEditLock";
+import { NODE_LOCKED_MESSAGE } from "@/domain/nodes/nodeEditMessages";
 import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 import { normalizeSingleLineName } from "@/domain/shared/normalizeSingleLineName";
 import type { Node, NodeSource } from "@/types/node";
@@ -185,7 +186,7 @@ export function formatNodeSourceFailure(reason: Exclude<AddNodeSourceFailureReas
     case "node-missing":
       return "ノードが見つかりません。";
     case "locked":
-      return "ロックされたノードは編集できません。";
+      return NODE_LOCKED_MESSAGE;
     default: {
       const unreachable: never = reason;
       return unreachable;
@@ -209,8 +210,7 @@ export function addNodeSource(
 ): AddNodeSourceResult {
   const target = nodes.find((node) => node.id === id);
   if (target === undefined) return { ok: false, reason: "node-missing" };
-  const lockedCheck = assertNodesEditable([id], nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") return { ok: false, reason: "locked" };
+  if (isRejectedByLock([id], nodes)) return { ok: false, reason: "locked" };
   const normalized = normalizeNodeSource(input);
   if (!normalized.ok) return normalized;
   const current = target.sources ?? [];

@@ -132,6 +132,11 @@ describe("moveNodeBranch", () => {
     expect(moveNodeBranch(lockedCurrentParent, 2, 4, "manual")).toEqual({ ok: false, reason: "locked" });
   });
 
+  it("移動先の親が配列に無ければ、枝が locked でも移動先の不正として拒否する", () => {
+    const lockedRoot = [{ ...node(1, null, 0, 0), locked: true as const }];
+    expect(moveNodeBranch(lockedRoot, 1, 99, "manual")).toEqual({ ok: false, reason: "invalid-parent" });
+  });
+
   it("枝の中に locked があるなら拒否する", () => {
     const lockedChild = [
       node(1, null, 0, 0),

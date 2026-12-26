@@ -1,5 +1,6 @@
 import { isValidMapId } from "@/domain/mapLibrary/mapIndex";
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { assertNodesEditable, isRejectedByLock } from "@/domain/nodes/nodeEditLock";
+import { NODE_LOCKED_MESSAGE } from "@/domain/nodes/nodeEditMessages";
 import type { Node, NodeMapLink } from "@/types/node";
 
 export type { NodeMapLink };
@@ -129,8 +130,7 @@ export function addNodeMapLink(
 ): AddNodeMapLinkResult {
   const target = nodes.find((node) => node.id === nodeId);
   if (target === undefined) return { ok: false, reason: "node-missing" };
-  const lockedCheck = assertNodesEditable([nodeId], nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") return { ok: false, reason: "locked" };
+  if (isRejectedByLock([nodeId], nodes)) return { ok: false, reason: "locked" };
   const normalized = normalizeNodeMapLink(input);
   if (!normalized.ok) return normalized;
   if (isSelfNodeMapLink(normalized.link, currentMapId, nodeId)) {
@@ -229,7 +229,7 @@ export function formatNodeMapLinkFailure(reason: NodeMapLinkFailureReason): stri
     case "node-missing":
       return "ノードが見つかりません。";
     case "locked":
-      return "ロックされたノードは編集できません。";
+      return NODE_LOCKED_MESSAGE;
     default: {
       const unreachable: never = reason;
       return unreachable;

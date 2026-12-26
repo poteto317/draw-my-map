@@ -3,6 +3,7 @@ import {
   checkedAdd,
   checkedSubtract,
 } from "@/domain/nodes/nodeLayoutArithmetic";
+import { indexChildNodes } from "@/domain/nodes/nodeTree";
 import type { Node } from "@/types/node";
 
 export type SiblingSwapResult =
@@ -20,25 +21,10 @@ const OVERLAPPING_BRANCHES: SiblingSwapResult = {
   reason: "overlapping-branches",
 };
 
-// parentId -> 子の ID の表。nodes を1回だけ走査して作る
-function buildChildrenByParent(nodes: readonly Node[]): Map<number, number[]> {
-  const childrenByParent = new Map<number, number[]>();
-  for (const node of nodes) {
-    if (node.parentId === null) continue;
-    const children = childrenByParent.get(node.parentId);
-    if (children === undefined) {
-      childrenByParent.set(node.parentId, [node.id]);
-    } else {
-      children.push(node.id);
-    }
-  }
-  return childrenByParent;
-}
-
 // 組の各根から幅優先で子孫を集める。exclude に含まれる ID に出会ったら null
 function collectBranchIds(
   roots: readonly number[],
-  childrenByParent: ReadonlyMap<number, readonly number[]>,
+  childrenByParent: ReadonlyMap<number, readonly Node[]>,
   exclude: ReadonlySet<number> | null,
 ): Set<number> | null {
   const collected = new Set<number>();
@@ -52,11 +38,11 @@ function collectBranchIds(
   for (let index = 0; index < queue.length; index += 1) {
     const children = childrenByParent.get(queue[index]);
     if (children === undefined) continue;
-    for (const childId of children) {
-      if (exclude?.has(childId)) return null;
-      if (collected.has(childId)) continue;
-      collected.add(childId);
-      queue.push(childId);
+    for (const child of children) {
+      if (exclude?.has(child.id)) return null;
+      if (collected.has(child.id)) continue;
+      collected.add(child.id);
+      queue.push(child.id);
     }
   }
   return collected;
@@ -111,7 +97,7 @@ export function swapSiblingBranchPositions(
     if (!nodeIds.has(rootId)) return PLACEMENT_FAILED;
   }
 
-  const childrenByParent = buildChildrenByParent(nodes);
+  const childrenByParent = indexChildNodes(nodes);
   const firstIds = collectBranchIds(first, childrenByParent, null);
   if (firstIds === null) return PLACEMENT_FAILED;
   const secondIds = collectBranchIds(second, childrenByParent, firstIds);

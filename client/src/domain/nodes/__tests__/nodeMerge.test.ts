@@ -1515,3 +1515,10 @@ test("11種類目のカスタム属性が失われる統合を拒む", () => {
   expect(planNodeMerge(nodes, [2, 3], 2, "、", visibleOf(nodes), CURRENT_MAP_ID))
     .toEqual({ ok: false, reason: "custom-attributes-too-many" });
 });
+
+describe("planNodeMerge（locked）", () => {
+  it("選択に locked があれば拒否する", () => {
+    const nodes = [node(1, null, "根"), node(2, 1, "a"), node(3, 1, "b", { locked: true })];
+    expect(planNodeMerge(nodes, [2, 3], 2, " ", visibleOf(nodes), CURRENT_MAP_ID)).toEqual({ ok: false, reason: "locked" });
+  });
+});

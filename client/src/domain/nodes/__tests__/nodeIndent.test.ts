@@ -730,6 +730,16 @@ describe("changeNodeIndent（locked）", () => {
     expect(outdent(nodes, T)).toEqual({ ok: false, reason: "locked" });
   });
 
+  it("上げるとき祖父母が配列に無ければ、対象が locked でも構造の不正として拒否する", () => {
+    const nodes = [node(A, 99), { ...node(T, A), locked: true as const }];
+    expect(outdent(nodes, T)).toEqual({ ok: false, reason: "invalid-structure" });
+  });
+
+  it("下げるとき現在の親が配列に無ければ、対象が locked でも構造の不正として拒否する", () => {
+    const nodes = [node(A, 99), { ...node(T, 99), locked: true as const }];
+    expect(indent(nodes, T)).toEqual({ ok: false, reason: "invalid-structure" });
+  });
+
   it("上げるとき祖父母が locked なら拒否する", () => {
     const nodes = [
       { ...node(R, null), locked: true as const },
