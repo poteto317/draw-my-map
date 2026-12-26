@@ -84,7 +84,8 @@ describe("isShareNotificationPrefs", () => {
     expect(isShareNotificationPrefs({ ...DEFAULT_SHARE_NOTIFICATION_PREFS, mutedAll: 1 })).toBe(
       false,
     );
-    const { mutedAll: _omit, ...missing } = DEFAULT_SHARE_NOTIFICATION_PREFS;
+    const missing: Partial<ShareNotificationPrefs> = prefs();
+    delete missing.mutedAll;
     expect(isShareNotificationPrefs(missing)).toBe(false);
     expect(
       isShareNotificationPrefs({ ...DEFAULT_SHARE_NOTIFICATION_PREFS, email: "a@b.c" }),
