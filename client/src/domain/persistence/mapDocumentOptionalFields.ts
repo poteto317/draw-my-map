@@ -61,9 +61,9 @@ export function normalizeMapDocumentOptionalFields(
   raw: { readonly [K in keyof MapDocumentOptionalFields]?: unknown },
   nodes: readonly Node[],
 ): MapDocumentResult<MapDocumentOptionalFieldValues> {
-  const treeDirection = normalizeMapDocumentTreeDirection(raw.treeDirection, 3);
+  const treeDirection = normalizeMapDocumentTreeDirection(raw.treeDirection);
   if (!treeDirection.ok) return treeDirection;
-  const layoutSpacing = normalizeMapDocumentLayoutSpacing(raw.layoutSpacing, 3);
+  const layoutSpacing = normalizeMapDocumentLayoutSpacing(raw.layoutSpacing);
   if (!layoutSpacing.ok) return layoutSpacing;
 
   const nodeIdSet = new Set(nodes.map((node) => node.id));

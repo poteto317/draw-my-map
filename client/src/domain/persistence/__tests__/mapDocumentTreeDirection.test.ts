@@ -1,23 +1,16 @@
 import { normalizeMapDocumentTreeDirection, projectMapDocumentTreeDirection } from "@/domain/persistence/mapDocumentTreeDirection";
 
 describe("normalizeMapDocumentTreeDirection", () => {
-  it.each([1, 2, 3] as const)(
-    "V%sで欠落はlrを返す",
-    (version) => {
-      expect(normalizeMapDocumentTreeDirection(undefined, version)).toEqual({ ok: true, value: "lr" });
-    },
-  );
-
-  it.each(["lr", "tb"] as const)("V3で有効な%sを返す", (direction) => {
-    expect(normalizeMapDocumentTreeDirection(direction, 3)).toEqual({ ok: true, value: direction });
+  it("欠落はlrを返す", () => {
+    expect(normalizeMapDocumentTreeDirection(undefined)).toEqual({ ok: true, value: "lr" });
   });
 
-  it.each([1, 2] as const)("V%sではtbを無視してlrを返す", (version) => {
-    expect(normalizeMapDocumentTreeDirection("tb", version)).toEqual({ ok: true, value: "lr" });
+  it.each(["lr", "tb"] as const)("有効な%sを返す", (direction) => {
+    expect(normalizeMapDocumentTreeDirection(direction)).toEqual({ ok: true, value: direction });
   });
 
-  it.each(["grid", 1, null, false])("V3で不正な値%pを拒否する", (raw) => {
-    expect(normalizeMapDocumentTreeDirection(raw, 3)).toEqual({
+  it.each(["grid", 1, null, false])("不正な値%pを拒否する", (raw) => {
+    expect(normalizeMapDocumentTreeDirection(raw)).toEqual({
       ok: false,
       error: "treeDirectionはlrまたはtbである必要があります。",
     });
