@@ -19,7 +19,7 @@ import { normalizeMapDocumentNodeNote } from "@/domain/persistence/mapDocumentNo
 import { normalizeMapDocumentNodeSources } from "@/domain/persistence/mapDocumentNodeSources";
 import { normalizeMapDocumentNodeTags } from "@/domain/persistence/mapDocumentNodeTags";
 import { projectMapDocumentNode } from "@/domain/persistence/mapDocumentNodeProjection";
-import { isSafeInteger } from "@/domain/shared/safeInteger";
+import { isPositiveSafeInteger } from "@/domain/shared/safeInteger";
 import { isRecord } from "@/domain/shared/unknownRecord";
 
 function failure(index: number, message: string): MapDocumentResult<Node> {
@@ -41,10 +41,10 @@ export function normalizeMapDocumentNode(
 
   const node = value;
   const { id, parentId, x, y, width, height, label } = node;
-  if (!isSafeInteger(id) || id <= 0) {
+  if (!isPositiveSafeInteger(id)) {
     return failure(index, ".idは1以上の安全な整数である必要があります。");
   }
-  if (parentId !== null && (!isSafeInteger(parentId) || parentId <= 0)) {
+  if (parentId !== null && !isPositiveSafeInteger(parentId)) {
     return failure(index, ".parentIdはnullまたは1以上の安全な整数である必要があります。");
   }
   if (!isFiniteNumber(x)) {
