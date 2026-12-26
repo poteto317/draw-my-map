@@ -51,9 +51,34 @@ cp -n .env.example .env.local
 
 `npm run verify` はビルドまで含むので時間がかかります。作業中は、変更したモジュールのテストと `npm run typecheck`・`npm run lint` を回し、最後に `verify` を流すのが効率的です。
 
-PR（main 宛て）と main への push では、GitHub Actions（`.github/workflows/ci.yml`）が、ジョブ `client` で `client` の `npm ci` と `npm run verify` を、ジョブ `collab-worker` で `collab-worker` の `npm ci`・`npm run typecheck`・`npm test` を実行します。
+### 1.4 GitHub Actions とローカル検証
 
-### 1.4 作業の進め方
+このリポジトリの GitHub Actions は無効です。`.github/workflows/ci.yml` は実行されず、PR のチェックは 0 件になります。所有者が 2026-12-26 に、利用枠と費用を考えて無効のままにすると決めました。GitHub の[料金の説明](https://docs.github.com/en/billing/concepts/product-billing/github-actions)では、公開リポジトリでの標準ランナーの利用は無料で、利用枠も減りません（2026-12-26 に確認。`ci.yml` は標準ランナーだけを使います）。所有者は、これを踏まえたうえで無効を継続しました。`ci.yml` は再開に備えて残します。再開するかどうかは所有者が決めます。
+
+代わりに、PR を出す前とマージの前に、次の検証を手元で実行します。コマンドは `ci.yml` と同じです。`ci.yml` は毎回すべてを実行しますが、手元では変更した場所の分だけを実行します。変更が文書だけのときは、場所にかかわらず検証は不要です（表の `docs/setup/` の行のファイルを除く）。それ以外で複数の行に当てはまるときは、そのすべてを実行します。
+
+| 変更した場所 | 実行する場所 | コマンド |
+| :--- | :--- | :--- |
+| `client/` | `client/` | `npm ci`、`npm run verify` |
+| `collab-worker/` | `collab-worker/` | `npm ci`、`npm run typecheck`、`npm test`。`client/` の行の検証も実行する（`client` のテストが Worker の定数を読むため） |
+| `docs/setup/share-setup.md`、`docs/setup/*.sql` | `client/` | `npm ci`、`npm run verify`（`client` のテストが SQL を読むため） |
+| `.github/workflows/`、`scripts/` の CI 方針検査 | リポジトリのルート | `ruby scripts/check_ci_policy.rb`、`ruby scripts/test_ci_policy.rb` |
+| 両方のパッケージに効くファイル（`.nvmrc` など） | `client/` と `collab-worker/` | それぞれの行のコマンドすべて |
+| 文書だけ（`client/` や `collab-worker/` の中の文書も含む） | なし | 不要 |
+
+- Node.js は `.nvmrc` の版を使います。版が違っても `npm ci` は警告を出すだけで止まらないので、`node -v` で確かめます。手元の OS と CI の `ubuntu-24.04` の差は、この検証では確かめられません。
+- CI 方針検査には Ruby が必要です。手元に無ければ、リポジトリのルートで Docker の公式イメージを使って実行できます（PowerShell の例）。
+
+  ```powershell
+  docker run --rm -v "${PWD}:/app:ro" -w /app ruby:3.4-slim sh -c "ruby scripts/check_ci_policy.rb && ruby scripts/test_ci_policy.rb"
+  ```
+
+- 自分以外が作った PR（Dependabot を含む）では、`npm ci` と検証が PR のコードを手元の権限で実行します。先に差分（`package.json` の `scripts`、lockfile の取得元とインストールスクリプト、設定、テスト）を読み、外部の人の PR は、認証情報や `.env.local` の無い使い捨ての環境で実行します。
+- 実行した検証と結果、検証したコミットの ID、`node -v` の版を PR の本文に書きます。文書だけの変更では、「文書だけの変更のため該当なし」と書きます。
+- マージの条件は、最新の `origin/main` を取り込んだ、マージする時点の PR の内容で、変更した場所の検証がすべて成功し、その結果が PR の本文にあることです。検証の後に PR か `main` のコードが変わったら再実行します。文書だけの追加の変更（表の `docs/setup/` の行のファイルを除く）では、再実行は不要です。文書だけの変更では、上の「該当なし」の記載があれば満たします。どの行にも当てはまらない変更（`.github/dependabot.yml` など）では、PR の本文に「該当する検証なし」と理由を書けば満たします。
+- 文書だけの変更の免除は、CI の代わりの確認だけに効きます。[AGENTS.md](../../AGENTS.md) が実装計画の完了時に求める `npm run verify` は、文書だけの変更でも実行します。
+
+### 1.5 作業の進め方
 
 - 作業はメインのチェックアウトで feature ブランチを切って進めます。git worktree は、同じリポジトリを別作業が実装中で使っている場合などの例外だけです（[AGENTS.md](../../AGENTS.md) の「実装完了後のブランチの扱い」）。
 - 実装の前にテストを書き、失敗（RED）を確かめてから実装します（TDD）。
