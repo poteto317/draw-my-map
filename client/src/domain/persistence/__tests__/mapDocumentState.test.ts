@@ -5,9 +5,13 @@ import {
   omitLearnFromMapDocument,
   omitTourFromMapDocument,
 } from "@/domain/persistence/mapDocumentState";
-import { serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
+import { createMapDocument, parseMapDocumentJson, serializeMapDocument } from "@/domain/persistence/mapDocumentCodec";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 import { createTestNode } from "@/testing/createTestNode";
+import {
+  OPTIONAL_FIELDS_SAMPLE,
+  OPTIONAL_FIELDS_SAMPLE_NODES,
+} from "@/testing/mapDocumentOptionalFieldsSample";
 
 const snapshot = {
   viewport: { offsetX: 0, offsetY: 0, scale: 1 },
@@ -18,6 +22,39 @@ const snapshot = {
   resolutionMode: "all" as const,
   autoResolutionLevel: "all" as const,
 };
+
+describe("全部の任意項目", () => {
+  const document: MapDocumentV3 = {
+    version: 3,
+    layoutMode: "auto",
+    nodes: OPTIONAL_FIELDS_SAMPLE_NODES,
+    ...OPTIONAL_FIELDS_SAMPLE,
+  };
+
+  it("document → state → options で全項目が残る", () => {
+    const state = nodeMapStateFromDocument(document);
+    expect(state).toStrictEqual({ layoutMode: "auto", nodes: OPTIONAL_FIELDS_SAMPLE_NODES, ...OPTIONAL_FIELDS_SAMPLE });
+    expect(mapDocumentOptionsFromState(state)).toStrictEqual(OPTIONAL_FIELDS_SAMPLE);
+  });
+
+  it("書き出しと読み込みで全項目が残る", () => {
+    const written = createMapDocument(OPTIONAL_FIELDS_SAMPLE_NODES, "auto", OPTIONAL_FIELDS_SAMPLE);
+    expect(written).toEqual(document);
+    expect(parseMapDocumentJson(serializeMapDocument(written))).toEqual({ ok: true, value: document });
+  });
+
+  it("無い項目と undefined の項目は、state にキーを作らない", () => {
+    const state = nodeMapStateFromDocument({
+      version: 3,
+      layoutMode: "manual",
+      nodes: OPTIONAL_FIELDS_SAMPLE_NODES,
+      treeDirection: undefined,
+      relations: [],
+      tour: undefined,
+    });
+    expect(state).toStrictEqual({ layoutMode: "manual", nodes: OPTIONAL_FIELDS_SAMPLE_NODES, relations: [] });
+  });
+});
 
 describe("mapDocumentState tour 投影", () => {
   const document: MapDocumentV3 = {

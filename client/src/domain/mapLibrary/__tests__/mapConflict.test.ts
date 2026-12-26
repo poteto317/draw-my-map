@@ -29,6 +29,8 @@ import {
   conflictRestoreRejectedNotice,
   conflictSwitchMapRejectedNotice,
 } from "../mapConflictMessages";
+import { DEFAULT_LAYOUT_SPACING } from "@/domain/persistence/mapDocumentLayoutSpacing";
+import { createTestNode } from "@/testing/createTestNode";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 
 describe("mapConflict", () => {
@@ -599,6 +601,34 @@ describe("mapConflict", () => {
         ],
       };
       expect(isDocumentContentEqual(left, right)).toBe(true);
+    });
+  });
+
+  describe("isDocumentContentEqual（treeDirection / layoutSpacing / layoutStyle / branchLayouts）", () => {
+    const baseDoc: MapDocumentV3 = {
+      version: 3,
+      layoutMode: "manual",
+      nodes: [createTestNode({ id: 1 }), createTestNode({ id: 2, parentId: 1 })],
+    };
+
+    it.each<[string, Partial<MapDocumentV3>]>([
+      ["treeDirection", { treeDirection: "tb" }],
+      ["layoutSpacing", { layoutSpacing: { ...DEFAULT_LAYOUT_SPACING, siblingGap: DEFAULT_LAYOUT_SPACING.siblingGap + 1 } }],
+      ["layoutStyle", { layoutStyle: "radial" }],
+      ["branchLayouts", { branchLayouts: [{ nodeId: 2, direction: "rl" }] }],
+    ])("%s だけ違うと false", (_name, override) => {
+      expect(isDocumentContentEqual(baseDoc, { ...baseDoc, ...override })).toBe(false);
+      expect(isDocumentContentEqual({ ...baseDoc, ...override }, baseDoc)).toBe(false);
+    });
+
+    it.each<[string, Partial<MapDocumentV3>]>([
+      ["treeDirection", { treeDirection: "lr" }],
+      ["layoutSpacing", { layoutSpacing: { ...DEFAULT_LAYOUT_SPACING } }],
+      ["layoutStyle", { layoutStyle: "orthogonal" }],
+      ["branchLayouts", { branchLayouts: [] }],
+    ])("%s の未定義と既定値は等価", (_name, override) => {
+      expect(isDocumentContentEqual(baseDoc, { ...baseDoc, ...override })).toBe(true);
+      expect(isDocumentContentEqual({ ...baseDoc, ...override }, baseDoc)).toBe(true);
     });
   });
 

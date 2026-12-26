@@ -1,24 +1,24 @@
-import type { MapDocumentOptionalFields } from "@/domain/persistence/mapDocumentOptionalFields";
+import {
+  MAP_DOCUMENT_OPTIONAL_KEYS,
+  type MapDocumentOptionalFields,
+  type MapDocumentOptionalFieldValues,
+} from "@/domain/persistence/mapDocumentOptionalFields";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 import type { NodeMapState } from "@/types/nodeMapState";
 
 // MapDocumentV3 から履歴・UI 用の NodeMapState へ（version は落とす）
 export function nodeMapStateFromDocument(document: MapDocumentV3): NodeMapState {
+  const presentKeys = MAP_DOCUMENT_OPTIONAL_KEYS.filter((key) => document[key] !== undefined);
   return {
     layoutMode: document.layoutMode,
     nodes: document.nodes,
-    ...(document.treeDirection === undefined ? {} : { treeDirection: document.treeDirection }),
-    ...(document.layoutSpacing === undefined ? {} : { layoutSpacing: document.layoutSpacing }),
-    ...(document.layoutStyle === undefined ? {} : { layoutStyle: document.layoutStyle }),
-    ...(document.branchLayouts === undefined ? {} : { branchLayouts: document.branchLayouts }),
-    ...(document.relations === undefined ? {} : { relations: document.relations }),
-    ...(document.groups === undefined ? {} : { groups: document.groups }),
-    ...(document.tour === undefined ? {} : { tour: document.tour }),
-    ...(document.learn === undefined ? {} : { learn: document.learn }),
+    ...Object.fromEntries(presentKeys.map((key) => [key, document[key]])),
   };
 }
 
-function mapDocumentLayoutOptions(state: MapDocumentOptionalFields): Omit<MapDocumentOptionalFields, "tour" | "learn"> {
+function mapDocumentLayoutOptions(
+  state: MapDocumentOptionalFields,
+): Omit<MapDocumentOptionalFieldValues, "tour" | "learn"> {
   return {
     treeDirection: state.treeDirection,
     layoutSpacing: state.layoutSpacing,
@@ -29,7 +29,7 @@ function mapDocumentLayoutOptions(state: MapDocumentOptionalFields): Omit<MapDoc
   };
 }
 
-export function mapDocumentOptionsFromState(state: MapDocumentOptionalFields): MapDocumentOptionalFields {
+export function mapDocumentOptionsFromState(state: MapDocumentOptionalFields): MapDocumentOptionalFieldValues {
   return {
     ...mapDocumentLayoutOptions(state),
     tour: state.tour,

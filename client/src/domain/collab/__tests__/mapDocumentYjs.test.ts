@@ -6,6 +6,10 @@ import { createMapDocumentProjection, yDocToMapDocument } from "@/domain/collab/
 import { applyMapDocumentToYDoc, initialNextId, mapDocumentToYDoc } from "@/domain/collab/mapDocumentYjsWrite";
 import { createCollabUndoManager } from "@/domain/collab/collabUndoManager";
 import { createTestNode } from "@/testing/createTestNode";
+import {
+  OPTIONAL_FIELDS_SAMPLE,
+  OPTIONAL_FIELDS_SAMPLE_NODES,
+} from "@/testing/mapDocumentOptionalFieldsSample";
 import { readCollabWorkerConstant } from "@/testing/readCollabWorkerConstant";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 import type { Node } from "@/types/node";
@@ -344,6 +348,22 @@ describe("任意項目の正規化", () => {
       ok: true,
       value: { version: 3, layoutMode: "manual", nodes, relations, groups: [groups[1]] },
     });
+  });
+
+  it("全部の任意項目を決まった順で書き、往復で残す。無くなれば全部のキーを delete する", () => {
+    const base = createMapDocument(OPTIONAL_FIELDS_SAMPLE_NODES, "manual");
+    const full: MapDocumentV3 = { ...base, ...OPTIONAL_FIELDS_SAMPLE };
+    const encoded = mapDocumentToYDoc(full);
+    if (!encoded.ok) throw new Error(encoded.reason);
+    const meta = encoded.value.getMap("meta");
+    expect([...meta.keys()]).toEqual([
+      "nextId", "version", "layoutMode",
+      "treeDirection", "layoutSpacing", "layoutStyle", "branchLayouts", "relations", "groups", "tour", "learn",
+    ]);
+    expect(yDocToMapDocument(encoded.value)).toEqual({ ok: true, value: full });
+
+    expect(applyMapDocumentToYDoc(encoded.value, base).ok).toBe(true);
+    expect([...meta.keys()]).toEqual(["nextId", "version", "layoutMode"]);
   });
 
   it("decode: 既定値と同じ任意項目は省き、残りは決まった順で並べる", () => {
