@@ -15,14 +15,23 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import type { RefObject } from "react";
 import { mockNodePointerHandlers, mockStageHandlers, pointer } from "@/components/map/testing/mapStageTestRuntime";
+import { MAP_AUTOSAVE_DEBOUNCE_MS } from "@/hooks/useMapStorageAutoSave";
 import { createTestStorageSession } from "@/testing/createTestStorageSession";
 
 describe("MapEditor", () => {
   it("V1 本体の復元直後は新形式への保存待ちを表示する", async () => {
-    await renderEditor({ storage: createTestStorageSession({ initialJson: legacyJson }) });
+    // 描画の完了を待つ間に自動保存が終わらないよう、自動保存のタイマーだけを動かさない（遅延読み込みで 300ms を超えることがある）
+    const realSetTimeout = window.setTimeout;
+    const setTimeoutSpy = jest.spyOn(window, "setTimeout").mockImplementation(((...args: Parameters<typeof setTimeout>) =>
+      args[1] === MAP_AUTOSAVE_DEBOUNCE_MS ? 0 : realSetTimeout(...args)) as typeof setTimeout);
+    try {
+      await renderEditor({ storage: createTestStorageSession({ initialJson: legacyJson }) });
 
-    expect(screen.getByRole("status", { name: "保存状態: 保存待ち" })).toBeInTheDocument();
-    expect(exportedMap().nodes.map((node) => node.label)).toEqual(["旧データ"]);
+      expect(screen.getByRole("status", { name: "保存状態: 保存待ち" })).toBeInTheDocument();
+      expect(exportedMap().nodes.map((node) => node.label)).toEqual(["旧データ"]);
+    } finally {
+      setTimeoutSpy.mockRestore();
+    }
   });
 
   it("本体を読み取れないときは警告と復元失敗状態を出し、空マップを保存済みにしない", async () => {
