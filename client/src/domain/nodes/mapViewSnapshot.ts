@@ -2,7 +2,7 @@ import { collectDisplayVisibleNodeIds } from "@/domain/nodes/mapDisplayVisibilit
 import { resolveResolutionLevel } from "@/domain/nodes/nodeResolutionLevel";
 import {
   collectAncestorIds,
-  collectSubtreeIds,
+  collectIndexedSubtreeIds,
   deriveNodeCollapse,
   type NodeCollapseIndex,
 } from "@/domain/nodes/nodeCollapse";
@@ -32,7 +32,7 @@ export function isSameMapView(left: MapViewSnapshot, right: MapViewSnapshot): bo
 export function resolveRestoredMapView(snapshot: MapViewSnapshot, nodes: readonly Node[], index: NodeCollapseIndex | null) {
   const ancestors = index && snapshot.focusRootId !== null ? collectAncestorIds(index, snapshot.focusRootId) : null;
   const focusRootId = ancestors ? snapshot.focusRootId : null;
-  const focusIds = index && focusRootId !== null ? collectSubtreeIds(index, focusRootId) : null;
+  const focusIds = index && focusRootId !== null ? collectIndexedSubtreeIds(index, focusRootId) : null;
   const collapsedIds = new Set(snapshot.collapsedNodeIds);
   ancestors?.forEach((id) => collapsedIds.delete(id));
   const collapse = index ? deriveNodeCollapse(index, collapsedIds) : null;

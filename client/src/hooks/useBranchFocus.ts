@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { collectAncestorIds, collectSubtreeIds, type NodeCollapseIndex } from "@/domain/nodes/nodeCollapse";
+import { collectAncestorIds, collectIndexedSubtreeIds, type NodeCollapseIndex } from "@/domain/nodes/nodeCollapse";
 
 type BranchFocus = { id: number; mapId: string; resetRevision: number };
 
@@ -27,7 +27,7 @@ export function useBranchFocus({ mapId, resetRevision, collapseIndex, expandNode
     setBranchFocus({ id, mapId, resetRevision });
   }, [collapseIndex, expandNodes, mapId, resetRevision]);
   const focusVisibleNodeIds = useMemo(() => (
-    collapseIndex && focusRootId !== null ? collectSubtreeIds(collapseIndex, focusRootId) : null
+    collapseIndex && focusRootId !== null ? collectIndexedSubtreeIds(collapseIndex, focusRootId) : null
   ), [collapseIndex, focusRootId]);
   const clearFocusOutsideBranch = useCallback((id: number) => {
     if (focusVisibleNodeIds && !focusVisibleNodeIds.has(id)) setFocusRootId(null);

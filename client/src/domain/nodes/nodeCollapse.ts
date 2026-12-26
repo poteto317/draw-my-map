@@ -110,7 +110,7 @@ export function collectAncestorIds(
   return ancestors;
 }
 
-export function collectSubtreeIds(
+export function collectIndexedSubtreeIds(
   index: NodeCollapseIndex,
   nodeId: number,
 ): ReadonlySet<number> | null {

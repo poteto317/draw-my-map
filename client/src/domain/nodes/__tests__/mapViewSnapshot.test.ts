@@ -1,7 +1,7 @@
 import { collectDisplayVisibleNodeIds } from "@/domain/nodes/mapDisplayVisibility";
 import { isSameMapView, resolveRestoredMapView } from "@/domain/nodes/mapViewSnapshot";
 import {
-  collectSubtreeIds,
+  collectIndexedSubtreeIds,
   createNodeCollapseIndex,
   deriveNodeCollapse,
 } from "@/domain/nodes/nodeCollapse";
@@ -131,7 +131,7 @@ describe("resolveRestoredMapView", () => {
       autoResolutionLevel: "high",
     });
     const result = resolveRestoredMapView(source, nestedNodes, index);
-    const focusIds = collectSubtreeIds(index, 2);
+    const focusIds = collectIndexedSubtreeIds(index, 2);
     const collapse = deriveNodeCollapse(index, new Set());
     const level = resolveResolutionLevel(source.resolutionMode, source.viewport.scale, source.autoResolutionLevel);
     const expectedVisible = collectDisplayVisibleNodeIds(nestedNodes.map(({ id }) => id), {
