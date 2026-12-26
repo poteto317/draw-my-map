@@ -453,15 +453,16 @@ export function MapEditor({
   } = useAppSettingsSession();
   /** Dock 閉鎖後の戻り先。設定経由なら設定トリガー、Dock ボタン経由ならカスタマイズボタン */
   const [dockFocusReturn, setDockFocusReturn] = useState<"dock" | "settings">("dock");
+  const { openCustomize } = dockCustomize;
   const openDockCustomizeFromDock = useCallback(() => {
     setDockFocusReturn("dock");
-    dockCustomize.openCustomize();
-  }, [dockCustomize.openCustomize]);
+    openCustomize();
+  }, [openCustomize]);
   const openDockCustomizeFromSettings = useCallback(() => {
     setDockFocusReturn("settings");
     closeSettings();
-    dockCustomize.openCustomize();
-  }, [closeSettings, dockCustomize.openCustomize]);
+    openCustomize();
+  }, [closeSettings, openCustomize]);
   const dockCustomizeInitialFocusRef =
     dockFocusReturn === "settings"
       ? settingsButtonRef
@@ -1047,10 +1048,6 @@ export function MapEditor({
     fallbackRefs: mergeFocusFallbacks,
   });
   // 共同編集を AI／voice／share より先に配線し、導出フラグをそのまま下位へ渡す（render 中 setState ミラー禁止）。
-  const getCollabDocumentJson = useCallback(
-    () => persistence.getDocumentSnapshot(),
-    [persistence.getDocumentSnapshot],
-  );
   const getCollabSharedMapId = useCallback(() => sharedMapIdRef.current, []);
   const getCollabStartGuard = useCallback(
     () => ({
@@ -1120,7 +1117,7 @@ export function MapEditor({
   const collab = useMapEditorCollab({
     mapId,
     shareSession,
-    getDocumentJson: getCollabDocumentJson,
+    getDocumentJson: persistence.getDocumentSnapshot,
     getSharedMapId: getCollabSharedMapId,
     getStartGuard: getCollabStartGuard,
     onApplyEndedDocument: handleCollabApplyEnded,
@@ -1350,17 +1347,13 @@ export function MapEditor({
     startVoiceFromPalette,
     stopVoiceFromPalette,
   } = voice;
-  const getShareDocumentJson = useCallback(
-    () => persistence.getDocumentSnapshot(),
-    [persistence.getDocumentSnapshot],
-  );
   const share = useMapEditorShare({
     mapId,
     mapTitle: mapName,
     shareSession,
     documentRevision,
     shareDialogOpen,
-    getDocumentJson: getShareDocumentJson,
+    getDocumentJson: persistence.getDocumentSnapshot,
   });
   const sharedMapId = share.localMeta.status === "present" ? share.localMeta.value.sharedMapId : null;
   useLayoutEffect(() => {
