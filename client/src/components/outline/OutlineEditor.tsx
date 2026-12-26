@@ -1,6 +1,6 @@
 import { useOutlineWindow } from "./useOutlineWindow";
 import type { TaskProgress } from "@/domain/nodes/nodeTaskProgress";
-import { memo, useLayoutEffect, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useCallback, useLayoutEffect, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
 import { isImeKeyEvent } from "@/components/layout/imeKeyboard";
 import type { Node } from "@/types/node";
 import type { OutlineRows } from "@/domain/outline/outlineRows";
@@ -182,6 +182,8 @@ export function OutlineEditor({
   useLayoutEffect(() => {
     events.current = { actions, handleRowKey, handleDraftKey };
   });
+  // React Compiler が行の描画中に ref の中身を先読みしないよう、操作時に取得する。
+  const getEvents = useCallback(() => events.current, []);
 
   return <section aria-label="アウトライン" data-outline-root className="flex h-full min-h-0 min-w-0 flex-col gap-3 p-4">
     <OutlineToolbar actions={actions} enabled={interactive} selectedNodeId={selectedNodeId} rootAddButtonRef={rootAddButtonRef} />
@@ -202,7 +204,7 @@ export function OutlineEditor({
             index={index} count={model.rows.length} top={offsets[index]}
             learningActive={learnDisplay.learningActive} revealed={learnDisplay.revealedNodeIds.has(nodeId)}
             progress={taskProgress.get(nodeId)} selected={selectedNodeId === nodeId}
-            entry={entryId === nodeId} interactive={interactive} events={events}
+            entry={entryId === nodeId} interactive={interactive} getEvents={getEvents}
             rowButtons={rowButtons} textareaRef={textareaRef} text={draft?.nodeId === nodeId ? draft.text : undefined} />;
         })}
       </ol>}
@@ -219,7 +221,7 @@ type RowEvents = {
 const emptyReveals = new Set<number>();
 const EditorRow = memo(function EditorRow({
   node, depth, index, count, top, learningActive, revealed, progress, selected, entry,
-  interactive, events, rowButtons, textareaRef, text,
+  interactive, getEvents, rowButtons, textareaRef, text,
 }: {
   node: Node;
   depth: number;
@@ -232,7 +234,7 @@ const EditorRow = memo(function EditorRow({
   selected: boolean;
   entry: boolean;
   interactive: boolean;
-  events: React.RefObject<RowEvents | null>;
+  getEvents: () => RowEvents | null;
   rowButtons: React.RefObject<Map<number, HTMLButtonElement>>;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   text?: string;
@@ -245,9 +247,9 @@ const EditorRow = memo(function EditorRow({
       tabIndex={interactive && entry ? 0 : -1} disabled={!interactive}
       ref={element => { if (element) rowButtons.current.set(node.id, element); else rowButtons.current.delete(node.id); }}
       className="flex w-full min-w-0 items-stretch gap-2 whitespace-pre-wrap break-words rounded border border-slate-200 px-3 py-2 text-left aria-pressed:bg-blue-50"
-      onClick={() => { if (interactive) events.current!.actions.select(node.id); }}
-      onDoubleClick={() => { if (interactive && !learningActive) events.current!.actions.beginEdit(node.id); }}
-      onKeyDown={event => events.current!.handleRowKey(event, index)}>
+      onClick={() => { if (interactive) getEvents()?.actions.select(node.id); }}
+      onDoubleClick={() => { if (interactive && !learningActive) getEvents()?.actions.beginEdit(node.id); }}
+      onKeyDown={event => getEvents()?.handleRowKey(event, index)}>
       <OutlineRowAppearance node={node} />
       <span className="mr-2 shrink-0 self-center text-xs text-slate-500">階層{depth}</span>
       <span
@@ -265,7 +267,7 @@ const EditorRow = memo(function EditorRow({
     </button>
     {text !== undefined && <textarea aria-label="ラベル編集" ref={textareaRef} value={text}
       className="mt-1 block min-h-24 w-full min-w-0 rounded border border-blue-500 p-2"
-      onChange={event => { if (interactive) events.current!.actions.setDraftText(event.target.value); }}
-      onKeyDown={event => events.current!.handleDraftKey(event)} onBlur={() => { if (interactive) events.current!.actions.finishEdit(false); }} />}
+      onChange={event => { if (interactive) getEvents()?.actions.setDraftText(event.target.value); }}
+      onKeyDown={event => getEvents()?.handleDraftKey(event)} onBlur={() => { if (interactive) getEvents()?.actions.finishEdit(false); }} />}
   </li>;
 });

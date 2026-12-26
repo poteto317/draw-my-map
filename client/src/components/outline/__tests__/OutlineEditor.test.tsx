@@ -32,6 +32,23 @@ function props(overrides: Partial<OutlineEditorProps> = {}): OutlineEditorProps 
 }
 const row = (name: string) => screen.getByRole("button", { name });
 
+it("行の表示が変わらなくても再描画後は最新の操作を呼ぶ", () => {
+  const p = props();
+  const { rerender } = render(<OutlineEditor {...p} />);
+  const latest = actionsStub();
+  rerender(<OutlineEditor {...p} actions={latest} />);
+
+  const root = row("階層1・根");
+  fireEvent.click(root);
+  fireEvent.doubleClick(root);
+  fireEvent.keyDown(root, { key: "ArrowDown" });
+  expect(latest.select).toHaveBeenNthCalledWith(1, 1);
+  expect(latest.select).toHaveBeenNthCalledWith(2, 2);
+  expect(latest.beginEdit).toHaveBeenCalledWith(1);
+  expect(p.actions.select).not.toHaveBeenCalled();
+  expect(p.actions.beginEdit).not.toHaveBeenCalled();
+});
+
 it("rendersAllRowsAndRovingEntry", () => {
   const long = "長文".repeat(150);
   const nodes = [...initial, createTestNode({ id: 4, label: "" }), createTestNode({ id: 5, label: long })];
@@ -382,14 +399,17 @@ it("5000行を仮想化して画面外への移動、再入、編集中のスク
   expect(input).toHaveValue("未確定");
 });
 
-it("1文字の入力で編集行だけラベルを再描画する", () => {
+it("1文字の入力を反映し、ラベルの読み取りは編集行の最大1回に抑える", () => {
   const read = jest.fn();
   const nodes = initial.map(node => ({ ...node, get label(){ read(node.id); return node.label; } }));
   render(<Harness nodes={nodes} />);
   fireEvent.doubleClick(row("階層1・根"));
   read.mockClear();
   fireEvent.change(screen.getByRole("textbox"), {target:{value:"根a"}});
-  expect(read.mock.calls).toEqual([[1]]);
+  expect(screen.getByRole("textbox")).toHaveValue("根a");
+  // React Compiler が編集行のラベルも再利用する場合は読み取りが発生しない。
+  expect(read.mock.calls.length).toBeLessThanOrEqual(1);
+  for (const [nodeId] of read.mock.calls) expect(nodeId).toBe(1);
 });
 
 it("複数行の高さが変わると次の行の位置も変わる", () => {
