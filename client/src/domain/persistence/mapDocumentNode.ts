@@ -19,6 +19,7 @@ import { normalizeMapDocumentNodeNote } from "@/domain/persistence/mapDocumentNo
 import { normalizeMapDocumentNodeSources } from "@/domain/persistence/mapDocumentNodeSources";
 import { normalizeMapDocumentNodeTags } from "@/domain/persistence/mapDocumentNodeTags";
 import { projectMapDocumentNode } from "@/domain/persistence/mapDocumentNodeProjection";
+import { isSafeInteger } from "@/domain/shared/safeInteger";
 import { isRecord } from "@/domain/shared/unknownRecord";
 
 function failure(index: number, message: string): MapDocumentResult<Node> {
@@ -27,10 +28,6 @@ function failure(index: number, message: string): MapDocumentResult<Node> {
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
-}
-
-function isSafeInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value);
 }
 
 export function normalizeMapDocumentNode(
