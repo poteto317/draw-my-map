@@ -1,5 +1,4 @@
 import type { NodeMergePlan } from "@/domain/nodes/nodeMerge";
-import type { Node } from "@/types/node";
 
 export type TaskAttributeMergePreviewText = {
   taskText?: string;
