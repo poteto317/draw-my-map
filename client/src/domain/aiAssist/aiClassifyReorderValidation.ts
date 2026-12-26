@@ -1,4 +1,5 @@
 import { nodeById } from "@/domain/aiAssist/aiAssistOutput";
+import { STRUCTURE_KIND_SORT, type StructureAiProposal } from "@/domain/aiAssist/aiStructureProposal";
 import {
   DEFAULT_LAYOUT_NODE_FOREST_OPTIONS,
   type LayoutNodeForestOptions,
@@ -26,6 +27,11 @@ const CLASSIFY_KEYS: ReadonlySet<string> = new Set(["moves"]);
 export type AiClassifyReparentMove = { type: "reparent"; nodeId: number; newParentId: number };
 export type AiClassifyReorderMove = { type: "reorder"; parentId: number; childIds: number[] };
 export type AiClassifyMove = AiClassifyReparentMove | AiClassifyReorderMove;
+
+const MOVE_PROPOSAL_KIND = {
+  reparent: "reparent",
+  reorder: "reorder-siblings",
+} as const satisfies Record<AiClassifyMove["type"], StructureAiProposal["kind"]>;
 
 /** 079 検証の move 試行に使う配置（`applyAiStructureProposals` と揃える） */
 export type ClassifyReorderSimLayout = {
@@ -161,11 +167,10 @@ export function validateClassifyReorderOutput(
     const move = readClassifyMove(item);
     if (move !== null) candidates.push({ move, originalIndex });
   });
-  const sorted = [...candidates].sort((left, right) => {
-    const leftSort = left.move.type === "reparent" ? 0 : 1;
-    const rightSort = right.move.type === "reparent" ? 0 : 1;
-    return leftSort - rightSort || left.originalIndex - right.originalIndex;
-  });
+  const sorted = [...candidates].sort((left, right) => (
+    STRUCTURE_KIND_SORT[MOVE_PROPOSAL_KIND[left.move.type]] - STRUCTURE_KIND_SORT[MOVE_PROPOSAL_KIND[right.move.type]]
+    || left.originalIndex - right.originalIndex
+  ));
 
   let working: readonly Node[] = nodes;
   const acceptedIndices = new Set<number>();
