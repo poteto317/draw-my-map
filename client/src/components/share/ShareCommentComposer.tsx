@@ -123,7 +123,6 @@ export function ShareCommentComposer({
         aria-invalid={tooLong}
         aria-autocomplete={mention.enabled ? "list" : undefined}
         aria-controls={mention.open ? mention.listboxId : undefined}
-        aria-expanded={mention.enabled ? mention.open : undefined}
         onChange={(event) => {
           mention.onValueChange(event.target.value, event.target.selectionStart);
         }}

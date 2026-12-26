@@ -36,12 +36,16 @@ describe("ShareCommentComposer mention autocomplete", () => {
     const box = screen.getByRole("textbox", { name: "本文" });
     await user.type(box, "こんにちは @山");
     const list = screen.getByRole("listbox", { name: SHARE_NOTIFICATION_MESSAGES.mentionListLabel });
+    expect(box).toHaveAttribute("aria-controls", list.id);
+    expect(box).not.toHaveAttribute("aria-expanded");
     expect(within(list).getByRole("option", { name: "山田" })).toBeInTheDocument();
     expect(within(list).queryByRole("option", { name: "佐藤" })).not.toBeInTheDocument();
 
     await user.keyboard("{ArrowDown}{Enter}");
     expect(box).toHaveValue("こんにちは @山田 ");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(box).not.toHaveAttribute("aria-controls");
+    expect(box).not.toHaveAttribute("aria-expanded");
   });
 
   it("mentionDisplayNames が無いときは注意文も候補も出さない", async () => {
