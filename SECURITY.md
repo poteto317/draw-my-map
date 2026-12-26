@@ -50,7 +50,7 @@ Update steps (run commands in `client/`):
    Then, run `rm -rf node_modules && npm ci`.
 4. Run `npm run verify`.
 5. Test in a real browser: run AP-01 (Google sign-in and starting a share), AP-02 (view link), AQ-01 (sign in, then post and resolve a comment), and AR-01 (collaborative editing in two browsers) in `docs/testing/browser-test-cases.md`, and also check signing out (including that the owner and participants are identified correctly). See `docs/setup/share-setup.md` for the required setup.
-6. Open a pull request (if there is none yet) and make sure its CI checks pass.
+6. Open a pull request (if there is none yet) and write the results of steps 4 and 5 in its description. For the local verification that takes the place of CI checks, see [section 1.4 of the developer guide](docs/development/developer-guide.md#14-github-actions-とローカル検証).
 
 When the stable 5.0.0 release is published, upgrade with the same steps and keep the exact pin.
 

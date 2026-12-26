@@ -93,7 +93,7 @@ Draw My Map のフロントエンドおよびエッジバックエンドの主�
 | `npm run typecheck` | TypeScript コンパイラ (`tsc --noEmit`) を実行し、コードをビルドせずにプロジェクト全体の型検査を行います。 |
 | `npm run tailwind:scan` | Tailwind CSS 4 CLI (`@tailwindcss/cli`) を使用して、`./src/app/globals.css` とテンプレートからユーティリティクラスをスキャン・抽出します。 |
 | `npm test` | Jest によるユニットテストおよびコンポーネントテストを実行します (`jest --passWithNoTests`)。テスト未定義時もエラーになりません。 |
-| `npm run verify` | CI / コミット前に Tailwind スキャン → ESLint → レイヤー検査 → 型検査 → Jest テスト (`--runInBand`) → 本番ビルドの順に実行します。ESLint の警告が1件でもあれば、その時点で検証を停止します。 |
+| `npm run verify` | コミット前に Tailwind スキャン → ESLint → レイヤー検査 → 型検査 → Jest テスト (`--runInBand`) → 本番ビルドの順に実行します。ESLint の警告が1件でもあれば、その時点で検証を停止します。 |
 
 ---
 
