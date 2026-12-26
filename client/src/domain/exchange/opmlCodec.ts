@@ -1,4 +1,5 @@
 import { forestRootNodes } from "@/domain/exchange/closedNodeForest";
+import { collectForestItems } from "@/domain/exchange/collectForestItems";
 import { normalizeMapXmlText } from "@/domain/imageExport/mapXmlText";
 import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
 import { indexChildNodes } from "@/domain/nodes/nodeTree";
@@ -78,30 +79,8 @@ function outlineLabel(outline: Element): string {
   return text ?? "";
 }
 
-function collectOutlineItems(body: Element): ForestItem[] {
-  const items: ForestItem[] = [];
-  const roots = body.querySelectorAll(":scope > outline");
-  type Frame = { element: Element; parentIndex: number | null };
-  const stack: Frame[] = [];
-  const rootList = Array.from(roots);
-  for (let index = rootList.length - 1; index >= 0; index -= 1) {
-    stack.push({ element: rootList[index]!, parentIndex: null });
-  }
-  while (stack.length > 0) {
-    const { element, parentIndex } = stack.pop()!;
-    const label = outlineLabel(element);
-    const note = outlineNote(element);
-    const item: ForestItem = { label, parentIndex };
-    if (note !== undefined) item.note = note;
-    const itemIndex = items.length;
-    items.push(item);
-    const children = element.querySelectorAll(":scope > outline");
-    const childList = Array.from(children);
-    for (let index = childList.length - 1; index >= 0; index -= 1) {
-      stack.push({ element: childList[index]!, parentIndex: itemIndex });
-    }
-  }
-  return items;
+function childOutlines(parent: Element): Element[] {
+  return Array.from(parent.querySelectorAll(":scope > outline"));
 }
 
 export function decodeOpml(xml: string): OpmlDecodeResult {
@@ -116,7 +95,11 @@ export function decodeOpml(xml: string): OpmlDecodeResult {
   const body = opml?.querySelector("body");
   if (!body) return { ok: false, reason: "missing-body" };
 
-  const items = collectOutlineItems(body);
+  const items = collectForestItems(childOutlines(body), {
+    childrenOf: childOutlines,
+    labelOf: outlineLabel,
+    noteOf: outlineNote,
+  });
   if (items.length === 0) return { ok: false, reason: "empty" };
 
   return { ok: true, items };

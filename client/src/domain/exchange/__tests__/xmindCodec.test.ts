@@ -46,6 +46,33 @@ describe("decodeXmind", () => {
     });
   });
 
+  it("兄弟を、深さ優先の文書順で並べる", () => {
+    const bytes = zipContentJson([
+      {
+        rootTopic: {
+          title: "Root",
+          children: {
+            attached: [
+              { title: "A", children: { attached: [{ title: "A1" }, { title: "A2" }] } },
+              { title: "B", children: { attached: [{ title: "B1" }] } },
+            ],
+          },
+        },
+      },
+    ]);
+    expect(decodeXmind(bytes)).toEqual({
+      ok: true,
+      items: [
+        { label: "Root", parentIndex: null },
+        { label: "A", parentIndex: 0 },
+        { label: "A1", parentIndex: 1 },
+        { label: "A2", parentIndex: 1 },
+        { label: "B", parentIndex: 0 },
+        { label: "B1", parentIndex: 4 },
+      ],
+    });
+  });
+
   it("{ sheets: [...] } 根形も読む", () => {
     const bytes = zipContentJson({
       sheets: [
