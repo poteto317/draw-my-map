@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { createRef, useLayoutEffect, useState, type RefObject } from "react";
 import { isRestorableFocusTarget } from "@/hooks/isRestorableFocusTarget";
 import { resolveOutlineInitialFocusTarget } from "@/hooks/resolveOutlineInitialFocusTarget";
 import type { EditorViewMode } from "@/domain/view/editorViewMode";
@@ -53,20 +53,14 @@ export function useAiAssistFocusReturn({
   viewMode,
   canvasRef,
 }: UseAiAssistFocusReturnOptions): UseAiAssistFocusReturnResult {
-  const summaryButtonRef = useRef<HTMLButtonElement>(null);
-  const importanceButtonRef = useRef<HTMLButtonElement>(null);
-  const childCandidatesButtonRef = useRef<HTMLButtonElement>(null);
-  const classifyReorderButtonRef = useRef<HTMLButtonElement>(null);
-  const duplicatesButtonRef = useRef<HTMLButtonElement>(null);
-  const missingPerspectivesButtonRef = useRef<HTMLButtonElement>(null);
-  const refs: UseAiAssistFocusReturnResult = {
-    summaryButtonRef,
-    importanceButtonRef,
-    childCandidatesButtonRef,
-    classifyReorderButtonRef,
-    duplicatesButtonRef,
-    missingPerspectivesButtonRef,
-  };
+  const [refs] = useState<UseAiAssistFocusReturnResult>(() => ({
+    summaryButtonRef: createRef<HTMLButtonElement>(),
+    importanceButtonRef: createRef<HTMLButtonElement>(),
+    childCandidatesButtonRef: createRef<HTMLButtonElement>(),
+    classifyReorderButtonRef: createRef<HTMLButtonElement>(),
+    duplicatesButtonRef: createRef<HTMLButtonElement>(),
+    missingPerspectivesButtonRef: createRef<HTMLButtonElement>(),
+  }));
   useLayoutEffect(() => {
     if (focusRequest === null) return;
     const canvasTarget = viewMode === "map" ? canvasRef.current : resolveOutlineInitialFocusTarget();
@@ -76,6 +70,6 @@ export function useAiAssistFocusReturn({
       : [canvasTarget];
     candidates.find((candidate) => isRestorableFocusTarget(candidate))?.focus();
     consumeFocusRequest();
-  }, [focusRequest, consumeFocusRequest, viewMode, canvasRef]);
+  }, [focusRequest, consumeFocusRequest, viewMode, canvasRef, refs]);
   return refs;
 }
