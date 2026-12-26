@@ -12,11 +12,11 @@ import {
   type AiAssistDialogState,
   type AiAssistReview,
 } from "@/hooks/aiAssistDialogState";
+import type { StructureAiProposal } from "@/domain/aiAssist/aiStructureProposal";
 import {
   AI_MERGE_ATTRIBUTES_HINT,
   describeStructureProposal,
-  type StructureAiProposal,
-} from "@/domain/aiAssist/aiStructureProposal";
+} from "@/domain/aiAssist/aiStructureProposalMessages";
 import { AI_NOTE_TOO_LONG_APPLY_MESSAGE } from "@/hooks/aiAssistDialogApply";
 import { planAiAssistSend } from "@/hooks/aiAssistSendPlan";
 import { STALE_DIALOG_MESSAGE, formatPreviewLabel } from "@/hooks/dialogPreviewText";

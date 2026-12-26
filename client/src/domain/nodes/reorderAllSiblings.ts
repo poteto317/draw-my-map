@@ -31,7 +31,7 @@ export function directChildIdsInArrayOrder(nodes: readonly Node[], parentId: num
   return ids;
 }
 
-function sameIdMultiset(a: readonly number[], b: readonly number[]): boolean {
+export function sameIdMultiset(a: readonly number[], b: readonly number[]): boolean {
   if (a.length !== b.length) return false;
   const counts = new Map<number, number>();
   for (const id of a) counts.set(id, (counts.get(id) ?? 0) + 1);

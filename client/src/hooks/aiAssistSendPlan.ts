@@ -4,7 +4,6 @@ import {
   type AiAssistKind,
 } from "@/domain/aiAssist/aiAssistEntryAvailability";
 import type {
-  AiClassifyMove,
   ChildCandidate,
   DuplicatePair,
   ImportanceSuggestion,
@@ -25,13 +24,14 @@ import {
   importanceTargetIds,
   type AiBranchInput,
 } from "@/domain/aiAssist/aiBranchInput";
+import type { AiClassifyMove } from "@/domain/aiAssist/aiClassifyReorderValidation";
 import { buildNoteProposal, buildImportanceProposals, defaultNoteApplyMode } from "@/domain/aiAssist/aiProposal";
 import {
   buildChildCandidateProposals,
   buildClassifyReorderProposals,
   buildDuplicatePairProposals,
   buildMissingPerspectiveProposals,
-} from "@/domain/aiAssist/aiStructureProposal";
+} from "@/domain/aiAssist/aiStructureProposalBuild";
 import type { AiAssistReviewInput } from "@/hooks/aiAssistDialogState";
 import type {
   AiAssistApi,

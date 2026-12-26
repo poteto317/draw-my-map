@@ -50,7 +50,7 @@ import {
 } from "@/domain/aiAssist/aiProposal";
 import {
   applyAiStructureProposals as computeAiStructureProposalsApplication,
-} from "@/domain/aiAssist/aiStructureProposal";
+} from "@/domain/aiAssist/aiStructureProposalApply";
 import { aiStructureInputFingerprintOf } from "@/domain/aiAssist/aiBranchInput";
 import type {
   AcceptedAiStructureProposal,

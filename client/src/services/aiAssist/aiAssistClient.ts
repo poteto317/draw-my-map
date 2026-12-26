@@ -1,18 +1,20 @@
 import {
   validateBranchSummaryOutput,
   validateChildCandidatesOutput,
-  classifyReorderSimLayoutFromState,
-  validateClassifyReorderOutput,
-  type ClassifyReorderSimLayout,
   validateDuplicatesOutput,
   validateImportanceOutput,
   validateMissingPerspectivesOutput,
-  type AiClassifyMove,
   type ChildCandidate,
   type DuplicatePair,
   type ImportanceSuggestion,
   type MissingPerspectiveItem,
 } from "@/domain/aiAssist/aiAssistOutput";
+import {
+  classifyReorderSimLayoutFromState,
+  validateClassifyReorderOutput,
+  type AiClassifyMove,
+  type ClassifyReorderSimLayout,
+} from "@/domain/aiAssist/aiClassifyReorderValidation";
 import type { AiBranchInput } from "@/domain/aiAssist/aiBranchInput";
 import { collectSubtreeIds } from "@/domain/nodes/nodeTree";
 import type { Node } from "@/types/node";

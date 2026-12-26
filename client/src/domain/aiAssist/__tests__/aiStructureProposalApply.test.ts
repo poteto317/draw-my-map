@@ -1,34 +1,40 @@
-import { classifyReorderSimLayoutFromState, validateClassifyReorderOutput } from "@/domain/aiAssist/aiAssistOutput";
+import { RECT_HEIGHT, RECT_WIDTH } from "@/config/shapes";
+import {
+  classifyReorderSimLayoutFromState,
+  validateClassifyReorderOutput,
+} from "@/domain/aiAssist/aiClassifyReorderValidation";
+import type { AiProposal } from "@/domain/aiAssist/aiProposal";
+import type {
+  AcceptedAiStructureProposal,
+  StructureAiProposal,
+} from "@/domain/aiAssist/aiStructureProposal";
+import {
+  applyAiStructureProposals,
+  findStaleAiStructureProposals,
+} from "@/domain/aiAssist/aiStructureProposalApply";
 import {
   addChildProposalKey,
   addSiblingProposalKey,
-  applyAiStructureProposals,
   buildChildCandidateProposals,
   buildClassifyReorderProposals,
-  buildDuplicatePairProposals,
   buildMissingPerspectiveProposals,
-  describeStructureProposal,
-  findStaleAiStructureProposals,
-  mergePairProposalKey,
   reorderSiblingsProposalKey,
-  reparentProposalKey,
   structureInputFingerprintOf,
-  type AcceptedAiStructureProposal,
-} from "@/domain/aiAssist/aiStructureProposal";
-import { RECT_HEIGHT, RECT_WIDTH } from "@/config/shapes";
+} from "@/domain/aiAssist/aiStructureProposalBuild";
 import { layoutNodeForest } from "@/domain/nodes/nodeAutoLayout";
 import { fitNodeHeightToLabel } from "@/domain/nodes/nodeLabelLayout";
-import { collectSubtreeIds } from "@/domain/nodes/nodeTree";
-import type { AiProposal } from "@/domain/aiAssist/aiProposal";
 import { MERGE_DEFAULT_SEPARATOR } from "@/domain/nodes/nodeSeparator";
+import { collectSubtreeIds } from "@/domain/nodes/nodeTree";
 import { directChildIdsInArrayOrder } from "@/domain/nodes/reorderAllSiblings";
-import { planNodeMerge } from "@/domain/nodes/nodeMerge";
+import {
+  mergeProposal,
+  PROPOSAL_MAP_ID as MAP_ID,
+  PROPOSAL_VISIBLE_NODE_IDS as ALL,
+  reparentProposal,
+} from "@/testing/aiStructureProposalFixtures";
 import { createTestNode } from "@/testing/createTestNode";
 import type { Node } from "@/types/node";
 import type { NodeMapState } from "@/types/nodeMapState";
-
-const MAP_ID = "map-1";
-const ALL = new Set([1, 2, 3, 4, 5, 6, 9]);
 
 function baseState(nodes: Node[]): NodeMapState {
   return { layoutMode: "manual", nodes };
@@ -36,47 +42,6 @@ function baseState(nodes: Node[]): NodeMapState {
 
 function fingerprint(nodes: readonly Node[], rootId: number) {
   return structureInputFingerprintOf(nodes, rootId, "classify-reorder")!;
-}
-
-function reparentProposal(nodes: readonly Node[], nodeId: number, newParentId: number): Extract<AiProposal, { kind: "reparent" }> {
-  const node = nodes.find((item) => item.id === nodeId)!;
-  return {
-    key: reparentProposalKey(nodeId, newParentId),
-    kind: "reparent",
-    nodeId,
-    newParentId,
-    baseline: {
-      nodeId,
-      oldParentId: node.parentId,
-      label: node.label,
-      inputFingerprint: fingerprint(nodes, nodeId),
-      assistKind: "classify-reorder",
-    },
-  };
-}
-
-function mergeProposal(nodes: readonly Node[], primaryId: number, secondaryId: number): Extract<AiProposal, { kind: "merge-pair" }> {
-  const primary = nodes.find((node) => node.id === primaryId)!;
-  const secondary = nodes.find((node) => node.id === secondaryId)!;
-  const expectedPlan = planNodeMerge(nodes, [primaryId, secondaryId], primaryId, MERGE_DEFAULT_SEPARATOR, ALL, MAP_ID);
-  if (!expectedPlan.ok) throw new Error("前提");
-  return {
-    key: mergePairProposalKey(primaryId, secondaryId),
-    kind: "merge-pair",
-    primaryId,
-    secondaryId,
-    reason: "類似",
-    baseline: {
-      primaryId,
-      secondaryId,
-      primaryLabel: primary.label,
-      secondaryLabel: secondary.label,
-      parentId: primary.parentId,
-      inputFingerprint: structureInputFingerprintOf(nodes, primaryId, "duplicates")!,
-      assistKind: "duplicates",
-    },
-    expectedPlan,
-  };
 }
 
 describe("findStaleAiStructureProposals", () => {
@@ -343,40 +308,6 @@ describe("applyAiStructureProposals", () => {
   });
 });
 
-describe("buildChildCandidateProposals", () => {
-  it("同一ラベルでも key は index で一意になる", () => {
-    const nodes = [
-      createTestNode({ id: 1, label: "根" }),
-      createTestNode({ id: 2, parentId: 1, label: "子" }),
-    ];
-    const proposals = buildChildCandidateProposals(nodes, 1, [{ label: "同じ" }, { label: "同じ" }]);
-    expect(proposals.map((item) => item.key)).toEqual([
-      addChildProposalKey(1, "同じ", 0),
-      addChildProposalKey(1, "同じ", 1),
-    ]);
-  });
-});
-
-describe("buildDuplicatePairProposals", () => {
-  it("expectedPlan の joiner は MERGE_DEFAULT_SEPARATOR と一致する", () => {
-    const nodes = [
-      createTestNode({ id: 1, label: "根" }),
-      createTestNode({ id: 2, parentId: 1, label: "似た" }),
-      createTestNode({ id: 3, parentId: 1, label: "似た" }),
-    ];
-    const [proposal] = buildDuplicatePairProposals(
-      nodes,
-      [{ primaryId: 2, secondaryId: 3, reason: "類似" }],
-      ALL,
-      MAP_ID,
-    );
-    if (proposal === undefined) throw new Error("前提");
-    expect(proposal.kind).toBe("merge-pair");
-    if (proposal.kind !== "merge-pair") return;
-    const plan = planNodeMerge(nodes, [2, 3], 2, MERGE_DEFAULT_SEPARATOR, ALL, MAP_ID);
-    expect(proposal.expectedPlan).toEqual(plan);
-  });
-});
 describe("AI 構造提案のプレビューと適用境界", () => {
   const nodes = [
     createTestNode({ id: 1, label: "根" }),
@@ -407,54 +338,6 @@ describe("AI 構造提案のプレビューと適用境界", () => {
     });
     return { result, allocateNodeIds };
   }
-
-  it("同じ観点の子・兄弟提案を順に作り、プレビューでは空のラベルを補う", () => {
-    const proposals = missingPerspectives();
-    expect(proposals).toEqual([
-      expect.objectContaining({ key: "add-child:2:0:視点", kind: "add-child", parentId: 2, label: "視点" }),
-      expect.objectContaining({
-        key: "add-sibling:2:1:   ", kind: "add-sibling", anchorId: 2,
-        baseline: expect.objectContaining({ anchorId: 2, parentId: 1 }),
-      }),
-    ]);
-    expect(proposals.map((proposal) => describeStructureProposal(nodes, proposal))).toEqual([
-      "「先」の下に子「視点」を追加",
-      "「先」の直後に兄弟「（ラベルなし）」を追加",
-    ]);
-    expect(describeStructureProposal([], proposals[0]!)).toBe("「（ラベルなし）」の下に子「視点」を追加");
-    expect(missingPerspectives(99)).toEqual([]);
-    expect(buildChildCandidateProposals(nodes, 99, [{ label: "候補" }])).toEqual([]);
-  });
-
-  it("移動・並べ替え・統合のプレビューに対象と必要な理由だけを表示する", () => {
-    const moves = buildClassifyReorderProposals(nodes, [
-      { type: "reparent", nodeId: 4, newParentId: 1 },
-      { type: "reparent", nodeId: 2, newParentId: 4 },
-      { type: "reorder", parentId: 1, childIds: [3, 2] },
-      { type: "reparent", nodeId: 99, newParentId: 1 },
-      { type: "reorder", parentId: 99, childIds: [] },
-    ]);
-    expect(moves.map((proposal) => describeStructureProposal(nodes, proposal))).toEqual([
-      "「別の根」を （ルート） から「根」の下へ移動",
-      "「先」を 根 から「別の根」の下へ移動",
-      "「根」の子の並べ替え",
-    ]);
-    const merge = mergeProposal(nodes, 2, 3);
-    expect(describeStructureProposal(nodes, merge)).toBe("「先」に「後」を統合（類似）");
-    expect(describeStructureProposal(nodes, { ...merge, reason: "" })).toBe("「先」に「後」を統合");
-  });
-
-  it("入力に無いノードや統合できないペアは重複提案から除く", () => {
-    const pairs = [
-      { primaryId: 99, secondaryId: 2, reason: "" },
-      { primaryId: 2, secondaryId: 99, reason: "" },
-      { primaryId: 1, secondaryId: 2, reason: "" },
-      { primaryId: 2, secondaryId: 3, reason: "残す" },
-    ];
-    expect(buildDuplicatePairProposals(nodes, pairs, ALL, MAP_ID)).toEqual([
-      expect.objectContaining({ kind: "merge-pair", primaryId: 2, secondaryId: 3, reason: "残す" }),
-    ]);
-  });
 
   it("指紋が一致しても、ロック・親の変更・兄弟順変更を検知する", () => {
     const [child, sibling] = missingPerspectives();
@@ -521,5 +404,110 @@ describe("AI 構造提案のプレビューと適用境界", () => {
     const second = mergeProposal(nodes, 3, 2);
     expect(apply([first, second]).result).toEqual({ ok: false, reason: "placement-failed" });
     expect(nodes.map((node) => node.id)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe("種類の混ざった提案の適用", () => {
+  const nodes = [
+    createTestNode({ id: 1, label: "根" }),
+    createTestNode({ id: 2, parentId: 1, label: "似た", x: 100, y: 80 }),
+    createTestNode({ id: 3, parentId: 1, label: "似た", x: 100, y: 160 }),
+    createTestNode({ id: 4, parentId: 1, label: "枝", x: 100, y: 240 }),
+    createTestNode({ id: 5, parentId: 4, label: "葉", x: 220, y: 240 }),
+    createTestNode({ id: 6, parentId: 3, label: "孫", x: 220, y: 160 }),
+  ];
+  const state: NodeMapState = { layoutMode: "manual", nodes };
+
+  function applyMixed(
+    proposals: readonly StructureAiProposal[],
+    allocateNodeIds: (count: number) => readonly number[],
+    target: NodeMapState = state,
+  ) {
+    return applyAiStructureProposals({
+      state: target,
+      accepted: proposals.map((proposal) => ({ proposal })) as AcceptedAiStructureProposal[],
+      rebuildInputFingerprint: (rootId, kind) => structureInputFingerprintOf(target.nodes, rootId, kind),
+      allocateNodeIds,
+      mergeJoiner: MERGE_DEFAULT_SEPARATOR,
+      visibleNodeIds: ALL,
+      currentMapId: MAP_ID,
+    });
+  }
+
+  const [addChild] = buildChildCandidateProposals(nodes, 4, [{ label: "子" }]);
+  const [addSibling] = buildMissingPerspectiveProposals(nodes, 4, [{ label: "弟", placement: "sibling" }]);
+  const [reorder] = buildClassifyReorderProposals(nodes, [
+    { type: "reorder", parentId: 1, childIds: [4, 3, 2] },
+  ]);
+  const [unchangedReorder] = buildClassifyReorderProposals(nodes, [
+    { type: "reorder", parentId: 1, childIds: [2, 3, 4] },
+  ]);
+
+  it("子と兄弟の追加は、並べ替えを挟んでも受付順に新規 ID を割り当てる", () => {
+    const allocateNodeIds = jest.fn(() => [70, 50, 60]);
+    const [secondChild] = buildChildCandidateProposals(nodes, 5, [{ label: "葉の子" }]);
+
+    const result = applyMixed([addSibling!, secondChild!, reorder!, addChild!], allocateNodeIds);
+
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    expect(allocateNodeIds.mock.calls).toEqual([[3]]);
+    expect(result.appliedCount).toBe(4);
+    expect(directChildIdsInArrayOrder(result.state.nodes, 1)).toEqual([4, 70, 3, 2]);
+    const added = [70, 50, 60].map((id) => result.state.nodes.find((node) => node.id === id));
+    expect(added).toMatchObject([
+      { parentId: 1, label: "弟" },
+      { parentId: 5, label: "葉の子" },
+      { parentId: 4, label: "子" },
+    ]);
+  });
+
+  it("並びの変わらない並べ替えは件数に数えず、新規 ID も使わない", () => {
+    const allocateNodeIds = jest.fn(() => [50]);
+
+    const result = applyMixed([unchangedReorder!, addChild!, reparentProposal(nodes, 6, 5)], allocateNodeIds);
+
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    expect(allocateNodeIds.mock.calls).toEqual([[1]]);
+    expect(result.appliedCount).toBe(2);
+    expect(result.state.nodes.find((node) => node.id === 50)?.label).toBe("子");
+    expect(result.state.nodes.find((node) => node.id === 6)?.parentId).toBe(5);
+  });
+
+  it("統合すると、関連線・グループ・枝の配置の参照も残る側へ移す", () => {
+    const result = applyMixed([mergeProposal(nodes, 2, 3)], () => [], {
+      ...state,
+      relations: [{ id: 20, fromId: 3, toId: 5, kind: "related", directed: false }],
+      groups: [{ id: 21, nodeIds: [3, 4], label: "組" }],
+      branchLayouts: [{ nodeId: 3, direction: "rl" }],
+    });
+
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    expect(result.state.relations).toEqual([{ id: 20, fromId: 2, toId: 5, kind: "related", directed: false }]);
+    expect(result.state.groups).toEqual([{ id: 21, nodeIds: [2, 4], label: "組" }]);
+    expect(result.state.branchLayouts).toEqual([{ nodeId: 2, direction: "rl" }]);
+  });
+
+  it.each<[string, StructureAiProposal]>([
+    ["移動", reparentProposal(nodes, 3, 4)],
+    ["並べ替え", buildClassifyReorderProposals(nodes, [{ type: "reorder", parentId: 3, childIds: [6] }])[0]!],
+    ["子の追加", buildChildCandidateProposals(nodes, 3, [{ label: "子" }])[0]!],
+    ["兄弟の追加", buildMissingPerspectiveProposals(nodes, 3, [{ label: "弟", placement: "sibling" }])[0]!],
+  ])("先の統合で消えたノードへの%sは placement-failed で全体を拒否する", (_name, proposal) => {
+    const before = nodes.map((node) => ({ ...node }));
+    expect(applyMixed([proposal, mergeProposal(nodes, 2, 3)], (count) => [50, 60].slice(0, count)))
+      .toEqual({ ok: false, reason: "placement-failed" });
+    expect(nodes).toEqual(before);
+  });
+
+  it("先の統合で中身が変わり、提案した時の計画と食い違う統合は placement-failed で全体を拒否する", () => {
+    const later = mergeProposal(nodes, 4, 2);
+    expect(applyMixed([later], () => [])).toMatchObject({ ok: true, appliedCount: 1 });
+    expect(applyMixed([mergeProposal(nodes, 2, 3), later], () => [])).toEqual({ ok: false, reason: "placement-failed" });
+  });
+
+  it("新規 ID が途中で足りなくなれば placement-failed で全体を拒否する", () => {
+    const allocateNodeIds = jest.fn(() => [50]);
+    expect(applyMixed([addChild!, addSibling!], allocateNodeIds)).toEqual({ ok: false, reason: "placement-failed" });
+    expect(allocateNodeIds.mock.calls).toEqual([[2]]);
   });
 });
