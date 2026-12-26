@@ -86,3 +86,28 @@ it("小数幅と末端ピンの間隔を旧版と同じ演算順で判定する"
     { x: 240.29999999999998, y: 0 },
   ]);
 });
+
+it("後ろだけにピンがある兄弟は、ピンの手前へ間隔を空けて詰める", () => {
+  const nodes = [
+    createTestNode({ id: 1, width: 100, height: 60 }),
+    createTestNode({ id: 2, parentId: 1, width: 100, height: 60 }),
+    createTestNode({ id: 3, parentId: 1, width: 100, height: 60, x: 300, y: 200, layoutPinned: true }),
+  ];
+  const positions = layoutForestWithBranchLayouts(indexNodeForest(nodes)!, spacing, "lr", [
+    { nodeId: 1, direction: "lr" },
+  ]);
+  expect(positions?.get(2)).toEqual({ x: 140, y: 120 });
+});
+
+it.each([[160, { x: 140, y: 80 }], [159, null]])("両側のピンの間に収まるかを判定する（後ろのピン y=%i）", (lastY, expected) => {
+  const nodes = [
+    createTestNode({ id: 1, width: 100, height: 60 }),
+    createTestNode({ id: 2, parentId: 1, width: 100, height: 60, x: 300, y: 0, layoutPinned: true }),
+    createTestNode({ id: 3, parentId: 1, width: 100, height: 60 }),
+    createTestNode({ id: 4, parentId: 1, width: 100, height: 60, x: 300, y: lastY, layoutPinned: true }),
+  ];
+  const positions = layoutForestWithBranchLayouts(indexNodeForest(nodes)!, spacing, "lr", [
+    { nodeId: 1, direction: "lr" },
+  ]);
+  expect(positions?.get(3) ?? null).toEqual(expected);
+});
