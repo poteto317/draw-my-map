@@ -31,7 +31,7 @@ const TABLE_DDL_NOT_IN_GUIDE: Readonly<Record<string, string>> = {
 /** 手順書に定義がある表はその DDL をそのまま使い、表定義のずれを防ぐ */
 function readShareTableDdl(tables: readonly string[]): string {
   const guide = readFileSync("../docs/setup/share-setup.md", "utf8");
-  const blocks = [...guide.matchAll(/```sql\n([\s\S]*?)```/g)].map((m) => m[1]);
+  const blocks = [...guide.matchAll(/```sql\r?\n([\s\S]*?)```/g)].map((m) => m[1]);
   return tables
     .map((table) => {
       const ddl =
