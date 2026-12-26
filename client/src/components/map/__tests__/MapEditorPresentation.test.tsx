@@ -21,7 +21,6 @@ import {
 } from "@/domain/mapLibrary/mapConflictMessages";
 import { createEmptyMapLibraryMeta } from "@/domain/mapLibrary/mapLibraryMeta";
 import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentDecoder";
-import type { MapLibraryOperationResult } from "@/hooks/useMapLibrary";
 
 jest.mock("pixi.js", () => {
   const runtime = jest.requireActual<typeof import("@/components/map/testing/mapStageTestRuntime")>(

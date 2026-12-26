@@ -4,8 +4,6 @@ import type { RefObject } from "react";
 import { MapEditor } from "@/components/map/MapEditor";
 import {
   mockGraphicsPointerHandlers,
-  mockNodePointerHandlers,
-  mockStageHandlers,
   pointer,
   renderReady,
   resetMapStageTestRuntime,

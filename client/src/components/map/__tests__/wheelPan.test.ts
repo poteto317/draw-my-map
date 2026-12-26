@@ -36,11 +36,11 @@ describe("calculateWheelPanRequest", () => {
   });
 
   it.each([
-    [{ deltaX: Number.NaN }, { dx: 0, dy: -10 }],
-    [{ deltaY: Number.POSITIVE_INFINITY }, { dx: -10, dy: 0 }],
-    [{ deltaMode: Number.NaN }, { dx: -10, dy: -10 }],
-    [{ pageHeight: Number.NaN }, { dx: -10, dy: -10 }],
-  ])("非有限の入力を拒否する", (override, _rest) => {
+    { deltaX: Number.NaN },
+    { deltaY: Number.POSITIVE_INFINITY },
+    { deltaMode: Number.NaN },
+    { pageHeight: Number.NaN },
+  ])("非有限の入力を拒否する", (override) => {
     expect(calculateWheelPanRequest({
       deltaX: 10,
       deltaY: 10,

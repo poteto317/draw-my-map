@@ -82,13 +82,6 @@ async function openPreview(user: ReturnType<typeof userEvent.setup>, text: strin
   expect(dialog().getByRole("heading", { name: "変換結果の確認" })).toBeInTheDocument();
 }
 
-// 側面のパネルの「対象ノード」に、選択中のノードの表示名が出る
-function selectedLabel(): string | null {
-  const panel = within(screen.getByRole("region", { name: "イラスト" }));
-  if (panel.queryByText("ノードを選択してください") !== null) return null;
-  return panel.getByText("対象ノード").nextElementSibling!.textContent;
-}
-
 function byLabel(nodes: readonly ExportedNode[], label: string): ExportedNode {
   const found = nodes.filter((node) => node.label === label);
   expect(found).toHaveLength(1);
