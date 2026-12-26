@@ -1,4 +1,5 @@
 import { MAX_CUSTOM_ATTRIBUTES } from "@/domain/nodes/nodeTaskAttributes";
+import { NODE_LOCKED_MESSAGE } from "@/domain/nodes/nodeEditMessages";
 import { NODE_LINKS_MAX_COUNT } from "@/domain/nodes/nodeLink";
 import { NODE_MAP_LINKS_MAX_COUNT } from "@/domain/nodes/nodeMapLink";
 import { NODE_NOTE_MAX_LENGTH, formatNodeNoteLength } from "@/domain/nodes/nodeNote";
@@ -37,7 +38,7 @@ export function formatNodeMergeFailureNotice(reason: NodeMergeFailureReason): Op
     case "custom-attributes-too-many":
       return { kind: "error", message: `カスタム属性が上限（${MAX_CUSTOM_ATTRIBUTES}件）を超えるため、統合できません。` };
     case "locked":
-      return { kind: "error", message: "ロックされたノードは編集できません。" };
+      return { kind: "error", message: NODE_LOCKED_MESSAGE };
     default: {
       const unreachable: never = reason;
       return unreachable;

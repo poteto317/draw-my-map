@@ -1,4 +1,4 @@
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import { calculateManualOffsetY } from "@/domain/nodes/nodeManualPlacement";
 import { DEFAULT_LAYOUT_SPACING } from "@/domain/persistence/mapDocumentLayoutSpacing";
 import type { LayoutSpacing } from "@/types/layoutSpacing";
@@ -24,8 +24,7 @@ export function assertSubtreeClipboardInsertion(
   targetParentId: number | null,
 ): SubtreeClipboardGuardResult {
   if (targetParentId !== null) {
-    const guard = assertNodesEditable([targetParentId], current);
-    if (!guard.ok && guard.reason === "locked") return { ok: false, reason: "locked" };
+    if (isRejectedByLock([targetParentId], current)) return { ok: false, reason: "locked" };
   }
   return { ok: true };
 }

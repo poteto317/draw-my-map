@@ -2,7 +2,7 @@ import {
   layoutNodeForest,
   type LayoutNodeForestOptions,
 } from "@/domain/nodes/nodeAutoLayout";
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import { buildNodeForestRelations } from "@/domain/nodes/nodeLayoutForestRelations";
 import { collectSubtreeIds } from "@/domain/nodes/nodeTree";
 import type { Node } from "@/types/node";
@@ -57,8 +57,7 @@ export function reorderAllSiblings(
   const current = directChildIdsInArrayOrder(nodes, parentId);
   if (!sameIdMultiset(current, childIds)) return { ok: false, reason: "invalid-order" };
 
-  const lockedCheck = assertNodesEditable([parentId, ...childIds], nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") return { ok: false, reason: "locked" };
+  if (isRejectedByLock([parentId, ...childIds], nodes)) return { ok: false, reason: "locked" };
   if (current.every((id, index) => id === childIds[index])) {
     return { ok: false, reason: "unchanged" };
   }

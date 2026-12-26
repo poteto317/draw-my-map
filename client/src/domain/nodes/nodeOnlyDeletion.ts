@@ -1,4 +1,4 @@
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import { keepFirstRootPosition } from "@/domain/nodes/nodeFirstRootPosition";
 import { hasInvalidNodeGeometry } from "@/domain/nodes/nodeGeometryValidation";
 import { indexNodeForest } from "@/domain/nodes/nodeLayoutForest";
@@ -37,8 +37,7 @@ export function deleteNodeOnly(
   const target = nodes.find((node) => node.id === nodeId);
   if (!target) return { ok: false, reason: "node-missing" };
   if (!visibleNodeIds.has(nodeId)) return { ok: false, reason: "node-hidden" };
-  const lockedCheck = assertNodesEditable([nodeId], nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") return { ok: false, reason: "locked" };
+  if (isRejectedByLock([nodeId], nodes)) return { ok: false, reason: "locked" };
   // 配置不能と構造不正を分類するため、geometryだけを森の検証より先に調べる。
   if (hasInvalidNodeGeometry(nodes)) return { ok: false, reason: "placement-failed" };
   if (!indexNodeForest(nodes)) return { ok: false, reason: "invalid-structure" };

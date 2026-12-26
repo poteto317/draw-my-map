@@ -216,6 +216,7 @@ describe("formatNodeTagFailure", () => {
     ["duplicate", "同じタグがすでに追加されています。"],
     ["too-many", "タグは 1 つのノードに 10 件まで追加できます。"],
     ["node-missing", "ノードが見つかりません。"],
+    ["locked", "ロックされたノードは編集できません。"],
   ])("%s は「%s」", (reason, message) => {
     expect(formatNodeTagFailure(reason)).toBe(message);
   });
@@ -356,5 +357,12 @@ describe("removeNodeTag", () => {
     ["表記違い（保存した名前と完全に一致しない）", 2, "python"],
   ])("%s ときは null（何も変えない）", (_name, id, tag) => {
     expect(removeNodeTag(nodes, id, tag)).toBeNull();
+  });
+});
+
+describe("addNodeTag（locked）", () => {
+  it("対象が locked なら拒否する", () => {
+    const nodes = [createTestNode({ id: 1, label: "対象", locked: true })];
+    expect(addNodeTag(nodes, 1, "Python")).toEqual({ ok: false, reason: "locked" });
   });
 });

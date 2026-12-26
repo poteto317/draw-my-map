@@ -30,3 +30,13 @@ describe("reorderAllSiblings", () => {
     });
   });
 });
+
+describe("reorderAllSiblings（locked）", () => {
+  it.each([["親", 1], ["子", 3]])("%sが locked なら拒否する", (_name, lockedId) => {
+    const nodes = family().map((node) => (node.id === lockedId ? { ...node, locked: true as const } : node));
+    expect(reorderAllSiblings(nodes, 1, [3, 2], "manual", DEFAULT_LAYOUT_NODE_FOREST_OPTIONS)).toEqual({
+      ok: false,
+      reason: "locked",
+    });
+  });
+});

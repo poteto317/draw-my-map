@@ -25,21 +25,14 @@ export function indexFirstNodes(nodes: readonly Node[]): Map<number, Node> {
 // 複数の根の枝の和を、1 回の索引と 1 つの訪問済みの集合で集める。
 // 根は配列に無くても含める。親子関係が循環した不正な配列でも各ノードを一度だけ訪れて停止する
 export function collectSubtreesIds(nodes: readonly Node[], rootIds: Iterable<number>): Set<number> {
-  const childIdsByParentId = new Map<number, number[]>();
-  for (const node of nodes) {
-    if (node.parentId === null) continue;
-    const childIds = childIdsByParentId.get(node.parentId);
-    if (childIds) childIds.push(node.id);
-    else childIdsByParentId.set(node.parentId, [node.id]);
-  }
-
+  const childrenByParentId = indexChildNodes(nodes);
   const ids = new Set(rootIds);
   const queue = [...ids];
   for (let index = 0; index < queue.length; index += 1) {
-    for (const childId of childIdsByParentId.get(queue[index]) ?? []) {
-      if (ids.has(childId)) continue;
-      ids.add(childId);
-      queue.push(childId);
+    for (const child of childrenByParentId.get(queue[index]) ?? []) {
+      if (ids.has(child.id)) continue;
+      ids.add(child.id);
+      queue.push(child.id);
     }
   }
 

@@ -5,7 +5,7 @@ import {
   normalizeMapName,
   normalizeStoredMapName,
 } from "@/domain/mapLibrary/mapName";
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import {
   transferNodeBranch,
   type AllocateEntityIds,
@@ -144,8 +144,7 @@ export function extractBranchToNewMap(input: ExtractBranchToNewMapInput): Extrac
   if (root.parentId === null) return { ok: false, reason: "root-not-allowed" };
 
   const editableIds = listBranchExtractEditableIds(source.nodes, rootId);
-  const lockedCheck = assertNodesEditable(editableIds, source.nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") return { ok: false, reason: "locked" };
+  if (isRejectedByLock(editableIds, source.nodes)) return { ok: false, reason: "locked" };
 
   const siblingIndex = computeSiblingArrayIndex(source.nodes, rootId);
   const displayLabel = buildExtractBranchDisplayLabel(root.label);

@@ -1,9 +1,7 @@
 import {
   assertNodesEditable,
   assertManualPositionCommitAllowed,
-  lockSubtree,
-  toggleNodeLock,
-  unlockSubtree,
+  isRejectedByLock,
 } from "@/domain/nodes/nodeEditLock";
 import { createTestNode } from "@/testing/createTestNode";
 
@@ -27,29 +25,20 @@ describe("nodeEditLock", () => {
     expect(assertNodesEditable([1], nodes)).toEqual({ ok: true });
   });
 
-  it("lockSubtree は未ロックのみ付与する", () => {
-    const nodes = [node(1), node(2), { ...node(3, true), parentId: 2 }];
-    const next = lockSubtree(nodes, 1);
-    expect(next?.find((item) => item.id === 1)?.locked).toBe(true);
-    expect(next?.find((item) => item.id === 2)?.locked).toBe(true);
-    expect(next?.find((item) => item.id === 3)?.locked).toBe(true);
+  it("assertNodesEditable は、無い ID とロックが混ざると順によらず node-missing を返す", () => {
+    const nodes = [node(1), node(2, true)];
+    expect(assertNodesEditable([2, 99], nodes)).toEqual({ ok: false, reason: "node-missing" });
+    expect(assertNodesEditable([99, 2], nodes)).toEqual({ ok: false, reason: "node-missing" });
   });
 
-  it("unlockSubtree は部分木内の locked をすべて解除する", () => {
-    const nodes = [
-      { ...node(1), locked: true as const },
-      { ...node(2), locked: true as const },
-    ];
-    const next = unlockSubtree(nodes, 1);
-    expect(next?.every((item) => item.locked === undefined)).toBe(true);
-  });
-
-  it("toggleNodeLock は単一ノードを切り替える", () => {
-    const nodes = [node(1)];
-    const locked = toggleNodeLock(nodes, 1);
-    expect(locked?.find((item) => item.id === 1)?.locked).toBe(true);
-    const unlocked = toggleNodeLock(locked!, 1);
-    expect(unlocked?.find((item) => item.id === 1)?.locked).toBeUndefined();
+  it.each<[string, number[], boolean]>([
+    ["ロックがあれば true", [1, 2], true],
+    ["ロックが無ければ false", [1], false],
+    ["無い ID だけなら false", [99], false],
+    ["無い ID とロックが混ざると false", [2, 99], false],
+    ["対象が空なら false", [], false],
+  ])("isRejectedByLock は、%s", (_name, nodeIds, expected) => {
+    expect(isRejectedByLock(nodeIds, [node(1), node(2, true)])).toBe(expected);
   });
 
   it("assertManualPositionCommitAllowed は locked の座標変更を拒否する", () => {

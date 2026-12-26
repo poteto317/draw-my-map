@@ -1,4 +1,5 @@
 import { getNodeDisplayLabel, truncateLabelByCodePoints } from "@/domain/nodes/nodeDisplayLabel";
+import { NODE_LOCKED_MESSAGE } from "@/domain/nodes/nodeEditMessages";
 import type { ChangeNodeIndentResult } from "@/domain/nodes/nodeIndent";
 import type { OperationNotice } from "@/types/operationNotice";
 
@@ -64,7 +65,7 @@ export function formatNodeIndentNotice(result: ChangeNodeIndentResult): Operatio
         case "placement-failed":
           return { kind: "error", message: INDENT_FAILED_MESSAGE };
         case "locked":
-          return { kind: "error", message: "ロックされたノードは編集できません。" };
+          return { kind: "error", message: NODE_LOCKED_MESSAGE };
         default: {
           const unreachable: never = result;
           return unreachable;

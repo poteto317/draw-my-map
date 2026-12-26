@@ -348,7 +348,15 @@ describe("formatNodeMapLinkFailure", () => {
     ["duplicate", "同じマップ間リンクがすでに追加されています。"],
     ["too-many", "マップ間リンクは 1 つのノードに 10 件まで追加できます。"],
     ["node-missing", "ノードが見つかりません。"],
+    ["locked", "ロックされたノードは編集できません。"],
   ])("%s は「%s」", (reason, message) => {
     expect(formatNodeMapLinkFailure(reason)).toBe(message);
+  });
+});
+
+describe("addNodeMapLink（locked）", () => {
+  it("対象が locked なら拒否する", () => {
+    const nodes = [createTestNode({ id: 1, label: "対象", locked: true })];
+    expect(addNodeMapLink(nodes, 1, "current-map", { targetMapId: "other-map" })).toEqual({ ok: false, reason: "locked" });
   });
 });

@@ -11,6 +11,7 @@ describe("formatNodeSplitFailureNotice", () => {
     ["too-many-fragments", "分割できるのは 200 件までです。"],
     ["plan-changed", "分割の内容が変わりました。もう一度確認してください。"],
     ["id-conflict", "ノードを分割できませんでした。"],
+    ["locked", "ロックされたノードは編集できません。"],
     ["placement-failed", "ノードを分割できませんでした。"],
   ];
 

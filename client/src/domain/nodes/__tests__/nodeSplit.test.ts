@@ -324,3 +324,10 @@ describe("splitNode", () => {
     });
   });
 });
+
+describe("planNodeSplit（locked）", () => {
+  it("対象が locked なら拒否する", () => {
+    const nodes = [node(1, null, "a、b", { locked: true })];
+    expect(planNodeSplit(nodes, 1, "、", visibleOf(nodes))).toEqual({ ok: false, reason: "locked" });
+  });
+});

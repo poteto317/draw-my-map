@@ -2,7 +2,7 @@ import {
   layoutNodeForest,
   type LayoutNodeForestOptions,
 } from "@/domain/nodes/nodeAutoLayout";
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import { fitNodeHeightToLabel } from "@/domain/nodes/nodeLabelLayout";
 import { createSiblingNode } from "@/domain/nodes/nodePlacement";
 import { collectSubtreeIds } from "@/domain/nodes/nodeTree";
@@ -34,8 +34,7 @@ export function insertSiblingAfter(
   if (anchor === undefined) return { ok: false, reason: "anchor-missing" };
 
   const editableIds = anchor.parentId === null ? [anchorId] : [anchorId, anchor.parentId];
-  const lockedCheck = assertNodesEditable(editableIds, nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") return { ok: false, reason: "locked" };
+  if (isRejectedByLock(editableIds, nodes)) return { ok: false, reason: "locked" };
   if (nodes.some((node) => node.id === newId)) return { ok: false, reason: "id-conflict" };
 
   const created = createSiblingNode(nodes, anchorId, newId, spacing);

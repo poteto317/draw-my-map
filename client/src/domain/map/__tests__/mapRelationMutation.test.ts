@@ -100,6 +100,14 @@ describe("planRemoveRelation", () => {
     })).toEqual({ ok: false, reason: "locked" });
   });
 
+  it("端に無い ID と locked が混ざると、ロックでは拒否せず削除する", () => {
+    expect(planRemoveRelation({
+      nodes,
+      relations: [relation({ id: 10, fromId: 4, toId: 99 })],
+      relationId: 10,
+    })).toEqual({ ok: true, relations: undefined });
+  });
+
   it("存在しない id は missing", () => {
     expect(planRemoveRelation({
       nodes,
@@ -154,6 +162,16 @@ describe("planUpdateRelation", () => {
       relationId: 10,
       kind: "conflict",
     })).toEqual({ ok: false, reason: "locked" });
+  });
+
+  it("端に無い ID と locked が混ざると、ロックでは拒否せず更新する", () => {
+    const updated = relation({ id: 10, fromId: 4, toId: 99, kind: "conflict" });
+    expect(planUpdateRelation({
+      nodes,
+      relations: [relation({ id: 10, fromId: 4, toId: 99 })],
+      relationId: 10,
+      kind: "conflict",
+    })).toEqual({ ok: true, relation: updated, relations: [updated] });
   });
 
   it("無変更は noop、欠落は missing", () => {

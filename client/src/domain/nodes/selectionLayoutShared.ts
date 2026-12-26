@@ -1,4 +1,4 @@
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import { indexFirstNodes } from "@/domain/nodes/nodeTree";
 import type { Node } from "@/types/node";
 
@@ -32,8 +32,7 @@ export function resolveSelectedNodes(
     return { ok: false, reason: "insufficient-selection" };
   }
 
-  const lockedCheck = assertNodesEditable(uniqueIds, nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") {
+  if (isRejectedByLock(uniqueIds, nodes)) {
     return { ok: false, reason: "locked" };
   }
 

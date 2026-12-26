@@ -4,7 +4,7 @@ import {
   mergeRelationGroupSlices,
   pruneSourceAfterBranchMove,
 } from "@/domain/map/relationGroupLifecycle";
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import {
   DEFAULT_LAYOUT_NODE_FOREST_OPTIONS,
   layoutNodeForest,
@@ -168,8 +168,7 @@ export function moveNodeBranch(
   const editableIds = [...branchIds];
   if (parentId !== null) editableIds.push(parentId);
   if (root.parentId !== null) editableIds.push(root.parentId);
-  const lockedCheck = assertNodesEditable(editableIds, nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") return { ok: false, reason: "locked" };
+  if (isRejectedByLock(editableIds, nodes)) return { ok: false, reason: "locked" };
   if (root.parentId === parentId) return { ok: false, reason: "same-parent" };
 
   const split = splitValidBranch(nodes, rootId);
@@ -203,8 +202,7 @@ export function transferNodeBranch(
   const root = source.nodes.find((node) => node.id === rootId);
   if (root === undefined) return { ok: false, reason: "missing-node" };
   const branchIds = [...collectSubtreeIds(source.nodes, rootId)];
-  const lockedCheck = assertNodesEditable(branchIds, source.nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") return { ok: false, reason: "locked" };
+  if (isRejectedByLock(branchIds, source.nodes)) return { ok: false, reason: "locked" };
 
   const split = splitValidBranch(source.nodes, rootId);
   if (split === null) return { ok: false, reason: "invalid-parent" };

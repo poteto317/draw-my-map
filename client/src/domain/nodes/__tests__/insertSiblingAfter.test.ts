@@ -54,3 +54,16 @@ describe("insertSiblingAfter", () => {
     expect(created.height).toBeGreaterThan(RECT_HEIGHT);
   });
 });
+
+describe("insertSiblingAfter（locked）", () => {
+  it.each([["基準", 2], ["親", 1]])("%sが locked なら拒否する", (_name, lockedId) => {
+    const nodes = family().map((node) => (node.id === lockedId ? { ...node, locked: true as const } : node));
+    expect(insertSiblingAfter(nodes, 2, 9, "新", "manual")).toEqual({ ok: false, reason: "locked" });
+  });
+
+  it("親が配列に無ければ、基準が locked でもロックでは拒否しない", () => {
+    const nodes = [createTestNode({ id: 2, parentId: 99, label: "A", locked: true })];
+    const result = insertSiblingAfter(nodes, 2, 9, "新", "manual");
+    expect(result).toMatchObject({ ok: true });
+  });
+});

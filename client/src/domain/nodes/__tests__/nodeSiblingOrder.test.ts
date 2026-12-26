@@ -772,3 +772,12 @@ describe("reorderSiblingByRequest", () => {
     )).toEqual({ ok: false, reason: "invalid-target" });
   });
 });
+
+describe("reorderSiblingNodes（locked）", () => {
+  it("動かすノードが locked なら拒否する", () => {
+    const { nodes, visibleNodeIds } = siblings([A, T]);
+    const locked = nodes.map((node) => (node.id === T ? { ...node, locked: true as const } : node));
+    expect(reorderSiblingNodes(locked, T, { position: "before", anchorId: A }, visibleNodeIds, "auto"))
+      .toEqual({ ok: false, reason: "locked" });
+  });
+});

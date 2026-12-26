@@ -1,4 +1,4 @@
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import {
   applyBranchPlacement,
   calculateIndentTranslation,
@@ -56,8 +56,7 @@ function resolveInsertionTarget(
   if (target === undefined) return { ok: false, reason: "node-missing" };
   if (!visibleNodeIds.has(target.id)) return { ok: false, reason: "node-hidden" };
   const editableIds = target.parentId === null ? [target.id] : [target.id, target.parentId];
-  const lockedCheck = assertNodesEditable(editableIds, nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") return { ok: false, reason: "locked" };
+  if (isRejectedByLock(editableIds, nodes)) return { ok: false, reason: "locked" };
   if (
     target.parentId === target.id ||
     (target.parentId !== null && !nodesById.has(target.parentId))

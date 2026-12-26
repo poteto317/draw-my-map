@@ -1,4 +1,4 @@
-import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
+import { assertNodesEditable, isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import { MAP_GROUP_LABEL_MAX_CODEPOINTS, type MapGroup } from "@/types/mapGroup";
 import type { Node } from "@/types/node";
 
@@ -93,8 +93,7 @@ export function planRemoveGroup(args: {
   const existing = (groups ?? []).find((entry) => entry.id === groupId);
   if (existing === undefined) return { ok: false, reason: "missing" };
 
-  const lockedCheck = assertNodesEditable(existing.nodeIds, nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") {
+  if (isRejectedByLock(existing.nodeIds, nodes)) {
     return { ok: false, reason: "locked" };
   }
 
@@ -118,8 +117,7 @@ export function planUpdateGroupLabel(args: {
   const existing = (groups ?? []).find((entry) => entry.id === groupId);
   if (existing === undefined) return { ok: false, reason: "missing" };
 
-  const lockedCheck = assertNodesEditable(existing.nodeIds, nodes);
-  if (!lockedCheck.ok && lockedCheck.reason === "locked") {
+  if (isRejectedByLock(existing.nodeIds, nodes)) {
     return { ok: false, reason: "locked" };
   }
   if (existing.label === label) return { ok: false, reason: "noop" };
