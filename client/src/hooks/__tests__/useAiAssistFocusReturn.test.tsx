@@ -41,6 +41,17 @@ describe("useAiAssistFocusReturn", () => {
     expect(onConsume).toHaveBeenCalledTimes(1);
   });
 
+  it("同じ要求のまま再描画しても、移動後のフォーカスを奪わない", () => {
+    const onConsume = jest.fn();
+    const focusRequest = { target: "panel", kind: "branch-summary" } as const;
+    const { rerender } = render(<Harness focusRequest={focusRequest} onConsume={onConsume} />);
+    const canvas = screen.getByTestId("canvas");
+    canvas.focus();
+    rerender(<Harness focusRequest={focusRequest} onConsume={onConsume} />);
+    expect(canvas).toHaveFocus();
+    expect(onConsume).toHaveBeenCalledTimes(1);
+  });
+
   it("右パネルから開いた重要度の提案を閉じると、重要度のボタンへ戻す", () => {
     render(<Harness focusRequest={{ target: "panel", kind: "importance" }} onConsume={jest.fn()} />);
     expect(screen.getByRole("button", { name: "重要度を提案" })).toHaveFocus();
