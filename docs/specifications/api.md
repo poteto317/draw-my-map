@@ -1199,7 +1199,7 @@ POST /api/ai-assist/missing-perspectives — 081。200 { "items": [{ "label", "p
 - `client/src/server/aiAssist/*`（`aiTextGenerator.ts`・`aiAssistConfig.ts`・`anthropicTextGenerator.ts`・`openaiTextGenerator.ts`・`createAiTextGenerator.ts`・`aiAssistPrompt.ts`・`aiAssistTasks.ts`・`handleAiAssistRequest.ts`）
 - `client/src/app/api/ai-assist/*`（`status`・`branch-summary`・`importance`・`child-candidates`・`classify-reorder`・`duplicates`・`missing-perspectives` の `route.ts`）
 - `client/src/services/aiAssist/aiAssistClient.ts`
-- `client/src/domain/aiAssist/*`（`aiBranchInput.ts`・`aiAssistOutput.ts`・`aiProposal.ts`・`aiStructureProposal.ts`・`aiAssistEntryAvailability.ts`）
+- `client/src/domain/aiAssist/*`
 
 ## 21. 学習と復習のクライアント API
 

@@ -192,8 +192,8 @@
 
 ### タグ（候補023）の流れ
 
-- **責務の分担**: 規則（正規化・同じタグとみなす鍵と重複の除去（`uniqueNodeTags`）・追加・削除・文言）は `domain/nodes/nodeTag.ts`、保存形式の検証は `domain/persistence/mapDocumentNodeTags.ts`（`mapDocumentNode.ts` から呼ぶ。`mapDocumentNodeProjection.ts` は `tags` があるときだけ項目を出す。クリップボードの貼り付けも同じ検証を通る）、複数タブの競合と履歴の比較は `mapConflict.ts`・`mapHistory.ts`（要素ごと）、統合は `nodeMerge.ts`（`nodeTag.ts` の `uniqueNodeTags` で同じタグとみなすものを除き、上限超過は `tags-too-many`）、更新経路は `useNodes.addNodeTag` / `removeNodeTag` → `useNodeLayoutState.applyNonStructuralChange`、表示とフォームの状態は `NodeTagsSection`。検索・キャンバス・アウトライン書き出し・画像書き出しは使わない（JSON の書き出し・クリップボードは `tags` を出力する）。
-- **単一の解釈**: 検証・保存・表示は同じ `normalizeNodeTagName` の結果（まとめた名前）を使う。同じタグかどうかは `nodeTagKey`（`U+200D`・`U+FE0E`・`U+FE0F` の除去 → NFKC → 空白のまとめと trim → 小文字化 → NFKC）だけで決め、保存と表示は最初の表記のまま。
+- **責務の分担**: 規則（正規化・同じタグとみなすものの除去（`uniqueNodeTags`）・追加・削除・文言）は `domain/nodes/nodeTag.ts`、保存形式の検証は `domain/persistence/mapDocumentNodeTags.ts`（`mapDocumentNode.ts` から呼ぶ。`mapDocumentNodeProjection.ts` は `tags` があるときだけ項目を出す。クリップボードの貼り付けも同じ検証を通る）、複数タブの競合と履歴の比較は `mapConflict.ts`・`mapHistory.ts`（要素ごと）、統合は `nodeMerge.ts`（`nodeTag.ts` の `uniqueNodeTags` で同じタグとみなすものを除き、上限超過は `tags-too-many`）、更新経路は `useNodes.addNodeTag` / `removeNodeTag` → `useNodeLayoutState.applyNonStructuralChange`、表示とフォームの状態は `NodeTagsSection`。検索・キャンバス・アウトライン書き出し・画像書き出しは使わない（JSON の書き出し・クリップボードは `tags` を出力する）。
+- **単一の解釈**: 検証・保存・表示は同じ `normalizeNodeTagName` の結果（まとめた名前）を使う。同じタグかどうかは `domain/shared/nameComparisonKey.ts` の `nameComparisonKey`（`U+200D`・`U+FE0E`・`U+FE0F` の除去 → NFKC → 空白のまとめと trim → 小文字化 → NFKC）だけで決め、保存と表示は最初の表記のまま。
 - **履歴**: 追加・削除はそれぞれ即時に 1 回の履歴（途中反映・履歴グループは使わない）。
 - **文書の入れ替え**: `NodeTagsSection` はノードの ID だけの `key={`tags:${id}`}` で作り直し、`documentRevision` の変化では作り直さずに、描画中に前回の世代と比べて下書きとエラーだけを消す（`NodeLinksSection` と同じ。L-155・L-588）。
 - **属性の表**: 任意の属性の分割・統合・親の挿入での扱いは `nodeAttributePolicy.ts` の表に宣言し、`nodeAttributePolicy.test.ts` で実装との一致と全属性の往復・比較を検査する。
