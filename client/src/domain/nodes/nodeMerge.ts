@@ -46,8 +46,8 @@ export type NodeMergeFailureReason =
   // 選択中の出典を同じ出典とみなすもの（nodeSourceKey）を除いて連結すると上限（NODE_SOURCES_MAX_COUNT）を超える。黙って切り詰めない
   | "sources-too-many"
   // 選択中のマップ間リンクを同じリンクとみなすもの（nodeMapLinkKey）を除いて連結すると上限（NODE_MAP_LINKS_MAX_COUNT）を超える。黙って切り詰めない
-  | "custom-attributes-too-many"
   | "map-links-too-many"
+  | "custom-attributes-too-many"
   | "locked"
   // 確定時の再計画が、プレビューで見せた計画と違う（useNodes.mergeNodes が返す）
   | "plan-changed";
@@ -172,6 +172,39 @@ function chooseMergeIllustration(
   return { illustration: undefined, illustrationFrom: "none", illustrationSourceId: null };
 }
 
+type MergedItems<T> = {
+  // 1 つも無ければ undefined
+  items: readonly T[] | undefined;
+  // 項目を持つノードの件数（isExcluded で除く前に数える）
+  sourceCount: number;
+  // 重複で捨てる件数（isExcluded で除いた後に数える）
+  duplicateCount: number;
+  // isExcluded で除いた件数
+  excludedCount: number;
+  exceedsLimit: boolean;
+};
+
+// 選択中のノードの項目を配列順に集め、isExcluded のものを除いてから、重複を除く。上限は最後に残った件数で判定する
+function collectMergeItems<T>(
+  selected: readonly Node[],
+  itemsOf: (node: Node) => readonly T[] | undefined,
+  uniqueItems: (items: readonly T[]) => T[],
+  maxCount: number,
+  isExcluded: (item: T) => boolean = () => false,
+): MergedItems<T> {
+  const lists = selected.map((node) => itemsOf(node) ?? []).filter((list) => list.length > 0);
+  const all = lists.flat();
+  const included = all.filter((item) => !isExcluded(item));
+  const unique = uniqueItems(included);
+  return {
+    items: unique.length === 0 ? undefined : unique,
+    sourceCount: lists.length,
+    duplicateCount: included.length - unique.length,
+    excludedCount: all.length - included.length,
+    exceedsLimit: unique.length > maxCount,
+  };
+}
+
 // 対象を検査して統合の計画を作る（配列は変えない）。並びは配列順で、ids の順序には依存しない。
 // currentMapId は統合するマップの ID で、統合するノードを指すマップ間リンクを除くために使う
 export function planNodeMerge(
@@ -191,35 +224,26 @@ export function planNodeMerge(
   const note = notes.length === 0 ? undefined : notes.join(NODE_NOTE_MERGE_JOINER);
   // 検査の順: different-parents の後
   if (note !== undefined && !isNodeNoteWithinLimit(note)) return failed("note-too-long");
-  const linkLists = selected.flatMap((node) => (node.links === undefined || node.links.length === 0 ? [] : [node.links]));
-  const allLinks = linkLists.flat();
-  const links = [...new Set(allLinks)];
+  const links = collectMergeItems(selected, (node) => node.links, (items) => [...new Set(items)], NODE_LINKS_MAX_COUNT);
   // 検査の順: note-too-long の後
-  if (links.length > NODE_LINKS_MAX_COUNT) return failed("links-too-many");
-  const tagLists = selected.flatMap((node) => (node.tags === undefined || node.tags.length === 0 ? [] : [node.tags]));
-  const allTags = tagLists.flat();
-  const tags = uniqueNodeTags(allTags);
+  if (links.exceedsLimit) return failed("links-too-many");
+  const tags = collectMergeItems(selected, (node) => node.tags, uniqueNodeTags, NODE_TAGS_MAX_COUNT);
   // 検査の順: links-too-many の後
-  if (tags.length > NODE_TAGS_MAX_COUNT) return failed("tags-too-many");
-  const sourceLists = selected.flatMap((node) =>
-    (node.sources === undefined || node.sources.length === 0 ? [] : [node.sources]),
-  );
-  const allSources = sourceLists.flat();
-  const sources = uniqueNodeSources(allSources);
+  if (tags.exceedsLimit) return failed("tags-too-many");
+  const sources = collectMergeItems(selected, (node) => node.sources, uniqueNodeSources, NODE_SOURCES_MAX_COUNT);
   // 検査の順: tags-too-many の後
-  if (sources.length > NODE_SOURCES_MAX_COUNT) return failed("sources-too-many");
-  const mapLinkLists = selected.flatMap((node) =>
-    (node.mapLinks === undefined || node.mapLinks.length === 0 ? [] : [node.mapLinks]),
-  );
-  const allMapLinks = mapLinkLists.flat();
+  if (sources.exceedsLimit) return failed("sources-too-many");
   // 統合するノードを指すリンクは除く。残すノードを指すものは統合後に自分自身へのリンクになり（追加の self-node と揃える）、
   // 吸収されるノードを指すものは統合の直後にリンク切れになるため
-  const mapLinksOutsideSelection = allMapLinks.filter(
-    (link) => !selected.some((item) => isSelfNodeMapLink(link, currentMapId, item.id)),
+  const mapLinks = collectMergeItems(
+    selected,
+    (node) => node.mapLinks,
+    uniqueNodeMapLinks,
+    NODE_MAP_LINKS_MAX_COUNT,
+    (link) => selected.some((item) => isSelfNodeMapLink(link, currentMapId, item.id)),
   );
-  const mapLinks = uniqueNodeMapLinks(mapLinksOutsideSelection);
-  // 検査の順の最後（sources-too-many の後）
-  if (mapLinks.length > NODE_MAP_LINKS_MAX_COUNT) return failed("map-links-too-many");
+  // 検査の順: sources-too-many の後
+  if (mapLinks.exceedsLimit) return failed("map-links-too-many");
 
   const taskAttributes = planNodeTaskAttributeMerge([survivor, ...absorbed]);
   if (!taskAttributes) return failed("custom-attributes-too-many");
@@ -236,19 +260,19 @@ export function planNodeMerge(
     movedChildCount: nodes.filter((node) => node.parentId !== null && absorbedIdSet.has(node.parentId)).length,
     note,
     noteSourceCount: notes.length,
-    links: links.length === 0 ? undefined : links,
-    linkSourceCount: linkLists.length,
-    linkDuplicateCount: allLinks.length - links.length,
-    tags: tags.length === 0 ? undefined : tags,
-    tagSourceCount: tagLists.length,
-    tagDuplicateCount: allTags.length - tags.length,
-    sources: sources.length === 0 ? undefined : sources,
-    sourceSourceCount: sourceLists.length,
-    sourceDuplicateCount: allSources.length - sources.length,
-    mapLinks: mapLinks.length === 0 ? undefined : mapLinks,
-    mapLinkSourceCount: mapLinkLists.length,
-    mapLinkDuplicateCount: mapLinksOutsideSelection.length - mapLinks.length,
-    mapLinkSelectedTargetCount: allMapLinks.length - mapLinksOutsideSelection.length,
+    links: links.items,
+    linkSourceCount: links.sourceCount,
+    linkDuplicateCount: links.duplicateCount,
+    tags: tags.items,
+    tagSourceCount: tags.sourceCount,
+    tagDuplicateCount: tags.duplicateCount,
+    sources: sources.items,
+    sourceSourceCount: sources.sourceCount,
+    sourceDuplicateCount: sources.duplicateCount,
+    mapLinks: mapLinks.items,
+    mapLinkSourceCount: mapLinks.sourceCount,
+    mapLinkDuplicateCount: mapLinks.duplicateCount,
+    mapLinkSelectedTargetCount: mapLinks.excludedCount,
   };
 }
 
@@ -287,14 +311,6 @@ export function isSameNodeMergePlan(a: NodeMergePlan, b: NodeMergePlan): boolean
     && a.absorbedIds.every((id, index) => id === b.absorbedIds[index]);
 }
 
-// 残すノードの属性を計画どおりに更新する。位置と大きさは変えない（イラストを引き継ぐときだけ、
-// attachIllustration と同じ規則で高さをイラスト付きの高さにする）。メモは計画の連結結果で置き換え
-// （残すノードのメモも連結に含まれるので失われない）、連結結果が無ければ note のキーを持たせない。URL も同じく
-// 計画の連結結果で置き換え、連結結果が無ければ links のキーを持たせない。タグも同じく計画の連結結果で置き換え、
-// 連結結果が無ければ tags のキーを持たせない。出典も同じく計画の連結結果で置き換え、連結結果が無ければ
-// sources のキーを持たせない。マップ間リンクも同じく計画の連結結果で置き換え、無ければ mapLinks のキーを持たせない。
-// Node に属性を足したときは、ここで残すノードの値を残すか、吸収されるノードの値を引き継ぐかを決める
-// （何もしないと、吸収されるノードの値は警告なしに捨てられる）。計画・プレビュー・isSameNodeMergePlan も合わせて見直す
 function mergeNodeLocked(survivor: Node, absorbed: readonly Node[]): Node {
   if (survivor.locked === true) return survivor;
   if (absorbed[0]?.locked === true) return { ...survivor, locked: true };
@@ -347,6 +363,14 @@ function mergeNodeAppearance(survivor: Node, absorbed: readonly Node[]): Node {
   );
 }
 
+// 残すノードの属性を計画どおりに更新する。位置と大きさは変えない（イラストを引き継ぐときだけ、
+// attachIllustration と同じ規則で高さをイラスト付きの高さにする）。メモは計画の連結結果で置き換え
+// （残すノードのメモも連結に含まれるので失われない）、連結結果が無ければ note のキーを持たせない。URL も同じく
+// 計画の連結結果で置き換え、連結結果が無ければ links のキーを持たせない。タグも同じく計画の連結結果で置き換え、
+// 連結結果が無ければ tags のキーを持たせない。出典も同じく計画の連結結果で置き換え、連結結果が無ければ
+// sources のキーを持たせない。マップ間リンクも同じく計画の連結結果で置き換え、無ければ mapLinks のキーを持たせない。
+// Node に属性を足したときは、ここで残すノードの値を残すか、吸収されるノードの値を引き継ぐかを決める
+// （何もしないと、吸収されるノードの値は警告なしに捨てられる）。計画・プレビュー・isSameNodeMergePlan も合わせて見直す
 function applyPlanToSurvivor(survivor: Node, plan: Extract<NodeMergePlan, { ok: true }>): Node {
   const withLinks = withNodeMapLinks(
     withNodeSources(

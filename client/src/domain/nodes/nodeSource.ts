@@ -7,6 +7,7 @@ import { assertNodesEditable, isRejectedByLock } from "@/domain/nodes/nodeEditLo
 import { NODE_LOCKED_MESSAGE } from "@/domain/nodes/nodeEditMessages";
 import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 import { normalizeSingleLineName } from "@/domain/shared/normalizeSingleLineName";
+import { uniqueByKey } from "@/domain/shared/uniqueByKey";
 import type { Node, NodeSource } from "@/types/node";
 
 export type { NodeSource };
@@ -130,15 +131,7 @@ export function nodeSourceKey(source: NodeSource): string {
 
 // 鍵が同じものは最初に出てきたものを残して除く（後を捨てる）
 export function uniqueNodeSources(sources: readonly NodeSource[]): NodeSource[] {
-  const keys = new Set<string>();
-  const unique: NodeSource[] = [];
-  for (const source of sources) {
-    const key = nodeSourceKey(source);
-    if (keys.has(key)) continue;
-    keys.add(key);
-    unique.push(source);
-  }
-  return unique;
+  return uniqueByKey(sources, nodeSourceKey);
 }
 
 function sameOptionalString(a: string | undefined, b: string | undefined): boolean {

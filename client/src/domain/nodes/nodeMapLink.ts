@@ -1,6 +1,8 @@
 import { isValidMapId } from "@/domain/mapLibrary/mapIndex";
 import { assertNodesEditable, isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import { NODE_LOCKED_MESSAGE } from "@/domain/nodes/nodeEditMessages";
+import { isPositiveSafeInteger } from "@/domain/shared/safeInteger";
+import { uniqueByKey } from "@/domain/shared/uniqueByKey";
 import type { Node, NodeMapLink } from "@/types/node";
 
 export type { NodeMapLink };
@@ -40,7 +42,7 @@ export type NodeMapLinkInput = {
 
 // 1 以上の安全な整数かどうかを判定する（L-046, L-047）
 export function isValidTargetNodeId(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+  return isPositiveSafeInteger(value);
 }
 
 // <select> 値など文字列の正の整数を厳密に復号する（L-046）
@@ -80,15 +82,7 @@ export function nodeMapLinkKey(link: NodeMapLink): string {
 
 // 鍵が同じものは最初に出てきたものを残して除く（後を捨てる）
 export function uniqueNodeMapLinks(links: readonly NodeMapLink[]): NodeMapLink[] {
-  const keys = new Set<string>();
-  const unique: NodeMapLink[] = [];
-  for (const link of links) {
-    const key = nodeMapLinkKey(link);
-    if (keys.has(key)) continue;
-    keys.add(key);
-    unique.push(link);
-  }
-  return unique;
+  return uniqueByKey(links, nodeMapLinkKey);
 }
 
 // 要素の targetMapId / targetNodeId を順比較。undefined と空配列は同値
