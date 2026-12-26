@@ -14,7 +14,6 @@ import {
   encodeMapLibraryMeta,
   filterAndSortMapsForList,
   formatMapFolderFailure,
-  mapFolderNameKey,
   mergeLibraryMetaForRestore,
   normalizeMapFolderName,
   pruneMapMetaForRemovedMap,
@@ -30,6 +29,7 @@ import {
   type MapLibraryMetaV1,
   type MapUserMeta,
 } from "@/domain/mapLibrary/mapLibraryMeta";
+import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 
 const T1 = "2026-11-01T00:00:00.000Z";
 const T2 = "2026-11-02T00:00:00.000Z";
@@ -84,7 +84,7 @@ describe("定数と createEmptyMapLibraryMeta", () => {
   });
 });
 
-describe("normalizeMapFolderName / mapFolderNameKey", () => {
+describe("normalizeMapFolderName / nameComparisonKey", () => {
   it("前後空白を削り、連続空白（タブ・改行・全角空白・NBSP）を半角スペース 1 個へまとめる", () => {
     expect(normalizeMapFolderName("  仕事\t\n\u3000\u00a0プロジェクト  ")).toEqual({
       ok: true,
@@ -147,6 +147,13 @@ describe("normalizeMapFolderName / mapFolderNameKey", () => {
     });
   });
 
+  it("先行判定はコードポイント数ではなく length で数える（絵文字 40 個の間に空白 180 個で too-long）", () => {
+    const input = `${"😀".repeat(20)}${" ".repeat(180)}${"😀".repeat(20)}`;
+    expect(input.length).toBe(260);
+    expect(Array.from(input)).toHaveLength(220);
+    expect(normalizeMapFolderName(input)).toEqual({ ok: false, reason: "too-long" });
+  });
+
   it.each<[string, string]>([
     ["NUL 制御文字", "仕事\u0000"],
     ["C0 制御文字", "仕事\u001f"],
@@ -176,11 +183,11 @@ describe("normalizeMapFolderName / mapFolderNameKey", () => {
       name: "❤\ufe0e 仕事",
     });
 
-    expect(mapFolderNameKey("AI")).toBe(mapFolderNameKey("A\u200dI"));
-    expect(mapFolderNameKey("❤")).toBe(mapFolderNameKey("❤\ufe0f"));
-    expect(mapFolderNameKey("❤\ufe0e")).toBe(mapFolderNameKey("❤\ufe0f"));
-    expect(mapFolderNameKey("ＡＩ  仕事")).toBe(mapFolderNameKey("ai 仕事"));
-    expect(mapFolderNameKey("AI \u200d")).toBe(mapFolderNameKey("ai"));
+    expect(nameComparisonKey("AI")).toBe(nameComparisonKey("A\u200dI"));
+    expect(nameComparisonKey("❤")).toBe(nameComparisonKey("❤\ufe0f"));
+    expect(nameComparisonKey("❤\ufe0e")).toBe(nameComparisonKey("❤\ufe0f"));
+    expect(nameComparisonKey("ＡＩ  仕事")).toBe(nameComparisonKey("ai 仕事"));
+    expect(nameComparisonKey("AI \u200d")).toBe(nameComparisonKey("ai"));
   });
 
   it("許可された不可視書式文字と空白だけで鍵が空になる場合は invalid で拒否する", () => {
@@ -636,6 +643,15 @@ describe("メタデータ操作の純粋関数", () => {
       if (result.ok) {
         expect(result.folder.name).toBe("Work");
       }
+    });
+
+    it("他フォルダーの保存済みの名前と、全角・大文字だけが違う改名は duplicate で拒否する", () => {
+      const meta: MapLibraryMetaV1 = {
+        version: 1,
+        folders: [makeFolder("f-1", "仕事"), makeFolder("f-2", "ＡＩ")],
+        mapMeta: {},
+      };
+      expect(renameMapFolder(meta, "f-1", "ai", T2)).toEqual({ ok: false, reason: "duplicate" });
     });
 
     it("存在しない folderId は folder-missing、他フォルダーとの重複は duplicate で拒否する", () => {

@@ -380,7 +380,7 @@ describe("planNodeMerge", () => {
       node(5, 1, "d", { tags: ["ＰＹＴＨＯＮ", "重要"] }),
     ];
 
-    it("選択中のタグを配列順に並べ、同じタグとみなすもの（nodeTagKey）は最初の表記を残して除く（ids の順序に依存しない）", () => {
+    it("選択中のタグを配列順に並べ、同じタグとみなすもの（nameComparisonKey）は最初の表記を残して除く（ids の順序に依存しない）", () => {
       expect(okPlan(withTags, [5, 4, 3, 2], 3)).toMatchObject({
         tags: ["Python", "資料", "重要"],
         tagSourceCount: 3,

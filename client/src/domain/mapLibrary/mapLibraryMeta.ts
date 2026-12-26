@@ -22,7 +22,6 @@ export {
   isMapArchived,
   isValidMapFolderId,
   MAP_FOLDER_ID_PATTERN,
-  mapFolderNameKey,
   MAX_MAP_FOLDER_NAME_INPUT_LENGTH,
   MAX_MAP_FOLDER_NAME_LENGTH,
   MAX_MAP_FOLDERS,

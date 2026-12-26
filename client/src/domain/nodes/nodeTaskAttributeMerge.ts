@@ -1,4 +1,4 @@
-import { nodeTagKey } from "@/domain/nodes/nodeTag";
+import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 import {
   areCustomAttributesEqual,
   areCustomAttributeValuesEqual,
@@ -29,7 +29,7 @@ export function planNodeTaskAttributeMerge(nodes: readonly Node[]): NodeTaskAttr
 
   for (const { customAttributes } of sources) {
     for (const attribute of customAttributes ?? []) {
-      const key = nodeTagKey(attribute.name);
+      const key = nameComparisonKey(attribute.name);
       const retained = attributesByKey.get(key);
       if (retained === undefined) {
         if (attributesByKey.size >= MAX_CUSTOM_ATTRIBUTES) return null;

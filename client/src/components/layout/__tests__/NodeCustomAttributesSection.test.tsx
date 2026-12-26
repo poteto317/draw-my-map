@@ -4,7 +4,8 @@ import { NodeCustomAttributesSection } from "@/components/layout/NodeCustomAttri
 import type { CommitCustomAttribute } from "@/hooks/useNodeTaskAttributeEditing";
 import { formatCustomAttributeFailure } from "@/domain/nodes/nodeCustomAttributeUpdate";
 import { MAX_CUSTOM_OPTIONS } from "@/domain/nodes/nodeTaskAttributes";
-import { NODE_TAG_INPUT_MAX_LENGTH, nodeTagKey } from "@/domain/nodes/nodeTag";
+import { NODE_TAG_INPUT_MAX_LENGTH } from "@/domain/nodes/nodeTag";
+import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 
 const target = { nodeId: 1, documentRevision: 0 };
 
@@ -79,11 +80,20 @@ it("削除は表示時の世代を commit に渡す", () => {
   fireEvent.click(screen.getByRole("button", { name: "カスタム属性を削除: 件数" }));
   expect(commitCustomAttribute).toHaveBeenCalledWith(
     target,
-    nodeTagKey("件数"),
+    nameComparisonKey("件数"),
     original,
     null,
     2,
   );
+});
+
+it("編集の保存は、表記ではなく比較の鍵を commit に渡す", async () => {
+  const user = userEvent.setup();
+  const original = { name: "ＡＢＣ", type: "number" as const, value: 1 };
+  const { commitCustomAttribute } = renderSection({ customAttributes: [original] });
+  await user.click(screen.getByRole("button", { name: "編集: ＡＢＣ" }));
+  await user.click(screen.getByRole("button", { name: "保存" }));
+  expect(commitCustomAttribute).toHaveBeenCalledWith(target, "abc", original, original, undefined);
 });
 
 it("日付属性を追加すると commitCustomAttribute が呼ばれる", async () => {
@@ -119,7 +129,7 @@ it("候補の改名で値が未選択になり、保存拒否のあと再選択�
   await user.click(screen.getByRole("button", { name: "保存" }));
   expect(commitCustomAttribute).toHaveBeenCalledWith(
     target,
-    nodeTagKey("区分"),
+    nameComparisonKey("区分"),
     existing,
     { name: "区分", type: "choice", options: ["高め", "中"], value: "高め" },
     undefined,
@@ -142,7 +152,7 @@ it("候補から選択中の値を削除すると未選択になり、保存拒�
   await user.click(screen.getByRole("button", { name: "保存" }));
   expect(commitCustomAttribute).toHaveBeenCalledWith(
     target,
-    nodeTagKey("区分"),
+    nameComparisonKey("区分"),
     existing,
     { name: "区分", type: "choice", options: ["中"], value: "中" },
     undefined,

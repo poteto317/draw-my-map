@@ -1,4 +1,6 @@
-import { hasForbiddenNameCharacter } from "@/domain/shared/forbiddenNameCharacter";
+import { codePointLength } from "@/domain/shared/codePointLength";
+import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
+import { normalizeSingleLineName } from "@/domain/shared/normalizeSingleLineName";
 import type { MapFolder, MapUserMeta } from "@/types/mapLibrary";
 export type { MapFolder, MapUserMeta } from "@/types/mapLibrary";
 
@@ -9,11 +11,6 @@ export const MAX_RECENT_MAPS = 20;
 export const MAP_FOLDER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 const DEFAULT_MAX_FOLDER_ID_ATTEMPTS = 10;
-
-// 連続する空白（タブ・改行・全角空白 U+3000・NBSP・BOM を含む \s）
-const WHITESPACE_RUN = /\s+/g;
-
-const IGNORED_IN_FOLDER_NAME_KEY = /[\u200d\ufe0e\ufe0f]/gu;
 
 export type MapLibraryMetaV1 = {
   readonly version: 1;
@@ -131,31 +128,13 @@ export function createEmptyMapLibraryMeta(): MapLibraryMetaV1 {
   };
 }
 
-// 重複判定鍵（U+200D/U+FE0E/U+FE0F を除く → NFKC → 連続空白まとめ・trim → 小文字化 → NFKC）
-export function mapFolderNameKey(name: string): string {
-  return name
-    .replace(IGNORED_IN_FOLDER_NAME_KEY, "")
-    .normalize("NFKC")
-    .replace(WHITESPACE_RUN, " ")
-    .trim()
-    .toLowerCase()
-    .normalize("NFKC");
-}
-
-// フォルダー名を正規化する。先行長 256（L-443）・制御/不可視書式文字・空鍵・コードポイント数 50 上限（L-836）を検査する
+// フォルダー名を正規化する。上限はコードポイント数 50 で判定する（L-836）
 export function normalizeMapFolderName(raw: string): MapFolderNameResult {
-  const trimmed = raw.trim();
-  if (trimmed === "") return { ok: false, reason: "empty" };
-  if (trimmed.length > MAX_MAP_FOLDER_NAME_INPUT_LENGTH) {
-    return { ok: false, reason: "too-long" };
-  }
-  const collapsed = trimmed.replace(WHITESPACE_RUN, " ");
-  if (hasForbiddenNameCharacter(collapsed)) return { ok: false, reason: "invalid" };
-  if (mapFolderNameKey(collapsed) === "") return { ok: false, reason: "invalid" };
-  if (Array.from(collapsed).length > MAX_MAP_FOLDER_NAME_LENGTH) {
-    return { ok: false, reason: "too-long" };
-  }
-  return { ok: true, name: collapsed };
+  return normalizeSingleLineName(raw, {
+    inputMaxLength: MAX_MAP_FOLDER_NAME_INPUT_LENGTH,
+    maxLength: MAX_MAP_FOLDER_NAME_LENGTH,
+    countLength: codePointLength,
+  });
 }
 
 export function validateCreateMapFolderName(
@@ -166,8 +145,8 @@ export function validateCreateMapFolderName(
   if (!normalized.ok) {
     return normalized;
   }
-  const key = mapFolderNameKey(normalized.name);
-  if (folders.some((folder) => mapFolderNameKey(folder.name) === key)) {
+  const key = nameComparisonKey(normalized.name);
+  if (folders.some((folder) => nameComparisonKey(folder.name) === key)) {
     return { ok: false, reason: "duplicate" };
   }
   if (folders.length >= MAX_MAP_FOLDERS) {
@@ -185,11 +164,11 @@ export function validateRenameMapFolderName(
   if (!normalized.ok) {
     return normalized;
   }
-  const key = mapFolderNameKey(normalized.name);
+  const key = nameComparisonKey(normalized.name);
   if (
     folders.some(
       (folder) =>
-        folder.id !== folderId && mapFolderNameKey(folder.name) === key,
+        folder.id !== folderId && nameComparisonKey(folder.name) === key,
     )
   ) {
     return { ok: false, reason: "duplicate" };

@@ -1,5 +1,5 @@
 import { renderHook } from "@testing-library/react";
-import { nodeTagKey } from "@/domain/nodes/nodeTag";
+import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 import { useNodeTaskAttributeEditing } from "@/hooks/useNodeTaskAttributeEditing";
 
 const applyTask = jest.fn(() => ({ ok: true as const, changed: true }));
@@ -63,12 +63,27 @@ describe("useNodeTaskAttributeEditing", () => {
     expect(
       result.current.commitCustomAttribute(
         { nodeId: 1, documentRevision: 0 },
-        nodeTagKey("件数"),
+        nameComparisonKey("件数"),
         attr,
         null,
         0,
       ),
     ).toEqual({ ok: false, reason: "カスタム属性が更新されたか、現在の状態では編集できません。" });
+  });
+
+  it("追加した属性の世代は、表記ではなく比較の鍵で進める", () => {
+    const { result } = renderHook(() =>
+      useNodeTaskAttributeEditing(1, 0, false, applyTask, applyCustomAttribute),
+    );
+    applyCustomAttribute.mockReturnValueOnce({ ok: true, changed: true });
+    result.current.commitCustomAttribute(
+      { nodeId: 1, documentRevision: 0 },
+      null,
+      null,
+      { name: "ＡＢＣ", type: "number", value: 1 },
+    );
+
+    expect(result.current.getAttributeGeneration("abc")).toBe(1);
   });
 
   it("getAttributeEditRejection と commitTask の可否が一致する", () => {
@@ -134,7 +149,7 @@ describe("useNodeTaskAttributeEditing", () => {
     const { result } = renderHook(() =>
       useNodeTaskAttributeEditing(1, 0, false, applyTask, applyCustomAttribute),
     );
-    const editKey = nodeTagKey("件数");
+    const editKey = nameComparisonKey("件数");
     applyCustomAttribute.mockReturnValue({ ok: true, changed: true });
     result.current.commitCustomAttribute({ nodeId: 1, documentRevision: 0 }, null, null, attr);
     result.current.commitCustomAttribute({ nodeId: 1, documentRevision: 0 }, editKey, attr, updated);
@@ -156,7 +171,7 @@ describe("useNodeTaskAttributeEditing", () => {
     const { result } = renderHook(() =>
       useNodeTaskAttributeEditing(1, 0, false, applyTask, applyCustomAttribute),
     );
-    const editKey = nodeTagKey("件数");
+    const editKey = nameComparisonKey("件数");
     applyCustomAttribute.mockReturnValue({ ok: true, changed: true });
     result.current.commitCustomAttribute({ nodeId: 1, documentRevision: 0 }, null, null, attr);
     const staleGeneration = result.current.getAttributeGeneration(editKey);

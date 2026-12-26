@@ -3,9 +3,9 @@ import {
   normalizeNodeLinkUrl,
   type NodeLinkUrlFailureReason,
 } from "@/domain/nodes/nodeLink";
-import { nodeTagKey } from "@/domain/nodes/nodeTag";
 import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
-import { hasForbiddenNameCharacter } from "@/domain/shared/forbiddenNameCharacter";
+import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
+import { normalizeSingleLineName } from "@/domain/shared/normalizeSingleLineName";
 import type { Node, NodeSource } from "@/types/node";
 
 export type { NodeSource };
@@ -66,9 +66,6 @@ export type NodeSourceInput = {
   url?: string;
 };
 
-// 連続する空白（タブ・改行・全角の空白 U+3000・NBSP・BOM を含む \s）
-const WHITESPACE_RUN = /\s+/g;
-
 function buildNodeSource(title: string, page: string | undefined, url: string | undefined): NodeSource {
   return {
     title,
@@ -77,29 +74,30 @@ function buildNodeSource(title: string, page: string | undefined, url: string | 
   };
 }
 
-// タイトルの入力を保存する値にする。検査順: trim → empty → 入力先行 → 空白まとめ → 制御/不可視 → 鍵が空（invalid）→ 長さ
+// タイトルの入力を保存する値にする
 export function normalizeNodeSourceTitle(input: string): NodeSourceTitleResult {
-  const trimmed = input.trim();
-  if (trimmed === "") return { ok: false, reason: "empty-title" };
-  if (trimmed.length > NODE_SOURCE_INPUT_MAX_LENGTH) return { ok: false, reason: "too-long-title" };
-  const collapsed = trimmed.replace(WHITESPACE_RUN, " ");
-  if (hasForbiddenNameCharacter(collapsed)) return { ok: false, reason: "invalid-title" };
-  if (nodeTagKey(collapsed) === "") return { ok: false, reason: "invalid-title" };
-  if (collapsed.length > NODE_SOURCE_TITLE_MAX_LENGTH) return { ok: false, reason: "too-long-title" };
-  return { ok: true, title: collapsed };
+  const result = normalizeSingleLineName(input, {
+    inputMaxLength: NODE_SOURCE_INPUT_MAX_LENGTH,
+    maxLength: NODE_SOURCE_TITLE_MAX_LENGTH,
+    countLength: (value) => value.length,
+  });
+  if (!result.ok) return { ok: false, reason: `${result.reason}-title` };
+  return { ok: true, title: result.name };
 }
 
 // ページの入力を保存する値にする。空・空白だけは無し。それ以外はタイトルと同じ規則（上限 80）
 export function normalizeNodeSourcePage(input: string | undefined): NodeSourcePageResult {
   if (input === undefined) return { ok: true, page: undefined };
-  const trimmed = input.trim();
-  if (trimmed === "") return { ok: true, page: undefined };
-  if (trimmed.length > NODE_SOURCE_INPUT_MAX_LENGTH) return { ok: false, reason: "too-long-page" };
-  const collapsed = trimmed.replace(WHITESPACE_RUN, " ");
-  if (hasForbiddenNameCharacter(collapsed)) return { ok: false, reason: "invalid-page" };
-  if (nodeTagKey(collapsed) === "") return { ok: false, reason: "invalid-page" };
-  if (collapsed.length > NODE_SOURCE_PAGE_MAX_LENGTH) return { ok: false, reason: "too-long-page" };
-  return { ok: true, page: collapsed };
+  const result = normalizeSingleLineName(input, {
+    inputMaxLength: NODE_SOURCE_INPUT_MAX_LENGTH,
+    maxLength: NODE_SOURCE_PAGE_MAX_LENGTH,
+    countLength: (value) => value.length,
+  });
+  if (!result.ok) {
+    if (result.reason === "empty") return { ok: true, page: undefined };
+    return { ok: false, reason: `${result.reason}-page` };
+  }
+  return { ok: true, page: result.name };
 }
 
 // URL の入力を保存する値にする。空・空白だけは無し。それ以外は normalizeNodeLinkUrl（empty は無し扱い）
@@ -124,9 +122,9 @@ export function normalizeNodeSource(input: NodeSourceInput): NodeSourceResult {
   return { ok: true, source: buildNodeSource(title.title, page.page, url.url) };
 }
 
-// 同じ出典とみなすための鍵（タイトルは nodeTagKey と同じ手順 + page 正規化値 or "" + url or ""）
+// 同じ出典とみなすための鍵（タイトルの nameComparisonKey + page 正規化値 or "" + url or ""）
 export function nodeSourceKey(source: NodeSource): string {
-  return `${nodeTagKey(source.title)}\0${source.page ?? ""}\0${source.url ?? ""}`;
+  return `${nameComparisonKey(source.title)}\0${source.page ?? ""}\0${source.url ?? ""}`;
 }
 
 // 鍵が同じものは最初に出てきたものを残して除く（後を捨てる）

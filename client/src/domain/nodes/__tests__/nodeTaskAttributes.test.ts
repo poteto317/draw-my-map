@@ -22,6 +22,12 @@ test("rejects duplicate attribute names after normalization", () => {
   ]).ok).toBe(false);
 });
 
+test("全角・大文字だけが違う選択肢を拒否する", () => {
+  expect(normalizeCustomAttributes([
+    { name: "区分", type: "choice", value: "a", options: ["Ａ", "a"] },
+  ])).toEqual({ ok: false, reason: "duplicate" });
+});
+
 test("担当者の生入力と正規化後のUTF-16上限を適用する", () => {
   expect(normalizeNodeTask({ completed: false, assignee: " ".repeat(255) + "A" })).toEqual({
     ok: true, value: { completed: false, assignee: "A" },

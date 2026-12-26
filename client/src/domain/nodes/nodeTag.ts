@@ -1,5 +1,6 @@
 import { assertNodesEditable } from "@/domain/nodes/nodeEditLock";
-import { hasForbiddenNameCharacter } from "@/domain/shared/forbiddenNameCharacter";
+import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
+import { normalizeSingleLineName } from "@/domain/shared/normalizeSingleLineName";
 import type { Node } from "@/types/node";
 
 // 1 ノードに付けられるタグの件数の上限
@@ -31,52 +32,22 @@ export type AddNodeTagOutcome =
   | { ok: true }
   | { ok: false; reason: AddNodeTagFailureReason };
 
-// 連続する空白（タブ・改行・全角の空白 U+3000・NBSP・BOM を含む \s）
-const WHITESPACE_RUN = /\s+/g;
-
-// タグ名の入力を、保存する名前にする。検証と保存と表示は同じ値を使う（L-018）。
-// 検査の順: 前後の空白を削る → 空 → 入力の長さの先行判定（L-443）→ 連続する空白を半角スペース 1 個にまとめる →
-// 使えない文字（invalid）→ 許可した見えない書式文字（と空白）だけで見た目が空（nodeTagKey が空。invalid）→
-// まとめた後の長さ（too-long）。大文字小文字・全角半角は変えない（最初の表記を残す）
+// タグ名の入力を、保存する名前にする
 export function normalizeNodeTagName(input: string): NodeTagNameResult {
-  const trimmed = input.trim();
-  if (trimmed === "") return { ok: false, reason: "empty" };
-  if (trimmed.length > NODE_TAG_INPUT_MAX_LENGTH) return { ok: false, reason: "too-long" };
-  const collapsed = trimmed.replace(WHITESPACE_RUN, " ");
-  if (hasForbiddenNameCharacter(collapsed)) return { ok: false, reason: "invalid" };
-  if (nodeTagKey(collapsed) === "") return { ok: false, reason: "invalid" };
-  if (collapsed.length > NODE_TAG_MAX_LENGTH) return { ok: false, reason: "too-long" };
-  return { ok: true, name: collapsed };
+  return normalizeSingleLineName(input, {
+    inputMaxLength: NODE_TAG_INPUT_MAX_LENGTH,
+    maxLength: NODE_TAG_MAX_LENGTH,
+    countLength: (value) => value.length,
+  });
 }
 
-// ZWJ U+200D・異体字セレクタ U+FE0E・U+FE0F。名前には残すが、同じタグかどうかの比較では無視する
-const IGNORED_IN_TAG_KEY = /[\u200d\ufe0e\ufe0f]/gu;
-
-// 同じタグとみなすための鍵（U+200D・U+FE0E・U+FE0F を除く → NFKC → 空白のまとめと trim → 小文字化 → NFKC）。
-// NFKC と小文字化はノード検索（domain/search/nodeLabelSearch.ts の normalizeNodeSearchText）と同じ規則だが、
-// domain/search が domain/nodes に依存しているため、ここに同じ規則を持つ。
-// - 3 文字を除く: 絵文字のために名前へ許可しているが、見た目に現れず NFKC でも消えないので、鍵から除かないと
-//   見た目が同じタグ（AI と A + U+200D + I など）が別のタグになる。除いた文字列に NFKC をかけるのが素直なので NFKC の前に
-//   除く（最後にもう一度 NFKC をかけるので、除く位置を NFKC の後にしても鍵は変わらない）。
-//   絵文字の ❤ と ❤️ も同じタグになる（保存する名前は変えず、最初の表記を残す）。
-// - 空白のまとめと trim: normalizeNodeTagName と同じ規則（WHITESPACE_RUN）。名前の検査では 3 文字を除く前にまとめるので、
-//   除いた後に前後や連続の空白が残る（AI と "AI " + U+200D など）。鍵でも同じ規則をかけて、見た目が同じタグを同じ鍵にし、
-//   3 文字と空白だけの名前は鍵を空にする（normalizeNodeTagName が invalid にする）。NFKC の後にかけるのは、NFKC が空白
-//   （と結合記号）に展開する文字（U+FFE3 など）があり、NFKC の前では展開後の空白が 2 つ並んだり先頭に残ったりするため。
-// - 最後の NFKC: toLowerCase の結果が NFKC の正規形とは限らないため（Ϊ + 結合アキュートの小文字化は合成済みの ΐ に
-//   ならないなど）。かけないと nodeTagKey(nodeTagKey(x)) !== nodeTagKey(x) になり、大文字小文字だけが違う同じタグが
-//   別の鍵になる。
-export function nodeTagKey(name: string): string {
-  return name.replace(IGNORED_IN_TAG_KEY, "").normalize("NFKC").replace(WHITESPACE_RUN, " ").trim().toLowerCase().normalize("NFKC");
-}
-
-// 同じタグとみなすもの（nodeTagKey が同じ）は、最初に出てきたものを残して除く（順と表記は最初のもの。元の並びは変えない）。
+// 同じタグとみなすもの（nameComparisonKey が同じ）は、最初に出てきたものを残して除く（順と表記は最初のもの。元の並びは変えない）。
 // 統合の連結（nodeMerge.ts）と保存データの検証（mapDocumentNodeTags.ts）が使う
 export function uniqueNodeTags(tags: readonly string[]): string[] {
   const keys = new Set<string>();
   const unique: string[] = [];
   for (const tag of tags) {
-    const key = nodeTagKey(tag);
+    const key = nameComparisonKey(tag);
     if (keys.has(key)) continue;
     keys.add(key);
     unique.push(tag);
@@ -122,7 +93,7 @@ export function withNodeTags(node: Node, tags: readonly string[] | undefined): N
   return rest;
 }
 
-// 1 ノードのタグの末尾に 1 件足す。検査の順: node-missing → タグ名の検査 → duplicate（nodeTagKey が同じ）→ too-many。
+// 1 ノードのタグの末尾に 1 件足す。検査の順: node-missing → タグ名の検査 → duplicate（nameComparisonKey が同じ）→ too-many。
 // 成功時は対象のノードだけを新しいオブジェクトにし、ほかのノードは同じ参照のまま返す
 export function addNodeTag(nodes: readonly Node[], id: number, input: string): AddNodeTagResult {
   const target = nodes.find((node) => node.id === id);
@@ -132,8 +103,8 @@ export function addNodeTag(nodes: readonly Node[], id: number, input: string): A
   const normalized = normalizeNodeTagName(input);
   if (!normalized.ok) return normalized;
   const current = target.tags ?? [];
-  const key = nodeTagKey(normalized.name);
-  if (current.some((tag) => nodeTagKey(tag) === key)) return { ok: false, reason: "duplicate" };
+  const key = nameComparisonKey(normalized.name);
+  if (current.some((tag) => nameComparisonKey(tag) === key)) return { ok: false, reason: "duplicate" };
   if (current.length >= NODE_TAGS_MAX_COUNT) return { ok: false, reason: "too-many" };
   const nextTags = [...current, normalized.name];
   return { ok: true, nodes: nodes.map((node) => (node.id === id ? withNodeTags(node, nextTags) : node)) };

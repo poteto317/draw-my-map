@@ -1,6 +1,6 @@
 import type { NodeEditOutcome } from "@/domain/nodes/nodeTaskUpdateOutcome";
 import { useCallback, useLayoutEffect, useRef } from "react";
-import { nodeTagKey } from "@/domain/nodes/nodeTag";
+import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 import type { Node, NodeCustomAttribute } from "@/types/node";
 
 export type AttributeEditTarget = { nodeId: number; documentRevision: number };
@@ -81,11 +81,11 @@ export function useNodeTaskAttributeEditing(
     if (!result.ok) return result;
     if (!result.changed) return result;
     if (original === null && next !== null) {
-      bumpGeneration([nodeTagKey(next.name)]);
+      bumpGeneration([nameComparisonKey(next.name)]);
     } else if (original !== null && next === null && editKey !== null) {
       bumpGeneration([editKey]);
     } else if (original !== null && next !== null && editKey !== null) {
-      bumpGeneration([editKey, nodeTagKey(next.name)]);
+      bumpGeneration([editKey, nameComparisonKey(next.name)]);
     }
     return result;
   }, [applyCustomAttribute, bumpGeneration, getAttributeEditRejection, getAttributeGeneration]);

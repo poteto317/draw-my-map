@@ -41,7 +41,7 @@ export type NodeMergeFailureReason =
   | "note-too-long"
   // 選択中の URL を重複を除いて連結すると上限（NODE_LINKS_MAX_COUNT）を超える。黙って切り詰めない
   | "links-too-many"
-  // 選択中のタグを同じタグとみなすもの（nodeTagKey）を除いて連結すると上限（NODE_TAGS_MAX_COUNT）を超える。黙って切り詰めない
+  // 選択中のタグを同じタグとみなすもの（nameComparisonKey）を除いて連結すると上限（NODE_TAGS_MAX_COUNT）を超える。黙って切り詰めない
   | "tags-too-many"
   // 選択中の出典を同じ出典とみなすもの（nodeSourceKey）を除いて連結すると上限（NODE_SOURCES_MAX_COUNT）を超える。黙って切り詰めない
   | "sources-too-many"
@@ -80,7 +80,7 @@ export type NodeMergePlan =
     linkSourceCount: number;
     // 重複で捨てる URL の件数（プレビューで見せる）
     linkDuplicateCount: number;
-    // 選択中のノードのタグを配列順に並べ、同じタグとみなすもの（nodeTagKey）は最初に出てきたものを残して除いたもの。
+    // 選択中のノードのタグを配列順に並べ、同じタグとみなすもの（nameComparisonKey）は最初に出てきたものを残して除いたもの。
     // 1 つも無ければ undefined
     tags: readonly string[] | undefined;
     // タグを持つノードの件数

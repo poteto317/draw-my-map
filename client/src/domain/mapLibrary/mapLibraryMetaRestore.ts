@@ -1,8 +1,8 @@
+import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 import {
   buildMapUserMeta,
   cloneMapMeta,
   isValidMapFolderId,
-  mapFolderNameKey,
   MAX_MAP_FOLDERS,
   pickUnusedMapFolderId,
   setOwnMapUserMeta,
@@ -24,13 +24,13 @@ function mergeBackupFolders(
   const nextFolders: MapFolder[] = [...existingFolders];
   const usedFolderIds = new Set(nextFolders.map((folder) => folder.id));
   const nameKeyToFolderId = new Map(
-    nextFolders.map((folder) => [mapFolderNameKey(folder.name), folder.id]),
+    nextFolders.map((folder) => [nameComparisonKey(folder.name), folder.id]),
   );
   const folderIdMapping = new Map<string, string>();
   let droppedFolderCount = 0;
 
   for (const backupFolder of backupFolders) {
-    const nameKey = mapFolderNameKey(backupFolder.name);
+    const nameKey = nameComparisonKey(backupFolder.name);
     const matchedId = nameKeyToFolderId.get(nameKey);
     if (matchedId !== undefined) {
       folderIdMapping.set(backupFolder.id, matchedId);

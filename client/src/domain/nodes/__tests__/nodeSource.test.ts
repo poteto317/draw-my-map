@@ -84,6 +84,11 @@ describe("normalizeNodeSourceTitle", () => {
     expect(normalizeNodeSourceTitle(`${max}a`)).toEqual({ ok: false, reason: "too-long-title" });
   });
 
+  it("サロゲートペアは length 2 として数える（絵文字 100 個で 200 文字、101 個は too-long-title）", () => {
+    expect(normalizeNodeSourceTitle("😀".repeat(100))).toEqual({ ok: true, title: "😀".repeat(100) });
+    expect(normalizeNodeSourceTitle("😀".repeat(101))).toEqual({ ok: false, reason: "too-long-title" });
+  });
+
   it("入力の先行判定は前後の空白を削った後の length で、256 ちょうどは通し、257 は too-long-title（L-443）", () => {
     const at = `a${" ".repeat(NODE_SOURCE_INPUT_MAX_LENGTH - 2)}b`;
     const over = `a${" ".repeat(NODE_SOURCE_INPUT_MAX_LENGTH - 1)}b`;
@@ -134,6 +139,11 @@ describe("normalizeNodeSourcePage", () => {
 
     expect(normalizeNodeSourcePage(max)).toEqual({ ok: true, page: max });
     expect(normalizeNodeSourcePage(`${max}p`)).toEqual({ ok: false, reason: "too-long-page" });
+  });
+
+  it("サロゲートペアは length 2 として数える（絵文字 40 個で 80 文字、41 個は too-long-page）", () => {
+    expect(normalizeNodeSourcePage("😀".repeat(40))).toEqual({ ok: true, page: "😀".repeat(40) });
+    expect(normalizeNodeSourcePage("😀".repeat(41))).toEqual({ ok: false, reason: "too-long-page" });
   });
 
   it("入力の先行判定は 256 超で too-long-page（制御文字より先）", () => {

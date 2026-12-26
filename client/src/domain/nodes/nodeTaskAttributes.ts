@@ -1,4 +1,5 @@
-import { NODE_TAG_INPUT_MAX_LENGTH, normalizeNodeTagName, nodeTagKey } from "@/domain/nodes/nodeTag";
+import { NODE_TAG_INPUT_MAX_LENGTH, normalizeNodeTagName } from "@/domain/nodes/nodeTag";
+import { nameComparisonKey } from "@/domain/shared/nameComparisonKey";
 import { hasOnlyKeys, isRecord } from "@/domain/shared/unknownRecord";
 import type { Node, NodeCustomAttribute, NodeTask } from "@/types/node";
 
@@ -80,7 +81,7 @@ function normalizeAttribute(raw: unknown): AttributeResult<NodeCustomAttribute> 
   for (const item of raw.options) {
     const option = nameOf(item);
     if (!option.ok) return option;
-    const key = nodeTagKey(option.value);
+    const key = nameComparisonKey(option.value);
     if (keys.has(key)) return failure("duplicate");
     keys.add(key);
     options.push(option.value);
@@ -100,7 +101,7 @@ export function normalizeCustomAttributes(raw: unknown): AttributeResult<Node["c
   for (const item of raw) {
     const normalized = normalizeAttribute(item);
     if (!normalized.ok) return normalized;
-    const key = nodeTagKey(normalized.value.name);
+    const key = nameComparisonKey(normalized.value.name);
     if (keys.has(key)) return failure("duplicate");
     keys.add(key);
     attributes.push(normalized.value);
