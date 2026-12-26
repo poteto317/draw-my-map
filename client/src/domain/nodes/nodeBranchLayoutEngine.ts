@@ -8,6 +8,7 @@ import { buildDirectionById } from "@/domain/nodes/nodeBranchLayout";
 import type { IndexedNodeForest } from "@/domain/nodes/nodeLayoutForest";
 import type { LayoutPoint } from "@/domain/nodes/nodeLayoutPlacement";
 import { isLayoutPinned } from "@/domain/nodes/nodeLayoutPlacementShared";
+import { resolvePinnedRunStart } from "@/domain/nodes/nodePinnedRunPlacement";
 import type { BranchLayout, BranchLayoutDirection } from "@/types/branchLayout";
 import type { LayoutSpacing } from "@/types/layoutSpacing";
 import type { Node } from "@/types/node";
@@ -212,25 +213,16 @@ function placeChildren(
     const prev = index > 0 ? segments[index - 1] : null;
     const next = index + 1 < segments.length ? segments[index + 1] : null;
 
+    const runStart = resolvePinnedRunStart({
+      prevEnd: prev?.kind === "pinned" ? prev.max : null,
+      nextStart: next?.kind === "pinned" ? next.min : null,
+      size: runCross,
+      gap: siblingGap,
+    });
+    if (runStart.kind === "failed") return false;
     let cursor: number;
-    if (prev?.kind === "pinned" && next?.kind === "pinned") {
-      const afterPrev = checkedAdd(prev.max, siblingGap);
-      if (afterPrev === null) return false;
-      const beforeNext = checkedSubtract(next.min, siblingGap);
-      if (beforeNext === null) return false;
-      const available = checkedSubtract(beforeNext, afterPrev);
-      if (available === null || available < runCross) return false;
-      cursor = afterPrev;
-    } else if (prev?.kind === "pinned") {
-      const afterPrev = checkedAdd(prev.max, siblingGap);
-      if (afterPrev === null) return false;
-      cursor = afterPrev;
-    } else if (next?.kind === "pinned") {
-      const beforeNext = checkedSubtract(next.min, siblingGap);
-      if (beforeNext === null) return false;
-      const aligned = checkedSubtract(beforeNext, runCross);
-      if (aligned === null) return false;
-      cursor = aligned;
+    if (runStart.kind === "start") {
+      cursor = runStart.value;
     } else {
       const half = checkedMultiply(runCross, 0.5);
       if (half === null) return false;

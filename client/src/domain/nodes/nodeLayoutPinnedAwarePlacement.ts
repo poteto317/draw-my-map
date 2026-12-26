@@ -14,6 +14,7 @@ import {
   type LayoutPoint,
   type SubtreeExtent,
 } from "@/domain/nodes/nodeLayoutPlacementShared";
+import { resolvePinnedRunStart } from "@/domain/nodes/nodePinnedRunPlacement";
 import type { Node } from "@/types/node";
 
 function runSpanHeight(
@@ -134,14 +135,7 @@ function placeUnpinnedChildSequence(
   let childrenHeight: number;
 
   if (context.kind === "pin-anchor") {
-    childrenHeight = childrenHeightById.get(context.pin.id) ?? (() => {
-      let height = 0;
-      for (const [index, child] of children.entries()) {
-        height += spanById.get(child.id)!;
-        if (index + 1 < children.length) height += siblingGap;
-      }
-      return height;
-    })();
+    childrenHeight = childrenHeightById.get(context.pin.id)!;
     // ピン中心に子グループを合わせる。calculateChildFrames の再センタリングを避けるため
     // span === childrenHeight で渡し、frameTop をそのまま先頭にする
     span = childrenHeight;
@@ -233,29 +227,14 @@ function placeMixedChildSequence(
     const height = runSpanHeight(segment.nodes, spanById, siblingGap);
     if (height === null) return null;
 
-    let startTop: number;
-    if (prev?.kind === "pinned" && next?.kind === "pinned") {
-      // 両側ピン: [prev.bottom+gap, next.top-gap] に収まること。不足なら null
-      const afterPrev = checkedAdd(prev.extent.bottom, siblingGap);
-      if (afterPrev === null) return null;
-      const beforeNext = checkedSubtract(next.extent.top, siblingGap);
-      if (beforeNext === null) return null;
-      const available = checkedSubtract(beforeNext, afterPrev);
-      if (available === null || available < height) return null;
-      startTop = afterPrev;
-    } else if (prev?.kind === "pinned") {
-      const afterPrev = checkedAdd(prev.extent.bottom, siblingGap);
-      if (afterPrev === null) return null;
-      startTop = afterPrev;
-    } else if (next?.kind === "pinned") {
-      const beforeNext = checkedSubtract(next.extent.top, siblingGap);
-      if (beforeNext === null) return null;
-      const alignedTop = checkedSubtract(beforeNext, height);
-      if (alignedTop === null) return null;
-      startTop = alignedTop;
-    } else {
-      startTop = 0;
-    }
+    const runStart = resolvePinnedRunStart({
+      prevEnd: prev?.kind === "pinned" ? prev.extent.bottom : null,
+      nextStart: next?.kind === "pinned" ? next.extent.top : null,
+      size: height,
+      gap: siblingGap,
+    });
+    if (runStart.kind === "failed") return null;
+    const startTop = runStart.kind === "start" ? runStart.value : 0;
 
     const tops = packRunTops(segment.nodes, spanById, siblingGap, startTop);
     if (tops === null) return null;

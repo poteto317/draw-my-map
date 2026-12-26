@@ -148,6 +148,15 @@ describe("layoutNodeForest の固定根・固定兄弟との間隔", () => {
     }
   });
 
+  it("後ろだけに固定兄弟があるとき、その手前へ間隔を空けて詰める", () => {
+    const result = layoutNodeForest([
+      node(1, null),
+      node(2, 1),
+      node(3, 1, 180, 200, 100, 60, { layoutPinned: true }),
+    ], { direction: "lr", spacing });
+    expect(result?.[1]).toMatchObject({ x: 130, y: 130 });
+  });
+
   it("固定根の次の根へ必要な間隔を加算できなければ、配置を拒否する", () => {
     const first = node(1, null, 0, 2 ** 56, 100, 64, { layoutPinned: true });
     expect(layoutNodeForest([first, node(2, null)], {
