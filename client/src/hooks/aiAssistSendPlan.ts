@@ -56,8 +56,6 @@ export type StructureAssistKind =
   | "duplicates"
   | "missing-perspectives";
 
-type AttributeAssistKind = "branch-summary" | "importance";
-
 export type AiAssistSendPlan =
   | (PlanBase & { ok: true; kind: "branch-summary"; fingerprint: string })
   | (PlanBase & { ok: true; kind: "importance"; targetIds: number[]; excludedLockedCount: number })
@@ -225,7 +223,7 @@ export function requestAiAssistReview(
   context: AiAssistSendRequestContext,
   options: AiAssistRequestOptions,
 ): Promise<AiAssistReviewInput> {
-  const { api, nodes, visibleNodeIds, mapId, classifyReorderLayout } = context;
+  const { api, visibleNodeIds, mapId, classifyReorderLayout } = context;
   if (plan.kind === "branch-summary") {
     return api.requestBranchSummary(plan.input, options)
       .then((summary) => buildSummaryReview(plan, summary));
