@@ -1,4 +1,5 @@
 import { getNodeDisplayLabel } from "@/domain/nodes/nodeDisplayLabel";
+import { searchableUrls } from "@/domain/search/searchableUrl";
 import type { Node } from "@/types/node";
 
 export const MAX_NODE_SEARCH_RESULTS = 50;
@@ -39,15 +40,6 @@ export function normalizeNodeSearchQuery(query: string): string {
   return normalizeNodeSearchText(query).trim();
 }
 
-// パーセントエンコードを戻した形。不正なパーセントエンコードで decodeURI が例外を投げるときは null
-function decodeLinkForSearch(url: string): string | null {
-  try {
-    return decodeURI(url);
-  } catch {
-    return null;
-  }
-}
-
 function normalizeNodeLinksForSearch(links: readonly string[] | undefined): readonly string[] {
   if (links === undefined || links.length === 0) return NO_NORMALIZED_LINKS;
   const cached = normalizedLinksCache.get(links);
@@ -55,9 +47,7 @@ function normalizeNodeLinksForSearch(links: readonly string[] | undefined): read
 
   const normalized = new Set<string>();
   for (const url of links) {
-    normalized.add(normalizeNodeSearchText(url));
-    const decoded = decodeLinkForSearch(url);
-    if (decoded !== null) normalized.add(normalizeNodeSearchText(decoded));
+    for (const text of searchableUrls(url)) normalized.add(normalizeNodeSearchText(text));
   }
   const result = Object.freeze([...normalized]);
   normalizedLinksCache.set(links, result);
