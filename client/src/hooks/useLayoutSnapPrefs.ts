@@ -45,11 +45,9 @@ export function useLayoutSnapPrefs(
     setPrefs(latest.prefs);
   }, [storage]);
 
-  /* eslint-disable react-hooks/set-state-in-effect -- 同期ストレージ読込 */
   useEffect(() => {
     syncFromStorage();
   }, [syncFromStorage]);
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {

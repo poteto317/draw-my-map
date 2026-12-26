@@ -73,7 +73,7 @@ export function useMapEditorNotifications({
     [commentsEntryBlocked],
   );
   const afterSelectThread = useCallback(
-    (_threadId: string) => {
+    () => {
       openCommentsDialog("all");
     },
     [openCommentsDialog],
