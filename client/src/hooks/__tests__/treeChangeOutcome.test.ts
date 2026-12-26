@@ -124,7 +124,6 @@ describe("applyTreeChangeWithOutcome", () => {
   });
 
   it("compute に currentNodes と mode と layout をそのまま渡す", () => {
-    const { applyTreeChange } = createApplyTreeChange();
     const layout: NodeMapLayoutContext = {
       treeDirection: "tb",
       layoutSpacing: { childGap: 100, siblingGap: 32 },
