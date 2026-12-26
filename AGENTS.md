@@ -47,7 +47,7 @@
 - **worktree を使うのは例外だけ**: 同じリポジトリを別セッション／別エージェントがすでに実装中で、メインの作業ツリーを同時に使えないとき。その場合のみ `.worktrees/<branch>` を作り、作業と検証をそこに閉じる。ユーザーが明示的に worktree を指示した場合も同様。
 - 例外で worktree を使っているときも、その中で `main` へ切り替えない。マージ後の `git pull --ff-only` はメインのチェックアウトで行う。
 - dev-flow-kitの開発ループ（下の「開発フロー」）で進める場合は、ループの起動（`/feature`、`/dev-flow --resume`、自動連結による各コマンドの起動）をコミット・push・Pull Request作成・mainへのマージの指示とみなし、確認を求めずに各コマンドの手順どおり最後まで進める。
-  - マージは`pr-merge`の手順で行い、Rebaseマージにする。`dev-flow-pr-review`を別々の視点で2周終えていること、未解決のレビュースレッドが無いこと、失敗しているCIチェックが無いこと、CIの`client`と`collab-worker`のチェックが両方とも成功していないときは[developer-guide.mdの1.4](docs/development/developer-guide.md#14-github-actions-とローカル検証)のローカル検証の条件を満たすことを確かめてから行う。満たさない場合はマージせずに停止して報告する。ブランチ保護を迂回するオプション（`--admin`など）は使わない。
+  - マージは`pr-merge`の手順で行い、Rebaseマージにする。`dev-flow-pr-review`を別々の視点で2周終えていること、未解決のレビュースレッドが無いこと、失敗しているCIチェックが無いこと、CIの`client`と`collab-worker`のどちらか一方でも成功していないとき（チェックが無い場合を含む）は[developer-guide.mdの1.4](docs/development/developer-guide.md#14-github-actions-とローカル検証)のローカル検証の条件を満たすことを確かめてから行う。満たさない場合はマージせずに停止して報告する。ブランチ保護を迂回するオプション（`--admin`など）は使わない。
   - マージ後は、メインのチェックアウトで`git pull --ff-only`を実行して最新にし、続けて「PRマージ後の後処理」を行う。
 - 開発ループの外で作業する場合は、ユーザーが明示的に指示しない限り、mainへのマージ、push、Pull Request作成、worktreeやブランチの削除は行わない。全タスクの完了・最終レビュー・`npm run verify`成功の後は、ブランチをそのまま保持し（`superpowers:finishing-a-development-branch`の選択肢3）、完了報告ではブランチ名・（例外で作った場合のみ）worktreeのパス・未決事項だけを伝え、選択肢の確認はしない。
 

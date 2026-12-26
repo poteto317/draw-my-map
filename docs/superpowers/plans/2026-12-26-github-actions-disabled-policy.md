@@ -28,7 +28,7 @@
 - [x] `collab-worker/README.md`: Dependabot の PR の行を、「マージの前に、PR のブランチで正本の 1.4 のローカル検証（`collab-worker/` の行）を実行する。peer の断片 PR は `npm ci` が ERESOLVE で失敗するので分かる」という内容にし、1.4 へリンクする。Actions が無効であることとコマンドの一覧は書かない。
 - [x] `SECURITY.md` の手順 6: 「(if there is none yet)」を残し、PR の本文に手順 4・5 の結果を書く、という英文にする。CI の代わりの検証は正本の 1.4 へのリンクで示す。
 - [x] `docs/setup/share-setup.md`: 「実 DO が無い CI はモック契約テストで固定します」を「実 DO が無い環境の自動テストは、モック契約テストで固定します」にする。
-- [x] `AGENTS.md` と `.github/copilot-instructions.md`: マージの条件の「失敗しているCIチェックが無い」の直後に、「CIの `client` と `collab-worker` のチェックが両方とも成功していないときは、developer-guide.md の1.4のローカル検証の条件を満たすこと」という条件を、1.4 へのリンクつきで足す。Actions が無効であることは書かない（正本だけに書く。L-355）。2 つの文書で条件の意味を同じにする。
+- [x] `AGENTS.md` と `.github/copilot-instructions.md`: マージの条件の「失敗しているCIチェックが無い」の直後に、「CIの `client` と `collab-worker` のどちらか一方でも成功していないとき（チェックが無い場合を含む）は、developer-guide.md の1.4のローカル検証の条件を満たすこと」という条件を、1.4 へのリンクつきで足す。Actions が無効であることは書かない（正本だけに書く。L-355）。2 つの文書で条件の意味を同じにする。
 - [x] 最初の grep をもう一度実行し、残る行が、正本・リンク・マージの条件・「CI と同じ」の版の行だけであることを確かめる（GREEN）。
 
 ## Task 2: ロードマップを更新する
