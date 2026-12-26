@@ -149,7 +149,13 @@ export function useMapPersistence({
     setNotice((current) => (isAutoSaveFailedNotice(current) ? null : current));
   }, []);
 
-  const autoSave = useMapStorageAutoSave({
+  const {
+    confirmContentRevision,
+    flushPendingSave,
+    hasSavedBodyThisMount,
+    requestSnapshotSave,
+    saveStatus,
+  } = useMapStorageAutoSave({
     contentRevision,
     getContentRevision,
     getDocumentSnapshot,
@@ -175,8 +181,8 @@ export function useMapPersistence({
   const rebaseSnapshot = useCallback((snapshotJson: string) => {
     storageSession.rebaseSnapshot?.(snapshotJson);
     // 呼び出し側は、置換が世代を進めたあとだけ呼ぶ。ここは今の世代を確定する。
-    autoSave.confirmContentRevision(getContentRevision());
-  }, [autoSave.confirmContentRevision, getContentRevision, storageSession]);
+    confirmContentRevision(getContentRevision());
+  }, [confirmContentRevision, getContentRevision, storageSession]);
 
   useLayoutEffect(() => {
     getPresentRef.current = getPresent;
@@ -184,8 +190,8 @@ export function useMapPersistence({
   });
 
   useLayoutEffect(
-    () => storageSession.registerFlush(autoSave.flushPendingSave),
-    [autoSave.flushPendingSave, storageSession],
+    () => storageSession.registerFlush(flushPendingSave),
+    [flushPendingSave, storageSession],
   );
 
   useLayoutEffect(
@@ -193,10 +199,10 @@ export function useMapPersistence({
       json: getDocumentSnapshot(),
       hydrated: restoration.hydrated,
       restoreOrigin: restoration.restoreOrigin,
-      hasSavedBodyThisMount: autoSave.hasSavedBodyThisMount(),
+      hasSavedBodyThisMount: hasSavedBodyThisMount(),
     })),
     [
-      autoSave.hasSavedBodyThisMount,
+      hasSavedBodyThisMount,
       getDocumentSnapshot,
       restoration.hydrated,
       restoration.restoreOrigin,
@@ -208,7 +214,7 @@ export function useMapPersistence({
     getDocumentSnapshot,
     mapName,
     replaceMap,
-    requestSnapshotSave: autoSave.requestSnapshotSave,
+    requestSnapshotSave,
     publishNotice: setNotice,
     downloadJson,
     readFile,
@@ -221,7 +227,7 @@ export function useMapPersistence({
     getDocumentSnapshot,
     contentRevision,
     notice,
-    saveStatus: autoSave.saveStatus,
+    saveStatus,
     hydrated: restoration.hydrated,
     hasPendingEdits,
     rebaseSnapshot,
