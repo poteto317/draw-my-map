@@ -1,6 +1,6 @@
 "use client";
 
-import { mapLibraryListButtonAttributes } from "@/components/layout/mapLibraryListButtons";
+import { mapLibraryListButtonAttributes } from "@/components/layout/mapLibraryFocusTargets";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import {
   type MapFolder,
