@@ -4,7 +4,7 @@ import {
   createCollabWsSession,
   type CollabWsTransport,
 } from "@/services/collab/collabWsSession";
-import type { CollabConnectionState } from "@/services/collab/collabConnectionTypes";
+import type { CollabConnectionState } from "@/domain/collab/collabConnectionTypes";
 
 function createFakeTransport(): CollabWsTransport & {
   open(): void;

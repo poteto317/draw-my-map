@@ -1,5 +1,5 @@
 import { isTerminalCollabCloseCode } from "@/domain/collab/collabRoomPolicy";
-import type { CollabConnectionState } from "@/services/collab/collabConnectionTypes";
+import type { CollabConnectionState } from "@/domain/collab/collabConnectionTypes";
 
 /** WebSocket の close イベントのコードと理由 */
 export type CollabWsCloseEvent = { code: number; reason: string };
