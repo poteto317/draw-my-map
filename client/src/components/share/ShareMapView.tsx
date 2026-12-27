@@ -11,12 +11,9 @@ import { useMapViewport } from "@/components/map/useMapViewport";
 import { useMapWheelZoom } from "@/components/map/useMapWheelZoom";
 import { useRenderedMapScene } from "@/components/map/useRenderedMapScene";
 import type { ShareCommentTarget } from "@/components/share/shareCommentTarget";
-import {
-  canCollapse,
-  createNodeCollapseIndex,
-  deriveNodeCollapse,
-  toggleCollapsedNode,
-} from "@/domain/nodes/nodeCollapse";
+import { useShareNodeCollapse } from "@/components/share/useShareNodeCollapse";
+import { canCollapse } from "@/domain/nodes/nodeCollapse";
+import { SHARE_COMMENT_NODE_LABEL_FALLBACK } from "@/domain/share/normalizeShareCommentNodeLabel";
 import { SHARE_MESSAGES } from "@/domain/share/shareMessages";
 import { DEFAULT_WHEEL_ZOOM_SENSITIVITY } from "@/domain/uiPrefs/uiPrefs";
 import { useLatestRef } from "@/hooks/useLatestRef";
@@ -51,22 +48,10 @@ const EMPTY_TASK_PROGRESS: ReadonlyMap<number, { percent: number; remaining: num
  * usePixiApplication + useRenderedMapScene + viewport / wheel zoom のみ。
  */
 export function ShareMapView({ nodes, relations, groups, commentTarget }: ShareMapViewProps) {
-  const index = useMemo(() => createNodeCollapseIndex(nodes), [nodes]);
-  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<number>>(() => new Set());
+  const { index, derived, toggle } = useShareNodeCollapse(nodes);
   const containerRef = useRef<HTMLDivElement>(null);
   const [screenSize, setScreenSize] = useState<ScreenSize | null>(null);
   const didFitRef = useRef(false);
-
-  const derived = useMemo(() => {
-    if (!index) {
-      return {
-        collapsedNodeIds: collapsedIds,
-        visibleNodeIds: new Set(nodes.map((n) => n.id)),
-        hiddenCountById: new Map<number, number>(),
-      };
-    }
-    return deriveNodeCollapse(index, collapsedIds);
-  }, [index, collapsedIds, nodes]);
 
   const visibleNodes = useMemo(
     () => nodes.filter((node) => derived.visibleNodeIds.has(node.id)),
@@ -211,7 +196,7 @@ export function ShareMapView({ nodes, relations, groups, commentTarget }: ShareM
         <div className="flex flex-wrap gap-2 border-b border-zinc-200 bg-white px-3 py-2">
           {collapsibleVisible.slice(0, 12).map((node) => {
             const isCollapsed = derived.collapsedNodeIds.has(node.id);
-            const label = node.label || "（無題）";
+            const label = node.label || SHARE_COMMENT_NODE_LABEL_FALLBACK;
             return (
               <button
                 key={node.id}
@@ -219,10 +204,7 @@ export function ShareMapView({ nodes, relations, groups, commentTarget }: ShareM
                 className="rounded border border-zinc-300 px-2 py-0.5 text-xs text-zinc-700 hover:bg-zinc-100"
                 aria-expanded={!isCollapsed}
                 aria-label={`${label}を${isCollapsed ? SHARE_MESSAGES.viewExpand : SHARE_MESSAGES.viewCollapse}`}
-                onClick={() => {
-                  if (!index) return;
-                  setCollapsedIds((current) => toggleCollapsedNode(index, current, node.id));
-                }}
+                onClick={() => toggle(node.id)}
               >
                 {isCollapsed ? "▸" : "▾"} {label}
               </button>
