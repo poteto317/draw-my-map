@@ -3,22 +3,11 @@ import type { MapVisibilityTarget } from "@/services/pixi/mapVisibilityAnimator"
 import { edgeVisibilityKey } from "@/services/pixi/mapVisibilityKeys";
 import type { PixiConstructors } from "@/services/pixi/pixiTypes";
 import { createEdgeVisibilityTarget } from "@/services/pixi/pixiVisibilityTarget";
-import { HIGHLIGHT_DIM_ALPHA } from "@/domain/nodes/highlightSets";
+import { indexFirstNodes } from "@/domain/nodes/nodeTree";
+import { resolveHighlightAlpha } from "@/services/pixi/resolveHighlightAlpha";
 import type { Node } from "@/types/node";
 import { createRetainedLayer } from "@/services/pixi/retainedLayer";
 import type { Container, Graphics } from "pixi.js";
-
-function resolveEdgeAlpha(
-  isVisible: boolean,
-  parentId: number,
-  childId: number,
-  highlightNodeIds: ReadonlySet<number>,
-): number {
-  if (!isVisible) return 0;
-  if (highlightNodeIds.size === 0) return 1;
-  const bothHighlighted = highlightNodeIds.has(parentId) && highlightNodeIds.has(childId);
-  return bothHighlighted ? 1 : HIGHLIGHT_DIM_ALPHA;
-}
 
 /** 保持レイヤーを 1 回だけ更新する一括描画のラッパー。描画ロジックは createRetainedMapEdges に集約している。本番は createMapSceneRenderer 経由で createRetainedMapEdges を使い、このラッパーはエッジ描画の単体テスト用に残している。 */
 export function renderMapEdges(
@@ -90,17 +79,14 @@ export function createRetainedMapEdges(layer: Container, constructors: Pick<Pixi
       visibleKeys: ReadonlySet<string> | undefined,
       highlightNodeIds: ReadonlySet<number>,
     ): Map<string, MapVisibilityTarget> {
-      const nodesById = new Map<number, Node>();
-      for (const node of nodes) {
-        if (!nodesById.has(node.id)) nodesById.set(node.id, node);
-      }
+      const nodesById = indexFirstNodes(nodes);
 
       return retained.update(nodes, (child, previous) => {
         const parent = child.parentId === null ? undefined : nodesById.get(child.parentId);
         if (!parent) return null;
 
         const geometry = edgeGeometryInputs(parent, child);
-        const baseAlpha = resolveEdgeAlpha(true, parent.id, child.id, highlightNodeIds);
+        const baseAlpha = resolveHighlightAlpha(parent.id, child.id, highlightNodeIds);
         if (previous) {
           if (!previous.inputs.geometry.every((value, index) => value === geometry[index])) {
             const display = previous.display as Graphics;

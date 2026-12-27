@@ -151,3 +151,35 @@ describe("renderMapRelations", () => {
     expect(g.moveTo).toHaveBeenCalledWith(200, 30);
   });
 });
+
+describe("projectMapRelations", () => {
+  function project(highlightNodeIds: ReadonlySet<number>, projectedNodes = nodes) {
+    return projectMapRelations({
+      relations: [relation({ id: 10, fromId: 1, toId: 2 })],
+      nodes: projectedNodes,
+      visibleNodeIds: new Set([1, 2]),
+      highlightNodeIds,
+      selectedRelationId: null,
+    });
+  }
+
+  it("同じ ID のノードが 2 つあるときは先のノードの座標を使う", () => {
+    const [drawable] = project(new Set(), [
+      ...nodes,
+      { ...nodes[0], x: 1000, y: 900 },
+      { ...nodes[1], x: 2000, y: 1900 },
+    ]);
+
+    expect(drawable.segment).toEqual({ start: { x: 100, y: 30 }, end: { x: 200, y: 30 } });
+  });
+
+  it.each([
+    { name: "強調なし", highlighted: [], alpha: 1 },
+    { name: "両端とも対象", highlighted: [1, 2], alpha: 1 },
+    { name: "始点だけ対象", highlighted: [1], alpha: 0.25 },
+    { name: "終点だけ対象", highlighted: [2], alpha: 0.25 },
+    { name: "両端とも対象外", highlighted: [3], alpha: 0.25 },
+  ])("強調の対象で濃さを変える（$name）", ({ highlighted, alpha }) => {
+    expect(project(new Set(highlighted))[0].alpha).toBe(alpha);
+  });
+});

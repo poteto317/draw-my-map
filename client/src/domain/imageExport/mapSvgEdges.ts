@@ -1,15 +1,13 @@
 import type { MapExportBounds } from "@/domain/imageExport/mapExportBounds";
 import { getNodeEdgeCurve } from "@/domain/nodes/nodeEdgeCurve";
+import { indexFirstNodes } from "@/domain/nodes/nodeTree";
 import type { Node } from "@/types/node";
 
 export function createMapSvgEdges(
   nodes: readonly Node[],
   bounds: MapExportBounds,
 ): string {
-  const nodesById = new Map<number, Node>();
-  for (const node of nodes) {
-    if (!nodesById.has(node.id)) nodesById.set(node.id, node);
-  }
+  const nodesById = indexFirstNodes(nodes);
 
   const edges: string[] = [];
   for (const child of nodes) {
