@@ -129,4 +129,23 @@ describe("LockControls", () => {
       "false",
     );
   });
+
+  it("枝のロックとロックの解除の後も、メニューを閉じる", async () => {
+    const user = userEvent.setup();
+    render(
+      <LockControls
+        selectionActive
+        nodeLocked={false}
+        onToggleLock={jest.fn()}
+        onLockSubtree={jest.fn()}
+        onUnlockSubtree={jest.fn()}
+      />,
+    );
+
+    for (const name of ["枝をロック", "枝のロックを解除"]) {
+      await user.click(screen.getByRole("button", { name: "編集ロック" }));
+      await user.click(screen.getByRole("menuitem", { name }));
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    }
+  });
 });

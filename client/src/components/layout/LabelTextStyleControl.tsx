@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId } from "react";
+import { useDisclosurePanel } from "@/components/layout/useDisclosurePanel";
 import { LABEL_FONT_SIZES, type LabelFontSize } from "@/types/labelFontSize";
 
 export type LabelTextStyleControlProps = {
@@ -43,16 +44,8 @@ export function LabelTextStyleControl({
   onToggleBold,
   onToggleUnderline,
 }: LabelTextStyleControlProps) {
-  const [panelOpen, setPanelOpen] = useState(false);
-  const panelId = useId();
+  const { open: panelOpen, panelId, toggle } = useDisclosurePanel({ available: visible });
   const selectId = useId();
-
-  // L-214: visible 消失で開状態を閉じる（LockControls と同型）
-  /* eslint-disable react-hooks/set-state-in-effect -- visible の外部同期 */
-  useEffect(() => {
-    if (!visible) setPanelOpen(false);
-  }, [visible]);
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   if (!visible) return null;
 
@@ -64,7 +57,7 @@ export function LabelTextStyleControl({
         aria-expanded={panelOpen}
         aria-controls={panelOpen ? panelId : undefined}
         disabled={disabled}
-        onClick={() => setPanelOpen((open) => !open)}
+        onClick={toggle}
       >
         文字
       </button>

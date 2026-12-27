@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useDisclosurePanel } from "@/components/layout/useDisclosurePanel";
 
 type LockControlsProps = {
   selectionActive: boolean;
@@ -27,15 +27,7 @@ export function LockControls({
   onLockSubtree,
   onUnlockSubtree,
 }: LockControlsProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuId = useId();
-
-  // L-214: 選択消失で開状態を閉じる（Phase 24 オーバーレイ同期と同型）
-  /* eslint-disable react-hooks/set-state-in-effect -- selectionActive の外部同期 */
-  useEffect(() => {
-    if (!selectionActive) setMenuOpen(false);
-  }, [selectionActive]);
-  /* eslint-enable react-hooks/set-state-in-effect */
+  const { open: menuOpen, panelId: menuId, toggle, close } = useDisclosurePanel({ available: selectionActive });
 
   const toggleLabel = nodeLocked ? "ロックを解除" : "ロックする";
 
@@ -51,7 +43,7 @@ export function LockControls({
         aria-expanded={menuOpen}
         aria-controls={menuOpen ? menuId : undefined}
         disabled={!selectionActive || disabled}
-        onClick={() => setMenuOpen((open) => !open)}
+        onClick={toggle}
       >
         編集ロック
       </button>
@@ -68,7 +60,7 @@ export function LockControls({
             className={menuItemClassName}
             onClick={() => {
               onToggleLock();
-              setMenuOpen(false);
+              close();
             }}
           >
             {toggleLabel}
@@ -79,7 +71,7 @@ export function LockControls({
             className={menuItemClassName}
             onClick={() => {
               onLockSubtree();
-              setMenuOpen(false);
+              close();
             }}
           >
             枝をロック
@@ -90,7 +82,7 @@ export function LockControls({
             className={menuItemClassName}
             onClick={() => {
               onUnlockSubtree();
-              setMenuOpen(false);
+              close();
             }}
           >
             枝のロックを解除
