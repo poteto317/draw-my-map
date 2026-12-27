@@ -1,4 +1,5 @@
 import type { ShareResult } from "@/domain/share/shareResult";
+import { guardStorage } from "@/server/common/guardStorage";
 import { shareDocumentJsonFromBytes } from "@/server/share/shareDocumentJsonFromBytes";
 import type { ShareStore } from "@/server/share/shareStore";
 
@@ -12,11 +13,9 @@ export async function loadShareDocumentFromRevision(
   store: Pick<ShareStore, "getDocument">,
   revision: { r2Key: string; contentSha256: string },
 ): Promise<ShareResult<{ documentJson: string }>> {
-  try {
+  return guardStorage(async () => {
     const bytes = await store.getDocument(revision.r2Key);
     if (!bytes) return { ok: false, reason: "not-found" };
     return shareDocumentJsonFromBytes(bytes, revision.contentSha256);
-  } catch {
-    return { ok: false, reason: "storage-error" };
-  }
+  });
 }

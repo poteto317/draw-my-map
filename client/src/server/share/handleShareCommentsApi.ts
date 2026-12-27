@@ -3,10 +3,8 @@ import type { ShareResult } from "@/domain/share/shareResult";
 import { clientIpFromRequest } from "@/server/clientIp/trustedClientIp";
 import type { ShareApiDeps } from "@/server/share/handleShareApi";
 import { createShareCommentServiceFromApiDeps } from "@/server/share/createShareApiDeps";
-import type {
-  CommentAccess,
-  ShareCommentService,
-} from "@/server/share/shareCommentService";
+import type { CommentAccess } from "@/server/share/shareCommentAccess";
+import type { ShareCommentService } from "@/server/share/shareCommentService";
 import { processShareCommentWriteRateLimiter } from "@/server/share/shareRatePolicy";
 import {
   INVALID_REQUEST,

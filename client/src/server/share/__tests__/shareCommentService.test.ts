@@ -13,9 +13,9 @@ import {
 } from "@/domain/share/shareCommentLimits";
 import type { ShareCommenter, ShareSession } from "@/domain/share/shareSession";
 import { tokenHash } from "@/domain/share/tokenHash";
+import type { CommentAccess } from "@/server/share/shareCommentAccess";
 import {
   createShareCommentService,
-  type CommentAccess,
   type ShareCommentService,
 } from "@/server/share/shareCommentService";
 import type {

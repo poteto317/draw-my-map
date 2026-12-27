@@ -1,4 +1,5 @@
 import type { ShareResult } from "@/domain/share/shareResult";
+import { guardStorage } from "@/server/common/guardStorage";
 import { loadShareDocumentFromRevision } from "@/server/share/loadShareDocumentFromRevision";
 import type { SharedMapRecord, ShareStore } from "@/server/share/shareStore";
 
@@ -10,17 +11,16 @@ export async function loadCurrentShareDocument(
   store: ShareStore,
   map: SharedMapRecord,
 ): Promise<ShareResult<{ documentJson: string }>> {
-  if (map.currentRevisionId === null) {
+  const { currentRevisionId } = map;
+  if (currentRevisionId === null) {
     return { ok: false, reason: "not-found" };
   }
-  try {
-    const revision = await store.getRevision(map.currentRevisionId);
+  return guardStorage(async () => {
+    const revision = await store.getRevision(currentRevisionId);
     if (!revision) return { ok: false, reason: "not-found" };
-    return await loadShareDocumentFromRevision(store, {
+    return loadShareDocumentFromRevision(store, {
       r2Key: revision.r2Key,
       contentSha256: revision.contentSha256,
     });
-  } catch {
-    return { ok: false, reason: "storage-error" };
-  }
+  });
 }

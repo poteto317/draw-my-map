@@ -290,6 +290,16 @@ describe("viewByToken の閲覧 JOIN（D1）", () => {
     });
     expect(r2.getObject).not.toHaveBeenCalled();
   });
+
+  it("resolveShareViewByToken のトークンのハッシュを計算できなければ、ストアを呼ばず storage-error", async () => {
+    const { store, exec } = setupD1();
+    const invalidSecret = undefined as unknown as string;
+    await expect(resolveShareViewByToken(store, TOKEN, invalidSecret)).resolves.toEqual({
+      ok: false,
+      reason: "storage-error",
+    });
+    expect(exec).not.toHaveBeenCalled();
+  });
 });
 
 describe("viewByToken は過去リビジョンを拾わない（memory）", () => {

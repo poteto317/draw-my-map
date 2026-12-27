@@ -9,7 +9,7 @@ import {
   createShareNotificationServiceFromApiDeps,
 } from "@/server/share/createShareApiDeps";
 import type { ShareApiDeps } from "@/server/share/handleShareApi";
-import type { CommentAccess } from "@/server/share/shareCommentService";
+import type { CommentAccess } from "@/server/share/shareCommentAccess";
 import type { ShareNotificationService } from "@/server/share/shareNotificationService";
 import {
   processShareOwnerRateLimiter,
