@@ -38,6 +38,53 @@ function createRecognitionMock() {
   return recognition;
 }
 
+function createServerSttMocks(transcribe: jest.Mock) {
+  const isTypeSupported = jest.fn().mockReturnValue(true);
+  const instances: Array<{
+    stop: jest.Mock;
+    triggerData: (blob: Blob) => void;
+    triggerStop: () => void;
+  }> = [];
+  const MediaRecorder = jest.fn().mockImplementation(function MockMediaRecorder(
+    this: {
+      start: jest.Mock;
+      stop: jest.Mock;
+      onstop: (() => void) | null;
+      ondataavailable: ((event: { data: Blob }) => void) | null;
+    },
+  ) {
+    let onstop: (() => void) | null = null;
+    let ondataavailable: ((event: { data: Blob }) => void) | null = null;
+    this.start = jest.fn();
+    this.stop = jest.fn(() => { onstop?.(); });
+    Object.defineProperty(this, "onstop", {
+      get: () => onstop,
+      set: (v) => { onstop = v; },
+    });
+    Object.defineProperty(this, "ondataavailable", {
+      get: () => ondataavailable,
+      set: (v) => { ondataavailable = v; },
+    });
+    const entry = {
+      stop: this.stop,
+      triggerData: (blob: Blob) => ondataavailable?.({ data: blob }),
+      triggerStop: () => this.stop(),
+    };
+    instances.push(entry);
+    return this;
+  });
+  const getUserMedia = jest.fn().mockResolvedValue({ getTracks: () => [{ stop: jest.fn() }] });
+  return {
+    serverSttDeps: {
+      getUserMedia,
+      MediaRecorder: MediaRecorder as unknown as typeof MediaRecorder,
+      isTypeSupported,
+      transcribe,
+    },
+    instances,
+  };
+}
+
 describe("useVoiceInput", () => {
   it("確定テキストで insertForest を呼び、空 final はスキップする", async () => {
     const recognition = createRecognitionMock();
@@ -129,53 +176,6 @@ describe("useVoiceInput", () => {
       expect(result.current.speechSupported).toBe(true);
     });
   });
-
-  function createServerSttMocks(transcribe: jest.Mock) {
-    const isTypeSupported = jest.fn().mockReturnValue(true);
-    const instances: Array<{
-      stop: jest.Mock;
-      triggerData: (blob: Blob) => void;
-      triggerStop: () => void;
-    }> = [];
-    const MediaRecorder = jest.fn().mockImplementation(function MockMediaRecorder(
-      this: {
-        start: jest.Mock;
-        stop: jest.Mock;
-        onstop: (() => void) | null;
-        ondataavailable: ((event: { data: Blob }) => void) | null;
-      },
-    ) {
-      let onstop: (() => void) | null = null;
-      let ondataavailable: ((event: { data: Blob }) => void) | null = null;
-      this.start = jest.fn();
-      this.stop = jest.fn(() => { onstop?.(); });
-      Object.defineProperty(this, "onstop", {
-        get: () => onstop,
-        set: (v) => { onstop = v; },
-      });
-      Object.defineProperty(this, "ondataavailable", {
-        get: () => ondataavailable,
-        set: (v) => { ondataavailable = v; },
-      });
-      const entry = {
-        stop: this.stop,
-        triggerData: (blob: Blob) => ondataavailable?.({ data: blob }),
-        triggerStop: () => this.stop(),
-      };
-      instances.push(entry);
-      return this;
-    });
-    const getUserMedia = jest.fn().mockResolvedValue({ getTracks: () => [{ stop: jest.fn() }] });
-    return {
-      serverSttDeps: {
-        getUserMedia,
-        MediaRecorder: MediaRecorder as unknown as typeof MediaRecorder,
-        isTypeSupported,
-        transcribe,
-      },
-      instances,
-    };
-  }
 
   it("Web Speech 非対応で STT 利用可ならサーバー経路で開始する", async () => {
     jest.useFakeTimers();
@@ -566,5 +566,69 @@ describe("useVoiceInput の開始・停止・復帰", () => {
     });
     expect(result.current.listening).toBe(false);
     expect(onRecognitionError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "可否検査後にブラウザー音声が利用できなくなっても、サーバー STT があれば聞き取り中になる",
+      () => createServerSttMocks(jest.fn()).serverSttDeps,
+      true,
+    ],
+    [
+      "可否検査後にブラウザー音声が使えず、サーバー音声も始められなければ、聞き取り中にしない",
+      () => undefined,
+      false,
+    ],
+  ])("%s", async (_title, createServerSttDeps, expected) => {
+    const createInstance = jest.fn<BrowserSpeechRecognition | null, []>()
+      .mockReturnValueOnce(createRecognitionMock()).mockReturnValue(null);
+    const { result, onRecognitionError } = setupSpeech({
+      adapterOptions: { createInstance },
+      fetchImpl: mockSttFetch(true),
+      serverSttDeps: createServerSttDeps(),
+    });
+    expect(result.current.webSpeechSupported).toBe(true);
+    await act(async () => { await result.current.refreshVoiceAvailability(); });
+    await act(async () => {
+      expect(await result.current.start()).toBe(expected);
+    });
+    expect(result.current.listening).toBe(expected);
+    expect(onRecognitionError).not.toHaveBeenCalled();
+  });
+
+  it("ブラウザー音声の開始例外の後、サーバー STT へ切り替えられたら聞き取り中を保つ", async () => {
+    const { serverSttDeps, instances } = createServerSttMocks(jest.fn());
+    const { result, recognition, onRecognitionError } = setupSpeech({
+      fetchImpl: mockSttFetch(true),
+      serverSttDeps,
+    });
+    jest.mocked(recognition.start).mockImplementationOnce(() => { throw new Error("start failed"); });
+    await act(async () => { await result.current.refreshVoiceAvailability(); });
+    await act(async () => {
+      expect(await result.current.start()).toBe(true);
+    });
+    expect(instances).toHaveLength(1);
+    expect(result.current.listening).toBe(true);
+    expect(onRecognitionError).not.toHaveBeenCalled();
+  });
+
+  it("サーバー音声の文字起こしに失敗したら、聞き取り中をやめて network を通知する", async () => {
+    const transcribe = jest.fn().mockResolvedValue({ ok: false, error: "upstream" });
+    const { serverSttDeps, instances } = createServerSttMocks(transcribe);
+    const { result, onRecognitionError } = setupSpeech({
+      adapterOptions: { createInstance: () => null },
+      fetchImpl: mockSttFetch(true),
+      serverSttDeps,
+    });
+    await waitFor(() => expect(result.current.speechSupported).toBe(true));
+    await act(async () => {
+      expect(await result.current.start()).toBe(true);
+    });
+    expect(result.current.listening).toBe(true);
+    await act(async () => { instances[0].triggerStop(); });
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    expect(result.current.listening).toBe(false);
+    expect(onRecognitionError).toHaveBeenCalledTimes(1);
+    expect(onRecognitionError).toHaveBeenCalledWith("network");
   });
 });
