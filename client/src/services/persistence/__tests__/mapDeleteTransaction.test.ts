@@ -1,8 +1,4 @@
-import {
-  encodeMapIndex,
-  type MapIndexEntry,
-  type MapIndexV1,
-} from "@/domain/mapLibrary/mapIndex";
+import { encodeMapIndex, type MapIndexV1 } from "@/domain/mapLibrary/mapIndex";
 import {
   currentMapDeletedNotice,
   indexWriteFailedNotice,
@@ -10,10 +6,7 @@ import {
   mapDeletedNotice,
   mapIdUnavailableNotice,
 } from "@/domain/mapLibrary/mapLibraryMessages";
-import {
-  encodeMapTrashIndex,
-  type MapTrashEntry,
-} from "@/domain/mapLibrary/mapTrash";
+import { encodeMapTrashIndex } from "@/domain/mapLibrary/mapTrash";
 import {
   currentMapPermanentlyDeletedNotice,
   currentPermanentBodyRemovalFailedNotice,
@@ -43,32 +36,15 @@ import {
   mapTrashBodyKey,
 } from "@/services/persistence/mapTrashStorage";
 import { createRecordingStorage } from "@/testing/mapLibraryTestStorage";
+import {
+  EMPTY_V3,
+  entry,
+  idSequence,
+  NOW,
+  singleMapIndex,
+  trashEntry,
+} from "@/testing/mapTrashFixtures";
 import type { MapBackupSnapshot } from "@/types/mapStorageSession";
-
-const NOW = new Date("2026-11-15T00:00:00.000Z");
-const EMPTY_V3 = '{"version":3,"layoutMode":"manual","nodes":[]}';
-
-function entry(id: string, name: string, updatedAt = "2026-10-01T00:00:00.000Z"): MapIndexEntry {
-  return {
-    id,
-    name,
-    createdAt: "2026-09-01T00:00:00.000Z",
-    updatedAt,
-  };
-}
-
-function trashEntry(overrides: Partial<MapTrashEntry> & { id: string }): MapTrashEntry {
-  return {
-    id: overrides.id,
-    originalMapId: overrides.originalMapId ?? overrides.id,
-    name: overrides.name ?? `ゴミ箱 ${overrides.id}`,
-    createdAt: overrides.createdAt ?? "2026-09-01T00:00:00.000Z",
-    updatedAt: overrides.updatedAt ?? "2026-10-01T00:00:00.000Z",
-    deletedAt: overrides.deletedAt ?? "2026-11-10T00:00:00.000Z",
-    expiresAt: overrides.expiresAt ?? "2026-12-10T00:00:00.000Z",
-    hasBody: overrides.hasBody ?? true,
-  };
-}
 
 function twoMapsIndex(): MapIndexV1 {
   return {
@@ -77,20 +53,6 @@ function twoMapsIndex(): MapIndexV1 {
     maps: [entry("map-1", "マップ 1"), entry("map-2", "マップ 2")],
     legacyCleanupPending: false,
   };
-}
-
-function singleMapIndex(): MapIndexV1 {
-  return {
-    version: 1,
-    currentMapId: "only",
-    maps: [entry("only", "唯一")],
-    legacyCleanupPending: false,
-  };
-}
-
-function idSequence(ids: readonly string[]): () => string {
-  let i = 0;
-  return () => ids[i++] ?? `gen-${i}`;
 }
 
 describe("mapDeleteTransaction", () => {
