@@ -61,6 +61,7 @@ import {
   branchGroupMemberIds,
   resolveGroupDeleteAvailability,
 } from "@/domain/map/mapGroupAvailability";
+import { isDocumentBlocked } from "@/domain/map/mapDocumentEditGuards";
 import { resolveMapRelationGroupContextMenus } from "@/domain/map/mapRelationGroupContextMenus";
 import { resolveBranchLayoutContextMenu } from "@/domain/map/mapBranchLayoutAvailability";
 import { resolveLayoutPinnedContextMenu } from "@/domain/map/mapLayoutPinnedAvailability";
@@ -347,11 +348,16 @@ export function MapStage({
     onLongPressContextMenu: (request) => touchLongPressContextMenuRef.current(request),
   });
 
+  const mapEditGuard = useMemo(() => ({
+    viewMode: "map" as const,
+    isProtectedMode,
+    hasConflict: hasMapConflict,
+    isExternallyDeleted,
+  }), [isProtectedMode, hasMapConflict, isExternallyDeleted]);
+
   // 編集不可（ダイアログ中など）はハンドル非表示。開始不可は structureEditEnabled でも担保。
   const resizeHandlesEnabled = shortcutsEnabled
-    && !isProtectedMode
-    && !hasMapConflict
-    && !isExternallyDeleted
+    && !isDocumentBlocked(mapEditGuard)
     && onBeginNodeResize !== undefined
     && onPreviewNodeResize !== undefined
     && onCommitNodeResize !== undefined
@@ -552,19 +558,14 @@ export function MapStage({
   const handleDeleteRelation = useCallback((relationId: number) => {
     const relation = (relations ?? []).find((entry) => entry.id === relationId);
     const canDelete = resolveRelationDeleteAvailability({
-      viewMode: "map",
-      isProtectedMode,
-      hasConflict: hasMapConflict,
-      isExternallyDeleted,
+      ...mapEditGuard,
       nodes,
       relation,
     }).enabled;
     if (canDelete) onDeleteRelation?.(relationId);
   }, [
     relations,
-    isProtectedMode,
-    hasMapConflict,
-    isExternallyDeleted,
+    mapEditGuard,
     nodes,
     onDeleteRelation,
   ]);
@@ -572,19 +573,14 @@ export function MapStage({
   const handleDeleteGroup = useCallback((groupId: number) => {
     const group = (groups ?? []).find((entry) => entry.id === groupId);
     const canDelete = resolveGroupDeleteAvailability({
-      viewMode: "map",
-      isProtectedMode,
-      hasConflict: hasMapConflict,
-      isExternallyDeleted,
+      ...mapEditGuard,
       nodes,
       group,
     }).enabled;
     if (canDelete) onDeleteGroup?.(groupId);
   }, [
     groups,
-    isProtectedMode,
-    hasMapConflict,
-    isExternallyDeleted,
+    mapEditGuard,
     nodes,
     onDeleteGroup,
   ]);
@@ -672,12 +668,24 @@ export function MapStage({
     || onConnectRelation !== undefined
     || onCreateGroup !== undefined;
 
+  const applyContextMenuAction = (action: MapContextMenuAction): void => {
+    if (action.type === "dismiss") contextMenu.close();
+    else if (action.type === "select") onSelectNode(action.nodeId);
+    else if (action.type === "open") {
+      // 複数選択中に選択済みノードのメニューを開いても選択を畳み込まない（「関連線で結ぶ」用）
+      if (!resolvedSelectedNodeIds.includes(action.nodeId)) {
+        onSelectNode(action.nodeId);
+      }
+      contextMenu.open({ nodeId: action.nodeId, position: action.position });
+    }
+  };
+
   const touchLongPressContextMenuHandler = (request: TouchLongPressContextRequest) => {
     if (isOverlayFollowUpClick()) return;
     const container = containerRef.current;
     if (container === null) return;
 
-    const action: MapContextMenuAction = resolveMapContextMenuAction({
+    applyContextMenuAction(resolveMapContextMenuAction({
       isEditing: editing.editingNodeId !== null,
       isTextEntryTarget: false,
       isInsideMenu: false,
@@ -688,16 +696,7 @@ export function MapStage({
       viewport: viewportRef.current,
       visibleNodes,
       pointerType: "touch",
-    });
-
-    if (action.type === "dismiss") contextMenu.close();
-    else if (action.type === "select") onSelectNode(action.nodeId);
-    else if (action.type === "open") {
-      if (!resolvedSelectedNodeIds.includes(action.nodeId)) {
-        onSelectNode(action.nodeId);
-      }
-      contextMenu.open({ nodeId: action.nodeId, position: action.position });
-    }
+    }));
   };
 
   useLayoutEffect(() => {
@@ -724,16 +723,14 @@ export function MapStage({
 
     if (action.type === "native") return;
     event.preventDefault();
+    applyContextMenuAction(action);
+  };
 
-    if (action.type === "dismiss") contextMenu.close();
-    else if (action.type === "select") onSelectNode(action.nodeId);
-    else if (action.type === "open") {
-      // 複数選択中に選択済みノードを右クリックしても選択を畳み込まない（「関連線で結ぶ」用）
-      if (!resolvedSelectedNodeIds.includes(action.nodeId)) {
-        onSelectNode(action.nodeId);
-      }
-      contextMenu.open({ nodeId: action.nodeId, position: action.position });
-    }
+  // 押した時刻を残し、ダブルクリックの 2 打目でノードを増やさない
+  const runMenuItem = (operation: () => void): void => {
+    menuActivatedAtRef.current = Date.now();
+    contextMenu.close();
+    operation();
   };
 
   const menu = contextMenu.menu;
@@ -744,16 +741,10 @@ export function MapStage({
     };
   }, [menu, onContextMenuOpenChange]);
   const menuNode = menu === null ? undefined : nodes.find((node) => node.id === menu.nodeId);
-  const guardInput = {
-    viewMode: "map" as const,
-    isProtectedMode,
-    hasConflict: hasMapConflict,
-    isExternallyDeleted,
-  };
   const branchExtractMenu = menu === null
     ? { visible: false, disabled: false }
     : resolveBranchExtractContextMenu({
-      ...guardInput,
+      ...mapEditGuard,
       selectedNodeId,
       selectedNodeIds: resolvedSelectedNodeIds,
       nodes,
@@ -765,7 +756,7 @@ export function MapStage({
     groupCreate: groupCreateMenu,
     branchGroup: branchGroupMenu,
   } = resolveMapRelationGroupContextMenus({
-    ...guardInput,
+    ...mapEditGuard,
     menuNodeId: menu?.nodeId ?? null,
     selectedNodeId,
     selectedNodeIds: resolvedSelectedNodeIds,
@@ -775,7 +766,7 @@ export function MapStage({
   const layoutPinnedMenu = menu === null
     ? { visible: false, disabled: false, action: "pin" as const }
     : resolveLayoutPinnedContextMenu({
-      ...guardInput,
+      ...mapEditGuard,
       selectedNodeId,
       selectedNodeIds: resolvedSelectedNodeIds,
       contextMenuNodeId: menu.nodeId,
@@ -790,7 +781,7 @@ export function MapStage({
       hasExplicitEntry: false,
     }
     : resolveBranchLayoutContextMenu({
-      ...guardInput,
+      ...mapEditGuard,
       selectedNodeId,
       selectedNodeIds: resolvedSelectedNodeIds,
       contextMenuNodeId: menu.nodeId,
@@ -827,43 +818,29 @@ export function MapStage({
           hasIllustration={menuNode?.illustration !== undefined}
           onGenerateIllustration={onGenerateIllustration === undefined
             ? undefined
-            : () => {
-              menuActivatedAtRef.current = Date.now();
-              contextMenu.close();
-              onGenerateIllustration(menu.nodeId);
-            }}
+            : () => runMenuItem(() => onGenerateIllustration(menu.nodeId))}
           extractVisible={branchExtractMenu.visible}
           extractDisabled={branchExtractMenu.disabled}
-          onBeginBranchExtract={onBeginBranchExtract === undefined ? undefined : () => {
-            menuActivatedAtRef.current = Date.now();
-            contextMenu.close();
-            onBeginBranchExtract();
-          }}
+          onBeginBranchExtract={onBeginBranchExtract === undefined
+            ? undefined
+            : () => runMenuItem(() => onBeginBranchExtract())}
           relationAddVisible={relationAddMenu.visible}
           relationAddDisabled={relationAddMenu.disabled}
-          onBeginRelationAdd={onBeginRelationAdd === undefined ? undefined : () => {
-            menuActivatedAtRef.current = Date.now();
-            contextMenu.close();
-            onBeginRelationAdd(menu.nodeId);
-          }}
+          onBeginRelationAdd={onBeginRelationAdd === undefined
+            ? undefined
+            : () => runMenuItem(() => onBeginRelationAdd(menu.nodeId))}
           relationConnectVisible={relationConnectMenu.visible}
           relationConnectDisabled={relationConnectMenu.disabled}
           onConnectRelation={onConnectRelation === undefined || resolvedSelectedNodeIds.length !== 2
             ? undefined
-            : () => {
-              menuActivatedAtRef.current = Date.now();
-              contextMenu.close();
-              onConnectRelation(resolvedSelectedNodeIds[0]!, resolvedSelectedNodeIds[1]!);
-            }}
+            : () => runMenuItem(
+              () => onConnectRelation(resolvedSelectedNodeIds[0]!, resolvedSelectedNodeIds[1]!),
+            )}
           groupCreateVisible={groupCreateMenu.visible}
           groupCreateDisabled={groupCreateMenu.disabled}
           onCreateGroup={onCreateGroup === undefined || resolvedSelectedNodeIds.length < 2
             ? undefined
-            : () => {
-              menuActivatedAtRef.current = Date.now();
-              contextMenu.close();
-              onCreateGroup(resolvedSelectedNodeIds);
-            }}
+            : () => runMenuItem(() => onCreateGroup(resolvedSelectedNodeIds))}
           branchGroupVisible={branchGroupMenu.visible}
           branchGroupDisabled={branchGroupMenu.disabled}
           onCreateBranchGroup={onCreateGroup === undefined || selectedNodeId === null
@@ -871,31 +848,23 @@ export function MapStage({
             : () => {
               const memberIds = branchGroupMemberIds(nodes, selectedNodeId);
               if (memberIds === null) return;
-              menuActivatedAtRef.current = Date.now();
-              contextMenu.close();
-              onCreateGroup(memberIds);
+              runMenuItem(() => onCreateGroup(memberIds));
             }}
           layoutPinnedVisible={layoutPinnedMenu.visible}
           layoutPinnedDisabled={layoutPinnedMenu.disabled}
           layoutPinnedAction={layoutPinnedMenu.action}
           onToggleLayoutPinned={onSetNodeLayoutPinned === undefined || selectedNodeId === null
             ? undefined
-            : () => {
-              menuActivatedAtRef.current = Date.now();
-              contextMenu.close();
-              onSetNodeLayoutPinned(selectedNodeId, layoutPinnedMenu.action === "pin");
-            }}
+            : () => runMenuItem(
+              () => onSetNodeLayoutPinned(selectedNodeId, layoutPinnedMenu.action === "pin"),
+            )}
           branchLayoutVisible={branchLayoutMenu.visible}
           branchLayoutDisabled={branchLayoutMenu.disabled}
           branchLayoutCurrent={branchLayoutMenu.currentDirection}
           branchLayoutHasExplicit={branchLayoutMenu.hasExplicitEntry}
           onSetBranchLayout={onSetBranchLayout === undefined || selectedNodeId === null
             ? undefined
-            : (direction) => {
-              menuActivatedAtRef.current = Date.now();
-              contextMenu.close();
-              onSetBranchLayout(selectedNodeId, direction);
-            }}
+            : (direction) => runMenuItem(() => onSetBranchLayout(selectedNodeId, direction))}
         />
       )}
     </div>
