@@ -145,6 +145,73 @@ it("編集完了とcancelのfocus要求はrevisionと連番を持つ", () => {
     h.rerender({ ...h.props, documentRevision: 1 });
     expect(h.result.current.focusRequest).toBeNull();
 });
+it("重複した ID のときは選択しない", () => {
+    const nodes = [createTestNode({ id: 2 }), createTestNode({ id: 2 })];
+    const h = setup({ nodes, model: buildOutlineRows(nodes) });
+    act(() => h.result.current.select(2));
+    expect(h.props.api.selectNode).not.toHaveBeenCalled();
+});
+it("ノードに無い ID は、選択もラベルの編集の開始もしない", () => {
+    const h = setup();
+    act(() => { h.result.current.select(99); h.result.current.beginEdit(99); h.result.current.beginEditCore(99); });
+    expect(h.props.api.selectNode).not.toHaveBeenCalled();
+    expect(h.result.current.draft).toBeNull();
+});
+it("孤立したノードがあっても、選択とラベルの編集を始められる", () => {
+    const nodes = [createTestNode({ id: 2, parentId: 999 })];
+    const h = setup({ nodes, model: buildOutlineRows(nodes) });
+    act(() => h.result.current.select(2));
+    expect(h.props.api.selectNode).toHaveBeenCalledTimes(1);
+    act(() => h.result.current.beginEdit(2));
+    expect(h.props.api.selectNode).toHaveBeenCalledTimes(2);
+    expect(h.result.current.draft?.nodeId).toBe(2);
+});
+it("有効なときに受け取った select と beginEdit を、無効になった後に呼んでも、selectNode を呼ばない", () => {
+    const h = setup();
+    const { select, beginEdit } = h.result.current;
+    h.rerender({ ...h.props, enabled: false });
+    act(() => select(2));
+    expect(h.props.api.selectNode).not.toHaveBeenCalled();
+    act(() => beginEdit(2));
+    expect(h.props.api.selectNode).not.toHaveBeenCalled();
+});
+it("無効の間に beginEditCore で始めた編集を取り消しても、有効に戻ったときにフォーカスを要求しない", () => {
+    const h = setup({ enabled: false });
+    act(() => h.result.current.beginEditCore(2));
+    expect(h.result.current.draft?.nodeId).toBe(2);
+    act(() => h.result.current.cancelEdit());
+    expect(h.result.current.draft).toBeNull();
+    h.rerender({ ...h.props, enabled: true });
+    expect(h.result.current.focusRequest).toBeNull();
+});
+describe("無効のときの構造の操作", () => {
+    type Actions = ReturnType<typeof useOutlineEditorActions>;
+    type ApiName = keyof UseOutlineEditorActionsOptions["api"];
+    const operations: [string, ApiName, (actions: Actions) => void, (actions: Actions) => void][] = [
+        ["addRoot", "insertForest", (actions) => actions.addRoot(), (actions) => actions.addRootCore()],
+        ["addChild", "addChildNode", (actions) => actions.addChild(), (actions) => actions.addChildCore()],
+        ["addSibling", "addSiblingNode", (actions) => actions.addSibling(), (actions) => actions.addSiblingCore()],
+        ["move", "reorderSibling", (actions) => actions.move("up"), (actions) => actions.moveCore("up")],
+        ["changeIndent", "changeNodeIndent", (actions) => actions.changeIndent("indent"), (actions) => actions.changeIndentCore("indent")],
+        ["deleteSelected", "deleteNodeOnly", (actions) => actions.deleteSelected(), (actions) => actions.deleteSelectedCore()],
+    ];
+    function setupDisabled() {
+        const h = setup({ enabled: false });
+        jest.mocked(h.props.api.reorderSibling).mockReturnValue({ ok: true, direction: "up", visibleIndex: 1, visibleCount: 2, isRoot: true });
+        jest.mocked(h.props.api.changeNodeIndent).mockReturnValue({ ok: true, direction: "indent", newParentId: 1, newParentLabel: "", depth: 2 });
+        return h;
+    }
+    it.each(operations)("無効のときは、%s は API を呼ばない", (_name, apiName, run) => {
+        const h = setupDisabled();
+        act(() => run(h.result.current));
+        expect(h.props.api[apiName]).not.toHaveBeenCalled();
+    });
+    it.each(operations)("無効でも、%s は API を呼ぶ", (_name, apiName, _run, runCore) => {
+        const h = setupDisabled();
+        act(() => runCore(h.result.current));
+        expect(h.props.api[apiName]).toHaveBeenCalledTimes(1);
+    });
+});
 function useIntegratedActions() {
     const api = useNodes();
     const actions = useOutlineEditorActions({ nodes: api.nodes, model: buildOutlineRows(api.nodes), selectedNodeId: api.selectedNodeId, documentRevision: api.documentRevision, enabled: true, api, expandNodes: () => { }, publishNotice: () => { } });

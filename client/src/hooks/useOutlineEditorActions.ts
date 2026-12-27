@@ -105,34 +105,23 @@ export function useOutlineEditorActions(options: UseOutlineEditorActionsOptions)
     function requestFocus(target: OutlineFocusRequest["target"]) {
         setFocusRequest({ target, documentRevision: latest.current.options.documentRevision, sequence: ++sequence.current });
     }
-    function mayEdit(id: number) {
+    // パレットの Core は enabled=false の間も動くので、ignoreEnabled で enabled の確認だけを外す。
+    // 学習中も選択はできるので、学習中の拒否は mayEdit に入れず runBeginEdit で行う。
+    function mayEdit(id: number, ignoreEnabled: boolean): boolean {
         const current = latest.current.options;
-        return current.enabled && !current.model.duplicateIds && current.model.allNodeIds.has(id);
+        return (ignoreEnabled || current.enabled) && !current.model.duplicateIds && current.model.allNodeIds.has(id);
     }
-    function mayChangeStructure() {
+    function mayChangeStructure(ignoreEnabled: boolean): boolean {
         const current = latest.current.options;
-        return current.enabled && !current.model.invalidStructure && !current.model.duplicateIds;
-    }
-    /** enabled 非依存。重複・不正構造だけ拒否（パレット Core 用） */
-    function mayEditIgnoringEnabled(id: number) {
-        const current = latest.current.options;
-        return !current.model.duplicateIds && current.model.allNodeIds.has(id);
-    }
-    function mayChangeStructureIgnoringEnabled() {
-        const current = latest.current.options;
-        return !current.model.invalidStructure && !current.model.duplicateIds;
+        return (ignoreEnabled || current.enabled) && !current.model.invalidStructure && !current.model.duplicateIds;
     }
     function startAdded(id: number, retainWhileDisabled = false) {
         latest.current.label.begin(id, "", retainWhileDisabled ? { retainWhileDisabled: true } : undefined);
     }
     function addRelated(kind: "child" | "sibling", ignoreEnabled: boolean) {
         const current = latest.current.options;
-        const canStructure = ignoreEnabled ? mayChangeStructureIgnoringEnabled() : mayChangeStructure();
-        const canEditSelected = current.selectedNodeId !== null && (
-            ignoreEnabled
-                ? mayEditIgnoringEnabled(current.selectedNodeId)
-                : mayEdit(current.selectedNodeId)
-        );
+        const canStructure = mayChangeStructure(ignoreEnabled);
+        const canEditSelected = current.selectedNodeId !== null && mayEdit(current.selectedNodeId, ignoreEnabled);
         if (!canStructure || current.selectedNodeId === null || !canEditSelected)
             return;
         const id = kind === "child" ? current.api.addChildNode(current.selectedNodeId) : current.api.addSiblingNode(current.selectedNodeId);
@@ -142,7 +131,7 @@ export function useOutlineEditorActions(options: UseOutlineEditorActionsOptions)
             startAdded(id, ignoreEnabled);
     }
     function runAddRoot(ignoreEnabled: boolean) {
-        if (!(ignoreEnabled ? mayChangeStructureIgnoringEnabled() : mayChangeStructure()))
+        if (!mayChangeStructure(ignoreEnabled))
             return;
         const current = latest.current.options;
         const result = current.api.insertForest([{ label: "", parentIndex: null }], { kind: "root" });
@@ -154,26 +143,26 @@ export function useOutlineEditorActions(options: UseOutlineEditorActionsOptions)
     function runBeginEdit(id: number, ignoreEnabled: boolean) {
         if (latest.current.options.learningActive)
             return;
-        if (!(ignoreEnabled ? mayEditIgnoringEnabled(id) : mayEdit(id)))
+        if (!mayEdit(id, ignoreEnabled))
             return;
         latest.current.options.api.selectNode(id);
         latest.current.label.begin(id, undefined, ignoreEnabled ? { retainWhileDisabled: true } : undefined);
     }
     function runMove(direction: SiblingReorderDirection, ignoreEnabled: boolean) {
         const current = latest.current;
-        const canStructure = ignoreEnabled ? mayChangeStructureIgnoringEnabled() : mayChangeStructure();
+        const canStructure = mayChangeStructure(ignoreEnabled);
         if (canStructure && (direction === "up" ? current.reorder.canMoveUp : current.reorder.canMoveDown))
             current.reorder.moveSelected(direction);
     }
     function runChangeIndent(direction: NodeIndentDirection, ignoreEnabled: boolean) {
         const current = latest.current;
-        const canStructure = ignoreEnabled ? mayChangeStructureIgnoringEnabled() : mayChangeStructure();
+        const canStructure = mayChangeStructure(ignoreEnabled);
         if (canStructure && (direction === "indent" ? current.indent.canIndent : current.indent.canOutdent))
             current.indent.changeSelected(direction);
     }
     function runDeleteSelected(ignoreEnabled: boolean) {
         const current = latest.current.options;
-        const canStructure = ignoreEnabled ? mayChangeStructureIgnoringEnabled() : mayChangeStructure();
+        const canStructure = mayChangeStructure(ignoreEnabled);
         const id = current.selectedNodeId;
         if (!canStructure || id === null || !canDeleteNodeOnly(current.nodes, id, current.model.allNodeIds))
             return;
@@ -194,15 +183,14 @@ export function useOutlineEditorActions(options: UseOutlineEditorActionsOptions)
         canMoveUp: structural && reorder.canMoveUp, canMoveDown: structural && reorder.canMoveDown,
         canIndent: structural && indent.canIndent, canOutdent: structural && indent.canOutdent, canDelete,
         select(id) {
-            const current = latest.current.options;
-            if (current.enabled && !current.model.duplicateIds && current.model.allNodeIds.has(id))
-                current.api.selectNode(id);
+            if (mayEdit(id, false))
+                latest.current.options.api.selectNode(id);
         },
         beginEdit(id) { runBeginEdit(id, false); },
         setDraftText: label.setText,
         finishEdit(restoreFocus) { const id = latest.current.label.commit(); if (restoreFocus && id !== null)
             requestFocus({ kind: "row", nodeId: id }); },
-        cancelEdit() { const id = latest.current.label.cancel(); if (id !== null && mayEdit(id))
+        cancelEdit() { const id = latest.current.label.cancel(); if (id !== null && mayEdit(id, false))
             requestFocus({ kind: "row", nodeId: id }); },
         invalidateDraft: label.invalidate,
         addRoot() { runAddRoot(false); },
