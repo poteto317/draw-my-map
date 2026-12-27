@@ -63,13 +63,11 @@ export function handleSyncMessage(
   decoding.readVarUint(decoder); // type
   const encoder = encoding.createEncoder();
   encoding.writeVarUint(encoder, MSG_SYNC);
-  const messageType = syncProtocol.readSyncMessage(decoder, encoder, doc, origin);
+  syncProtocol.readSyncMessage(decoder, encoder, doc, origin);
   // step2 や update の応答が空なら送らない
   if (encoding.length(encoder) > 1) {
     return encoding.toUint8Array(encoder);
   }
-  // messageType 未使用だが read 副作用のため参照
-  void messageType;
   return null;
 }
 

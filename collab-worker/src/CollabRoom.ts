@@ -1,4 +1,4 @@
-import { resolveCallbackUrl } from "./callbackUrl.js";
+import { postArtifactEvacuation, resolveEvacuateTarget } from "./artifactEvacuation.js";
 import { handshakeTicket, PROTOCOL } from "./handshake.js";
 import { createAwarenessOwnership } from "./awarenessOwnership.js";
 import {
@@ -437,119 +437,136 @@ export class CollabRoom implements DurableObject {
     const { data } = inbound;
 
     if (!session.authed) {
-      const text = new TextDecoder().decode(data);
-      if (!text.startsWith(TICKET_PREFIX)) {
-        this.rejectUnauthenticated(session, null);
-        return;
-      }
-      const ticket = text.slice(TICKET_PREFIX.length);
-      if (!isUsableSecret(this.env.TICKET_SECRET)) {
-        this.rejectUnauthenticated(session, secretFailureKey("ticket", this.env.TICKET_SECRET));
-        return;
-      }
-      if (ticket !== session.expectedTicket) {
-        this.rejectUnauthenticated(session, "invalid-ticket");
-        return;
-      }
-      const claims = await verifyCollabTicket(ticket, this.env.TICKET_SECRET);
-      // 検証の await の間に、拒否・切断された、または同じ接続の別のチケットで認証済みになったら、登録しない
-      if (session.rejected || session.authed || session.closed) return;
-      if (!claims || claims.sessionId !== sessionId) {
-        this.rejectUnauthenticated(session, "invalid-ticket");
-        return;
-      }
-      if (claims.linkId !== null) {
-        const revoked = await this.state.storage.get(`revoked:${claims.linkId}`);
-        if (session.rejected || session.authed || session.closed) return;
-        if (revoked || this.revoked.has(claims.linkId)) {
-          this.closeRejected(session, 4403, "link-revoked", null);
-          return;
-        }
-      }
-      const wasEmpty = this.connections.activeCount() === 0;
-      const connected = this.connections.connect(claims.userId);
-      if (!connected.ok) {
-        if (connected.reason === "too-many-connections") {
-          this.closeRejected(session, 4429, "too-many-connections", "too-many-connections");
-          return;
-        }
-        this.closeRejected(session, 4410, "room-gone", null);
-        return;
-      }
-      if (wasEmpty) {
-        void this.state.storage.put("emptySince", null);
-      }
-      session.linkId = claims.linkId;
-      session.userId = claims.userId;
-      session.expectedTicket = undefined;
-      session.authed = true;
-      session.clearAuthTimeout?.();
-      session.clearAuthTimeout = undefined;
-      await this.flushGraceDrops();
-      if (session.rejected || session.closed) return;
-      void this.scheduleNextAlarm();
-      try {
-        session.socket.send(encodeSyncStep1(this.doc));
-      } catch {
-        logSafe("ws-sync-send-failed");
-      }
+      await this.authenticateSocket(sessionId, session, data);
       return;
     }
 
     const kind = classifyMessage(data);
     const now = Date.now();
     if (kind === "sync") {
-      if (!this.docLimiter.allow(`${session.userId}:doc`, now)) return;
-      const verdict = judgeSyncMessage({
-        doc: this.doc,
-        documentBudget: this.documentBudget,
-        data,
-      });
-      if (verdict === "invalid-message") {
-        logSafe("ws-message-rejected reason=invalid-message");
-        return;
-      }
-      if (verdict === "message-too-large") {
-        this.rejectOversizedMessage(session);
-        return;
-      }
-      if (verdict === "document-too-large") {
-        this.rejectSocket(
-          session,
-          COLLAB_CLOSE_TOO_LARGE,
-          COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
-          "document-too-large",
-        );
-        return;
-      }
-      // 依存待ちが解けると他の人の内容も同じ update で配信されるので、そのときは送信元にも送る
-      const origin = hasPendingUpdate(this.doc) ? null : session.socket;
-      const reply = handleSyncMessage(this.doc, data, origin);
-      if (reply) {
-        try {
-          session.socket.send(reply);
-        } catch {
-          /* ignore */
-        }
-      }
+      this.receiveSync(session, data, now);
       return;
     }
-    if (kind === "awareness") {
-      if (!this.awarenessLimiter.allow(`${session.userId}:aw`, now)) return;
-      const verdict = judgeAwarenessMessage({
-        data,
-        session,
-        ownership: this.awarenessOwnership,
-        roomClientId: this.awareness.clientID,
-      });
-      if (verdict.kind === "drop") {
-        if (verdict.logReason) logSafe(`ws-message-rejected reason=${verdict.logReason}`);
+    if (kind === "awareness") this.receiveAwareness(session, data, now);
+  }
+
+  /** 認証前の接続の 1 通をチケットとして検証し、通れば参加者として登録する */
+  private async authenticateSocket(
+    sessionId: string,
+    session: SessionSocket,
+    data: Uint8Array,
+  ): Promise<void> {
+    const text = new TextDecoder().decode(data);
+    if (!text.startsWith(TICKET_PREFIX)) {
+      this.rejectUnauthenticated(session, null);
+      return;
+    }
+    const ticket = text.slice(TICKET_PREFIX.length);
+    if (!isUsableSecret(this.env.TICKET_SECRET)) {
+      this.rejectUnauthenticated(session, secretFailureKey("ticket", this.env.TICKET_SECRET));
+      return;
+    }
+    if (ticket !== session.expectedTicket) {
+      this.rejectUnauthenticated(session, "invalid-ticket");
+      return;
+    }
+    const claims = await verifyCollabTicket(ticket, this.env.TICKET_SECRET);
+    // 検証の await の間に、拒否・切断された、または同じ接続の別のチケットで認証済みになったら、登録しない
+    if (session.rejected || session.authed || session.closed) return;
+    if (!claims || claims.sessionId !== sessionId) {
+      this.rejectUnauthenticated(session, "invalid-ticket");
+      return;
+    }
+    if (claims.linkId !== null) {
+      const revoked = await this.state.storage.get(`revoked:${claims.linkId}`);
+      if (session.rejected || session.authed || session.closed) return;
+      if (revoked || this.revoked.has(claims.linkId)) {
+        this.closeRejected(session, 4403, "link-revoked", null);
         return;
       }
-      if (verdict.rejectedState) logSafe("ws-message-rejected reason=awareness-client-limit");
-      handleAwarenessMessage(this.awareness, verdict.message, session.socket);
-      if (verdict.claim !== null) this.awarenessOwnership.commit(session, verdict.claim);
     }
+    const wasEmpty = this.connections.activeCount() === 0;
+    const connected = this.connections.connect(claims.userId);
+    if (!connected.ok) {
+      if (connected.reason === "too-many-connections") {
+        this.closeRejected(session, 4429, "too-many-connections", "too-many-connections");
+        return;
+      }
+      this.closeRejected(session, 4410, "room-gone", null);
+      return;
+    }
+    if (wasEmpty) {
+      void this.state.storage.put("emptySince", null);
+    }
+    session.linkId = claims.linkId;
+    session.userId = claims.userId;
+    session.expectedTicket = undefined;
+    session.authed = true;
+    session.clearAuthTimeout?.();
+    session.clearAuthTimeout = undefined;
+    await this.flushGraceDrops();
+    if (session.rejected || session.closed) return;
+    void this.scheduleNextAlarm();
+    try {
+      session.socket.send(encodeSyncStep1(this.doc));
+    } catch {
+      logSafe("ws-sync-send-failed");
+    }
+  }
+
+  /** 文書の同期の 1 通を判定して適用する。適用と保存を同じターンで行うため、await を入れない */
+  private receiveSync(session: SessionSocket, data: Uint8Array, now: number): void {
+    if (!this.docLimiter.allow(`${session.userId}:doc`, now)) return;
+    const verdict = judgeSyncMessage({
+      doc: this.doc,
+      documentBudget: this.documentBudget,
+      data,
+    });
+    if (verdict === "invalid-message") {
+      logSafe("ws-message-rejected reason=invalid-message");
+      return;
+    }
+    if (verdict === "message-too-large") {
+      this.rejectOversizedMessage(session);
+      return;
+    }
+    if (verdict === "document-too-large") {
+      this.rejectSocket(
+        session,
+        COLLAB_CLOSE_TOO_LARGE,
+        COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
+        "document-too-large",
+      );
+      return;
+    }
+    // 依存待ちが解けると他の人の内容も同じ update で配信されるので、そのときは送信元にも送る
+    const origin = hasPendingUpdate(this.doc) ? null : session.socket;
+    const reply = handleSyncMessage(this.doc, data, origin);
+    if (reply) {
+      try {
+        session.socket.send(reply);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  /** awareness の 1 通を判定して適用する。判定・適用・持ち主の記録を同じターンで行うため、await を入れない */
+  private receiveAwareness(session: SessionSocket, data: Uint8Array, now: number): void {
+    if (!this.awarenessLimiter.allow(`${session.userId}:aw`, now)) return;
+    const verdict = judgeAwarenessMessage({
+      data,
+      session,
+      ownership: this.awarenessOwnership,
+      roomClientId: this.awareness.clientID,
+    });
+    if (verdict.kind === "drop") {
+      if (verdict.logReason) logSafe(`ws-message-rejected reason=${verdict.logReason}`);
+      return;
+    }
+    if (verdict.rejectedState) logSafe("ws-message-rejected reason=awareness-client-limit");
+    handleAwarenessMessage(this.awareness, verdict.message, session.socket);
+    if (verdict.claim !== null) this.awarenessOwnership.commit(session, verdict.claim);
   }
 
   /** 1 通が大きすぎる接続を閉じる。認証前は既存の認証失敗と同じ 4401、認証後は 4413 */
@@ -681,24 +698,26 @@ export class CollabRoom implements DurableObject {
     if (!this.evacuated) {
       const update = encodeStateAsUpdate(this.doc);
       // 空文書は正本にしない（失敗≠空 MapDocument 成功）
-      const target = update.byteLength > 0 ? this.resolveEvacuateTarget() : null;
-      if (target) {
+      const target = update.byteLength > 0
+        ? resolveEvacuateTarget({
+          url: this.env.ARTIFACT_EVACUATE_URL,
+          serviceSecret: this.env.SERVICE_SECRET,
+        })
+        : null;
+      if (target?.ok === false && target.logReason !== null) logSafe(target.logReason);
+      if (target?.ok) {
         try {
           if (!await this.isPersisted()) {
             await this.scheduleNextAlarm();
             return;
           }
-          const response = await fetch(target.url, {
-            redirect: "error",
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${target.serviceSecret}`,
-              "content-type": "application/octet-stream",
-              "x-collab-session-id": this.sessionId ?? "",
-            },
-            body: update,
+          const sent = await postArtifactEvacuation({
+            url: target.url,
+            serviceSecret: target.serviceSecret,
+            sessionId: this.sessionId ?? "",
+            update,
           });
-          if (response.ok) {
+          if (sent) {
             this.evacuated = true;
             logSafe("evacuate-ok");
           } else {
@@ -730,22 +749,6 @@ export class CollabRoom implements DurableObject {
     }
 
     await this.destroyRoom("room-ttl");
-  }
-
-  /**
-   * TTL 退避の送信先を決める。URL が無い、または秘密が使えないときは null（storage 保存へ回す）。
-   * 秘密が使えないときは `service-secret-missing`（未設定・空）または `service-secret-too-short`（最小長未満）をログに出す（URL が無いときは出さない）。
-   * 秘密なしでは送らない（fail-closed）。
-   */
-  private resolveEvacuateTarget(): { url: string; serviceSecret: string } | null {
-    const url = resolveCallbackUrl(this.env.ARTIFACT_EVACUATE_URL);
-    if (!url) return null;
-    const serviceSecret = this.env.SERVICE_SECRET;
-    if (!isUsableSecret(serviceSecret)) {
-      logSafe(secretFailureKey("service", serviceSecret));
-      return null;
-    }
-    return { url, serviceSecret };
   }
 
   /** 全 WS 切断 + ルーム破棄。再接続は 410。 */

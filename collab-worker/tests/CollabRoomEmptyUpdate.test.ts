@@ -25,7 +25,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-function createRoom() {
+function createRoom(overrides: Partial<CollabEnv> = {}) {
   jest.useFakeTimers({ now: 0 });
   const storage = {
     get: async () => undefined,
@@ -37,6 +37,7 @@ function createRoom() {
     TICKET_SECRET,
     SERVICE_SECRET,
     ARTIFACT_EVACUATE_URL: "https://api.example.test/evacuate",
+    ...overrides,
   };
   const room = new CollabRoom({ storage } as unknown as DurableObjectState, env);
   return { room, storage };
@@ -67,4 +68,16 @@ it("空室 TTL 到達時、0 バイトの成果物を退避せずルームを破
   await expect(room.fetch(new Request("https://worker.example.test/collab/map", {
     headers: { Upgrade: "websocket" },
   }))).resolves.toMatchObject({ status: 410 });
+});
+
+it("0 バイトの成果物では、SERVICE_SECRET が未設定でも秘密の欠落を記録しない", async () => {
+  const log = jest.spyOn(console, "log").mockImplementation(() => {});
+  const { room, storage } = createRoom({ SERVICE_SECRET: undefined });
+
+  await room.alarm();
+  jest.setSystemTime(COLLAB_EMPTY_ROOM_TTL_MS);
+  await room.alarm();
+
+  expect(storage.put).toHaveBeenCalledWith("ended", new Uint8Array());
+  expect(log).not.toHaveBeenCalledWith("service-secret-missing");
 });
