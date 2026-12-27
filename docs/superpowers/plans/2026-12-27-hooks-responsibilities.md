@@ -508,7 +508,7 @@ isCurrentPreview(): boolean // マウント中・同じ世代・自分の番号
 
 ## Task 22: 文書と検証
 
-**Files:** 変更 `docs/architecture/hooks.md`・`state.md`・`overview.md`・`domain.md`・`cross-map.md`・`sharing.md`・`ai-ideation.md`、`docs/specifications/api.md`・`features.md`・`data-model.md`、`docs/development/developer-guide.md`、`client/README.md`、`ROADMAP.md`、`docs/roadmap-history.md`、古い名前が残る `client/src` のコメントとテストの題名
+**Files:** 変更 `docs/architecture/hooks.md`・`state.md`・`overview.md`・`domain.md`・`cross-map.md`・`sharing.md`・`ai-ideation.md`・`components.md`、`docs/README.md`、`docs/specifications/api.md`・`features.md`・`data-model.md`、`docs/development/developer-guide.md`、`client/README.md`、`ROADMAP.md`、`docs/roadmap-history.md`、古い名前が残る `client/src` のコメントとテストの題名
 
 - [ ] `docs/architecture/hooks.md`
   - `useNodes.ts` の項に、`useNodeSelectionActions.ts`・`useNodePlacementActions.ts`・`useAiProposalActions.ts` を足す。複製と貼り付けは `applyStateChange` と `applySubtreeCopy`、箇条書きと部品は `applySubtreeInsertion` を通る、に直す
@@ -528,6 +528,9 @@ isCurrentPreview(): boolean // マウント中・同じ世代・自分の番号
 - [ ] `docs/architecture/domain.md` に `nodeMapStateLifecycle.ts`、`sharing.md` に `shareLocalMetaPersistence.ts` を足す。`cross-map.md` の、メタデータの永続化のファイルの列挙と図の `mapLibraryMetaActions` の箱に `mapLibraryMetaPersistence.ts` を足す
 - [ ] `client/README.md` の、同じメタデータのファイルの列挙を直し、保存の状態の件数を消す
 - [ ] `docs/specifications/api.md` の `deleteNodeOnly` の節: `applyTreeChangeWithOutcome` を `applyStateChangeWithOutcome` に、`applyTreeChange` を `applyStateChange` に直す
+- [ ] `docs/specifications/api.md` の 12・15.3・15.4 節: `MapSaveStatus` の列挙に `conflict`・`externallyDeleted` を足し、保護モードを拒む場所とアーカイブの操作の実装の置き場所を `useMapLibraryMetaActions.ts` に直す
+- [ ] 前から実際と違う説明を直す: `domain.md`・`features.md`・`data-model.md` の採番の関数（複製・貼り付け・分割・親の挿入）、`state.md` と `features.md` の統合の確定、`hooks.md` の `treeChangeOutcome.ts` を通す操作、`docs/README.md`・`components.md`・`features.md` の保存の状態
+- [ ] `ai-ideation.md` の `applyAiStructureProposals` の置き場所と、`docs/development/developer-guide.md` のノードを編集する流れを、今の構成に合わせる
 - [ ] 消した・改名した名前を、`docs/architecture/`・`docs/specifications/`・`docs/development/`・`client/README.md`・`client/src`（コメントとテストの題名も）で検索する（`docs/superpowers/` と `docs/roadmap-history.md` の過去の記録は変えない）
   - 単語の全体が一致する検索で 0 件になるもの: `protectAfterBranchMove`・`rejectBranchMutationBeforeFlush`・`prepareBranchMutationAfterFlush`・`validateBeforeFlush`・`guardedFlush`・`nextScreenOnBack`・`nextScreenAfterActiveDeletion`・`shouldCloseScreenAfterBranchMapOperation`・`returnToTrashAfterAction`・`returnToFoldersAfterAction`・`backToTrash`・`backToFolders`・`returnToScreen`・`readingRef`・`localSaveEnabledRef`・`BranchExtractError`・`BranchMoveError`・`LabelReplaceError`・`NodeSplitMergeError`・`showInputError`・`mayEditIgnoringEnabled`・`mayChangeStructureIgnoringEnabled`・`aiAssistNoteTooLongApplyMessage`
   - 名前は残るので、説明している処理が移っていないかを 1 件ずつ見るもの: `useNodes`・`mapLibraryMetaActions`・`useMapLibrary`・`useMapStorageAutoSave`・`useMapEditorShare`・`useExchangeImport`・`useRelationGroupActions`・`applySubtreeInsertion`・`backToList`（`components/layout/` の同じ名前は別のもの）
