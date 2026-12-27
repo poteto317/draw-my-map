@@ -10,6 +10,12 @@ import {
   type MapRestoreOrigin,
   type MapSaveStatus,
 } from "@/domain/persistence/mapSaveStatus";
+import {
+  forcedStamp,
+  noteForcedRevision,
+  observeForcedSave,
+  type ForcedSaveWatch,
+} from "@/hooks/forcedSaveWatch";
 import type { MapBodyWriteResult, MapFlushResult } from "@/types/mapStorageSession";
 import type { OperationNotice } from "@/types/operationNotice";
 
@@ -68,57 +74,6 @@ function isSameSaveTarget(left: MapSaveTarget, right: MapSaveTarget): boolean {
   return left.mapId === right.mapId && left.sessionNumber === right.sessionNumber;
 }
 
-type ForcedSave = {
-  snapshot: string;
-  baseRevision: number;
-  /** 要求世代を一度見たら true。見たあとの別世代では文字列を捨てる */
-  anchored: boolean;
-};
-
-type ForcedSaveWatch = {
-  force: ForcedSave | null;
-  /** 印に通した最後の世代 */
-  seenRevision: number;
-};
-
-function forcedStamp(force: ForcedSave | null): string | null {
-  return force?.snapshot ?? null;
-}
-
-/** 印だけの遷移。見た世代の記録は observeForcedSave が持つ */
-function noteForcedRevision(force: ForcedSave | null, revision: number): ForcedSave | null {
-  if (!force) return null;
-  if (revision === force.baseRevision) {
-    return force.anchored ? force : { ...force, anchored: true };
-  }
-  if (force.anchored || revision !== force.baseRevision + 1) return null;
-  return { snapshot: force.snapshot, baseRevision: revision, anchored: true };
-}
-
-/**
- * 見た世代を記録し、強制保存の次の印を返す。引数の印は書き換えない。
- *
- * - 要求世代を見たら印を付けるだけ（文字列は残す）
- * - 印が付いたあと別の世代を見たら捨てる
- * - 印が付く前に、要求世代を見ないまま +1 だけ進んだときだけ付け替えて残す
- * - それより大きい飛びは捨てる
- *
- * `"skip"`（書かないあいだ）は、記録済みの世代をもう一度渡しても印を進めない。
- * 同じ世代に置かれた要求はここでは見ない。続く +1 だけは文字列が残る。
- * `"see"`（書くとき）は、同じ世代でも要求世代を見る。続く別の世代では印を捨てる。
- */
-export function observeForcedSave(
-  watch: ForcedSaveWatch,
-  revision: number,
-  sight: "skip" | "see",
-): ForcedSaveWatch {
-  if (sight === "skip" && watch.seenRevision === revision) return watch;
-  return {
-    seenRevision: revision,
-    force: noteForcedRevision(watch.force, revision),
-  };
-}
-
 export function useMapStorageAutoSave({
   contentRevision,
   getContentRevision,
@@ -171,7 +126,6 @@ export function useMapStorageAutoSave({
   const onConfirmedRef = useRef(onConfirmedContentRevision);
   const getContentRevisionRef = useRef(getContentRevision);
   const getDocumentSnapshotRef = useRef(getDocumentSnapshot);
-  const localSaveEnabledRef = useRef(localSaveEnabled);
   const handleWriteResultRef = useRef<
     (written: MapBodyWriteResult, forceGeneration: number, writtenRevision: number) => MapFlushResult
   >(() => ({ status: "unchanged" }));
@@ -223,6 +177,12 @@ export function useMapStorageAutoSave({
     onConfirmedRef.current?.(revision);
   }, []);
 
+  const cancelPendingTimer = useCallback(() => {
+    if (pendingTimerRef.current === null) return;
+    window.clearTimeout(pendingTimerRef.current);
+    pendingTimerRef.current = null;
+  }, []);
+
   useLayoutEffect(() => {
     saveTargetRef.current = saveTarget;
     writeBodyRef.current = writeBody;
@@ -233,15 +193,11 @@ export function useMapStorageAutoSave({
     onConfirmedRef.current = onConfirmedContentRevision;
     getContentRevisionRef.current = getContentRevision;
     getDocumentSnapshotRef.current = getDocumentSnapshot;
-    localSaveEnabledRef.current = resolveLocalSaveEnabled();
     confirmedRevisionRef.current = confirmedContentRevision;
     handleWriteResultRef.current = (written, forceGeneration, writtenRevision) => {
       if (written.status === "conflict") {
         onWriteConflictRef.current?.();
-        if (pendingTimerRef.current !== null) {
-          window.clearTimeout(pendingTimerRef.current);
-          pendingTimerRef.current = null;
-        }
+        cancelPendingTimer();
         return { status: "conflict" };
       }
       if (written.status === "failed") {
@@ -302,6 +258,7 @@ export function useMapStorageAutoSave({
     seenRevisionRef.current = contentRevision;
   }, [
     alignConfirmedBaseline,
+    cancelPendingTimer,
     clearSaveFailureNotice,
     conflictState,
     confirmedContentRevision,
@@ -314,7 +271,6 @@ export function useMapStorageAutoSave({
     onWriteConflict,
     publishConfirmed,
     publishNotice,
-    resolveLocalSaveEnabled,
     restoreOrigin,
     saveTarget,
     writeBody,
@@ -337,10 +293,7 @@ export function useMapStorageAutoSave({
       || !resolveLocalSaveEnabled()
       || (conflictState !== undefined && conflictState !== "none");
     if (saveBlocked) {
-      if (pendingTimerRef.current !== null) {
-        window.clearTimeout(pendingTimerRef.current);
-        pendingTimerRef.current = null;
-      }
+      cancelPendingTimer();
       // 書かない。同じ世代は印を進めず、世代が変わったときだけ寿命を進める。
       forcedWatchRef.current = observeForcedSave(forcedWatchRef.current, contentRevision, "skip");
       return;
@@ -375,6 +328,7 @@ export function useMapStorageAutoSave({
     };
   }, [
     alignConfirmedBaseline,
+    cancelPendingTimer,
     commitWrite,
     conflictState,
     contentRevision,
@@ -404,33 +358,21 @@ export function useMapStorageAutoSave({
 
   const flushPendingSave = useCallback((): MapFlushResult => {
     if (!resolveLocalSaveEnabled()) {
-      if (pendingTimerRef.current !== null) {
-        window.clearTimeout(pendingTimerRef.current);
-        pendingTimerRef.current = null;
-      }
+      cancelPendingTimer();
       return { status: "unchanged" };
     }
     if (conflictStateRef.current === "conflict" || conflictStateRef.current === "externallyDeleted") {
-      if (pendingTimerRef.current !== null) {
-        window.clearTimeout(pendingTimerRef.current);
-        pendingTimerRef.current = null;
-      }
+      cancelPendingTimer();
       return { status: "conflict" };
     }
     if (conflictStateRef.current === "externalUpdate") {
-      if (pendingTimerRef.current !== null) {
-        window.clearTimeout(pendingTimerRef.current);
-        pendingTimerRef.current = null;
-      }
+      cancelPendingTimer();
       return { status: "unchanged" };
     }
 
     if (!baselineInitializedRef.current) return { status: "unchanged" };
 
-    if (pendingTimerRef.current !== null) {
-      window.clearTimeout(pendingTimerRef.current);
-      pendingTimerRef.current = null;
-    }
+    cancelPendingTimer();
 
     const reserved = reservedSaveRef.current;
     const write = reserved?.writeBody ?? writeBodyRef.current;
@@ -442,15 +384,12 @@ export function useMapStorageAutoSave({
       return { status: "unchanged" };
     }
     return commitWrite(write);
-  }, [commitWrite, resolveLocalSaveEnabled]);
+  }, [cancelPendingTimer, commitWrite, resolveLocalSaveEnabled]);
 
   const hasSavedBodyThisMount = useCallback(() => hasSavedBodyThisMountRef.current, []);
 
   const confirmContentRevision = useCallback((revision: number) => {
-    if (pendingTimerRef.current !== null) {
-      window.clearTimeout(pendingTimerRef.current);
-      pendingTimerRef.current = null;
-    }
+    cancelPendingTimer();
     baselineInitializedRef.current = true;
     lastPersistedRevisionRef.current = revision;
     confirmedRevisionRef.current = revision;
@@ -462,7 +401,7 @@ export function useMapStorageAutoSave({
       hasSaveFailure: false,
     });
     publishConfirmed(revision);
-  }, [publishConfirmed]);
+  }, [cancelPendingTimer, publishConfirmed]);
 
   return {
     requestSnapshotSave,
