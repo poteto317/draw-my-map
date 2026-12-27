@@ -182,3 +182,22 @@ it("journalが無ければ復旧せずnoneを返す", () => {
   expect(recoverBranchMove(storage)).toEqual({ kind: "none" });
   expect(operations).toEqual([]);
 });
+it.each([JOURNAL, LIBRARY_RESTORE_JOURNAL_KEY])("%s と原本の不一致が重なるときは、ジャーナルを優先して復旧を要求する", key => {
+  const { storage, operations } = createRecordingStorage({ initial: { ...original, [SOURCE]: "changed", [key]: "occupied" } });
+  expect(writeBranchMove(storage, input)).toEqual({ ok: false, error: RECOVERY_ERROR, recoveryRequired: true });
+  expect(operations).toEqual([]);
+});
+it.each([JOURNAL, LIBRARY_RESTORE_JOURNAL_KEY])("%s だけ読み取りが例外なら、何も書かず、やり直せる失敗を返す", failedKey => {
+  const { storage, operations } = createRecordingStorage({ initial: original });
+  const get = storage.getItem;
+  storage.getItem = key => {
+    if (key === failedKey) throw new DOMException("blocked", "SecurityError");
+    return get(key);
+  };
+  expect(writeBranchMove(storage, input)).toEqual({
+    ok: false,
+    error: "枝を移動できませんでした。保存データを確認してやり直してください。",
+    recoveryRequired: false,
+  });
+  expect(operations).toEqual([]);
+});

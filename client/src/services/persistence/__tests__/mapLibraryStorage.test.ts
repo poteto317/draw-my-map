@@ -10,6 +10,7 @@ import {
   isMapInStorageIndex,
   mapBodyKey,
   pickNewMapId,
+  rawMatchesMapIndex,
   readMapBody,
   readMapLibrarySnapshot,
   readMatchingIndexRaw,
@@ -644,6 +645,23 @@ describe("mapLibraryStorage", () => {
       });
     });
 
+    describe("rawMatchesMapIndex", () => {
+      it("空白などの書き方が違っても、内容が期待と一致すれば true を返す", () => {
+        expect(rawMatchesMapIndex(encodeMapIndex(index), index)).toBe(true);
+        expect(rawMatchesMapIndex(` ${JSON.stringify(index, null, 2)}\n`, index)).toBe(true);
+      });
+
+      it.each([
+        ["壊れた一覧", "{not-json"],
+        ["内容の違う一覧", encodeMapIndex(retryIndex)],
+        ["補正後の内容だけが一致する一覧", JSON.stringify({
+          ...index, maps: [...index.maps, { ...index.maps[0], name: "重複" }],
+        })],
+      ])("%sなら false を返す", (_label, raw) => {
+        expect(rawMatchesMapIndex(raw, index)).toBe(false);
+      });
+    });
+
     describe("readMatchingIndexRaw", () => {
       it("ストレージ上のインデックスと一致する場合は生の JSON を返す", () => {
         const indexA = createSingleMapIndex(
@@ -701,6 +719,13 @@ describe("mapLibraryStorage", () => {
 
         const throwing = createRecordingStorage({ failGetItem: true });
         expect(readMatchingIndexRaw(throwing.storage, indexA)).toBeNull();
+      });
+
+      it("補正の要る一覧は、補正後の内容が一致しても null を返す", () => {
+        const raw = JSON.stringify({ ...index, maps: [...index.maps, { ...index.maps[0], name: "重複" }] });
+        const { storage } = createRecordingStorage({ initial: { [MAP_INDEX_STORAGE_KEY]: raw } });
+
+        expect(readMatchingIndexRaw(storage, index)).toBeNull();
       });
     });
 

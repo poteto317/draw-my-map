@@ -6,11 +6,19 @@ import {
 import { decodeMapIndex, encodeMapIndex, pickUnusedMapId, type MapIndexV1 } from "@/domain/mapLibrary/mapIndex";
 import { remapNodeMapLinks } from "@/domain/nodes/nodeMapLink";
 import type { MapDocumentResult } from "@/types/mapDocument";
+import type { BlockedJournalRecovery } from "./blockedJournalRecovery";
 import { BRANCH_MOVE_JOURNAL_KEY } from "./branchMoveJournal";
 import { decodeLibraryRestoreJournal, encodeLibraryRestoreJournal,
   LIBRARY_RESTORE_JOURNAL_KEY, type LibraryRestoreJournal } from "./libraryRestoreJournal";
-import { isQuotaExceededError, MAP_INDEX_STORAGE_KEY, mapBodyKey, type MapLibraryStorage } from "./mapLibraryStorage";
+import {
+  isQuotaExceededError,
+  MAP_INDEX_STORAGE_KEY,
+  mapBodyKey,
+  rawMatchesMapIndex,
+  type MapLibraryStorage,
+} from "./mapLibraryStorage";
 import { hasStoredMapViewBookmarks } from "./mapViewBookmarkStorage";
+import { hasPendingJournal } from "./pendingJournal";
 import { parseMapDocumentJsonWithVersion } from "@/domain/persistence/mapDocumentCodec";
 import { DEFAULT_MAP_NAME } from "@/domain/mapLibrary/mapName";
 
@@ -25,16 +33,9 @@ export type RestoreWriteResult =
   | { status: "saved" }
   | { status: "failed" | "recoveryRequired"; error: string };
 
-export type BlockedLibraryRestoreRecovery = {
-  kind: "blocked";
-  initialJson: string | null;
-  mapId: string;
-  mapName: string;
-  error: string;
-};
 export type LibraryRestoreRecovery =
   | { kind: "none" | "recovered" | "unavailable" }
-  | BlockedLibraryRestoreRecovery;
+  | BlockedJournalRecovery;
 
 const CHANGED = "マップ一覧または保存データが変わりました。確認し直してください。";
 const UNAVAILABLE = "保存データを読み取れませんでした。確認してやり直してください。";
@@ -48,17 +49,10 @@ function failure(error: string): MapDocumentResult<never> {
   return { ok: false, error };
 }
 
-function validBefore(raw: string, index: MapIndexV1): boolean {
-  const decoded = decodeMapIndex(raw);
-  return decoded.kind === "ok" && !decoded.repaired &&
-    encodeMapIndex(decoded.index) === encodeMapIndex(index);
-}
-
 function prerequisitesUnchanged(storage: MapLibraryStorage, plan: RestoreWritePlan): boolean {
   const newIds = new Set(plan.journal.bodies.map(({ id }) => id));
   return storage.getItem(MAP_INDEX_STORAGE_KEY) === plan.indexBeforeRaw &&
-    storage.getItem(LIBRARY_RESTORE_JOURNAL_KEY) === null &&
-    storage.getItem(BRANCH_MOVE_JOURNAL_KEY) === null &&
+    !hasPendingJournal(storage) &&
     plan.journal.bodies.every(body => storage.getItem(mapBodyKey(body.id)) === null) &&
     !plan.indexAfter.maps.some(map => newIds.has(map.id) && hasStoredMapViewBookmarks(storage, map));
 }
@@ -70,13 +64,11 @@ export function planLibraryRestore(
   backup: LibraryBackupV1,
   generateId: () => string,
 ): MapDocumentResult<RestoreWritePlan> {
-  if (!validBefore(indexBeforeRaw, index)) return failure(CHANGED);
+  if (!rawMatchesMapIndex(indexBeforeRaw, index)) return failure(CHANGED);
   const decoded = decodeLibraryBackup(backup);
   if (!decoded.ok) return decoded;
   try {
-    if (storage.getItem(MAP_INDEX_STORAGE_KEY) !== indexBeforeRaw ||
-      storage.getItem(LIBRARY_RESTORE_JOURNAL_KEY) !== null ||
-      storage.getItem(BRANCH_MOVE_JOURNAL_KEY) !== null) return failure(CHANGED);
+    if (storage.getItem(MAP_INDEX_STORAGE_KEY) !== indexBeforeRaw || hasPendingJournal(storage)) return failure(CHANGED);
 
     const used = new Set(index.maps.map(map => map.id));
     const mapIdMapping = new Map<string, string>();
@@ -186,7 +178,7 @@ export function writeLibraryRestore(storage: MapLibraryStorage, plan: RestoreWri
 }
 
 function blockedRecovery(storage: MapLibraryStorage, journal: LibraryRestoreJournal | null,
-  extraKey?: string): BlockedLibraryRestoreRecovery {
+  extraKey?: string): BlockedJournalRecovery {
   let mapId = "library-restore-recovery";
   let mapName = DEFAULT_MAP_NAME;
   let initialJson: string | null = null;

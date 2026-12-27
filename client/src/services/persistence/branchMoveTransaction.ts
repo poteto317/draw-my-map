@@ -1,8 +1,9 @@
 import { decodeMapIndex } from "@/domain/mapLibrary/mapIndex";
 import { DEFAULT_MAP_NAME } from "@/domain/mapLibrary/mapName";
+import type { BlockedJournalRecovery } from "./blockedJournalRecovery";
 import { BRANCH_MOVE_JOURNAL_KEY, decodeBranchMoveJournal, encodeBranchMoveJournal, type BranchMoveJournal } from "./branchMoveJournal";
-import { LIBRARY_RESTORE_JOURNAL_KEY } from "./libraryRestoreJournal";
 import { isQuotaExceededError, MAP_INDEX_STORAGE_KEY, mapBodyKey, type MapLibraryStorage } from "./mapLibraryStorage";
+import { hasPendingJournal } from "./pendingJournal";
 
 export type BranchMoveWriteInput = Omit<BranchMoveJournal, "version"> & {
   sourceAfter: string;
@@ -16,16 +17,9 @@ type WriteResult = {
   error: string;
   recoveryRequired: boolean;
 };
-export type BlockedBranchMoveRecovery = {
-  kind: "blocked";
-  initialJson: string | null;
-  mapId: string;
-  mapName: string;
-  error: string;
-};
 type RecoveryResult = {
   kind: "none" | "recovered" | "unavailable";
-} | BlockedBranchMoveRecovery;
+} | BlockedJournalRecovery;
 const WRITE_ERROR = "枝を移動できませんでした。保存データを確認してやり直してください。";
 const RECOVERY_ERROR = "枝の移動前の保存データを復元できませんでした。この画面での変更は保存されません。ページを閉じる前にJSONで書き出してください。";
 // 必要な空きは枝や両方の本体の大きさで変わるので、固定の倍率は示さない（data-model.md の 5.11 節）
@@ -88,8 +82,7 @@ function planWrites(journal: BranchMoveJournal, input: BranchMoveWriteInput): Pl
 // ジャーナルが残っていれば復旧が要る。読み取りの失敗はまだ何も書いていないので、やり直せる失敗にする
 function checkWritable(storage: MapLibraryStorage, journal: BranchMoveJournal): WriteResult {
   try {
-    if (storage.getItem(BRANCH_MOVE_JOURNAL_KEY) !== null ||
-      storage.getItem(LIBRARY_RESTORE_JOURNAL_KEY) !== null) {
+    if (hasPendingJournal(storage)) {
       return { ok: false, error: RECOVERY_ERROR, recoveryRequired: true };
     }
     if (originals(journal).some(({ key, value }) => storage.getItem(key) !== value)) {
@@ -140,7 +133,7 @@ function readJournalMapName(journal: BranchMoveJournal): string {
   return decoded.index.maps.find(map => map.id === journal.sourceId)?.name ?? DEFAULT_MAP_NAME;
 }
 
-function blocked(journal: BranchMoveJournal | null): BlockedBranchMoveRecovery {
+function blocked(journal: BranchMoveJournal | null): BlockedJournalRecovery {
   return { kind: "blocked", initialJson: journal?.sourceBefore ?? null,
     mapId: journal?.sourceId ?? "branch-move-recovery",
     mapName: journal === null ? DEFAULT_MAP_NAME : readJournalMapName(journal),

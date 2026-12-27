@@ -1,6 +1,7 @@
-import { recoverBranchMove, type BlockedBranchMoveRecovery } from "./branchMoveTransaction";
+import type { BlockedJournalRecovery } from "./blockedJournalRecovery";
+import { recoverBranchMove } from "./branchMoveTransaction";
 import { BRANCH_MOVE_JOURNAL_KEY } from "./branchMoveJournal";
-import { recoverLibraryRestore, type BlockedLibraryRestoreRecovery } from "./libraryRestoreTransaction";
+import { recoverLibraryRestore } from "./libraryRestoreTransaction";
 import { LIBRARY_RESTORE_JOURNAL_KEY } from "./libraryRestoreJournal";
 import type { MapIndexV1 } from "@/domain/mapLibrary/mapIndex";
 import {
@@ -48,17 +49,7 @@ function toProtected(protectedStartup: ProtectedStartup): MapLibraryStartupResul
   };
 }
 
-function toBlockedByBranchMove(recovery: BlockedBranchMoveRecovery): MapLibraryStartupResult {
-  return {
-    mode: "protected",
-    mapId: recovery.mapId,
-    mapName: recovery.mapName,
-    initialJson: recovery.initialJson,
-    notice: { kind: "error", message: recovery.error },
-  };
-}
-
-function toBlockedByLibraryRestore(recovery: BlockedLibraryRestoreRecovery): MapLibraryStartupResult {
+function toBlocked(recovery: BlockedJournalRecovery): MapLibraryStartupResult {
   return {
     mode: "protected",
     mapId: recovery.mapId,
@@ -100,11 +91,11 @@ function resolveMapLibraryStartup(
     }
     if (!recoveryUnavailable && restoreRaw !== null) {
       const recovery = recoverLibraryRestore(storage);
-      if (recovery.kind === "blocked") return toBlockedByLibraryRestore(recovery);
+      if (recovery.kind === "blocked") return toBlocked(recovery);
       if (recovery.kind === "unavailable") recoveryUnavailable = true;
     } else if (!recoveryUnavailable && branchRaw !== null) {
       const recovery = recoverBranchMove(storage);
-      if (recovery.kind === "blocked") return toBlockedByBranchMove(recovery);
+      if (recovery.kind === "blocked") return toBlocked(recovery);
       if (recovery.kind === "unavailable") recoveryUnavailable = true;
     }
   }
