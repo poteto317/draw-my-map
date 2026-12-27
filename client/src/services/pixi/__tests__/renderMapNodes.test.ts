@@ -1,4 +1,5 @@
 import { LEARN_LABEL_PLACEHOLDER } from "@/domain/map/mapLearnMode";
+import { HIGHLIGHT_DIM_ALPHA } from "@/domain/nodes/highlightSets";
 import { renderMapNodes } from "@/services/pixi/renderMapNodes";
 import {
   COMMENT_BADGE_RADIUS,
@@ -889,6 +890,48 @@ describe("renderMapNodes", () => {
     const upperCenterY = upper!.position.set.mock.calls[0][1] as number;
     const scaledBottom = upperCenterY + ratio * (label.y + label.height / 2);
     expect(scaledBottom).toBeLessThan(badge.y);
+  });
+
+  function drawProgress(options: { visible: boolean; textWidth: number }) {
+    const harness = createPixiTestHarness();
+    const createText = harness.Text.getMockImplementation()!;
+    harness.Text.mockImplementation((textOptions: unknown) => ({
+      ...createText(textOptions), width: options.textWidth, scale: { set: jest.fn() },
+    }));
+    renderMapNodes(harness.app.stage as never, harness.constructors as never, {
+      commentNodeCounts: new Map(),
+      nodes: [node],
+      learnDisplay: inactiveLearnDisplay,
+      taskProgress: new Map([[1, { percent: 33, remaining: 2 }]]),
+      selectedNodeIds: [],
+      editingNodeId: null,
+      connectionTargetNodeId: null,
+      siblingReorderSourceNodeId: null,
+      onNodePointerDown: jest.fn(),
+      visibleKeys: new Set(options.visible ? ["node:1"] : []),
+      highlightNodeIds: new Set([99]),
+      pinnedNodeIds: new Set(),
+    });
+    const texts = harness.Text.mock.results.map(({ value }) => value as {
+      options: { text: string }; alpha: number; scale: { set: jest.Mock };
+    });
+    return texts.find(({ options: { text } }) => text === "33% 残2");
+  }
+
+  it("見えていないノードには進捗を描かない", () => {
+    expect(drawProgress({ visible: true, textWidth: 50 })).toBeDefined();
+    expect(drawProgress({ visible: false, textWidth: 50 })).toBeUndefined();
+  });
+
+  it.each([
+    { name: "幅を超えるとき", textWidth: 168, expected: 0.5 },
+    { name: "幅に収まるとき", textWidth: 42, expected: 1 },
+  ])("進捗の文字は内側の幅以下に縮め、拡大はしない（$name）", ({ textWidth, expected }) => {
+    expect(drawProgress({ visible: true, textWidth })?.scale.set.mock.calls).toEqual([[expected]]);
+  });
+
+  it("進捗の文字も、強調の対象外なら薄くする", () => {
+    expect(drawProgress({ visible: true, textWidth: 50 })?.alpha).toBe(HIGHLIGHT_DIM_ALPHA);
   });
 });
 
