@@ -4,13 +4,10 @@ import type { ShareResult } from "@/domain/share/shareResult";
 import { requireOwner, type ShareSession } from "@/domain/share/shareSession";
 import { tokenHash } from "@/domain/share/tokenHash";
 import {
-  encodeDocumentJson,
-  recoverArtifactUpdate,
-} from "@/server/collab/collabDocumentCodec";
-import {
   COLLAB_MAX_CONNECTIONS,
   type CollabRoomClient,
 } from "@/server/collab/collabRoomClient";
+import { resolveSeedUpdate } from "@/server/collab/collabSeed";
 import type { CollabShareReader, CollabStore } from "@/server/collab/collabStore";
 import { issueCollabTicket } from "@/server/collab/collabTicket";
 import type {
@@ -19,6 +16,7 @@ import type {
   CollabSessionJoinValue,
   CollabSessionStartValue,
 } from "@/server/collab/collabTypes";
+import { guardStorage } from "@/server/common/guardStorage";
 
 export type CollabServiceDeps = {
   store: CollabStore;
@@ -98,7 +96,7 @@ export function createCollabService(deps: CollabServiceDeps) {
         return { ok: false, reason: "invalid-request" };
       }
 
-      try {
+      return guardStorage(async () => {
         // creating 中も二重 start を拒否（L-003 途中行の競合防止）
         const existing = await store.findOpenByOwnerAndLocalMapId(
           owner.value.userId,
@@ -123,36 +121,14 @@ export function createCollabService(deps: CollabServiceDeps) {
           sharedMapId = map.id;
         }
 
-        let yjsUpdate: Uint8Array;
-        let omittedNodeCount = 0;
-        if (input.seedFromArtifact) {
-          const previous = await store.findLatestEndedWithArtifact(
-            owner.value.userId,
-            input.localMapId,
-          );
-          if (!previous?.artifactR2Key) {
-            return { ok: false, reason: "export-empty" };
-          }
-          const artifact = await store.getArtifact(previous.artifactR2Key);
-          if (!artifact || artifact.byteLength === 0) {
-            // 空で上書きしない
-            return { ok: false, reason: "export-empty" };
-          }
-          // 過去の全書き直しで膨らんだ成果物を、JSON を通して作り直してから seed にする（#120）
-          const recovered = recoverArtifactUpdate(artifact);
-          if (!recovered.ok) return recovered;
-          omittedNodeCount = recovered.value.omittedNodeCount;
-          const recompacted = encodeDocumentJson(recovered.value.documentJson);
-          if (!recompacted.ok) return recompacted;
-          yjsUpdate = recompacted.value;
-        } else {
-          if (typeof input.documentJson !== "string") {
-            return { ok: false, reason: "invalid-request" };
-          }
-          const encoded = encodeDocumentJson(input.documentJson);
-          if (!encoded.ok) return encoded;
-          yjsUpdate = encoded.value;
-        }
+        const document = await resolveSeedUpdate(store, {
+          ownerUserId: owner.value.userId,
+          localMapId: input.localMapId,
+          documentJson: input.documentJson,
+          seedFromArtifact: input.seedFromArtifact,
+        });
+        if (!document.ok) return document;
+        const { update, omittedNodeCount } = document.value;
 
         // L-003: creating → DO seed → active。失敗時は failed（active にしない）
         const sessionId = createId();
@@ -168,7 +144,7 @@ export function createCollabService(deps: CollabServiceDeps) {
           endedAt: null,
         });
 
-        const seeded = await room.seed(sessionId, yjsUpdate);
+        const seeded = await room.seed(sessionId, update);
         if (!seeded.ok) {
           await store.updateStatus(sessionId, "failed");
           return { ok: false, reason: "seed-failed" };
@@ -188,9 +164,7 @@ export function createCollabService(deps: CollabServiceDeps) {
         );
         const value = toStartValue(sessionId, ticket, wsOrigin);
         return { ok: true, value: omittedNodeCount ? { ...value, omittedNodeCount } : value };
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+      });
     },
 
     async joinSession(
@@ -202,7 +176,7 @@ export function createCollabService(deps: CollabServiceDeps) {
 
       if (typeof input.token !== "string" || !input.token) return { ok: false, reason: "not-found" };
 
-      try {
+      return guardStorage(async () => {
         const hash = tokenHash(input.token, tokenSecret);
         const { userId } = owner.value;
         const target = await admission.lookup(hash, userId);
@@ -252,9 +226,7 @@ export function createCollabService(deps: CollabServiceDeps) {
             participantAdded,
           },
         };
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+      });
     },
 
     async endSession(
@@ -265,15 +237,13 @@ export function createCollabService(deps: CollabServiceDeps) {
       const owner = requireOwner(session);
       if (!owner.ok) return owner;
 
-      try {
+      return guardStorage(async () => {
         const row = await store.getSession(sessionId);
         if (!row || row.ownerUserId !== owner.value.userId) {
           return { ok: false, reason: "not-found" };
         }
-        return await closeSession(deps, row, nowIso, { update });
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+        return closeSession(deps, row, nowIso, { update });
+      });
     },
 
     /**
@@ -287,7 +257,7 @@ export function createCollabService(deps: CollabServiceDeps) {
       const owner = requireOwner(session);
       if (!owner.ok) return owner;
 
-      try {
+      return guardStorage(async () => {
         const row = await store.getSession(sessionId);
         if (!row || row.status !== "active") {
           return { ok: false, reason: "not-found" };
@@ -300,9 +270,7 @@ export function createCollabService(deps: CollabServiceDeps) {
 
         await store.removeParticipant(sessionId, owner.value.userId);
         return { ok: true, value: undefined };
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+      });
     },
 
     /**
@@ -320,16 +288,14 @@ export function createCollabService(deps: CollabServiceDeps) {
         return { ok: false, reason: "invalid-request" };
       }
 
-      try {
+      return guardStorage(async () => {
         const row = await store.getSession(sessionId);
         if (!row || row.status !== "active") {
           return { ok: false, reason: "not-found" };
         }
         await store.removeParticipant(sessionId, userId);
         return { ok: true, value: undefined };
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+      });
     },
 
     /**
@@ -347,7 +313,7 @@ export function createCollabService(deps: CollabServiceDeps) {
         return { ok: false, reason: "export-empty" };
       }
 
-      try {
+      return guardStorage(async () => {
         const row = await store.getSession(sessionId);
         if (!row) {
           return { ok: false, reason: "not-found" };
@@ -369,9 +335,7 @@ export function createCollabService(deps: CollabServiceDeps) {
           if (current?.status !== "ended" || !current.artifactR2Key) return result;
         }
         return { ok: true, value: undefined };
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+      });
     },
 
     async getSession(
@@ -381,7 +345,7 @@ export function createCollabService(deps: CollabServiceDeps) {
       const owner = requireOwner(session);
       if (!owner.ok) return owner;
 
-      try {
+      return guardStorage(async () => {
         const row = await store.getSession(sessionId);
         if (!row) {
           return { ok: false, reason: "not-found" };
@@ -396,9 +360,7 @@ export function createCollabService(deps: CollabServiceDeps) {
           return { ok: false, reason: "not-found" };
         }
         return { ok: true, value: toGetValue(row) };
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+      });
     },
 
     /**
@@ -413,7 +375,7 @@ export function createCollabService(deps: CollabServiceDeps) {
       const owner = requireOwner(session);
       if (!owner.ok) return owner;
 
-      try {
+      return guardStorage(async () => {
         if (token !== undefined && (typeof token !== "string" || !token)) {
           return { ok: false, reason: "not-found" };
         }
@@ -427,9 +389,7 @@ export function createCollabService(deps: CollabServiceDeps) {
           nowMs(),
         );
         return { ok: true, value: toStartValue(sessionId, ticket, wsOrigin) };
-      } catch {
-        return { ok: false, reason: "storage-error" };
-      }
+      });
     },
   };
 }
