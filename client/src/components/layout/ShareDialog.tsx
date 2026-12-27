@@ -88,10 +88,9 @@ export function ShareDialog({
   const shownNotice = useReannouncedNotice(noticeSequence, notice);
   const sessionPending = shareSessionStatus === "loading";
   const loggedIn = !sessionPending && shareSession !== null;
+  /** 読取失敗時は共有開始・更新・リンク操作・解除を止める（未共有導線に倒さない） */
   const metaReadError = localMeta.status === "read-error";
   const isShared = localMeta.status === "present";
-  /** 読取失敗時は共有開始・更新・リンク操作・解除を止める（未共有導線に倒さない） */
-  const mutationsBlocked = metaReadError;
   const links = listState === "ready"
     ? listShareDialogLinksForMap(shareList, mapId, localMeta)
     : [];
@@ -187,7 +186,7 @@ export function ShareDialog({
                 type="button"
                 className="rounded-md bg-blue-600 px-3 py-2 text-sm text-white disabled:opacity-60"
                 // list 未取得（loading/error）では既存共有の有無が分からず二重作成を誘発するため ready のみ可
-                disabled={busy || listState !== "ready" || mutationsBlocked}
+                disabled={busy || listState !== "ready"}
                 onClick={() => {
                   void onCreateShare();
                 }}
@@ -199,7 +198,7 @@ export function ShareDialog({
                 <button
                   type="button"
                   className="rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-800 disabled:opacity-60 dark:bg-zinc-700 dark:text-zinc-100"
-                  disabled={busy || mutationsBlocked}
+                  disabled={busy}
                   onClick={() => {
                     void onPublish();
                   }}
@@ -209,7 +208,7 @@ export function ShareDialog({
                 <button
                   type="button"
                   className="rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-800 disabled:opacity-60 dark:bg-zinc-700 dark:text-zinc-100"
-                  disabled={busy || mutationsBlocked}
+                  disabled={busy}
                   onClick={() => {
                     void onCreateLink();
                   }}
@@ -219,7 +218,7 @@ export function ShareDialog({
                 <button
                   type="button"
                   className="rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-800 disabled:opacity-60 dark:bg-zinc-700 dark:text-zinc-100"
-                  disabled={busy || mutationsBlocked}
+                  disabled={busy}
                   onClick={() => {
                     void onCreateCommentLink();
                   }}
@@ -229,7 +228,7 @@ export function ShareDialog({
                 <button
                   type="button"
                   className="rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-800 disabled:opacity-60 dark:bg-zinc-700 dark:text-zinc-100"
-                  disabled={busy || mutationsBlocked}
+                  disabled={busy}
                   onClick={() => {
                     void onCreateEditLink();
                   }}
@@ -253,7 +252,7 @@ export function ShareDialog({
                       <button
                         type="button"
                         className="rounded bg-zinc-100 px-2 py-1 text-xs disabled:opacity-60 dark:bg-zinc-700"
-                        disabled={busy || mutationsBlocked}
+                        disabled={busy}
                         aria-label={`${link.revoked ? SHARE_MESSAGES.retryDisconnect : SHARE_MESSAGES.revokeLink}（${formatShareLinkPermissionLabel(link.permission)} / ${link.createdAt} / ${link.id}）`}
                         onClick={() => {
                           void onRevokeLink(link.id);
@@ -266,7 +265,7 @@ export function ShareDialog({
                           type="button"
                           className="rounded bg-zinc-100 px-2 py-1 text-xs disabled:opacity-60 dark:bg-zinc-700"
                           // 権限を解釈できないリンクは再発行させない（失効だけ押せる）
-                          disabled={busy || mutationsBlocked || link.permission === null}
+                          disabled={busy || link.permission === null}
                           aria-label={`${SHARE_MESSAGES.reissueLink}（${formatShareLinkPermissionLabel(link.permission)} / ${link.createdAt} / ${link.id}）`}
                           onClick={() => {
                             void onReissueLink(link.id);
@@ -288,7 +287,7 @@ export function ShareDialog({
                 <button
                   type="button"
                   className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 disabled:opacity-60 dark:bg-red-950 dark:text-red-200"
-                  disabled={busy || mutationsBlocked}
+                  disabled={busy}
                   onClick={() => {
                     void onDeleteShare();
                   }}

@@ -67,14 +67,12 @@ describe("CollabEditorPage", () => {
     // @ts-expect-error L-060: token は必須（省略を空 join 成功に倒さない）
     const missingToken: CollabJoinShellProps = {
       shareSession: { userId: "u1", email: "a@example.com", displayName: null },
-      shareSessionStatus: "ready",
       dialogMouseClickedAtRef: ref,
     };
     // @ts-expect-error L-060: dialogMouseClickedAtRef は必須
     const missingRef: CollabJoinShellProps = {
       token: "tok-edit-1",
       shareSession: { userId: "u1", email: "a@example.com", displayName: null },
-      shareSessionStatus: "ready",
     };
     void missingToken;
     void missingRef;

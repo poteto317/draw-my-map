@@ -18,7 +18,6 @@ describe("CollabJoinShell", () => {
       <CollabJoinShell
         token="shared-token"
         shareSession={{ userId: "guest", email: "guest@example.com", displayName: null }}
-        shareSessionStatus="ready"
         dialogMouseClickedAtRef={{ current: null }}
       />,
     );

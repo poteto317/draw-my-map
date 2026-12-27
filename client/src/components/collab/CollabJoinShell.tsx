@@ -9,7 +9,6 @@ import type { ShareSession } from "@/domain/share/shareSession";
 export type CollabJoinShellProps = {
   token: string;
   shareSession: NonNullable<ShareSession>;
-  shareSessionStatus: "ready";
   dialogMouseClickedAtRef: RefObject<number | null>;
 };
 
