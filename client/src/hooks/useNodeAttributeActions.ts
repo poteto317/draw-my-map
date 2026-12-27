@@ -206,54 +206,48 @@ export function useNodeAttributeActions({
     applyNonStructuralPreview((currentNodes) => replaceNodeNote(currentNodes, id, note))
   ), [applyNonStructuralPreview]);
 
-  // 以下の add 系の確定の失敗は共同編集の編集ロックだけで、reason はノードロックと同じ "locked" を返す
-  // （ロック中は画面が inert なので、この理由の文言は表示されない）。
-  // 判定と確定は同じ最新の状態（getCurrentState と applyNonStructuralChange は同じ ref を読む）で行う。
-  // 同じイベントの中で続けて呼んでも、直前の追加を反映した状態から判定する（L-453）
-  const addNodeLink = useCallback((id: number, input: string): AddNodeLinkOutcome => {
-    const result = computeNodeLinkAddition(getCurrentState().nodes, id, input);
+  // addNodeLink・addNodeTag・addNodeSource・addNodeMapLink の計算の結果を確定する。
+  // 確定は、共同編集の編集ロック中・関連線かグループの選択中・リサイズ中に拒まれる。
+  // どれも reason はノードロックと同じ "locked" を返す（編集ロック中は画面が inert なので、文言は表示されない）。
+  // 計算は、呼ぶ側がそのつど getCurrentState から行う（applyNonStructuralChange と同じ ref を読む）。
+  // 同じイベントの中で続けて呼んでも、直前の追加を反映した状態から判定するため（L-001・L-453）
+  const commitNodeAddition = useCallback(<Reason extends string>(
+    result: { ok: true; nodes: Node[] } | { ok: false; reason: Reason },
+  ): { ok: true } | { ok: false; reason: Reason | "locked" } => {
     if (!result.ok) return { ok: false, reason: result.reason };
     if (!applyNonStructuralChange(() => result.nodes)) return { ok: false, reason: "locked" };
     return { ok: true };
-  }, [getCurrentState, applyNonStructuralChange]);
+  }, [applyNonStructuralChange]);
+
+  const addNodeLink = useCallback((id: number, input: string): AddNodeLinkOutcome => (
+    commitNodeAddition(computeNodeLinkAddition(getCurrentState().nodes, id, input))
+  ), [getCurrentState, commitNodeAddition]);
 
   const removeNodeLink = useCallback((id: number, url: string) => (
     applyNonStructuralChange((currentNodes) => computeNodeLinkRemoval(currentNodes, id, url))
   ), [applyNonStructuralChange]);
 
-  // 判定と確定は同じ最新の状態で行う（addNodeLink と同じ。L-453）
-  const addNodeTag = useCallback((id: number, input: string): AddNodeTagOutcome => {
-    const result = computeNodeTagAddition(getCurrentState().nodes, id, input);
-    if (!result.ok) return { ok: false, reason: result.reason };
-    if (!applyNonStructuralChange(() => result.nodes)) return { ok: false, reason: "locked" };
-    return { ok: true };
-  }, [getCurrentState, applyNonStructuralChange]);
+  const addNodeTag = useCallback((id: number, input: string): AddNodeTagOutcome => (
+    commitNodeAddition(computeNodeTagAddition(getCurrentState().nodes, id, input))
+  ), [getCurrentState, commitNodeAddition]);
 
   const removeNodeTag = useCallback((id: number, tag: string) => (
     applyNonStructuralChange((currentNodes) => computeNodeTagRemoval(currentNodes, id, tag))
   ), [applyNonStructuralChange]);
 
-  // 判定と確定は同じ最新の状態で行う（addNodeTag と同じ。L-001・L-453）
-  const addNodeSource = useCallback((id: number, input: NodeSourceInput): AddNodeSourceOutcome => {
-    const result = computeNodeSourceAddition(getCurrentState().nodes, id, input);
-    if (!result.ok) return { ok: false, reason: result.reason };
-    if (!applyNonStructuralChange(() => result.nodes)) return { ok: false, reason: "locked" };
-    return { ok: true };
-  }, [getCurrentState, applyNonStructuralChange]);
+  const addNodeSource = useCallback((id: number, input: NodeSourceInput): AddNodeSourceOutcome => (
+    commitNodeAddition(computeNodeSourceAddition(getCurrentState().nodes, id, input))
+  ), [getCurrentState, commitNodeAddition]);
 
   const removeNodeSource = useCallback((id: number, index: number) => (
     applyNonStructuralChange((currentNodes) => computeNodeSourceRemoval(currentNodes, id, index))
   ), [applyNonStructuralChange]);
 
-  // 判定と確定は同じ最新の状態で行う（addNodeSource と同じ。L-001・L-453）
   const addNodeMapLink = useCallback(
-    (nodeId: number, currentMapId: string, input: NodeMapLinkInput): AddNodeMapLinkOutcome => {
-      const result = computeNodeMapLinkAddition(getCurrentState().nodes, nodeId, currentMapId, input);
-      if (!result.ok) return { ok: false, reason: result.reason };
-      if (!applyNonStructuralChange(() => result.nodes)) return { ok: false, reason: "locked" };
-      return { ok: true };
-    },
-    [getCurrentState, applyNonStructuralChange],
+    (nodeId: number, currentMapId: string, input: NodeMapLinkInput): AddNodeMapLinkOutcome => (
+      commitNodeAddition(computeNodeMapLinkAddition(getCurrentState().nodes, nodeId, currentMapId, input))
+    ),
+    [getCurrentState, commitNodeAddition],
   );
 
   const removeNodeMapLink = useCallback((nodeId: number, target: NodeMapLink) => (
