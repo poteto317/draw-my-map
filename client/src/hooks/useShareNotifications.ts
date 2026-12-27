@@ -28,6 +28,7 @@ import {
   type ShareNoticeState,
 } from "@/domain/share/shareNotice";
 import type { ShareResult } from "@/domain/share/shareResult";
+import { useLazyClient } from "@/hooks/useLazyClient";
 import {
   createShareNotificationsApiClient,
   type ShareNotificationsApiClient,
@@ -88,14 +89,7 @@ export function useShareNotifications({
   enabled,
   api,
 }: UseShareNotificationsOptions): ShareNotificationsController {
-  const defaultClientRef = useRef<ShareNotificationsApiClient | null>(null);
-  const resolveClient = useCallback((): ShareNotificationsApiClient => {
-    if (api !== undefined) return api;
-    if (defaultClientRef.current === null) {
-      defaultClientRef.current = createShareNotificationsApiClient();
-    }
-    return defaultClientRef.current;
-  }, [api]);
+  const resolveClient = useLazyClient(api, createShareNotificationsApiClient);
 
   const [snapshot, setSnapshot] = useState<ListSnapshot>(() => ({
     key: generationKey,

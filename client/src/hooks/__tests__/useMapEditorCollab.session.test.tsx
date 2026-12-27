@@ -305,6 +305,32 @@ describe("useMapEditorCollab のセッション操作", () => {
     expect(api.startSession).toHaveBeenCalledWith({ localMapId: "m1", documentJson });
   });
 
+  it("api を渡さないとき、開始で既定のクライアントを使う", async () => {
+    const originalFetch = globalThis.fetch;
+    const fetchMock = jest.fn<Promise<Response>, Parameters<typeof fetch>>(async () => ({
+      json: async () => ({
+        ok: true,
+        value: { sessionId: "s1", ticket: "t1", wsUrl: "wss://example.test/collab/s1" },
+      }),
+    }) as Response);
+    globalThis.fetch = fetchMock;
+    try {
+      const { result, start, api } = setup({ api: undefined });
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      await start();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledWith("/api/collab/sessions", expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ localMapId: "m1", documentJson }),
+      }));
+      expect(api.startSession).not.toHaveBeenCalled();
+      expect(result.current.collabSession.status).toBe("active");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it("終了 API 失敗時は active を保ち、空の終了文書は適用せず共有も尋ねない", async () => {
     const endSession = jest.fn<ReturnType<CollabApiClient["endSession"]>, [string]>()
       .mockResolvedValueOnce({ ok: false, reason: "storage-error" })
@@ -436,6 +462,20 @@ describe("useMapEditorCollab のセッション操作", () => {
     expect(reissueTicket).toHaveBeenCalledTimes(1);
     expect(result.current.collabSession.status).toBe("error");
     expect(result.current.notice?.message).toBe("共同編集セッションが見つかりません。");
+  });
+
+  it("チケットを待つ間に再描画しても、取り直さない", async () => {
+    const ticket = deferred<Awaited<ReturnType<CollabApiClient["reissueTicket"]>>>();
+    const reissueTicket = jest.fn(() => ticket.promise);
+    const { result, start, transport, rerender } = setup({ api: createApi({ reissueTicket }) });
+    await start();
+    await act(async () => transport.handlers.onClose?.());
+    expect(result.current.collabSession.status).toBe("reconnecting");
+    expect(reissueTicket).toHaveBeenCalledTimes(1);
+
+    await act(async () => rerender({}));
+    expect(result.current.collabSession.status).toBe("reconnecting");
+    expect(reissueTicket).toHaveBeenCalledTimes(1);
   });
 
   it.each(["storage-error", "network-error"])("ticket 再取得の %s は 1〜1.2 秒後に再試行し、切替で再試行を取り消す", async (reason) => {
