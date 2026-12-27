@@ -9,10 +9,9 @@ import {
   replaceNodeRect,
   resolveNodeResizeCommit,
 } from "@/domain/nodes/nodeResize";
+import type { NodeChange } from "@/hooks/useNodeLayoutState";
 import type { Node } from "@/types/node";
 import type { NodeMapState } from "@/types/nodeMapState";
-
-type NodeChange = (currentNodes: readonly Node[]) => Node[] | null;
 
 type NodeResizeSession = {
   nodeId: number;

@@ -802,6 +802,28 @@ describe("useNodes", () => {
     expect(result.current.deleteNode).toBe(initialCallbacks.deleteNode);
   });
 
+  it("選択・配置・AI の提案の操作の参照は、再描画と更新の後も変わらない", () => {
+    const { result, rerender } = renderHook(() => useNodes());
+    const names = [
+      "selectNode", "selectRelation", "selectGroup", "restoreSelection", "toggleNodeSelection",
+      "selectNodeRange", "setSelectionFromMarquee", "clearSelection", "pruneSelectionToVisible",
+      "commitManualNodes", "moveNode", "setNodeLayoutPinned", "setTreeDirection", "setLayoutSpacing",
+      "setLayoutStyle", "setBranchLayout", "movePinnedNode", "finalizePinnedNodeMove",
+      "applyAiProposals", "applyAiStructureProposals",
+    ] as const;
+    const initial = result.current;
+    const changedNames = () => names.filter((name) => result.current[name] !== initial[name]);
+
+    rerender();
+    expect(changedNames()).toEqual([]);
+
+    act(() => { result.current.selectNode(result.current.addNode(100, 100)); });
+    act(() => result.current.setLayoutMode("auto"));
+    expect(result.current.nodes).toHaveLength(1);
+    expect(result.current.layoutMode).toBe("auto");
+    expect(changedNames()).toEqual([]);
+  });
+
   it("初回取得した作成コールバックは最新の確定済みノードを参照する", () => {
     let id = 0;
     jest.spyOn(Date, "now").mockImplementation(() => ++id);
