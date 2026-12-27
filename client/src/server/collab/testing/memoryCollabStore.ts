@@ -2,10 +2,22 @@ import type { CollabStore } from "@/server/collab/collabStore";
 import type {
   CollabParticipantRow,
   CollabSessionRow,
+  CollabSessionStatus,
 } from "@/server/collab/collabTypes";
 
+/** 本番の CollabStore に無い、参加の判定の再現とテストの準備・確認に使う読み書きを足した型 */
+type MemoryCollabStore = Omit<CollabStore, "updateStatus"> & {
+  findActiveBySharedMapId(sharedMapId: string): Promise<CollabSessionRow | null>;
+  listParticipants(sessionId: string): Promise<CollabParticipantRow[]>;
+  updateStatus(
+    id: string,
+    status: CollabSessionStatus,
+    patch?: { endedAt?: string | null; artifactR2Key?: string | null },
+  ): Promise<void>;
+};
+
 /** API 契約テスト用のインメモリ CollabStore */
-export function createMemoryCollabStore(): CollabStore {
+export function createMemoryCollabStore(): MemoryCollabStore {
   const closing = new Set<string>();
   const sessions = new Map<string, CollabSessionRow>();
   const participants = new Map<string, CollabParticipantRow>();
@@ -15,7 +27,7 @@ export function createMemoryCollabStore(): CollabStore {
     return `${sessionId}:${userId}`;
   }
 
-  const store: CollabStore = {
+  const store: MemoryCollabStore = {
     admission(share) {
       async function editLink(hash: string) {
         const link = await share.findLinkByTokenHash(hash);
