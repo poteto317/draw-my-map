@@ -8,6 +8,7 @@ import {
 } from "@/domain/nodes/snapGrid";
 import { resolveLocalPrefsStorage } from "@/services/persistence/localPrefsStorage";
 import type { MapLibraryStorage } from "@/services/persistence/mapLibraryStorage";
+import { subscribeStorageEvent } from "@/services/persistence/storageEventHub";
 import {
   LAYOUT_SNAP_STORAGE_KEY,
   readSnapPrefs,
@@ -25,10 +26,10 @@ export type UseLayoutSnapPrefsResult = {
 export function useLayoutSnapPrefs(
   storage: MapLibraryStorage = resolveLocalPrefsStorage(),
 ): UseLayoutSnapPrefsResult {
-  const initial = readSnapPrefs(storage);
-  const [prefs, setPrefs] = useState<LayoutSnapPrefs>(
-    initial.status === "ok" ? initial.prefs : DEFAULT_LAYOUT_SNAP_PREFS,
-  );
+  const [prefs, setPrefs] = useState<LayoutSnapPrefs>(() => {
+    const initial = readSnapPrefs(storage);
+    return initial.status === "ok" ? initial.prefs : DEFAULT_LAYOUT_SNAP_PREFS;
+  });
   const prefsRef = useRef(prefs);
 
   const syncFromStorage = useCallback(() => {
@@ -49,14 +50,14 @@ export function useLayoutSnapPrefs(
     syncFromStorage();
   }, [syncFromStorage]);
 
-  useEffect(() => {
-    const handleStorage = (event: StorageEvent) => {
+  useEffect(
+    () => subscribeStorageEvent((event) => {
+      // key が null なのは、別のタブが全消去したとき
       if (event.key !== null && event.key !== LAYOUT_SNAP_STORAGE_KEY) return;
       syncFromStorage();
-    };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, [syncFromStorage]);
+    }),
+    [syncFromStorage],
+  );
 
   const mergeField = useCallback(
     (partial: Partial<LayoutSnapPrefs>) => {
