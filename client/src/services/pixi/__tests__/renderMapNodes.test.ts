@@ -1,11 +1,11 @@
 import { LEARN_LABEL_PLACEHOLDER } from "@/domain/map/mapLearnMode";
+import { renderMapNodes } from "@/services/pixi/renderMapNodes";
 import {
   COMMENT_BADGE_RADIUS,
   EMPTY_COMMENT_NODE_COUNTS,
   formatCommentBadgeText,
-  renderMapNodes,
-  RESIZE_HANDLE_SIZE,
-} from "@/services/pixi/renderMapNodes";
+} from "@/services/pixi/renderNodeMarkers";
+import { RESIZE_HANDLE_SIZE } from "@/services/pixi/renderNodeResizeHandles";
 import { createPixiTestHarness } from "../testing/pixiTestHarness";
 import type { Node } from "@/types/node";
 import { createTestNode } from "@/testing/createTestNode";
@@ -22,6 +22,7 @@ import {
   measureWrappedLabelBodyHeight,
   nodeLabelContentHeightBudget,
 } from "@/domain/nodes/nodeLabelLayout";
+import { NODE_KIND_BAR_WIDTH_PX } from "@/types/nodeKind";
 import type { Texture } from "pixi.js";
 
 /** 本文上限を超えて省略が必要な長さ（nodeLabelLayout 契約と同じ） */
@@ -1282,5 +1283,126 @@ describe("renderMapNodes resize handles", () => {
     );
     expect(labelCall2![0].text).toBe(expectedWider.text);
     expect(expectedWider.text).not.toBe(expected.text);
+  });
+});
+
+describe("renderMapNodes の重なりの順と印の描画", () => {
+  const IMAGE = "data:image/jpeg;base64,AAAA";
+  const texture = {} as Texture;
+  const HANDLES = ["n", "e", "s", "w", "ne", "nw", "se", "sw"].map((handle) => `handle:${handle}`);
+
+  type DrawnChild = {
+    children?: DrawnChild[];
+    options?: { text: string };
+    texture?: Texture;
+    resizeHandle?: string;
+    circle?: jest.Mock;
+    rect?: jest.Mock;
+    fill?: jest.Mock;
+  };
+
+  const CIRCLE_NAMES = new Map([
+    [0x3b82f6, "link"],
+    [0xf59e0b, "pin"],
+    [0x71717a, "lock"],
+    [0x2563eb, "commentCircle"],
+  ]);
+
+  function nameOf(child: DrawnChild): unknown {
+    if (child.children !== undefined) return child.children.map(nameOf);
+    if (child.options !== undefined) return `text:${child.options.text}`;
+    if (child.texture !== undefined) return "sprite";
+    if (child.resizeHandle !== undefined) return `handle:${child.resizeHandle}`;
+    if (child.circle!.mock.calls.length > 0) return CIRCLE_NAMES.get(child.fill!.mock.calls[0][0].color);
+    if (child.rect!.mock.calls.length > 0) {
+      return child.rect!.mock.calls[0][2] === NODE_KIND_BAR_WIDTH_PX ? "kindBar" : "shape";
+    }
+    return "underline";
+  }
+
+  function renderDecorated({ locked, progress, selected }: { locked: boolean; progress: boolean; selected: boolean }) {
+    const decorated = createTestNode({
+      id: 1, x: 20, y: 30, width: 120, height: ILLUSTRATED_NODE_HEIGHT, label: "親",
+      illustration: IMAGE, icon: "🎯", kind: "idea", labelUnderline: true,
+      links: ["https://example.com/"], ...(locked ? { locked: true } : {}),
+    });
+    const harness = createPixiTestHarness();
+    renderMapNodes(harness.app.stage as never, harness.constructors as never, {
+      nodes: [decorated],
+      learnDisplay: inactiveLearnDisplay,
+      taskProgress: progress ? new Map([[1, { percent: 33, remaining: 2 }]]) : emptyTaskProgress,
+      selectedNodeIds: selected ? [1] : [],
+      editingNodeId: null,
+      connectionTargetNodeId: null,
+      siblingReorderSourceNodeId: null,
+      onNodePointerDown: jest.fn(),
+      highlightNodeIds: new Set<number>(),
+      pinnedNodeIds: new Set([1]),
+      illustrationTextures: new Map([[IMAGE, texture]]),
+      commentNodeCounts: new Map([[1, 3]]),
+      resizeHandlesEnabled: true,
+      onResizeHandlePointerDown: jest.fn(),
+    });
+    return { harness, decorated, container: harness.children[0] as { children: DrawnChild[] } };
+  }
+
+  it.each([
+    {
+      name: "ロックあり・進捗あり",
+      state: { locked: true, progress: true, selected: false },
+      expected: [
+        "shape", "kindBar", "sprite", ["text:親", "text:🎯", "underline"], "text:33% 残2",
+        "link", "pin", "lock", "commentCircle", "text:3",
+      ],
+    },
+    {
+      name: "ロックあり・進捗なし",
+      state: { locked: true, progress: false, selected: false },
+      expected: [
+        "shape", "kindBar", "sprite", "text:親", "text:🎯", "underline",
+        "link", "pin", "lock", "commentCircle", "text:3",
+      ],
+    },
+    {
+      name: "ロックなし・単一選択",
+      state: { locked: false, progress: false, selected: true },
+      expected: [
+        "shape", "kindBar", "sprite", "text:親", "text:🎯", "underline",
+        "link", "pin", "commentCircle", "text:3", ...HANDLES,
+      ],
+    },
+  ])("子を決まった順に重ねる（$name）", ({ state, expected }) => {
+    expect(renderDecorated(state).container.children.map(nameOf)).toEqual(expected);
+  });
+
+  it("ラベル・アイコン・進捗の文字を同じ色で描く", () => {
+    const { harness } = renderDecorated({ locked: true, progress: true, selected: false });
+    const fills = harness.Text.mock.calls.map(([options]) => [options.text, options.style.fill]);
+
+    expect(fills).toEqual(expect.arrayContaining([
+      ["親", 0x27272a], ["🎯", 0x27272a], ["33% 残2", 0x27272a],
+    ]));
+  });
+
+  it.each([
+    { name: "link", color: 0x3b82f6, right: true, bottom: false },
+    { name: "pin", color: 0xf59e0b, right: false, bottom: false },
+    { name: "lock", color: 0x71717a, right: true, bottom: true },
+  ])("角の印（$name）は円・塗り・白い縁の順に描く", ({ name, color, right, bottom }) => {
+    const { container, decorated } = renderDecorated({ locked: true, progress: false, selected: false });
+    const marker = container.children.find((child) => nameOf(child) === name) as unknown as {
+      circle: jest.Mock; fill: jest.Mock; stroke: jest.Mock;
+    };
+
+    expect(marker.circle.mock.calls).toEqual([
+      [right ? decorated.width : 0, bottom ? decorated.height : 0, 6],
+    ]);
+    expect(marker.fill.mock.calls).toEqual([[{ color }]]);
+    expect(marker.stroke.mock.calls).toEqual([[{ width: 2, color: 0xffffff }]]);
+    const [circleOrder] = marker.circle.mock.invocationCallOrder;
+    const [fillOrder] = marker.fill.mock.invocationCallOrder;
+    const [strokeOrder] = marker.stroke.mock.invocationCallOrder;
+    expect(circleOrder).toBeLessThan(fillOrder);
+    expect(fillOrder).toBeLessThan(strokeOrder);
   });
 });
