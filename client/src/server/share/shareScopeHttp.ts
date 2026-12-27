@@ -2,20 +2,18 @@ import type { ShareCommentsScope } from "@/domain/share/shareComment";
 import { SHARE_COMMENT_MAX_BODY_BYTES } from "@/domain/share/shareCommentLimits";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { hasOnlyKeys, isRecord } from "@/domain/shared/unknownRecord";
-import { clientIpFromRequest } from "@/server/clientIp/trustedClientIp";
 import { readJsonBody } from "@/server/common/jsonBody";
+import { createShareNotificationServiceFromApiDeps } from "@/server/share/createShareApiDeps";
+import { resolveShareStore, type ShareApiDeps } from "@/server/share/shareApiDeps";
 import {
-  createShareCommentServiceFromApiDeps,
-  createShareNotificationServiceFromApiDeps,
-} from "@/server/share/createShareApiDeps";
-import type { ShareApiDeps } from "@/server/share/handleShareApi";
-import type { CommentAccess } from "@/server/share/shareCommentAccess";
+  resolveCommentAccess,
+  type CommentAccess,
+} from "@/server/share/shareCommentAccess";
 import type { ShareNotificationService } from "@/server/share/shareNotificationService";
 import {
   processShareOwnerRateLimiter,
-  processShareViewRateLimiter,
   shareOwnerRateKey,
-  shareViewRateKeys,
+  takeShareViewRateLimit,
 } from "@/server/share/shareRatePolicy";
 import {
   SHARE_PRIVATE_NO_STORE,
@@ -55,13 +53,7 @@ export async function takeScopeRateLimit(
   deps: ShareApiDeps,
 ): Promise<boolean> {
   if (scope.kind === "token") {
-    const limiter = deps.viewRateLimiter ?? processShareViewRateLimiter;
-    const [ipKey, tokenKey] = shareViewRateKeys(
-      clientIpFromRequest(request, deps.trustedClientIp),
-      scope.token,
-      deps.tokenSecret,
-    );
-    return limiter.take(ipKey) && limiter.take(tokenKey);
+    return takeShareViewRateLimit(request, scope.token, deps);
   }
   const session = await deps.getSession();
   const limiter = deps.ownerRateLimiter ?? processShareOwnerRateLimiter;
@@ -99,7 +91,7 @@ export async function readScopeJsonRecord(
 /**
  * 通知・通知設定の共通手順。読み取り枠のみ取り、requireActor でログイン必須を切り替える。
  * run が Response を返すのは本文の読取で応答が確定したとき（413 / 400）。
- * ストアはサービス経由（guardStorage）。HTTP 層で Store 直呼び・try/catch しない。
+ * ストアは選んで渡すだけにし、読み書きと例外の扱い（guardStorage）は resolveCommentAccess と通知サービスに任せる。
  */
 export async function handleNotificationScopeRequest<T>(
   request: Request,
@@ -114,13 +106,17 @@ export async function handleNotificationScopeRequest<T>(
   if (!(await takeScopeRateLimit(request, scope, deps))) {
     return respond(scope, RATE_LIMITED);
   }
-  // 先に通知サービスを解決し、コメント側へ同じインスタンスを渡す（ストアも deps 経由で共有）
   const notificationService = createShareNotificationServiceFromApiDeps(deps);
-  const commentService = createShareCommentServiceFromApiDeps({
-    ...deps,
-    notificationService,
-  });
-  const access = await commentService.resolveAccess(scope, options);
+  const access = await resolveCommentAccess(
+    {
+      store: resolveShareStore(deps),
+      tokenSecret: deps.tokenSecret,
+      getSession: deps.getSession,
+      getCommenter: deps.getCommenter,
+    },
+    scope,
+    options,
+  );
   if (!access.ok) return respond(scope, access);
   const outcome = await run(notificationService, access.value);
   return outcome instanceof Response

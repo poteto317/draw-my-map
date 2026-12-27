@@ -1,6 +1,13 @@
 import type { ShareSession } from "@/domain/share/shareSession";
 import { tokenHash } from "@/domain/share/tokenHash";
-import { createFixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
+import {
+  clientIpFromRequest,
+  type TrustedClientIpConfig,
+} from "@/server/clientIp/trustedClientIp";
+import {
+  createFixedWindowRateLimiter,
+  type FixedWindowRateLimiter,
+} from "@/server/common/fixedWindowRateLimit";
 
 /** 所有者 API: ユーザーあたり 1 分 60 回 */
 export const SHARE_OWNER_RATE_LIMIT = { limit: 60, windowMs: 60_000 } as const;
@@ -36,3 +43,22 @@ export function shareOwnerRateKey(session: ShareSession): string {
 export const processShareOwnerRateLimiter = createFixedWindowRateLimiter(SHARE_OWNER_RATE_LIMIT);
 export const processShareViewRateLimiter = createFixedWindowRateLimiter(SHARE_VIEW_RATE_LIMIT);
 export const processShareCommentWriteRateLimiter = createFixedWindowRateLimiter(SHARE_COMMENT_WRITE_RATE_LIMIT);
+
+/** 閲覧の枠を IP → トークンの順で取る。IP の枠で拒んだら、トークンの枠は消費しない */
+export function takeShareViewRateLimit(
+  request: Request,
+  token: string,
+  deps: {
+    viewRateLimiter?: FixedWindowRateLimiter;
+    trustedClientIp: TrustedClientIpConfig;
+    tokenSecret: string;
+  },
+): boolean {
+  const limiter = deps.viewRateLimiter ?? processShareViewRateLimiter;
+  const [ipKey, tokenKey] = shareViewRateKeys(
+    clientIpFromRequest(request, deps.trustedClientIp),
+    token,
+    deps.tokenSecret,
+  );
+  return limiter.take(ipKey) && limiter.take(tokenKey);
+}

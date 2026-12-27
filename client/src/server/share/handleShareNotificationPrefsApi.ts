@@ -1,6 +1,6 @@
 import { parseShareNotificationPrefsPatch } from "@/domain/share/shareNotificationPrefs";
 import type { ShareCommentsScope } from "@/domain/share/shareComment";
-import type { ShareApiDeps } from "@/server/share/handleShareApi";
+import type { ShareApiDeps } from "@/server/share/shareApiDeps";
 import {
   INVALID_REQUEST,
   UNAUTHENTICATED,

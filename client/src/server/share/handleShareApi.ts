@@ -1,94 +1,31 @@
-import type { CollabClosureDeps } from "@/server/collab/collabClosure";
 import { isRecord } from "@/domain/shared/unknownRecord";
-import type { ShareCommenter, ShareSession } from "@/domain/share/shareSession";
-import {
-  clientIpFromRequest,
-  type TrustedClientIpConfig,
-} from "@/server/clientIp/trustedClientIp";
+import type { ShareSession } from "@/domain/share/shareSession";
 import { readJsonBody, DEFAULT_MAX_JSON_BODY_BYTES } from "@/server/common/jsonBody";
-import type { EmailSender } from "@/server/share/emailSender";
-import type { ShareCommentService } from "@/server/share/shareCommentService";
 import {
-  createCloudflareShareCommentStore,
-  type ShareCommentStore,
-} from "@/server/share/shareCommentStore";
-import type { ShareNotificationService } from "@/server/share/shareNotificationService";
-import type { ShareNotificationPrefsStore } from "@/server/share/shareNotificationPrefsStore";
-import {
-  createCloudflareShareNotificationStore,
-  type ShareNotificationStore,
-} from "@/server/share/shareNotificationStore";
+  resolveCommentStore,
+  resolveNotificationStore,
+  resolveShareStore,
+  type ShareApiDeps,
+} from "@/server/share/shareApiDeps";
 import { type FixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
 import {
   processShareOwnerRateLimiter,
-  processShareViewRateLimiter,
   shareOwnerRateKey,
-  shareViewRateKeys,
+  takeShareViewRateLimit,
 } from "@/server/share/shareRatePolicy";
 import {
   shareResultResponse,
   withViewResponseHeaders,
 } from "@/server/share/shareResponses";
 import { createShareService, type ShareService } from "@/server/share/shareService";
-import {
-  createCloudflareShareStore,
-  type ShareStore,
-} from "@/server/share/shareStore";
-import type { ShareUserEmailStore } from "@/server/share/shareUserEmailStore";
-import type { D1Client } from "@/server/common/d1Client";
-import type { R2Client } from "@/server/common/r2Client";
-
-export type ShareApiDeps = {
-  collab?: CollabClosureDeps;
-  getSession: () => Promise<ShareSession>;
-  /** コメント投稿者（Google sub と名前）。表示名はクライアントから受け取らない */
-  getCommenter: () => Promise<ShareCommenter | null>;
-  d1: D1Client;
-  r2: R2Client;
-  tokenSecret: string;
-  /**
-   * 共有リンクの発行 URL 用（発行した本人への応答に入る）。
-   */
-  publicOrigin: string;
-  /** レート制限のクライアント IP の取り出し方（TRUSTED_IP_HEADER）。渡し忘れを型で防ぐため必須（L-060） */
-  trustedClientIp: TrustedClientIpConfig;
-  /** テスト用。省略時は d1+r2 から生成 */
-  store?: ShareStore;
-  /** テスト用。省略時は d1 から生成 */
-  commentStore?: ShareCommentStore;
-  /** テスト用。省略時は d1 から生成 */
-  notificationStore?: ShareNotificationStore;
-  /** 通知 prefs。フル型（GET／PATCH は upsertPrefs も使う）。省略時はゲート no-op */
-  prefsStore?: ShareNotificationPrefsStore;
-  /** メール宛先。省略時は d1 から生成（通知サービス組み立て時） */
-  emailStore?: ShareUserEmailStore;
-  /** Resend 送信。省略・未設定時は送信 skip */
-  emailSender?: EmailSender;
-  service?: ShareService;
-  /** テスト用。省略時は store・commentStore から生成 */
-  commentService?: ShareCommentService;
-  /** テスト用。省略時は commentStore・notificationStore から生成 */
-  notificationService?: ShareNotificationService;
-  ownerRateLimiter?: FixedWindowRateLimiter;
-  viewRateLimiter?: FixedWindowRateLimiter;
-  /** 省略時は processShareCommentWriteRateLimiter */
-  commentWriteRateLimiter?: FixedWindowRateLimiter;
-  maxBodyBytes?: number;
-  nowIso?: () => string;
-  createId?: () => string;
-  createToken?: () => string;
-};
 
 function resolveService(deps: ShareApiDeps): ShareService {
   if (deps.service) return deps.service;
-  const store = deps.store ?? createCloudflareShareStore(deps.d1, deps.r2);
   return createShareService({
     collab: deps.collab,
-    store,
-    commentStore: deps.commentStore ?? createCloudflareShareCommentStore(deps.d1),
-    notificationStore:
-      deps.notificationStore ??
-      createCloudflareShareNotificationStore(deps.d1),
+    store: resolveShareStore(deps),
+    commentStore: resolveCommentStore(deps),
+    notificationStore: resolveNotificationStore(deps),
     tokenSecret: deps.tokenSecret,
     publicOrigin: deps.publicOrigin,
     nowIso: deps.nowIso,
@@ -100,10 +37,6 @@ function resolveService(deps: ShareApiDeps): ShareService {
 function ownerLimiter(deps: ShareApiDeps): FixedWindowRateLimiter {
   // 未注入時もプロセス共有シングルトンを使い、リクエストごとの窓リセットを防ぐ
   return deps.ownerRateLimiter ?? processShareOwnerRateLimiter;
-}
-
-function viewLimiter(deps: ShareApiDeps): FixedWindowRateLimiter {
-  return deps.viewRateLimiter ?? processShareViewRateLimiter;
 }
 
 async function withOwnerRateLimit(
@@ -247,18 +180,7 @@ export async function handleViewShare(
   token: string,
   deps: ShareApiDeps,
 ): Promise<Response> {
-  const limiter = viewLimiter(deps);
-  const [ipKey, tokenKey] = shareViewRateKeys(
-    clientIpFromRequest(request, deps.trustedClientIp),
-    token,
-    deps.tokenSecret,
-  );
-  if (!limiter.take(ipKey)) {
-    return withViewResponseHeaders(
-      shareResultResponse({ ok: false, reason: "rate-limited" }),
-    );
-  }
-  if (!limiter.take(tokenKey)) {
+  if (!takeShareViewRateLimit(request, token, deps)) {
     return withViewResponseHeaders(
       shareResultResponse({ ok: false, reason: "rate-limited" }),
     );

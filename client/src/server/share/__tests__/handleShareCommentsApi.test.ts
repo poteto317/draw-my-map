@@ -11,7 +11,7 @@ import {
 } from "@/domain/share/shareCommentLimits";
 import type { ShareCommenter, ShareSession } from "@/domain/share/shareSession";
 import type { TrustedClientIpConfig } from "@/server/clientIp/trustedClientIp";
-import type { ShareApiDeps } from "@/server/share/handleShareApi";
+import type { ShareApiDeps } from "@/server/share/shareApiDeps";
 import {
   handleCreateCommentThread,
   handleDeleteComment,
@@ -24,8 +24,12 @@ import {
   createShareCommentService,
   type ShareCommentService,
 } from "@/server/share/shareCommentService";
-import type { ShareCommentStore } from "@/server/share/shareCommentStore";
+import {
+  createCloudflareShareCommentStore,
+  type ShareCommentStore,
+} from "@/server/share/shareCommentStore";
 import { createShareNotificationService } from "@/server/share/shareNotificationService";
+import type { D1Client } from "@/server/common/d1Client";
 import { createFixedWindowRateLimiter, type FixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
 import {
   SHARE_COMMENT_WRITE_RATE_LIMIT,
@@ -33,7 +37,10 @@ import {
   SHARE_VIEW_RATE_LIMIT,
 } from "@/server/share/shareRatePolicy";
 import { createShareService } from "@/server/share/shareService";
-import type { ShareStore } from "@/server/share/shareStore";
+import {
+  createCloudflareShareStore,
+  type ShareStore,
+} from "@/server/share/shareStore";
 import {
   createMemoryShareCommentStore,
   type MemoryShareCommentStore,
@@ -43,6 +50,7 @@ import {
   createMemoryShareStore,
   unusedClients,
 } from "@/server/share/testing/memoryShareStore";
+import { createSqliteShareD1 } from "@/server/share/testing/sqliteShareD1";
 import { createTestNode } from "@/testing/createTestNode";
 
 const SECRET = "test-token-secret";
@@ -739,6 +747,18 @@ describe("コメント API: 経路のレート制限", () => {
     }
   });
 
+  it("トークン経路の一覧は IP の枠で拒んだら、トークンの枠は取らない", async () => {
+    const f = await setup();
+    const limiter = recordingLimiter((key) => key.startsWith("view:ip:"));
+    const response = await handleListCommentThreads(
+      jsonRequest("GET"),
+      tokenScope(f.mapA.commentToken),
+      f.deps(AS_ALICE, { viewRateLimiter: limiter }),
+    );
+    expect(response.status).toBe(429);
+    expect(limiter.keys).toEqual(["view:ip:unknown"]);
+  });
+
   it("トークン経路は view リミッタのトークンキー超過で 429", async () => {
     const f = await setup();
     const seeded = await seedThread(f);
@@ -832,6 +852,81 @@ describe("コメント API: 経路のレート制限", () => {
     );
     expect(response.status).toBe(401);
     expect(limiter.keys).toEqual(["owner:anonymous"]);
+  });
+});
+
+describe("コメント API: ストアの選択", () => {
+  it("差し込んだ通知のストアに、返信の通知を書く", async () => {
+    const f = await setup();
+    const { threadId } = await seedThread(f);
+    const notificationStore = createMemoryShareNotificationStore();
+    const replied = await handleReplyCommentThread(
+      jsonRequest("POST", { body: "返信" }),
+      tokenScope(f.mapA.commentToken),
+      threadId,
+      f.deps(AS_BOB, { notificationStore }),
+    );
+    expect(replied.status).toBe(200);
+    expect(notificationStore.rows).toMatchObject([
+      { recipientUserId: ALICE_ID, kind: "reply" },
+    ]);
+  });
+
+  it("ストアの差し込みが無ければ、共有・コメント・通知を d1 で読み書きする", async () => {
+    const f = await setup();
+    const sqlite = createSqliteShareD1([
+      "shared_maps",
+      "share_links",
+      // 手順書の SQL は 1 つのブロックで share_comments も作る
+      "share_comment_threads",
+      "share_notifications",
+    ]);
+    const db = sqlite.db;
+    // 追加できたかをサービスが changes で確かめるため、実際の行数を返す
+    const d1: D1Client = {
+      async exec(sql, params) {
+        const result = await sqlite.d1.exec(sql, params);
+        const changes = db.prepare("SELECT changes() AS changes").get()?.changes;
+        return { ...result, meta: { changes } };
+      },
+    };
+    try {
+      const map = await f.store.getMap(f.mapA.sharedMapId);
+      const link = await f.store.getLink(f.mapA.commentLinkId);
+      if (!map || !link) throw new Error("fixture missing");
+      const shareStore = createCloudflareShareStore(d1, unusedClients().r2);
+      await shareStore.insertMap(map);
+      await shareStore.insertLink(link);
+      // 作成は公開中の文書（R2）も読むため、スレッドは先に入れておき、返信で確かめる
+      const { threadId } = await seedThread(f);
+      const commentStore = createCloudflareShareCommentStore(d1);
+      await commentStore.insertThreadWithinLimits(f.commentStore.threads[0]);
+      await commentStore.insertCommentWithinLimits(f.commentStore.comments[0]);
+
+      const replied = await handleReplyCommentThread(
+        jsonRequest("POST", { body: "返信" }),
+        tokenScope(f.mapA.commentToken),
+        threadId,
+        f.deps(AS_BOB, {
+          d1,
+          store: undefined,
+          commentStore: undefined,
+          notificationStore: undefined,
+        }),
+      );
+      expect(replied.status).toBe(200);
+
+      expect(
+        db.prepare("SELECT body FROM share_comments ORDER BY created_at").all(),
+      ).toEqual([{ body: "最初のコメント" }, { body: "返信" }]);
+      expect(
+        db
+          .prepare("SELECT recipient_user_id FROM share_notifications WHERE kind = 'reply'")
+          .all(),
+      ).toEqual([{ recipient_user_id: ALICE_ID }]);
+    } finally {
+      db.close();
+    }
   });
 });
 

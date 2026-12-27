@@ -1,6 +1,6 @@
 import { checkMutationRequest } from "@/server/checkMutationRequest";
 import { createShareApiDepsFromEnv, notConfiguredResponse } from "./createShareApiDeps";
-import type { ShareApiDeps } from "./handleShareApi";
+import type { ShareApiDeps } from "./shareApiDeps";
 
 type Handler<Args extends unknown[]> = (
   request: Request,
