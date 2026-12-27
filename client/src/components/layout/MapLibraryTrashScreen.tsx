@@ -1,6 +1,10 @@
 "use client";
 
 import { guardSingleClick } from "@/components/layout/guardSingleClick";
+import {
+  mapLibraryActionAttributes,
+  mapLibraryTrashRowAttributes,
+} from "@/components/layout/mapLibraryFocusTargets";
 import { suppressRepeatedOrImeActivationKey } from "@/components/layout/suppressRepeatedOrImeActivationKey";
 import {
   formatMapDeletedAt,
@@ -77,8 +81,7 @@ export function MapLibraryTrashScreen({
                   type="button"
                   className={buttonClassName}
                   aria-label={`復元: ${entry.name}`}
-                  data-trash-id={entry.id}
-                  data-trash-action="restore"
+                  {...mapLibraryTrashRowAttributes({ kind: "trashRow", trashId: entry.id, action: "restore" })}
                   onKeyDown={suppressRepeatedOrImeActivationKey}
                   onClick={guardSingleClick(() => onRestore(entry.id))}
                 >
@@ -88,8 +91,7 @@ export function MapLibraryTrashScreen({
                   type="button"
                   className={buttonClassName}
                   aria-label={`完全に削除: ${entry.name}`}
-                  data-trash-id={entry.id}
-                  data-trash-action="permanentDelete"
+                  {...mapLibraryTrashRowAttributes({ kind: "trashRow", trashId: entry.id, action: "permanentDelete" })}
                   onKeyDown={suppressRepeatedOrImeActivationKey}
                   onClick={guardSingleClick(() => onOpenPermanentDelete(entry.id))}
                 >
@@ -105,7 +107,7 @@ export function MapLibraryTrashScreen({
           <button
             type="button"
             className={buttonClassName}
-            data-map-library-action="emptyTrash"
+            {...mapLibraryActionAttributes("emptyTrash")}
             onKeyDown={suppressRepeatedOrImeActivationKey}
             onClick={guardSingleClick(onOpenEmptyTrash)}
           >
@@ -115,7 +117,7 @@ export function MapLibraryTrashScreen({
         <button
           type="button"
           className={buttonClassName}
-          data-map-library-action="backToList"
+          {...mapLibraryActionAttributes("backToList")}
           onKeyDown={suppressRepeatedOrImeActivationKey}
           onClick={guardSingleClick(onBackToList)}
         >

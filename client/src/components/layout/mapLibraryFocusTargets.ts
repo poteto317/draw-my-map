@@ -1,4 +1,7 @@
-import type { MapLibraryDialogFocusTarget } from "@/types/mapLibraryDialog";
+import type {
+  MapLibraryDialogFocusTarget,
+  MapLibraryTrashRowAction,
+} from "@/types/mapLibraryDialog";
 
 // 一覧の画面で、フォーカスの戻し先にできる作成・フォルダー管理・行ボタン
 export type MapLibraryListButton = Extract<
@@ -12,6 +15,12 @@ export type MapLibraryFolderTarget = Extract<
   { kind: "folderCreateInput" } | { kind: "folderRow" }
 >;
 
+// 行ではない、画面に 1 つだけの操作のボタン
+export type MapLibraryActionId =
+  | "brokenLinks" | "trash" | "backup" | "restore" | "emptyTrash" | "backToList";
+
+export type MapLibraryTrashRowTarget = Extract<MapLibraryDialogFocusTarget, { kind: "trashRow" }>;
+
 type MapLibraryListButtonAttributes = {
   "data-map-id"?: string;
   "data-map-action": string;
@@ -22,7 +31,7 @@ type MapLibraryFolderTargetAttributes = {
   "data-folder-action": string;
 };
 
-// 一覧の画面が付ける属性と、ダイアログがフォーカス先を探すセレクタの対応をここだけで定める。
+// 各画面が付ける属性と、ダイアログがフォーカス先を探すセレクタの対応をここだけで定める。
 // 要素の参照ではなく属性で探すので、再描画や行の削除で要素が差し替わっても見失わない
 export function mapLibraryListButtonAttributes(
   button: MapLibraryListButton,
@@ -67,3 +76,27 @@ export function mapLibraryFolderTargetAttributes(
 export function mapLibraryFolderTargetSelector(target: MapLibraryFolderTarget): string {
   return buildAttributeSelector(mapLibraryFolderTargetAttributes(target));
 }
+
+export function mapLibraryActionAttributes(
+  action: MapLibraryActionId,
+): { "data-map-library-action": MapLibraryActionId } {
+  return { "data-map-library-action": action };
+}
+
+export function mapLibraryActionSelector(action: MapLibraryActionId): string {
+  return buildAttributeSelector(mapLibraryActionAttributes(action));
+}
+
+export function mapLibraryTrashRowAttributes(
+  target: MapLibraryTrashRowTarget,
+): { "data-trash-id": string; "data-trash-action": MapLibraryTrashRowAction } {
+  return { "data-trash-id": target.trashId, "data-trash-action": target.action };
+}
+
+export function mapLibraryTrashRowSelector(target: MapLibraryTrashRowTarget): string {
+  return buildAttributeSelector(mapLibraryTrashRowAttributes(target));
+}
+
+// 行を決めずに、最初の行のボタンを探すとき
+export const ANY_MAP_OPEN_BUTTON_SELECTOR = buildAttributeSelector({ "data-map-action": "open" });
+export const ANY_TRASH_RESTORE_BUTTON_SELECTOR = buildAttributeSelector({ "data-trash-action": "restore" });

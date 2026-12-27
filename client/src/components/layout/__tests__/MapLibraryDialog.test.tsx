@@ -266,6 +266,16 @@ describe("MapLibraryDialog", () => {
     expect(props.onFocusTargetApplied).toHaveBeenCalledTimes(1);
   });
 
+  it("開いているマップが一覧に無いときの既定のフォーカス先は、最初の行の「開く」ボタン", async () => {
+    render(
+      <MapLibraryDialog
+        {...createProps({ currentMapId: "missing", focusTarget: { kind: "screenDefault" } })}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByRole("button", { name: /^A/ })).toHaveFocus());
+  });
+
   it("listCreateButton のフォーカス先は、一覧の「新しいマップ」ボタン", async () => {
     render(
       <MapLibraryDialog
@@ -909,6 +919,18 @@ describe("MapLibraryDialog", () => {
       );
       await waitFor(() =>
         expect(screen.getByRole("textbox", { name: "新しいフォルダー名" })).toHaveFocus(),
+      );
+    });
+
+    it("フォルダー管理の画面でも、backToListButton のフォーカス先を「マップ一覧に戻る」に適用する", async () => {
+      render(
+        <MapLibraryDialog
+          {...createProps({ screen: { kind: "folders" }, focusTarget: { kind: "backToListButton" } })}
+        />,
+      );
+
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "マップ一覧に戻る" })).toHaveFocus(),
       );
     });
 

@@ -2,7 +2,10 @@
 
 import { preloadBrokenMapLinks } from "@/components/layout/preloadDialogs";
 import { useRef, useState } from "react";
-import { mapLibraryListButtonAttributes } from "@/components/layout/mapLibraryListButtons";
+import {
+  mapLibraryActionAttributes,
+  mapLibraryListButtonAttributes,
+} from "@/components/layout/mapLibraryFocusTargets";
 import { MapLibraryListFilters } from "@/components/layout/MapLibraryListFilters";
 import { MapLibraryListRow } from "@/components/layout/MapLibraryListRow";
 import { MapLibraryMetaStatusNotice } from "@/components/layout/MapLibraryMetaStatusNotice";
@@ -198,7 +201,7 @@ export function MapLibraryListScreen({
           className={buttonClassName}
           onPointerEnter={preloadBrokenMapLinks}
           onFocus={preloadBrokenMapLinks}
-          data-map-library-action="brokenLinks"
+          {...mapLibraryActionAttributes("brokenLinks")}
           onKeyDown={suppressRepeatedOrImeActivationKey}
           onClick={guardSingleClick(() => {
             if (isProtected) {
@@ -213,7 +216,7 @@ export function MapLibraryListScreen({
         <button
           type="button"
           className={buttonClassName}
-          data-map-library-action="trash"
+          {...mapLibraryActionAttributes("trash")}
           onKeyDown={suppressRepeatedOrImeActivationKey}
           onClick={guardSingleClick(() => {
             if (isProtected) {
@@ -228,7 +231,7 @@ export function MapLibraryListScreen({
         <button
           type="button"
           className={buttonClassName}
-          data-map-library-action="backup"
+          {...mapLibraryActionAttributes("backup")}
           onKeyDown={suppressRepeatedOrImeActivationKey}
           onClick={() => (isProtected ? rejectProtected() : onPrepareBackup())}
         >
@@ -237,7 +240,7 @@ export function MapLibraryListScreen({
         <button
           type="button"
           className={buttonClassName}
-          data-map-library-action="restore"
+          {...mapLibraryActionAttributes("restore")}
           onKeyDown={suppressRepeatedOrImeActivationKey}
           onClick={() => (isProtected ? rejectProtected() : fileInputRef.current?.click())}
         >

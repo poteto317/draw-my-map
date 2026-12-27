@@ -7,7 +7,10 @@ import {
   folderScreenButtonClassName,
   folderScreenInputClassName,
 } from "@/components/layout/mapFolderScreenControls";
-import { mapLibraryFolderTargetAttributes } from "@/components/layout/mapLibraryListButtons";
+import {
+  mapLibraryActionAttributes,
+  mapLibraryFolderTargetAttributes,
+} from "@/components/layout/mapLibraryFocusTargets";
 import { suppressRepeatedOrImeActivationKey } from "@/components/layout/suppressRepeatedOrImeActivationKey";
 import {
   formatMapFolderFailure,
@@ -168,7 +171,7 @@ export function MapFolderManagerScreen({
         <button
           type="button"
           className={folderScreenButtonClassName}
-          data-map-library-action="backToList"
+          {...mapLibraryActionAttributes("backToList")}
           onKeyDown={suppressRepeatedOrImeActivationKey}
           onClick={guardSingleClick(onBackToList)}
         >

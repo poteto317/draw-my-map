@@ -13,10 +13,7 @@ import { MapLibraryNameForm } from "@/components/layout/MapLibraryNameForm";
 import { MapLibraryTrashEmptyConfirm } from "@/components/layout/MapLibraryTrashEmptyConfirm";
 import { MapLibraryTrashPermanentDeleteConfirm } from "@/components/layout/MapLibraryTrashPermanentDeleteConfirm";
 import { MapLibraryTrashScreen } from "@/components/layout/MapLibraryTrashScreen";
-import {
-  mapLibraryFolderTargetSelector,
-  mapLibraryListButtonSelector,
-} from "@/components/layout/mapLibraryListButtons";
+import { resolveMapLibraryFocusElement } from "@/components/layout/resolveMapLibraryFocusElement";
 import { suppressRepeatedOrImeActivationKey } from "@/components/layout/suppressRepeatedOrImeActivationKey";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import {
@@ -95,102 +92,6 @@ type MapLibraryDialogProps = {
   // キャンバスが無視するために、シェルがクリックの時刻を控える
   onMouseClick: () => void;
 };
-
-const LIBRARY_ACTION_BY_TARGET = {
-  backupButton: "backup",
-  restoreButton: "restore",
-  trashButton: "trash",
-  emptyTrashButton: "emptyTrash",
-  backToListButton: "backToList",
-} as const;
-
-function queryLibraryAction(dialog: HTMLElement, action: string): HTMLElement | null {
-  return dialog.querySelector<HTMLElement>(`[data-map-library-action="${action}"]`);
-}
-
-function isEnabledFocusTarget(element: HTMLElement | null): element is HTMLElement {
-  if (element === null) return false;
-  if ("disabled" in element && Boolean((element as HTMLButtonElement).disabled)) {
-    return false;
-  }
-  return true;
-}
-
-function queryEnabled(dialog: HTMLElement, selector: string): HTMLElement | null {
-  const found = dialog.querySelector<HTMLElement>(selector);
-  return isEnabledFocusTarget(found) ? found : null;
-}
-
-function resolveFocusElement(
-  dialog: HTMLElement,
-  focusTarget: MapLibraryDialogFocusTarget,
-  screenKind: OpenMapLibraryDialogScreen["kind"],
-  currentMapId: string,
-  refs: { cancelButton: HTMLButtonElement | null; nameInput: HTMLInputElement | null },
-): HTMLElement | null {
-  if (focusTarget.kind === "screenDefault") {
-    switch (screenKind) {
-      case "list":
-        return (
-          queryEnabled(
-            dialog,
-            mapLibraryListButtonSelector({ kind: "row", mapId: currentMapId, action: "open" }),
-          )
-          ?? queryEnabled(dialog, '[data-map-action="open"]')
-          ?? queryEnabled(dialog, mapLibraryListButtonSelector({ kind: "listCreateButton" }))
-        );
-      case "trash":
-        return (
-          dialog.querySelector<HTMLElement>('[data-trash-action="restore"]')
-          ?? queryLibraryAction(dialog, "backToList")
-        );
-      case "folders":
-        return (
-          queryEnabled(
-            dialog,
-            mapLibraryFolderTargetSelector({ kind: "folderCreateInput" }),
-          )
-          ?? queryLibraryAction(dialog, "backToList")
-        );
-      case "delete":
-      case "backupConfirm":
-      case "restoreConfirm":
-      case "restoreReading":
-      case "trashPermanentDelete":
-      case "trashEmptyConfirm":
-      case "folderDeleteConfirm":
-        // 取り消せない操作または中断操作なので、既定を安全側にする
-        return refs.cancelButton;
-      case "create":
-      case "rename":
-      case "folderRename":
-        return refs.nameInput;
-    }
-  }
-  if (focusTarget.kind === "trashRow") {
-    return (
-      dialog.querySelector<HTMLElement>(
-        `[data-trash-id="${focusTarget.trashId}"][data-trash-action="${focusTarget.action}"]`,
-      ) ?? queryLibraryAction(dialog, "backToList")
-    );
-  }
-  if (focusTarget.kind === "folderCreateInput" || focusTarget.kind === "folderRow") {
-    return (
-      queryEnabled(dialog, mapLibraryFolderTargetSelector(focusTarget))
-      ?? queryEnabled(dialog, mapLibraryFolderTargetSelector({ kind: "folderCreateInput" }))
-      ?? queryLibraryAction(dialog, "backToList")
-    );
-  }
-  if (
-    focusTarget.kind === "listCreateButton"
-    || focusTarget.kind === "folderButton"
-    || focusTarget.kind === "row"
-  ) {
-    return queryEnabled(dialog, mapLibraryListButtonSelector(focusTarget));
-  }
-  const action = LIBRARY_ACTION_BY_TARGET[focusTarget.kind];
-  return queryLibraryAction(dialog, action) ?? queryLibraryAction(dialog, "backToList");
-}
 
 function getScreenKey(screen: OpenMapLibraryDialogScreen): string {
   switch (screen.kind) {
@@ -326,7 +227,7 @@ export function MapLibraryDialog({
     // 対象が無い画面は前画面へ戻るので、フォーカス先は戻った後の画面のために残す
     if (focusTarget === null || dialog === null || isTargetMissing) return;
 
-    const element = resolveFocusElement(
+    const element = resolveMapLibraryFocusElement(
       dialog,
       focusTarget,
       screen.kind,
