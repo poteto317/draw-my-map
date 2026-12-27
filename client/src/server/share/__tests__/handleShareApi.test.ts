@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { createHash } from "node:crypto";
 import * as Y from "yjs";
 
 import { createMemoryCollabStore } from "@/server/collab/testing/memoryCollabStore";
@@ -1092,6 +1093,274 @@ describe("Share API の comment リンク", () => {
     const after = await store.listLinksByOwner(OWNER.userId);
     expect(after).toEqual(before);
     expect(after.find((link) => link.id === "link-admin")?.revokedAt).toBeNull();
+  });
+});
+
+async function publishShare(d: ShareApiDeps, sharedMapId: string, documentJson: string) {
+  return handlePublishShareMap(
+    jsonRequest(`http://localhost/api/share/maps/${sharedMapId}/publish`, "POST", { documentJson }),
+    sharedMapId,
+    d,
+  );
+}
+
+describe("Share API が ID・トークン・時刻を作る順", () => {
+  /** 作った値を順に記録する。時刻も毎回変え、取り直しを見分けられるようにする */
+  function setupRecording() {
+    const store = createMemoryShareStore();
+    const made: string[] = [];
+    const recorder = (kind: string) => {
+      let n = 0;
+      return () => {
+        const value = `${kind}-${++n}`;
+        made.push(value);
+        return value;
+      };
+    };
+    const d = deps({
+      store,
+      createId: recorder("id"),
+      createToken: recorder("token"),
+      nowIso: recorder("time"),
+    });
+    return { store, made, d };
+  }
+
+  /** 共有を 1 つ作り、その準備の分は記録から除く。次の値は id-4・token-2・time-2 */
+  async function setupShared() {
+    const { store, made, d } = setupRecording();
+    const { sharedMapId, link } = (await createShare(d)).value;
+    made.length = 0;
+    return { store, made, d, sharedMapId, linkId: link.linkId };
+  }
+
+  function expectedRevision(id: string, sharedMapId: string, publishedAt: string) {
+    const body = Buffer.from(validDocumentJson(), "utf8");
+    return {
+      id,
+      sharedMapId,
+      r2Key: `shares/${sharedMapId}/${id}.json`,
+      byteSize: body.byteLength,
+      contentSha256: createHash("sha256").update(body).digest("hex"),
+      publishedAt,
+    };
+  }
+
+  it("共有の作成は マップ・リビジョン・リンクの ID、トークン、時刻の順で、日時は 1 つの値にそろう", async () => {
+    const { store, made, d } = setupRecording();
+    const commit = jest.spyOn(store, "commitShare");
+    const created = await createShare(d);
+
+    expect(made).toEqual(["id-1", "id-2", "id-3", "token-1", "time-1"]);
+    expect(commit.mock.calls).toEqual([
+      [
+        {
+          owner: OWNER.userId,
+          mapId: "id-1",
+          initial: {
+            id: "id-1",
+            ownerUserId: OWNER.userId,
+            localMapId: "local-1",
+            title: "地図",
+            currentRevisionId: null,
+            createdAt: "time-1",
+            updatedAt: "time-1",
+          },
+          revision: expectedRevision("id-2", "id-1", "time-1"),
+          link: {
+            id: "id-3",
+            sharedMapId: "id-1",
+            tokenHash: tokenHash("token-1", SECRET),
+            permission: "view",
+            createdAt: "time-1",
+            revokedAt: null,
+            expiresAt: null,
+          },
+        },
+      ],
+    ]);
+    expect(created.value.link).toEqual({
+      linkId: "id-3",
+      url: "http://localhost:3000/share/token-1",
+      token: "token-1",
+      permission: "view",
+    });
+    expect(await store.getDocument("shares/id-1/id-2.json")).toEqual(
+      new TextEncoder().encode(validDocumentJson()),
+    );
+  });
+
+  it("リンクの作成は ID、トークン、時刻の順", async () => {
+    const { store, made, d, sharedMapId } = await setupShared();
+    const commit = jest.spyOn(store, "commitShare");
+    const response = await createLink(d, sharedMapId, { permission: "edit" });
+
+    expect(made).toEqual(["id-4", "token-2", "time-2"]);
+    expect(commit.mock.calls).toEqual([
+      [
+        {
+          owner: OWNER.userId,
+          mapId: sharedMapId,
+          link: {
+            id: "id-4",
+            sharedMapId,
+            tokenHash: tokenHash("token-2", SECRET),
+            permission: "edit",
+            createdAt: "time-2",
+            revokedAt: null,
+            expiresAt: null,
+          },
+        },
+      ],
+    ]);
+    expect(await response.json()).toEqual({
+      ok: true,
+      value: {
+        linkId: "id-4",
+        url: "http://localhost:3000/collab/token-2",
+        token: "token-2",
+        permission: "edit",
+      },
+    });
+  });
+
+  it("再発行は ID、トークン、時刻の順", async () => {
+    const { store, made, d, sharedMapId, linkId } = await setupShared();
+    const commit = jest.spyOn(store, "commitShare");
+    const response = await reissueLink(d, linkId);
+
+    expect(made).toEqual(["id-4", "token-2", "time-2"]);
+    expect(commit.mock.calls).toEqual([
+      [
+        {
+          owner: OWNER.userId,
+          mapId: sharedMapId,
+          replaces: linkId,
+          link: {
+            id: "id-4",
+            sharedMapId,
+            tokenHash: tokenHash("token-2", SECRET),
+            permission: "view",
+            createdAt: "time-2",
+            revokedAt: null,
+            expiresAt: null,
+          },
+        },
+      ],
+    ]);
+    expect(await response.json()).toEqual({
+      ok: true,
+      value: {
+        linkId: "id-4",
+        url: "http://localhost:3000/share/token-2",
+        token: "token-2",
+        permission: "view",
+      },
+    });
+  });
+
+  it("公開は ID、時刻の順", async () => {
+    const { store, made, d, sharedMapId } = await setupShared();
+    const commit = jest.spyOn(store, "commitShare");
+    const response = await publishShare(d, sharedMapId, validDocumentJson());
+
+    expect(made).toEqual(["id-4", "time-2"]);
+    expect(commit.mock.calls).toEqual([
+      [
+        {
+          owner: OWNER.userId,
+          mapId: sharedMapId,
+          revision: expectedRevision("id-4", sharedMapId, "time-2"),
+        },
+      ],
+    ]);
+    expect(await response.json()).toEqual({ ok: true, value: { revisionId: "id-4" } });
+    expect(await store.getDocument(`shares/${sharedMapId}/id-4.json`)).toEqual(
+      new TextEncoder().encode(validDocumentJson()),
+    );
+  });
+
+  it("確定に渡すリビジョンとリンクは、D1 に送る JSON の項目の並びも同じ", async () => {
+    const { store, d } = setupRecording();
+    const commit = jest.spyOn(store, "commitShare");
+    const { sharedMapId, link } = (await createShare(d)).value;
+    await publishShare(d, sharedMapId, validDocumentJson());
+    await createLink(d, sharedMapId, {});
+    await reissueLink(d, link.linkId);
+
+    const revisionKeys = ["id", "sharedMapId", "r2Key", "byteSize", "contentSha256", "publishedAt"];
+    const linkKeys = [
+      "id",
+      "sharedMapId",
+      "tokenHash",
+      "permission",
+      "createdAt",
+      "revokedAt",
+      "expiresAt",
+    ];
+    const keysOf = (value: object | undefined) => value && Object.keys(value);
+    expect(commit.mock.calls.map(([c]) => [keysOf(c.revision), keysOf(c.link)])).toEqual([
+      [revisionKeys, linkKeys],
+      [revisionKeys, undefined],
+      [undefined, linkKeys],
+      [undefined, linkKeys],
+    ]);
+  });
+
+  type SharedSetup = Awaited<ReturnType<typeof setupShared>>;
+
+  it.each<[string, (s: SharedSetup) => Promise<Response>, number, string]>([
+    [
+      "未知の権限のリンクの作成",
+      (s) => createLink(s.d, s.sharedMapId, { permission: "admin" }),
+      400,
+      "invalid-permission",
+    ],
+    [
+      "失効したリンクの再発行",
+      async (s) => {
+        await s.store.revokeLink(s.linkId, "2026-11-26T01:00:00.000Z");
+        return reissueLink(s.d, s.linkId);
+      },
+      404,
+      "not-found",
+    ],
+    [
+      "壊れた文書の公開",
+      (s) => publishShare(s.d, s.sharedMapId, "{not-json"),
+      400,
+      "invalid-document",
+    ],
+  ])("%sは、ID もトークンも時刻も作らずに拒む", async (_case, run, status, reason) => {
+    const shared = await setupShared();
+    const response = await run(shared);
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ ok: false, reason });
+    expect(shared.made).toEqual([]);
+  });
+
+  it.each<
+    [string, "createId" | "createToken", (d: ShareApiDeps, s: SharedSetup) => Promise<unknown>]
+  >([
+    ["共有の作成", "createId", (d) => createShare(d)],
+    ["共有の作成", "createToken", (d) => createShare(d)],
+    ["公開", "createId", (d, s) => publishShare(d, s.sharedMapId, validDocumentJson())],
+    ["リンクの作成", "createId", (d, s) => createLink(d, s.sharedMapId, {})],
+    ["リンクの作成", "createToken", (d, s) => createLink(d, s.sharedMapId, {})],
+    ["再発行", "createId", (d, s) => reissueLink(d, s.linkId)],
+    ["再発行", "createToken", (d, s) => reissueLink(d, s.linkId)],
+  ])("%sで %s が投げた例外は、storage-error にせずそのまま外へ出す", async (_case, name, run) => {
+    const shared = await setupShared();
+    const failure = new Error("factory-down");
+    const failing: ShareApiDeps = {
+      ...shared.d,
+      [name]: () => {
+        throw failure;
+      },
+    };
+
+    await expect(run(failing, shared)).rejects.toBe(failure);
   });
 });
 
