@@ -7,7 +7,7 @@ import { MapLibraryListFilters } from "@/components/layout/MapLibraryListFilters
 import { MapLibraryListRow } from "@/components/layout/MapLibraryListRow";
 import { MapLibraryMetaStatusNotice } from "@/components/layout/MapLibraryMetaStatusNotice";
 import { guardSingleClick } from "@/components/layout/guardSingleClick";
-import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";
+import { suppressRepeatedOrImeActivationKey } from "@/components/layout/suppressRepeatedOrImeActivationKey";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import {
   filterAndSortMapsForList,
@@ -126,7 +126,7 @@ export function MapLibraryListScreen({
             className={buttonClassName}
             disabled={isMetaWriteDisabled}
             {...mapLibraryListButtonAttributes({ kind: "folderButton" })}
-            onKeyDown={suppressBackupRestoreActionKey}
+            onKeyDown={suppressRepeatedOrImeActivationKey}
             onClick={guardSingleClick(() => {
               if (isMetaWriteDisabled) return;
               onOpenFolders();
@@ -199,7 +199,7 @@ export function MapLibraryListScreen({
           onPointerEnter={preloadBrokenMapLinks}
           onFocus={preloadBrokenMapLinks}
           data-map-library-action="brokenLinks"
-          onKeyDown={suppressBackupRestoreActionKey}
+          onKeyDown={suppressRepeatedOrImeActivationKey}
           onClick={guardSingleClick(() => {
             if (isProtected) {
               rejectProtected();
@@ -214,7 +214,7 @@ export function MapLibraryListScreen({
           type="button"
           className={buttonClassName}
           data-map-library-action="trash"
-          onKeyDown={suppressBackupRestoreActionKey}
+          onKeyDown={suppressRepeatedOrImeActivationKey}
           onClick={guardSingleClick(() => {
             if (isProtected) {
               rejectProtected();
@@ -229,7 +229,7 @@ export function MapLibraryListScreen({
           type="button"
           className={buttonClassName}
           data-map-library-action="backup"
-          onKeyDown={suppressBackupRestoreActionKey}
+          onKeyDown={suppressRepeatedOrImeActivationKey}
           onClick={() => (isProtected ? rejectProtected() : onPrepareBackup())}
         >
           全マップをバックアップ
@@ -238,7 +238,7 @@ export function MapLibraryListScreen({
           type="button"
           className={buttonClassName}
           data-map-library-action="restore"
-          onKeyDown={suppressBackupRestoreActionKey}
+          onKeyDown={suppressRepeatedOrImeActivationKey}
           onClick={() => (isProtected ? rejectProtected() : fileInputRef.current?.click())}
         >
           バックアップから復元

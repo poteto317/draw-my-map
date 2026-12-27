@@ -1,6 +1,6 @@
 import type { Ref } from "react";
 import { guardSingleClick } from "@/components/layout/guardSingleClick";
-import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";
+import { suppressRepeatedOrImeActivationKey } from "@/components/layout/suppressRepeatedOrImeActivationKey";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import { DEFAULT_MAP_NAME } from "@/domain/mapLibrary/mapName";
 import { TRASH_RETENTION_DAYS } from "@/domain/mapLibrary/mapTrash";
@@ -67,7 +67,7 @@ export function MapLibraryDeleteConfirm({
           type="button"
           className={dangerButtonClassName}
           onClick={guardSingleClick(onConfirm)}
-          onKeyDown={suppressBackupRestoreActionKey}
+          onKeyDown={suppressRepeatedOrImeActivationKey}
         >
           このマップを削除
         </button>
@@ -76,7 +76,7 @@ export function MapLibraryDeleteConfirm({
             type="button"
             className={dangerButtonClassName}
             onClick={guardSingleClick(onConfirmPermanentDelete)}
-            onKeyDown={suppressBackupRestoreActionKey}
+            onKeyDown={suppressRepeatedOrImeActivationKey}
           >
             ゴミ箱に入れずに完全に削除
           </button>

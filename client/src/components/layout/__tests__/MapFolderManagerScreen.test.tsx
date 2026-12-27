@@ -214,6 +214,36 @@ describe("MapFolderManagerScreen", () => {
     expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(true);
   });
 
+  it.each(["名前を変更: 仕事", "削除: 仕事", "マップ一覧に戻る"])(
+    "「%s」は押し続けと変換中の Enter・Space を抑止し、最初の keydown は妨げない",
+    (name) => {
+      render(
+        <MapFolderManagerScreen
+          headingId="folder-heading"
+          folders={[makeFolder("f1", "仕事")]}
+          mapCountByFolderId={new Map()}
+          disabled={false}
+          onCreateFolder={jest.fn(() => true)}
+          onOpenRename={jest.fn()}
+          onOpenDelete={jest.fn()}
+          onBackToList={jest.fn()}
+        />,
+      );
+      const button = screen.getByRole("button", { name });
+
+      for (const keyEvent of [
+        { key: "Enter", repeat: true },
+        { key: " ", repeat: true },
+        { key: "Enter", isComposing: true },
+        { key: " ", isComposing: true },
+      ]) {
+        expect(fireEvent.keyDown(button, keyEvent)).toBe(false);
+      }
+      expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+      expect(fireEvent.keyDown(button, { key: " " })).toBe(true);
+    },
+  );
+
   it("disabled 時は作成・名前変更・削除を無効化する（L-057, L-061）", () => {
     render(
       <MapFolderManagerScreen

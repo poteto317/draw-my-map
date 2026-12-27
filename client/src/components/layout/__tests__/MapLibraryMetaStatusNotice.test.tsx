@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MapLibraryMetaStatusNotice } from "@/components/layout/MapLibraryMetaStatusNotice";
 
@@ -18,6 +18,22 @@ describe("MapLibraryMetaStatusNotice", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("破損");
     await user.dblClick(screen.getByRole("button", { name: "メタデータを初期化" }));
     expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  it("初期化ボタンは押し続けと変換中の Enter・Space を抑止し、最初の keydown は妨げない", () => {
+    render(<MapLibraryMetaStatusNotice status="corrupt" buttonClassName="" onReset={jest.fn()} />);
+    const button = screen.getByRole("button", { name: "メタデータを初期化" });
+
+    for (const keyEvent of [
+      { key: "Enter", repeat: true },
+      { key: " ", repeat: true },
+      { key: "Enter", isComposing: true },
+      { key: " ", isComposing: true },
+    ]) {
+      expect(fireEvent.keyDown(button, keyEvent)).toBe(false);
+    }
+    expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(button, { key: " " })).toBe(true);
   });
 
   it("unavailable では初期化ボタンの無い alert で再読み込みを案内する", () => {

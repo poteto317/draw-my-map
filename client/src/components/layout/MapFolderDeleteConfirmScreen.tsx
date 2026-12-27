@@ -6,7 +6,7 @@ import {
   folderScreenButtonClassName,
   folderScreenDangerButtonClassName,
 } from "@/components/layout/mapFolderScreenControls";
-import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";
+import { suppressRepeatedOrImeActivationKey } from "@/components/layout/suppressRepeatedOrImeActivationKey";
 import type { MapFolder } from "@/domain/mapLibrary/mapLibraryMeta";
 
 type MapFolderDeleteConfirmScreenProps = {
@@ -52,7 +52,7 @@ export function MapFolderDeleteConfirmScreen({
           ref={cancelButtonRef}
           type="button"
           className={folderScreenButtonClassName}
-          onKeyDown={suppressBackupRestoreActionKey}
+          onKeyDown={suppressRepeatedOrImeActivationKey}
           onClick={guardSingleClick(onCancel)}
         >
           キャンセル
@@ -61,7 +61,7 @@ export function MapFolderDeleteConfirmScreen({
           type="button"
           disabled={disabled}
           className={folderScreenDangerButtonClassName}
-          onKeyDown={suppressBackupRestoreActionKey}
+          onKeyDown={suppressRepeatedOrImeActivationKey}
           onClick={guardSingleClick(() => {
             if (!disabled) onConfirm();
           })}
