@@ -26,6 +26,15 @@ const branch: AiBranchInput = {
   ],
 };
 
+// ノードの ID は 1 以上とは限らない
+const nonPositiveBranch: AiBranchInput = {
+  rootId: 0,
+  nodes: [
+    { id: 0, parentId: null, label: "根", importance: "high" },
+    { id: -1, parentId: 0, label: "子", importance: "low" },
+  ],
+};
+
 describe("BRANCH_SUMMARY_TASK", () => {
   it("正しい本文を読み、スキーマと上限 4000 のリクエストを作る", () => {
     const body = BRANCH_SUMMARY_TASK.parseBody({ branch });
@@ -86,6 +95,18 @@ describe("IMPORTANCE_TASK", () => {
     ["枝が 101 ノード", { branch: { rootId: 1, nodes: Array.from({ length: 101 }, (_, i) => ({ id: i + 1, parentId: i === 0 ? null : 1, label: `n${i}`, importance: "low" })) }, targetIds: [1] }],
   ])("%s は null", (_name, value) => {
     expect(IMPORTANCE_TASK.parseBody(value)).toBeNull();
+  });
+
+  it("targetIds の 0 と負の数は、枝の中の ID なら通る", () => {
+    const body = { branch: nonPositiveBranch, targetIds: [0, -1] };
+    expect(IMPORTANCE_TASK.parseBody(body)).toEqual(body);
+  });
+
+  it.each<[string, unknown]>([
+    ["小数", 1.5],
+    ["文字列", "1"],
+  ])("targetIds に%sが混ざれば null", (_name, id) => {
+    expect(IMPORTANCE_TASK.parseBody({ branch, targetIds: [2, id] })).toBeNull();
   });
 
   it("出力を targetIds で検証して { suggestions } を返す", () => {
@@ -222,6 +243,18 @@ describe("DUPLICATES_TASK", () => {
       schema: DUPLICATES_SCHEMA,
       maxOutputTokens: 12000,
     });
+  });
+
+  it("visibleNodeIds の 0 と負の数は、枝の中の ID なら通る", () => {
+    const nonPositiveBody = { branch: nonPositiveBranch, mapId: "map-a", visibleNodeIds: [0, -1] };
+    expect(DUPLICATES_TASK.parseBody(nonPositiveBody)).toEqual(nonPositiveBody);
+  });
+
+  it.each<[string, unknown]>([
+    ["小数", 1.5],
+    ["文字列", "1"],
+  ])("visibleNodeIds に%sが混ざれば null", (_name, id) => {
+    expect(DUPLICATES_TASK.parseBody({ ...body, visibleNodeIds: [2, id] })).toBeNull();
   });
 
   it("visibleNodeIds 前提で planNodeMerge 検証する", () => {

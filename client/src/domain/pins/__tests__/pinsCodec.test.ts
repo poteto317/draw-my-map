@@ -113,6 +113,38 @@ describe("pinsCodec", () => {
     });
   });
 
+  it("nodeId の 0 と負の数は修復なしで読める", () => {
+    const store: NodePinsStore = {
+      version: 1,
+      maps: {
+        "map-1": [
+          { nodeId: 0, createdAt: SAMPLE_PIN.createdAt },
+          { nodeId: -1, createdAt: SAMPLE_PIN.createdAt },
+        ],
+      },
+    };
+    expect(decodeNodePinsStore(JSON.stringify(store))).toEqual({
+      status: "ok",
+      store,
+      repaired: false,
+    });
+  });
+
+  it.each<[string, unknown]>([
+    ["小数", 1.5],
+    ["文字列", "2"],
+  ])("nodeId が%sのピンだけを除外して repaired", (_name, nodeId) => {
+    const raw = JSON.stringify({
+      version: 1,
+      maps: { "map-1": [SAMPLE_PIN, { nodeId, createdAt: SAMPLE_PIN.createdAt }] },
+    });
+    expect(decodeNodePinsStore(raw)).toEqual({
+      status: "ok",
+      store: SAMPLE_STORE,
+      repaired: true,
+    });
+  });
+
   it("1 マップあたり 50 件超は corrupt", () => {
     const pins = Array.from({ length: MAX_PINS_PER_MAP + 1 }, (_, i) => ({
       nodeId: i + 1,

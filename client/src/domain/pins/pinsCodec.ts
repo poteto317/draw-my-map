@@ -1,4 +1,5 @@
 import { isValidMapId } from "@/domain/mapLibrary/mapIndex";
+import { isSafeInteger } from "@/domain/shared/safeInteger";
 import { isPlainRecord } from "@/domain/shared/unknownRecord";
 import {
   createEmptyNodePinsStore,
@@ -13,7 +14,7 @@ export type DecodeNodePinsStoreResult =
 
 function decodePin(value: unknown): NodePin | null {
   if (!isPlainRecord(value)) return null;
-  if (typeof value.nodeId !== "number" || !Number.isSafeInteger(value.nodeId)) return null;
+  if (!isSafeInteger(value.nodeId)) return null;
   if (typeof value.createdAt !== "string" || value.createdAt.length === 0) return null;
   return { nodeId: value.nodeId, createdAt: value.createdAt };
 }
