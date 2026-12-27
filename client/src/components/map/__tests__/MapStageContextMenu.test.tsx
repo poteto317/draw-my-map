@@ -464,27 +464,26 @@ describe("MapStage context menu shortcutsEnabled", () => {
 });
 
 describe("MapStage context menu double-click activation", () => {
-  async function openAndActivate(onGenerateIllustration: jest.Mock, onDoubleClick: jest.Mock) {
+  async function openAndActivate(label: string, props: Partial<Parameters<typeof MapStage>[0]>) {
     const rendered = await renderReady(
       <MapStage
         learnDisplay={inactiveLearnDisplay} taskProgress={new Map()}
         {...defaultProps}
         nodes={sampleNodes}
-        onDoubleClick={onDoubleClick}
-        onGenerateIllustration={onGenerateIllustration}
+        {...props}
       />,
     );
     const container = document.querySelector(".cursor-crosshair") as HTMLElement;
     mockStageBounds(container);
     fireEvent.contextMenu(container, { clientX: 100, clientY: 60 });
-    fireEvent.click(rendered.getByRole("menuitem", { name: "イラストを生成" }));
+    fireEvent.click(rendered.getByRole("menuitem", { name: label }));
     return { ...rendered, container };
   }
 
   it("メニュー項目のダブルクリック2打目が空白に届いてもノードを作らない", async () => {
     const onGenerateIllustration = jest.fn();
     const onDoubleClick = jest.fn();
-    const { container } = await openAndActivate(onGenerateIllustration, onDoubleClick);
+    const { container } = await openAndActivate("イラストを生成", { onGenerateIllustration, onDoubleClick });
 
     fireEvent.doubleClick(container, { clientX: 700, clientY: 500 });
 
@@ -495,7 +494,7 @@ describe("MapStage context menu double-click activation", () => {
   it("メニュー項目のダブルクリック2打目がノード上に届いてもラベル編集を開かない", async () => {
     const onGenerateIllustration = jest.fn();
     const onDoubleClick = jest.fn();
-    const { container, queryByTestId } = await openAndActivate(onGenerateIllustration, onDoubleClick);
+    const { container, queryByTestId } = await openAndActivate("イラストを生成", { onGenerateIllustration, onDoubleClick });
 
     fireEvent.doubleClick(container, { clientX: 100, clientY: 60 });
 
@@ -504,11 +503,23 @@ describe("MapStage context menu double-click activation", () => {
     expect(onGenerateIllustration).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["グループ化", { selectedNodeIds: [1, 2], onCreateGroup: jest.fn() }],
+    ["位置を固定", { onGenerateIllustration: jest.fn(), onSetNodeLayoutPinned: jest.fn() }],
+  ])("%s の直後に届いたダブルクリックでは、ノードを作らない", async (label, menuProps) => {
+    const onDoubleClick = jest.fn();
+    const { container } = await openAndActivate(label, { selectedNodeId: 1, onDoubleClick, ...menuProps });
+
+    fireEvent.doubleClick(container, { clientX: 700, clientY: 500 });
+
+    expect(onDoubleClick).not.toHaveBeenCalled();
+  });
+
   it("ウィンドウ経過後の空白ダブルクリックはノードを追加する", async () => {
     const base = 1_000_000;
     const nowSpy = jest.spyOn(Date, "now").mockReturnValue(base);
     const onDoubleClick = jest.fn();
-    const { container } = await openAndActivate(jest.fn(), onDoubleClick);
+    const { container } = await openAndActivate("イラストを生成", { onGenerateIllustration: jest.fn(), onDoubleClick });
 
     nowSpy.mockReturnValue(base + 500);
     fireEvent.doubleClick(container, { clientX: 700, clientY: 500 });
@@ -731,5 +742,59 @@ describe("MapStage の配置・構造メニュー", () => {
 
     expect(onSetNodeLayoutPinned.mock.calls).toEqual([[1, pinnedAfter]]);
     expect(queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  describe("親のあるノードのメニュー", () => {
+    async function openChildNodeMenu() {
+      const operations = {
+        onBeginBranchExtract: jest.fn(),
+        onBeginRelationAdd: jest.fn(),
+        onSetNodeLayoutPinned: jest.fn(),
+        onSetBranchLayout: jest.fn(),
+      };
+      const props = {
+        ...defaultProps,
+        ...operations,
+        learnDisplay: inactiveLearnDisplay,
+        taskProgress: new Map(),
+        nodes: [{ ...sampleNodes[0]!, parentId: 2 }, sampleNodes[1]!],
+        selectedNodeId: 1,
+      };
+      const rendered = await renderReady(<MapStage {...props} />);
+      const container = rendered.getByLabelText("マップキャンバス");
+      mockStageBounds(container);
+      fireEvent.contextMenu(container, { clientX: 100, clientY: 60 });
+      return { ...rendered, operations, props };
+    }
+
+    it.each([
+      ["枝を別マップに切り出す", "onBeginBranchExtract", []],
+      ["関連線を追加", "onBeginRelationAdd", [1]],
+      ["右へ（lr）", "onSetBranchLayout", [1, "lr"]],
+    ] as const)("「%s」を実行してメニューを閉じる", async (label, operation, args) => {
+      const { getByText, queryByRole, operations } = await openChildNodeMenu();
+
+      fireEvent.click(getByText(label));
+
+      expect(operations[operation].mock.calls).toEqual([args]);
+      expect(queryByRole("menu")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["保護", { isProtectedMode: true }],
+      ["競合", { hasMapConflict: true }],
+      ["外部削除", { isExternallyDeleted: true }],
+    ])("%s では、文書を変える項目を無効にする", async (_reason, blocked) => {
+      const { getByText, props, rerender } = await openChildNodeMenu();
+      const labels = ["枝を別マップに切り出す", "関連線を追加", "位置を固定", "右へ（lr）"];
+      const disabledLabels = () => labels.filter(
+        (label) => (getByText(label) as HTMLButtonElement).disabled,
+      );
+      expect(disabledLabels()).toEqual([]);
+
+      rerender(<MapStage {...props} {...blocked} />);
+
+      expect(disabledLabels()).toEqual(labels);
+    });
   });
 });

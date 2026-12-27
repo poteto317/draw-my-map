@@ -998,6 +998,44 @@ describe("MapStage boundary", () => {
     });
   });
 
+  it.each([
+    ["保護", { isProtectedMode: true }],
+    ["競合", { hasMapConflict: true }],
+    ["外部削除", { isExternallyDeleted: true }],
+  ])("%s では、関連線とグループを削除キーで消さない", async (_reason, blocked) => {
+    const onDeleteRelation = jest.fn();
+    const onDeleteGroup = jest.fn();
+    const props = {
+      ...defaultProps,
+      learnDisplay: inactiveLearnDisplay,
+      taskProgress: new Map(),
+      nodes: sampleNodes,
+      relations: [{ id: 10, fromId: 1, toId: 2, kind: "related" as const, directed: false }],
+      groups: [{ id: 20, nodeIds: [1, 2], label: "束" }],
+      onDeleteRelation,
+      onDeleteGroup,
+    };
+    const pressDelete = () => fireEvent.keyDown(window, { key: "Delete" });
+
+    // 止める理由が無ければ消える
+    const { rerender } = await renderReady(
+      <MapStage {...props} canvasSelection={relationSelection(10)} />,
+    );
+    pressDelete();
+    expect(onDeleteRelation.mock.calls).toEqual([[10]]);
+    rerender(<MapStage {...props} canvasSelection={groupSelection(20)} />);
+    pressDelete();
+    expect(onDeleteGroup.mock.calls).toEqual([[20]]);
+
+    // 描画の後に理由だけが変わっても、新しい値で止める
+    rerender(<MapStage {...props} {...blocked} canvasSelection={groupSelection(20)} />);
+    pressDelete();
+    expect(onDeleteGroup).toHaveBeenCalledTimes(1);
+    rerender(<MapStage {...props} {...blocked} canvasSelection={relationSelection(10)} />);
+    pressDelete();
+    expect(onDeleteRelation).toHaveBeenCalledTimes(1);
+  });
+
   describe("ドラッグ中に shortcutsEnabled が false になったとき", () => {
     it("ノードの移動を中止し、その後の pointerup でも移動しない", async () => {
       const onMoveNode = jest.fn();
