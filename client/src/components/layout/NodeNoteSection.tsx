@@ -3,8 +3,8 @@
 import dynamic from "next/dynamic";
 import { useId, useRef, type KeyboardEvent } from "react";
 import { dynamicChunkLoading } from "@/components/layout/dynamicChunkLoading";
+import { NodeDetailTarget } from "@/components/layout/NodeDetailTarget";
 import { useNoteFocusRequestToken } from "@/hooks/useNoteFocusRequestToken";
-import { getNodeDisplayLabel } from "@/domain/nodes/nodeDisplayLabel";
 import { NODE_NOTE_MAX_LENGTH, formatNodeNoteLength } from "@/domain/nodes/nodeNote";
 import type { NodeNoteEditing } from "@/hooks/useNodeNoteEditing";
 
@@ -123,15 +123,7 @@ export function NodeNoteSection({
       {targetLabel === null ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">ノードを選択してください</p>
       ) : (
-        <div className="flex flex-col gap-1">
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">対象ノード</span>
-          <p
-            className="line-clamp-3 break-words text-sm text-zinc-800 dark:text-zinc-100"
-            title={targetLabel || undefined}
-          >
-            {getNodeDisplayLabel(targetLabel)}
-          </p>
-        </div>
+        <NodeDetailTarget label={targetLabel} />
       )}
       {selectionCount >= 2 && (
         <p className="text-xs text-zinc-500 dark:text-zinc-400">

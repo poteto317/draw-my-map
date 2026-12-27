@@ -195,6 +195,12 @@ describe("NodeMapLinksSection", () => {
     expect(within(section()).getByRole("status")).toHaveTextContent("");
   });
 
+  it("対象マップの選択欄の説明に、件数を出す", () => {
+    render(<Harness />);
+
+    expect(mapSelect()).toHaveAccessibleDescription("0 / 10 件");
+  });
+
   it("有効なリンク（マップ全体・特定ノード）の移動ボタンを表示し、クリックで遷移先を通知する（ボタン非入れ子・L-835）", async () => {
     const user = userEvent.setup();
     const onNavigate = jest.fn();

@@ -87,6 +87,12 @@ describe("NodeTagsSection", () => {
     expect(screen.getByRole("status")).toHaveTextContent("");
   });
 
+  it("入力欄の説明に、件数を出す", () => {
+    render(<Harness />);
+
+    expect(tagInput()).toHaveAccessibleDescription("0 / 10 件");
+  });
+
   it("タグを追加順に一覧の項目で並べ、各項目に全文の title と削除ボタン（×）を付ける", () => {
     render(<Harness tags={["Python", "重要"]} />);
 

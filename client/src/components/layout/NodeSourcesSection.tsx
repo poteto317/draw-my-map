@@ -2,7 +2,8 @@
 
 import { useId, useRef, useState, type FormEvent } from "react";
 import { suppressFormInputEnterKey } from "@/components/layout/imeKeyboard";
-import { getNodeDisplayLabel } from "@/domain/nodes/nodeDisplayLabel";
+import { NodeDetailTarget } from "@/components/layout/NodeDetailTarget";
+import { NodeItemLimitStatus } from "@/components/layout/NodeItemLimitStatus";
 import { toSafeLinkHref } from "@/domain/nodes/nodeLink";
 import {
   NODE_SOURCES_MAX_COUNT,
@@ -79,7 +80,6 @@ export function NodeSourcesSection({
     setErrorReason(null);
   }
   const sources = node?.sources ?? NO_SOURCES;
-  const isAtLimit = sources.length >= NODE_SOURCES_MAX_COUNT;
   const invalidField = errorReason === null ? null : invalidFieldFor(errorReason);
   const errorMessage = errorReason === null ? null : formatNodeSourceFailure(errorReason);
 
@@ -132,15 +132,7 @@ export function NodeSourcesSection({
         <p className="text-sm text-zinc-500 dark:text-zinc-400">ノードを選択してください</p>
       ) : (
         <>
-          <div className="flex flex-col gap-1">
-            <span className="text-xs text-zinc-500 dark:text-zinc-400">対象ノード</span>
-            <p
-              className="line-clamp-3 break-words text-sm text-zinc-800 dark:text-zinc-100"
-              title={node.label || undefined}
-            >
-              {getNodeDisplayLabel(node.label)}
-            </p>
-          </div>
+          <NodeDetailTarget label={node.label} />
           {sources.length === 0 ? (
             <p className="text-sm text-zinc-500 dark:text-zinc-400">出典はありません</p>
           ) : (
@@ -193,15 +185,7 @@ export function NodeSourcesSection({
               })}
             </ul>
           )}
-          <div className="flex flex-wrap items-baseline gap-x-2">
-            <p id={countId} className="text-xs text-zinc-500 dark:text-zinc-400">
-              {`${sources.length} / ${NODE_SOURCES_MAX_COUNT} 件`}
-            </p>
-            {/* ライブリージョンは常に描画し、中身だけを替える */}
-            <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
-              {isAtLimit ? `上限（${NODE_SOURCES_MAX_COUNT} 件）に達しました` : ""}
-            </p>
-          </div>
+          <NodeItemLimitStatus id={countId} count={sources.length} max={NODE_SOURCES_MAX_COUNT} />
           <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-2">
             <div className="flex flex-col gap-1">
               <label htmlFor={titleInputId} className="text-xs font-medium text-zinc-700 dark:text-zinc-300">タイトル</label>
