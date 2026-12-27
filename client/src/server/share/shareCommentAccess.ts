@@ -11,7 +11,8 @@ import type {
   ShareCommentThreadRecord,
 } from "@/server/share/shareCommentStore";
 import { requireOwnedMap } from "@/server/share/shareOwnership";
-import type { SharedMapRecord, ShareStore } from "@/server/share/shareStore";
+import type { SharedMapRecord } from "@/server/share/shareRecords";
+import type { ShareStore } from "@/server/share/shareStore";
 
 /** 解決済みの主体。操作関数はこれだけを受け取り、トークンやセッションを読み直さない */
 export type CommentAccess = {

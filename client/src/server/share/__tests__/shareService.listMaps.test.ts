@@ -1,11 +1,8 @@
 /** @jest-environment node */
 import type { D1Client } from "@/server/common/d1Client";
 import { createShareService } from "@/server/share/shareService";
-import {
-  createCloudflareShareStore,
-  type ShareLinkRecord,
-  type SharedMapRecord,
-} from "@/server/share/shareStore";
+import type { ShareLinkRecord, SharedMapRecord } from "@/server/share/shareRecords";
+import { createCloudflareShareStore } from "@/server/share/shareStore";
 import { createMemoryShareCommentStore } from "@/server/share/testing/memoryShareCommentStore";
 import { createMemoryShareNotificationStore } from "@/server/share/testing/memoryShareNotificationStore";
 import { unusedClients } from "@/server/share/testing/memoryShareStore";

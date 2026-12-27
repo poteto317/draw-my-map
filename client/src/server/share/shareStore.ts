@@ -1,44 +1,12 @@
 import { writeShare, type ShareWrite, type WriteOutcome } from "./shareWrite";
 import type { D1Client } from "@/server/common/d1Client";
 import type { R2Client } from "@/server/common/r2Client";
-
-export type SharedMapRecord = {
-  id: string;
-  ownerUserId: string;
-  localMapId: string;
-  title: string;
-  currentRevisionId: string | null;
-  createdAt: string;
-  updatedAt: string;
-};
-
-export type ShareRevisionRecord = {
-  id: string;
-  sharedMapId: string;
-  r2Key: string;
-  byteSize: number;
-  contentSha256: string;
-  publishedAt: string;
-};
-
-export type ShareLinkRecord = {
-  id: string;
-  sharedMapId: string;
-  tokenHash: string;
-  permission: string;
-  createdAt: string;
-  revokedAt: string | null;
-  expiresAt: null;
-};
-
-/** 閲覧の 1 クエリ結果。revision はマップの current_revision_id に一致する行 */
-export type ShareViewRecord = {
-  link: ShareLinkRecord;
-  map: SharedMapRecord;
-  revisionId: string;
-  r2Key: string;
-  contentSha256: string;
-};
+import type {
+  ShareLinkRecord,
+  ShareRevisionRecord,
+  ShareViewRecord,
+  SharedMapRecord,
+} from "@/server/share/shareRecords";
 
 export type ShareStore = {
   checkShare(change: ShareWrite): Promise<WriteOutcome>;
@@ -47,11 +15,6 @@ export type ShareStore = {
   deleteRetiredRevision(id: string): Promise<void>;
   listMapsByOwner(ownerUserId: string): Promise<SharedMapRecord[]>;
   getMap(id: string): Promise<SharedMapRecord | null>;
-  /** 所有者×ローカルマップ ID で既存共有を探す（二重作成防止） */
-  findMapByOwnerAndLocalMapId(
-    ownerUserId: string,
-    localMapId: string,
-  ): Promise<SharedMapRecord | null>;
   insertMap(row: SharedMapRecord): Promise<void>;
   setCurrentRevision(mapId: string, revisionId: string | null, updatedAt: string): Promise<void>;
   deleteMap(id: string): Promise<void>;
@@ -138,8 +101,13 @@ type ShareViewRow = LinkAndMapRow & {
   content_sha256: string;
 };
 
-const FIND_LINK_AND_MAP_BY_TOKEN_HASH_SQL = `
-SELECT
+const MAP_COLUMNS =
+  "id, owner_user_id, local_map_id, title, current_revision_id, created_at, updated_at";
+const REVISION_COLUMNS = "id, shared_map_id, r2_key, byte_size, content_sha256, published_at";
+const LINK_COLUMNS =
+  "id, shared_map_id, token_hash, permission, created_at, revoked_at, expires_at";
+
+const LINK_AND_MAP_COLUMNS = `
   l.id AS link_id,
   l.shared_map_id AS link_shared_map_id,
   l.token_hash AS link_token_hash,
@@ -153,7 +121,11 @@ SELECT
   m.title AS map_title,
   m.current_revision_id AS map_current_revision_id,
   m.created_at AS map_created_at,
-  m.updated_at AS map_updated_at
+  m.updated_at AS map_updated_at`.trim();
+
+const FIND_LINK_AND_MAP_BY_TOKEN_HASH_SQL = `
+SELECT
+  ${LINK_AND_MAP_COLUMNS}
 FROM share_links AS l
 INNER JOIN shared_maps AS m ON m.id = l.shared_map_id
 WHERE l.token_hash = ? AND l.revoked_at IS NULL
@@ -161,20 +133,7 @@ LIMIT 1`.trim();
 
 const FIND_SHARE_VIEW_BY_TOKEN_HASH_SQL = `
 SELECT
-  l.id AS link_id,
-  l.shared_map_id AS link_shared_map_id,
-  l.token_hash AS link_token_hash,
-  l.permission AS map_permission,
-  l.created_at AS link_created_at,
-  l.revoked_at AS link_revoked_at,
-  l.expires_at AS link_expires_at,
-  m.id AS map_id,
-  m.owner_user_id AS map_owner_user_id,
-  m.local_map_id AS map_local_map_id,
-  m.title AS map_title,
-  m.current_revision_id AS map_current_revision_id,
-  m.created_at AS map_created_at,
-  m.updated_at AS map_updated_at,
+  ${LINK_AND_MAP_COLUMNS},
   r.id AS revision_id,
   r.r2_key AS r2_key,
   r.content_sha256 AS content_sha256
@@ -275,7 +234,7 @@ export function createCloudflareShareStore(d1: D1Client, r2: R2Client): ShareSto
 
     async listMapsByOwner(ownerUserId) {
       const result = await d1.exec(
-        "SELECT id, owner_user_id, local_map_id, title, current_revision_id, created_at, updated_at FROM shared_maps WHERE owner_user_id = ? ORDER BY updated_at DESC",
+        `SELECT ${MAP_COLUMNS} FROM shared_maps WHERE owner_user_id = ? ORDER BY updated_at DESC`,
         [ownerUserId],
       );
       return (result.results as MapRow[]).map(mapFromRow);
@@ -283,17 +242,8 @@ export function createCloudflareShareStore(d1: D1Client, r2: R2Client): ShareSto
 
     async getMap(id) {
       const result = await d1.exec(
-        "SELECT id, owner_user_id, local_map_id, title, current_revision_id, created_at, updated_at FROM shared_maps WHERE id = ? LIMIT 1",
+        `SELECT ${MAP_COLUMNS} FROM shared_maps WHERE id = ? LIMIT 1`,
         [id],
-      );
-      const row = result.results[0] as MapRow | undefined;
-      return row ? mapFromRow(row) : null;
-    },
-
-    async findMapByOwnerAndLocalMapId(ownerUserId, localMapId) {
-      const result = await d1.exec(
-        "SELECT id, owner_user_id, local_map_id, title, current_revision_id, created_at, updated_at FROM shared_maps WHERE owner_user_id = ? AND local_map_id = ? LIMIT 1",
-        [ownerUserId, localMapId],
       );
       const row = result.results[0] as MapRow | undefined;
       return row ? mapFromRow(row) : null;
@@ -334,7 +284,7 @@ export function createCloudflareShareStore(d1: D1Client, r2: R2Client): ShareSto
 
     async listRevisionsByMap(sharedMapId) {
       const result = await d1.exec(
-        "SELECT id, shared_map_id, r2_key, byte_size, content_sha256, published_at FROM share_revisions WHERE shared_map_id = ?",
+        `SELECT ${REVISION_COLUMNS} FROM share_revisions WHERE shared_map_id = ?`,
         [sharedMapId],
       );
       return (result.results as RevisionRow[]).map(revisionFromRow);
@@ -342,7 +292,7 @@ export function createCloudflareShareStore(d1: D1Client, r2: R2Client): ShareSto
 
     async getRevision(id) {
       const result = await d1.exec(
-        "SELECT id, shared_map_id, r2_key, byte_size, content_sha256, published_at FROM share_revisions WHERE id = ? LIMIT 1",
+        `SELECT ${REVISION_COLUMNS} FROM share_revisions WHERE id = ? LIMIT 1`,
         [id],
       );
       const row = result.results[0] as RevisionRow | undefined;
@@ -370,7 +320,7 @@ export function createCloudflareShareStore(d1: D1Client, r2: R2Client): ShareSto
 
     async getLink(id) {
       const result = await d1.exec(
-        "SELECT id, shared_map_id, token_hash, permission, created_at, revoked_at, expires_at FROM share_links WHERE id = ? LIMIT 1",
+        `SELECT ${LINK_COLUMNS} FROM share_links WHERE id = ? LIMIT 1`,
         [id],
       );
       const row = result.results[0] as LinkRow | undefined;
@@ -379,7 +329,7 @@ export function createCloudflareShareStore(d1: D1Client, r2: R2Client): ShareSto
 
     async listLinksByOwner(ownerUserId) {
       const result = await d1.exec(
-        "SELECT id, shared_map_id, token_hash, permission, created_at, revoked_at, expires_at FROM share_links WHERE shared_map_id IN (SELECT id FROM shared_maps WHERE owner_user_id = ?) ORDER BY created_at ASC, rowid ASC",
+        `SELECT ${LINK_COLUMNS} FROM share_links WHERE shared_map_id IN (SELECT id FROM shared_maps WHERE owner_user_id = ?) ORDER BY created_at ASC, rowid ASC`,
         [ownerUserId],
       );
       return (result.results as LinkRow[]).map(linkFromRow);
@@ -387,7 +337,7 @@ export function createCloudflareShareStore(d1: D1Client, r2: R2Client): ShareSto
 
     async findLinkByTokenHash(tokenHash) {
       const result = await d1.exec(
-        "SELECT id, shared_map_id, token_hash, permission, created_at, revoked_at, expires_at FROM share_links WHERE token_hash = ? LIMIT 1",
+        `SELECT ${LINK_COLUMNS} FROM share_links WHERE token_hash = ? LIMIT 1`,
         [tokenHash],
       );
       const row = result.results[0] as LinkRow | undefined;

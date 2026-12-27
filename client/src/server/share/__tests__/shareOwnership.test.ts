@@ -2,7 +2,7 @@
 
 import type { ShareSession } from "@/domain/share/shareSession";
 import { requireOwnedLink, requireOwnedMap } from "@/server/share/shareOwnership";
-import type { ShareLinkRecord, SharedMapRecord } from "@/server/share/shareStore";
+import type { ShareLinkRecord, SharedMapRecord } from "@/server/share/shareRecords";
 import { createMemoryShareStore } from "@/server/share/testing/memoryShareStore";
 
 const NOW = "2026-11-26T00:00:00.000Z";

@@ -2,11 +2,8 @@
 
 import { tokenHash } from "@/domain/share/tokenHash";
 import { resolveShareLinkByToken } from "@/server/share/resolveShareLinkByToken";
-import {
-  createCloudflareShareStore,
-  type ShareLinkRecord,
-  type SharedMapRecord,
-} from "@/server/share/shareStore";
+import type { ShareLinkRecord, SharedMapRecord } from "@/server/share/shareRecords";
+import { createCloudflareShareStore } from "@/server/share/shareStore";
 import { createMemoryShareStore } from "@/server/share/testing/memoryShareStore";
 import type { D1Client } from "@/server/common/d1Client";
 import type { R2Client } from "@/server/common/r2Client";
@@ -213,5 +210,22 @@ describe("findLinkAndMapByTokenHash（memory）と findLinkByTokenHash の維持
       ok: false,
       reason: "not-found",
     });
+  });
+});
+
+describe("resolveShareLinkByToken の有効なリンクの判定", () => {
+  it.each([
+    ["失効だけ", { link: { ...link, revokedAt: updatedAt }, map }],
+    ["未公開だけ", { link, map: { ...map, currentRevisionId: null } }],
+    ["未知の権限だけ", { link: { ...link, permission: "admin" }, map }],
+  ])("ストアが返した行が%sなら not-found", async (_case, found) => {
+    const store = createMemoryShareStore();
+    const find = jest.spyOn(store, "findLinkAndMapByTokenHash").mockResolvedValue(found);
+
+    await expect(resolveShareLinkByToken(store, TOKEN, SECRET)).resolves.toEqual({
+      ok: false,
+      reason: "not-found",
+    });
+    expect(find).toHaveBeenCalledTimes(1);
   });
 });

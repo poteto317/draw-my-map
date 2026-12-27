@@ -1,7 +1,8 @@
 import type { ShareResult } from "@/domain/share/shareResult";
 import { guardStorage } from "@/server/common/guardStorage";
 import { loadShareDocumentFromRevision } from "@/server/share/loadShareDocumentFromRevision";
-import type { SharedMapRecord, ShareStore } from "@/server/share/shareStore";
+import type { SharedMapRecord } from "@/server/share/shareRecords";
+import type { ShareStore } from "@/server/share/shareStore";
 
 /**
  * マップの現在のリビジョンを引き、文書の照合と復号は loadShareDocumentFromRevision に渡す。
