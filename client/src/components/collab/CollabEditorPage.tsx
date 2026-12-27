@@ -52,7 +52,6 @@ function CollabEditorPageInner({ token }: CollabEditorPageProps) {
     <CollabJoinShell
       token={token}
       shareSession={session}
-      shareSessionStatus="ready"
       dialogMouseClickedAtRef={dialogMouseClickedAtRef}
     />
   );

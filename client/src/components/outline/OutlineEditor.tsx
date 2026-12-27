@@ -29,7 +29,6 @@ function getOutlineLabelTextStyle(node: Node): {
 export type OutlineEditorProps = {
   learnDisplay: LearnLabelDisplayContext;
   taskProgress: ReadonlyMap<number, TaskProgress>;
-  nodes: readonly Node[];
   model: OutlineRows;
   selectedNodeId: number | null;
   documentRevision: number;

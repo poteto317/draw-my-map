@@ -20,7 +20,6 @@ function actionsStub(): OutlineEditorUiActions {
 function props(overrides: Partial<OutlineEditorProps> = {}): OutlineEditorProps {
   return {
     learnDisplay: inactiveLearnDisplay,
-    nodes: initial,
     model: buildOutlineRows(initial),
     selectedNodeId: 2,
     documentRevision: 0,
@@ -52,7 +51,7 @@ it("行の表示が変わらなくても再描画後は最新の操作を呼ぶ"
 it("rendersAllRowsAndRovingEntry", () => {
   const long = "長文".repeat(150);
   const nodes = [...initial, createTestNode({ id: 4, label: "" }), createTestNode({ id: 5, label: long })];
-  const p = props({ nodes, model: buildOutlineRows(nodes) });
+  const p = props({ model: buildOutlineRows(nodes) });
   const view = render(<OutlineEditor {...p} />);
   const rows = within(screen.getByRole("list")).getAllByRole("button");
   expect(rows.map(button => button.getAttribute("aria-label"))).toEqual(["階層1・根", "階層2・子", "階層1・末尾", "階層1・新しいノード", `階層1・${long}`]);
@@ -86,7 +85,7 @@ it("ラベル行に fontSize / weight / underline を反映し、空ラベルの
       labelUnderline: true,
     }),
   ];
-  render(<OutlineEditor {...props({ nodes, model: buildOutlineRows(nodes), selectedNodeId: 1 })} />);
+  render(<OutlineEditor {...props({ model: buildOutlineRows(nodes), selectedNodeId: 1 })} />);
 
   const decorated = within(row("階層1・装飾")).getByText("装飾");
   expect(decorated).toHaveStyle({
@@ -110,7 +109,7 @@ it("taskProgress を行末文言と aria-label に含め、折り返し用 block
   ];
   const taskProgress = new Map([[1, { percent: 33, remaining: 2 }]]);
   render(
-    <OutlineEditor       {...props({ nodes, model: buildOutlineRows(nodes), selectedNodeId: 1, taskProgress })}
+    <OutlineEditor       {...props({ model: buildOutlineRows(nodes), selectedNodeId: 1, taskProgress })}
     />,
   );
 
@@ -128,7 +127,7 @@ it("行に icon と kind 色バーを表示する", () => {
       kind: "question",
     }),
   ];
-  render(<OutlineEditor {...props({ nodes, model: buildOutlineRows(nodes), selectedNodeId: 1 })} />);
+  render(<OutlineEditor {...props({ model: buildOutlineRows(nodes), selectedNodeId: 1 })} />);
 
   const button = row("階層1・疑問ノード");
   expect(within(button).getByText("❓")).toHaveStyle({ fontSize: "16px" });
@@ -145,7 +144,7 @@ function Harness({ nodes: supplied = initial, enabled = true, revision = 0, upda
   const model = buildOutlineRows(nodes);
   const actions = useOutlineEditorActions({ nodes, selectedNodeId: selected, model, enabled, documentRevision: revision, expandNodes: () => {}, publishNotice: () => {},
     api: { selectNode, updateNodeLabel(id, label) { update(id, label); setNodes(current => current.map(node => node.id === id ? { ...node, label } : node)); return true; }, insertForest: () => ({ ok: false, reason: "placement-failed" }), addChildNode: () => null, addSiblingNode: () => null, reorderSibling: () => ({ ok: false, reason: "placement-failed" }), changeNodeIndent: () => ({ ok: false, reason: "placement-failed" }), deleteNodeOnly(id) { setNodes(current => current.filter(node => node.id !== id).map(node => node.parentId === id ? { ...node, parentId: null } : node)); return { ok: true, deletedId: id }; } } });
-  return <OutlineEditor learnDisplay={inactiveLearnDisplay} taskProgress={new Map()} nodes={nodes} model={model} selectedNodeId={selected} documentRevision={revision} enabled={enabled} actions={actions} />;
+  return <OutlineEditor learnDisplay={inactiveLearnDisplay} taskProgress={new Map()} model={model} selectedNodeId={selected} documentRevision={revision} enabled={enabled} actions={actions} />;
 }
 
 it("行の矢印とHome/Endはfocusと共通選択を変える", () => {
@@ -220,7 +219,7 @@ it("削除後は先頭、空になればルート追加へfocus", () => {
 it("disabledと重複IDは選択と編集を防ぎ、不正構造を通知する", () => {
   const p = props({ enabled: false }); const view = render(<OutlineEditor {...p} />);
   fireEvent.click(row("階層1・根")); fireEvent.keyDown(row("階層1・根"), { key: "F2" }); expect(p.actions.select).not.toHaveBeenCalled(); expect(p.actions.beginEdit).not.toHaveBeenCalled(); expect(row("ルート追加")).toBeDisabled();
-  const nodes = [initial[0], initial[0]]; view.rerender(<OutlineEditor {...p} enabled nodes={nodes} model={buildOutlineRows(nodes)} />);
+  const nodes = [initial[0], initial[0]]; view.rerender(<OutlineEditor {...p} enabled model={buildOutlineRows(nodes)} />);
   expect(screen.getByRole("alert")).toBeVisible(); expect(row("階層1・根")).toBeDisabled();
 });
 
@@ -249,7 +248,7 @@ it("revision変更とdisabledで古いtextareaを消し後着blurで保存しな
 });
 it("深さ表示は実値、字下げだけが一定以上で止まる", () => {
   const nodes = Array.from({ length: 16 }, (_, index) => createTestNode({ id: index + 1, parentId: index === 0 ? null : index, label: String(index + 1) }));
-  render(<OutlineEditor {...props({ nodes, model: buildOutlineRows(nodes) })} />);
+  render(<OutlineEditor {...props({ model: buildOutlineRows(nodes) })} />);
   expect(row("階層16・16")).toBeVisible();
   expect(row("階層16・16").parentElement?.style.paddingInlineStart).toBe(row("階層14・14").parentElement?.style.paddingInlineStart);
 });
@@ -312,7 +311,7 @@ it("空ラベルは getNodeDisplayLabel の表示名を live に使い、空マ�
   expect(status).toHaveTextContent("全1件中1件目、階層1、新しいノード");
   expect(selectionStatus()).toBe(status);
 
-  const empty = render(<OutlineEditor {...props({ nodes: [], model: buildOutlineRows([]), selectedNodeId: null })} />);
+  const empty = render(<OutlineEditor {...props({ model: buildOutlineRows([]), selectedNodeId: null })} />);
   expect(within(empty.container).getByRole("status")).toBeEmptyDOMElement();
 });
 

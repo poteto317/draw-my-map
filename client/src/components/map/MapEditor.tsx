@@ -1817,7 +1817,7 @@ export function MapEditor({
         />
         <AppWorkspace
           canvas={viewMode === "outline" ? (
-            <OutlineEditor learnDisplay={learnDisplay} nodes={nodes} taskProgress={taskProgress} model={outlineModel} selectedNodeId={selectedNodeId}
+            <OutlineEditor learnDisplay={learnDisplay} taskProgress={taskProgress} model={outlineModel} selectedNodeId={selectedNodeId}
               documentRevision={documentRevision} enabled={editorShortcutsEnabled || learningActive} actions={outlineActions}
               onLearnRevealNode={attemptRevealLearnNode} />
           ) : (
@@ -1933,7 +1933,7 @@ export function MapEditor({
                 dialogMouseClickedAtRef={dialogMouseClickedAtRef}
                 onContextMenuOpenChange={setContextMenuOpen}
               />
-              {viewMode === "map" && uiPrefs.showMinimap && (
+              {uiPrefs.showMinimap && (
                 <ViewportFrameMinimap
                   viewportFrameStore={viewportFrameStore}
                   nodes={displayState.displayNodes}

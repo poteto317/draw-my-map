@@ -1,9 +1,5 @@
 import type { MapLibraryStorage } from "@/services/persistence/mapLibraryStorage";
-import type {
-  MapBackupSnapshot,
-  MapFlushResult,
-  MapStorageSession,
-} from "@/types/mapStorageSession";
+import type { MapBackupSnapshot, MapStorageSession } from "@/types/mapStorageSession";
 
 const memoryStorage: MapLibraryStorage = {
   getItem: () => null,
@@ -26,7 +22,6 @@ const EMPTY_DOCUMENT_JSON = JSON.stringify({
 export function createCollabJoinStorageSession(token: string): MapStorageSession {
   const mapId = `collab-join:${token.slice(0, 12)}`;
   let body: string | null = EMPTY_DOCUMENT_JSON;
-  const flushes = new Set<() => MapFlushResult>();
   const snapshots = new Set<() => MapBackupSnapshot>();
 
   return {
@@ -38,12 +33,7 @@ export function createCollabJoinStorageSession(token: string): MapStorageSession
       body = json;
       return { status: "saved" };
     },
-    registerFlush: (flush) => {
-      flushes.add(flush);
-      return () => {
-        flushes.delete(flush);
-      };
-    },
+    registerFlush: () => () => {},
     registerBackupSnapshot: (snapshot) => {
       snapshots.add(snapshot);
       return () => {

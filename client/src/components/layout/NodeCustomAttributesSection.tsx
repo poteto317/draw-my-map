@@ -171,9 +171,7 @@ export function NodeCustomAttributesSection({
           {attributes.map((attribute) => {
             const summary = attribute.type === "choice"
               ? `${attribute.name}（選択: ${attribute.value}）`
-              : attribute.type === "date"
-                ? `${attribute.name}（${attribute.value}）`
-                : `${attribute.name}（${attribute.value}）`;
+              : `${attribute.name}（${attribute.value}）`;
             const generation = getAttributeGeneration(nameComparisonKey(attribute.name));
             return (
               <li key={nameComparisonKey(attribute.name)} className="flex items-center gap-2">
