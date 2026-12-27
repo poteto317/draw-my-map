@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
 import type { ShareResult } from "@/domain/share/shareResult";
-import { guardStorage } from "@/server/share/guardStorage";
+import { guardStorage } from "@/server/common/guardStorage";
 
 const SECRET_MESSAGE = "d1-secret-detail";
 

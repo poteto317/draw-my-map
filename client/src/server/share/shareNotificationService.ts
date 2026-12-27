@@ -14,7 +14,7 @@ import {
 import { buildNotificationSummary } from "@/domain/share/shareNotificationSummary";
 import type { ShareResult } from "@/domain/share/shareResult";
 import type { EmailSender } from "@/server/share/emailSender";
-import { guardStorage, STORAGE_ERROR } from "@/server/share/guardStorage";
+import { guardStorage, STORAGE_ERROR } from "@/server/common/guardStorage";
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
 import { createShareNotificationEmailDelivery } from "@/server/share/shareNotificationEmailDelivery";
 import type { ShareNotificationPrefsStore } from "@/server/share/shareNotificationPrefsStore";
