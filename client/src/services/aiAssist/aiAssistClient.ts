@@ -167,12 +167,23 @@ export async function fetchAiAssistStatus(options: AiAssistRequestOptions): Prom
   return status;
 }
 
-// 応答の本文はサーバーと同じ関数で検証し直す
-export async function requestBranchSummary(branch: AiBranchInput, options: AiAssistRequestOptions): Promise<string> {
-  const reply = await postJson("/api/ai-assist/branch-summary", { branch }, options);
+// 応答の本文はサーバーと同じ関数で検証し直す。
+// 検証に要る値は validate の中で計算する。応答を待つ間に変わった内容で検証し、失敗の応答では計算しないため
+async function requestValidated<Success extends { ok: true }>(
+  url: string,
+  payload: unknown,
+  options: AiAssistRequestOptions,
+  validate: (body: unknown) => Success | { ok: false },
+): Promise<Success> {
+  const reply = await postJson(url, payload, options);
   if (!reply.ok) throw new AiAssistRequestError(kindFromFailure(reply));
-  const result = validateBranchSummaryOutput(reply.body);
+  const result = validate(reply.body);
   if (!result.ok) throw new AiAssistRequestError("invalid-output");
+  return result;
+}
+
+export async function requestBranchSummary(branch: AiBranchInput, options: AiAssistRequestOptions): Promise<string> {
+  const result = await requestValidated("/api/ai-assist/branch-summary", { branch }, options, validateBranchSummaryOutput);
   return result.summary;
 }
 
@@ -181,10 +192,9 @@ export async function requestImportanceSuggestions(
   targetIds: readonly number[],
   options: AiAssistRequestOptions,
 ): Promise<ImportanceSuggestion[]> {
-  const reply = await postJson("/api/ai-assist/importance", { branch, targetIds }, options);
-  if (!reply.ok) throw new AiAssistRequestError(kindFromFailure(reply));
-  const result = validateImportanceOutput(reply.body, targetIds);
-  if (!result.ok) throw new AiAssistRequestError("invalid-output");
+  const result = await requestValidated("/api/ai-assist/importance", { branch, targetIds }, options, (body) => (
+    validateImportanceOutput(body, targetIds)
+  ));
   return result.suggestions;
 }
 
@@ -192,10 +202,7 @@ export async function requestChildCandidates(
   branch: AiBranchInput,
   options: AiAssistRequestOptions,
 ): Promise<ChildCandidate[]> {
-  const reply = await postJson("/api/ai-assist/child-candidates", { branch }, options);
-  if (!reply.ok) throw new AiAssistRequestError(kindFromFailure(reply));
-  const result = validateChildCandidatesOutput(reply.body);
-  if (!result.ok) throw new AiAssistRequestError("invalid-output");
+  const result = await requestValidated("/api/ai-assist/child-candidates", { branch }, options, validateChildCandidatesOutput);
   return result.candidates;
 }
 
@@ -204,10 +211,9 @@ export async function requestMissingPerspectives(
   rootHasParent: boolean,
   options: AiAssistRequestOptions,
 ): Promise<MissingPerspectiveItem[]> {
-  const reply = await postJson("/api/ai-assist/missing-perspectives", { branch }, options);
-  if (!reply.ok) throw new AiAssistRequestError(kindFromFailure(reply));
-  const result = validateMissingPerspectivesOutput(reply.body, rootHasParent);
-  if (!result.ok) throw new AiAssistRequestError("invalid-output");
+  const result = await requestValidated("/api/ai-assist/missing-perspectives", { branch }, options, (body) => (
+    validateMissingPerspectivesOutput(body, rootHasParent)
+  ));
   return result.items;
 }
 
@@ -217,11 +223,9 @@ export async function requestClassifyReorder(
   layout: ClassifyReorderSimLayout,
   options: AiAssistRequestOptions,
 ): Promise<AiClassifyMove[]> {
-  const reply = await postJson("/api/ai-assist/classify-reorder", { branch }, options);
-  if (!reply.ok) throw new AiAssistRequestError(kindFromFailure(reply));
-  const branchIds = collectSubtreeIds(nodes, branch.rootId);
-  const result = validateClassifyReorderOutput(reply.body, branchIds, nodes, layout);
-  if (!result.ok) throw new AiAssistRequestError("invalid-output");
+  const result = await requestValidated("/api/ai-assist/classify-reorder", { branch }, options, (body) => (
+    validateClassifyReorderOutput(body, collectSubtreeIds(nodes, branch.rootId), nodes, layout)
+  ));
   return result.moves;
 }
 
@@ -234,15 +238,16 @@ export async function requestDuplicatePairs(
   currentMapId: string,
   options: AiAssistRequestOptions,
 ): Promise<DuplicatePair[]> {
-  const reply = await postJson(
+  const result = await requestValidated(
     "/api/ai-assist/duplicates",
     { branch, mapId: currentMapId, visibleNodeIds: [...visibleNodeIds] },
     options,
+    (body) => validateDuplicatesOutput(
+      body,
+      collectSubtreeIds(nodes, branch.rootId),
+      { nodes, visibleNodeIds, currentMapId },
+    ),
   );
-  if (!reply.ok) throw new AiAssistRequestError(kindFromFailure(reply));
-  const branchIds = collectSubtreeIds(nodes, branch.rootId);
-  const result = validateDuplicatesOutput(reply.body, branchIds, { nodes, visibleNodeIds, currentMapId });
-  if (!result.ok) throw new AiAssistRequestError("invalid-output");
   return result.pairs;
 }
 

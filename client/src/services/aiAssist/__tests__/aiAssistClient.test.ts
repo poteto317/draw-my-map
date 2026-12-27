@@ -17,6 +17,7 @@ import type { AiBranchInput } from "@/domain/aiAssist/aiBranchInput";
 import { DEFAULT_LAYOUT_SPACING } from "@/domain/persistence/mapDocumentLayoutSpacing";
 import { DEFAULT_LAYOUT_NODE_FOREST_OPTIONS } from "@/domain/nodes/nodeAutoLayout";
 import { createTestNode } from "@/testing/createTestNode";
+import type { Node } from "@/types/node";
 
 const branch: AiBranchInput = {
   rootId: 1,
@@ -202,6 +203,12 @@ describe("requestChildCandidates", () => {
     const fetchImpl = jest.fn().mockResolvedValue(reply({ candidates: [{ label: "案A" }] }));
     await expect(requestChildCandidates(branch, options(fetchImpl))).resolves.toEqual([{ label: "案A" }]);
     expect(fetchImpl.mock.calls[0][0]).toBe("/api/ai-assist/child-candidates");
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({ branch });
+  });
+
+  it("候補の無い応答は invalid-output", async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(reply({ candidates: [] }));
+    expect(await kindOf(requestChildCandidates(branch, options(fetchImpl)))).toBe("invalid-output");
   });
 });
 
@@ -274,6 +281,54 @@ describe("AI 補助の構造提案", () => {
 
     expect(await kindOf(requestClassifyReorder(structureBranch, nodes, layout, options(fetchImpl))))
       .toBe("invalid-output");
+  });
+
+  type RequestOptions = ReturnType<typeof options>;
+
+  it.each<[string, (requestOptions: RequestOptions) => Promise<unknown>]>([
+    ["重要度", (requestOptions) => requestImportanceSuggestions(branch, [2], requestOptions)],
+    ["子の候補", (requestOptions) => requestChildCandidates(branch, requestOptions)],
+    ["不足観点", (requestOptions) => requestMissingPerspectives(branch, true, requestOptions)],
+    ["分類・並べ替え", (requestOptions) => requestClassifyReorder(structureBranch, nodes, layout, requestOptions)],
+    ["重複候補", (requestOptions) => requestDuplicatePairs(structureBranch, nodes, new Set([1, 2, 3]), "map-a", requestOptions)],
+  ])("%sの失敗の応答は、本文の code、無ければ状態コードから種類を決める", async (_name, request) => {
+    const withCode = jest.fn().mockResolvedValue(reply({ error: "auth-failed" }, 502));
+    expect(await kindOf(request(options(withCode)))).toBe("auth-failed");
+    const withoutCode = jest.fn().mockResolvedValue(new Response("", { status: 429 }));
+    expect(await kindOf(request(options(withoutCode)))).toBe("rate-limited");
+  });
+
+  describe.each<[string, unknown, (target: readonly Node[], requestOptions: RequestOptions) => Promise<unknown>]>([
+    [
+      "分類・並べ替え",
+      { moves: [{ type: "reparent", nodeId: 3, newParentId: 2 }] },
+      (target, requestOptions) => requestClassifyReorder(structureBranch, target, layout, requestOptions),
+    ],
+    [
+      "重複候補",
+      { pairs: [{ primaryId: 2, secondaryId: 3, reason: "類似" }] },
+      (target, requestOptions) => requestDuplicatePairs(structureBranch, target, new Set([1, 2, 3]), "map-a", requestOptions),
+    ],
+  ])("%sの検証に使う枝の ID を計算する時点", (_name, body, request) => {
+    it("応答を待つ間に変わった nodes の内容で検証する", async () => {
+      const changing = nodes.slice(0, 2);
+      let respond: (response: Response) => void = () => undefined;
+      const fetchImpl = jest.fn(() => new Promise<Response>((resolve) => { respond = resolve; }));
+      const promise = request(changing, options(fetchImpl));
+      changing.push(nodes[2]);
+      respond(reply(body));
+
+      await expect(promise).resolves.toEqual(Object.values(body as object)[0]);
+    });
+
+    it("失敗の応答では nodes を読まず、元の種類の失敗にする", async () => {
+      const unreadable = new Proxy<Node[]>([], {
+        get: () => { throw new Error("nodes を読んだ"); },
+      });
+      const fetchImpl = jest.fn().mockResolvedValue(reply({ error: "refused" }, 422));
+
+      expect(await kindOf(request(unreadable, options(fetchImpl)))).toBe("refused");
+    });
   });
 });
 
