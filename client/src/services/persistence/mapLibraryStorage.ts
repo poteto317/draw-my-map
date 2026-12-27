@@ -11,13 +11,12 @@ import {
 } from "@/domain/mapLibrary/mapIndex";
 import type { MapLibraryStartupSnapshot } from "@/domain/mapLibrary/mapLibraryStartup";
 import type { MapDocumentResult } from "@/types/mapDocument";
-import { BRANCH_MOVE_JOURNAL_KEY } from "./branchMoveJournal";
-import { LIBRARY_RESTORE_JOURNAL_KEY } from "./libraryRestoreJournal";
 import {
   readStoredMapJson,
   removeStoredMapJson,
   restoreStoredMapJson,
 } from "./mapStorage";
+import { hasPendingJournal } from "./pendingJournal";
 
 export const MAP_INDEX_STORAGE_KEY = "draw-my-map.maps.v1";
 export const MAP_BODY_KEY_PREFIX = "draw-my-map.maps.v1.doc.";
@@ -233,13 +232,17 @@ export function pickNewMapId(
 /** 進行中の枝移動・ライブラリ復元ジャーナルがあるか（読取失敗時は安全側で true） */
 export function hasActiveJournal(storage: MapLibraryStorage): boolean {
   try {
-    return (
-      storage.getItem(BRANCH_MOVE_JOURNAL_KEY) !== null ||
-      storage.getItem(LIBRARY_RESTORE_JOURNAL_KEY) !== null
-    );
+    return hasPendingJournal(storage);
   } catch {
     return true;
   }
+}
+
+export function rawMatchesMapIndex(raw: string, index: MapIndexV1): boolean {
+  const decoded = decodeMapIndex(raw);
+  return decoded.kind === "ok" &&
+    !decoded.repaired &&
+    encodeMapIndex(decoded.index) === encodeMapIndex(index);
 }
 
 /** ストレージ上のインデックス JSON が期待する論理状態と一致すれば生の文字列を返す（ロールバック用） */
@@ -249,13 +252,7 @@ export function readMatchingIndexRaw(
 ): string | null {
   try {
     const raw = storage.getItem(MAP_INDEX_STORAGE_KEY);
-    if (raw === null) return null;
-    const decoded = decodeMapIndex(raw);
-    return decoded.kind === "ok" &&
-      !decoded.repaired &&
-      encodeMapIndex(decoded.index) === encodeMapIndex(index)
-      ? raw
-      : null;
+    return raw !== null && rawMatchesMapIndex(raw, index) ? raw : null;
   } catch {
     return null;
   }

@@ -792,6 +792,21 @@ describe("runMapLibraryStartup", () => {
       expect(result.notice?.message).toContain(LIBRARY_RESTORE_JOURNAL_KEY);
       expect(f.operations).toEqual([]);
     });
+
+    it("復旧を止めたときは、現在のマップの ID・名前・本体を保護モードへそのまま渡す", () => {
+      const f = createRecordingStorage({ initial: { [MAP_INDEX_STORAGE_KEY]: before,
+        [mapBodyKey("source")]: body, [LIBRARY_RESTORE_JOURNAL_KEY]: "{" } });
+      expect(runMapLibraryStartup(f.storage, createDeps())).toEqual({
+        mode: "protected",
+        mapId: "source",
+        mapName: "元",
+        initialJson: body,
+        notice: {
+          kind: "error",
+          message: "ライブラリ復元の記録を安全に戻せませんでした。この画面での変更は保存されません。現在のマップをJSONで書き出してください。ブラウザの localStorage のキー「draw-my-map.library-restore.v1」を残しています。",
+        },
+      });
+    });
   });
 
   describe("起動時のゴミ箱期限切れ清掃", () => {

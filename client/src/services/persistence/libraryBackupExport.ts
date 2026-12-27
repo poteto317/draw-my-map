@@ -7,7 +7,7 @@ import {
   type LibraryBackupMap,
   type LibraryBackupMetaInput,
 } from "@/domain/mapLibrary/libraryBackupCodec";
-import { decodeMapIndex, encodeMapIndex, type MapIndexV1 } from "@/domain/mapLibrary/mapIndex";
+import type { MapIndexV1 } from "@/domain/mapLibrary/mapIndex";
 import type {
   MapLibraryMetaStatus,
   MapLibraryMetaV1,
@@ -17,9 +17,14 @@ import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentDecoder";
 import { isEligibleMapBackupSnapshot } from "@/domain/persistence/mapBackupSnapshot";
 import type { MapDocumentResult, MapDocumentV3 } from "@/types/mapDocument";
 import type { MapStorageSession } from "@/types/mapStorageSession";
-import { BRANCH_MOVE_JOURNAL_KEY } from "./branchMoveJournal";
-import { LIBRARY_RESTORE_JOURNAL_KEY } from "./libraryRestoreJournal";
-import { MAP_BODY_KEY_PREFIX, MAP_INDEX_STORAGE_KEY, readMapBody, type MapLibraryStorage } from "./mapLibraryStorage";
+import {
+  MAP_BODY_KEY_PREFIX,
+  MAP_INDEX_STORAGE_KEY,
+  rawMatchesMapIndex,
+  readMapBody,
+  type MapLibraryStorage,
+} from "./mapLibraryStorage";
+import { hasPendingJournal } from "./pendingJournal";
 
 const RETRY = "マップ一覧を開き直して、バックアップを再試行してください。";
 const CURRENT_RETRY = "現在のマップを開き直して、バックアップを再試行してください。";
@@ -31,16 +36,7 @@ function failure(error: string): MapDocumentResult<never> {
 
 function readStableIndex(storage: MapLibraryStorage, index: MapIndexV1): string | null {
   const raw = storage.getItem(MAP_INDEX_STORAGE_KEY);
-  if (raw === null) return null;
-  const decoded = decodeMapIndex(raw);
-  if (decoded.kind !== "ok" || decoded.repaired ||
-    encodeMapIndex(decoded.index) !== encodeMapIndex(index)) return null;
-  return raw;
-}
-
-function hasJournal(storage: MapLibraryStorage): boolean {
-  return storage.getItem(BRANCH_MOVE_JOURNAL_KEY) !== null ||
-    storage.getItem(LIBRARY_RESTORE_JOURNAL_KEY) !== null;
+  return raw !== null && rawMatchesMapIndex(raw, index) ? raw : null;
 }
 
 function countOrphanBodies(storage: MapLibraryStorage, index: MapIndexV1): number {
@@ -100,7 +96,7 @@ export function prepareLibraryBackup(
   try {
     const indexRaw = readStableIndex(storage, index);
     if (indexRaw === null) return failure(RETRY);
-    if (hasJournal(storage)) return failure(`処理中の保存記録があります。${RETRY}`);
+    if (hasPendingJournal(storage)) return failure(`処理中の保存記録があります。${RETRY}`);
     if (session.mapId !== index.currentMapId) return failure(CURRENT_RETRY);
     const snapshot = session.readBackupSnapshot();
     if (!isEligibleMapBackupSnapshot(snapshot)) return failure(CURRENT_RETRY);
@@ -135,7 +131,7 @@ export function prepareLibraryBackup(
     const backupMeta = buildBackupMeta(index, options);
     const created = createLibraryBackup(maps, index.currentMapId, now.toISOString(), backupMeta);
     if (!created.ok) return failure(created.error);
-    if (readStableIndex(storage, index) !== indexRaw || hasJournal(storage)) return failure(RETRY);
+    if (readStableIndex(storage, index) !== indexRaw || hasPendingJournal(storage)) return failure(RETRY);
     const latest = session.readBackupSnapshot();
     if (!isEligibleMapBackupSnapshot(latest) || latest.json !== snapshot.json) return failure(RETRY);
 
@@ -161,7 +157,7 @@ export function isLibraryBackupPreviewCurrent(
 ): boolean {
   try {
     if (session !== preview.session || session.mapId !== index.currentMapId ||
-      readStableIndex(storage, index) !== preview.indexRaw || hasJournal(storage)) return false;
+      readStableIndex(storage, index) !== preview.indexRaw || hasPendingJournal(storage)) return false;
     const snapshot = session.readBackupSnapshot();
     return isEligibleMapBackupSnapshot(snapshot) && snapshot.json === preview.currentSnapshotJson &&
       parseMapDocumentJson(snapshot.json).ok;

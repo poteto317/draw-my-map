@@ -288,3 +288,58 @@ it.each(["corrupt", "unavailable"] as const)(
     expect(Object.prototype.hasOwnProperty.call(parsed, "mapMeta")).toBe(false);
   },
 );
+
+describe("一覧とジャーナルの確認", () => {
+  const RETRY = "マップ一覧を開き直して、バックアップを再試行してください。";
+  const JOURNAL_KEYS = [BRANCH_MOVE_JOURNAL_KEY, LIBRARY_RESTORE_JOURNAL_KEY];
+  const repairedRaw = JSON.stringify({ ...index, maps: [...index.maps, { ...index.maps[0], name: "重複" }] });
+  const mismatchedRaw = encodeMapIndex({ ...index, currentMapId: "b" });
+
+  function prepare(f: ReturnType<typeof fixture>) {
+    return prepareLibraryBackup(f.storage, index, f.session, now, DEFAULT_META_OPTIONS);
+  }
+
+  it.each(JOURNAL_KEYS)("%s が残るときは、処理中の記録があることを知らせる", (key) => {
+    expect(prepare(fixture({ [key]: "journal" }))).toEqual({
+      ok: false, error: `処理中の保存記録があります。${RETRY}`,
+    });
+  });
+
+  it.each(JOURNAL_KEYS)("%s だけ読み取りが例外なら、再試行を促す", (failedKey) => {
+    const f = fixture();
+    const get = f.storage.getItem;
+    f.storage.getItem = (key) => { if (key === failedKey) throw new Error("secret"); return get(key); };
+    expect(prepare(f)).toEqual({ ok: false, error: RETRY });
+  });
+
+  it.each([
+    ["補正の要る一覧", repairedRaw],
+    ["一致しない一覧", mismatchedRaw],
+  ])("%sとジャーナルが重なるときは、一覧の不一致を先に返す", (_label, raw) => {
+    for (const key of JOURNAL_KEYS) {
+      expect(prepare(fixture({ [MAP_INDEX_STORAGE_KEY]: raw, [key]: "journal" }))).toEqual({ ok: false, error: RETRY });
+    }
+  });
+
+  it.each(JOURNAL_KEYS)("準備中に %s が現れたら拒否する", (key) => {
+    const f = fixture({ [mapBodyKey("b")]: empty });
+    const get = f.storage.getItem;
+    f.storage.getItem = (readKey) => {
+      if (readKey === mapBodyKey("b")) f.entries.set(key, "journal");
+      return get(readKey);
+    };
+    expect(prepare(f)).toEqual({ ok: false, error: RETRY });
+  });
+
+  it.each(JOURNAL_KEYS)("確認中に %s が現れるか読み取りが例外になれば、preview を無効にする", (journalKey) => {
+    const f = fixture();
+    const value = preview(f);
+    f.entries.set(journalKey, "journal");
+    expect(isLibraryBackupPreviewCurrent(f.storage, index, f.session, value)).toBe(false);
+    f.entries.delete(journalKey);
+    expect(isLibraryBackupPreviewCurrent(f.storage, index, f.session, value)).toBe(true);
+    const get = f.storage.getItem;
+    f.storage.getItem = (key) => { if (key === journalKey) throw new Error("secret"); return get(key); };
+    expect(isLibraryBackupPreviewCurrent(f.storage, index, f.session, value)).toBe(false);
+  });
+});

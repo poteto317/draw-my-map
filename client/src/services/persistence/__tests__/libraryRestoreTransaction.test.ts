@@ -387,3 +387,59 @@ it("バックアップ追加では同じ作成日時の孤立した表示ブッ�
   expect(writeLibraryRestore(f.storage, plan)).toEqual({ status: "saved" });
   expect(f.entries()[bookmarkKey]).toBe("元の表示ブックマーク");
 });
+
+describe("一覧とジャーナルの確認", () => {
+  const CHANGED = "マップ一覧または保存データが変わりました。確認し直してください。";
+  const UNAVAILABLE = "保存データを読み取れませんでした。確認してやり直してください。";
+  const JOURNAL_KEYS = [BRANCH_MOVE_JOURNAL_KEY, JOURNAL];
+
+  function failReading(storage: Storage, failedKey: string) {
+    const get = storage.getItem;
+    storage.getItem = key => {
+      if (key === failedKey) throw new DOMException("blocked", "SecurityError");
+      return get(key);
+    };
+  }
+
+  // 後の検証も同じ文言で拒むので、ID を作る前に拒んだことまで確かめる。
+  function expectRejectedBeforeGeneratingIds(f: ReturnType<typeof createRecordingStorage>, raw: string, error: string) {
+    const generateId = jest.fn(ids("new-a", "new-b"));
+    expect(planLibraryRestore(f.storage, index, raw, backup, generateId)).toEqual({ ok: false, error });
+    expect(generateId).not.toHaveBeenCalled();
+    expect(f.operations).toEqual([]);
+  }
+
+  it.each([
+    ["補正の要る一覧", JSON.stringify({ ...index, maps: [...index.maps, { ...index.maps[0], name: "重複" }] })],
+    ["一致しない一覧", encodeMapIndex({ ...index, legacyCleanupPending: true })],
+  ])("計画は、保存領域と同じ生値でも%sなら ID を作る前に拒否する", (_label, raw) => {
+    expectRejectedBeforeGeneratingIds(createRecordingStorage({ initial: { ...initial, [INDEX]: raw } }), raw, CHANGED);
+  });
+
+  it.each(JOURNAL_KEYS)("計画は、%s が残っていれば ID を作る前に拒否する", key => {
+    expectRejectedBeforeGeneratingIds(createRecordingStorage({ initial: { ...initial, [key]: "occupied" } }), beforeRaw, CHANGED);
+  });
+
+  it.each(JOURNAL_KEYS)("計画は、%s だけ読み取りが例外なら ID を作る前に読み取り不能を返す", key => {
+    const f = createRecordingStorage({ initial });
+    failReading(f.storage, key);
+    expectRejectedBeforeGeneratingIds(f, beforeRaw, UNAVAILABLE);
+  });
+
+  it.each(JOURNAL_KEYS)("計画の後に %s が現れたら、何も書かない", key => {
+    const f = createRecordingStorage({ initial });
+    const plan = makePlan(f.storage);
+    f.storage.setItem(key, "occupied");
+    f.operations.length = 0;
+    expect(writeLibraryRestore(f.storage, plan)).toEqual({ status: "failed", error: CHANGED });
+    expect(f.operations).toEqual([]);
+  });
+
+  it.each(JOURNAL_KEYS)("計画の後に %s だけ読み取りが例外になったら、何も書かない", key => {
+    const f = createRecordingStorage({ initial });
+    const plan = makePlan(f.storage);
+    failReading(f.storage, key);
+    expect(writeLibraryRestore(f.storage, plan)).toEqual({ status: "failed", error: UNAVAILABLE });
+    expect(f.operations).toEqual([]);
+  });
+});
