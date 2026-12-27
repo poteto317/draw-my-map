@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-import { createCollabApiDepsFromEnv } from "../createCollabApiDeps";
+import { createCollabApiDepsFromEnv, notConfiguredResponse } from "../createCollabApiDeps";
 import { sessionFromAuth } from "@/server/common/sessionFromAuth";
 
 // client/src/app/api/collab/__tests__/routes.test.ts の configuredEnv と同じ値
@@ -20,4 +20,11 @@ const configuredEnv: Record<string, string | undefined> = {
 
 it("getSession に sessionFromAuth をそのまま渡す", () => {
   expect(createCollabApiDepsFromEnv(configuredEnv)?.getSession).toBe(sessionFromAuth);
+});
+
+it("設定が無いときの応答は 503 で、中間キャッシュに残さない", async () => {
+  const response = notConfiguredResponse();
+  expect(response.status).toBe(503);
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(await response.json()).toEqual({ ok: false, reason: "not-configured" });
 });

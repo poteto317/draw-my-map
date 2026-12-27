@@ -4,6 +4,7 @@ import {
 } from "@/server/collab/collabConfig";
 import type { CollabApiDeps } from "@/server/collab/handleCollabApi";
 import { processCollabRateLimiter } from "@/server/collab/collabRateLimit";
+import { COLLAB_PRIVATE_NO_STORE } from "@/server/collab/collabResponses";
 import {
   createUnimplementedCollabRoomClient,
   type CollabRoomClient,
@@ -48,6 +49,6 @@ export function createCollabApiDepsFromEnv(
 
 export function notConfiguredResponse(): Response {
   const response = Response.json({ ok: false, reason: "not-configured" }, { status: 503 });
-  response.headers.set("Cache-Control", "private, no-store");
+  response.headers.set("Cache-Control", COLLAB_PRIVATE_NO_STORE);
   return response;
 }
