@@ -18,6 +18,7 @@ import {
   type AiBranchInput,
 } from "@/domain/aiAssist/aiBranchInput";
 import { isValidMapId } from "@/domain/mapLibrary/mapIndex";
+import { isSafeInteger } from "@/domain/shared/safeInteger";
 import { hasOnlyKeys, isPlainRecord } from "@/domain/shared/unknownRecord";
 import type { Node } from "@/types/node";
 import {
@@ -59,7 +60,7 @@ function readVisibleNodeIds(value: unknown, branchIds: ReadonlySet<number>): rea
   if (!Array.isArray(value)) return null;
   const ids: number[] = [];
   for (const item of value) {
-    if (typeof item !== "number" || !Number.isSafeInteger(item) || !branchIds.has(item)) return null;
+    if (!isSafeInteger(item) || !branchIds.has(item)) return null;
     ids.push(item);
   }
   return ids;
@@ -127,7 +128,7 @@ function readTargetIds(value: unknown, branch: AiBranchInput): number[] | null {
   const branchIds = new Set(branch.nodes.map((node) => node.id));
   const ids: number[] = [];
   for (const id of value) {
-    if (typeof id !== "number" || !Number.isSafeInteger(id) || !branchIds.has(id) || ids.includes(id)) return null;
+    if (!isSafeInteger(id) || !branchIds.has(id) || ids.includes(id)) return null;
     ids.push(id);
   }
   return ids;

@@ -1,3 +1,4 @@
+import { isPositiveSafeInteger } from "@/domain/shared/safeInteger";
 import type { ShareCommentsScope } from "@/domain/share/shareComment";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { clientIpFromRequest } from "@/server/clientIp/trustedClientIp";
@@ -76,11 +77,6 @@ async function handleCommentRequest<T>(
     : respond(scope, outcome);
 }
 
-/** 文字列の数字・0・小数・巨大値は拒否する（L-046） */
-function isNodeId(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
-}
-
 export function handleListCommentThreads(
   request: Request,
   scope: ShareCommentsScope,
@@ -110,7 +106,8 @@ export function handleCreateCommentThread(
       if (!body.ok) return body.response;
       // 必須キーの有無は型検査で見る（hasOnlyKeys は余計なキーだけを見る）。本文の正規化はサービス
       const { nodeId, body: text } = body.value;
-      if (!isNodeId(nodeId) || typeof text !== "string") return INVALID_REQUEST;
+      // nodeId は、文字列の数字・0・小数・巨大値を拒否する（L-046）
+      if (!isPositiveSafeInteger(nodeId) || typeof text !== "string") return INVALID_REQUEST;
       return service.createThread(access, { nodeId, body: text });
     },
   );
