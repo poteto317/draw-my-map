@@ -207,14 +207,14 @@ flowchart TD
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **App** | - | ○ | ○ | ○ | ○ | ○ | ○ | ○ |
 | **UI** | × | - | ○ | ○ | ○ | × | ○ | ○ |
-| **Hooks** | × | △ | - | ○ | ○ | × | ○ | ○ |
+| **Hooks** | × | × | - | ○ | ○ | × | ○ | ○ |
 | **Services** | × | × | × | - | ○ | × | ○ | ○ |
 | **Server** | × | × | × | × | ○ | - | ○ | ○ |
 | **Domain** | × | × | × | × | - | × | ○ | ○ |
 | **Config** | × | × | × | × | × | × | - | ○ |
 | **Types** | × | × | × | × | △ | × | × | - |
 
-*(○: 依存許可, △: `import type`（コンパイル時型参照）のみ許可［`types/mapImageExport.ts` → `domain/imageExport/mapSvgDocument.ts`、`types/nodeSearch.ts` → `domain/search/nodeLabelSearch.ts`、`hooks/useMapLibraryDialogState.ts` → `components/layout/MapLibraryNoticeRegion.tsx`（`ShellNotice`）］, ×: 依存禁止, -: 同一レイヤー。App → Services は、`page.tsx` が `useMapLibrary` の既定の依存（`getBrowserMapLibraryStorage`、`generateMapId`）を渡すためだけに使い、App → Domain は `page.tsx` の型参照（`MapIndexEntry`・`MapLibraryMetaV1`・`MapTrashEntry`）および空メタデータ既定値（`createEmptyMapLibraryMeta`）の取得にだけ使う)*
+*(○: 依存許可, △: `import type`（コンパイル時型参照）のみ許可［`types/mapImageExport.ts` → `domain/imageExport/mapSvgDocument.ts`、`types/nodeSearch.ts` → `domain/search/nodeLabelSearch.ts`］, ×: 依存禁止, -: 同一レイヤー。App → Services は、`page.tsx` が `useMapLibrary` の既定の依存（`getBrowserMapLibraryStorage`、`generateMapId`）を渡すためだけに使い、App → Domain は `page.tsx` の型参照（`MapIndexEntry`・`MapLibraryMetaV1`・`MapTrashEntry`）および空メタデータ既定値（`createEmptyMapLibraryMeta`）の取得にだけ使う)*
 
 ---
 

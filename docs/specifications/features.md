@@ -316,7 +316,7 @@ Pixi.js による高速な 2D キャンバス描画と、React 19 による宣�
   - 自動レイアウトモード（`layoutMode === "auto"`）時は、上記で初期生成された直後に `layoutNodeForest` が適用され、ツリー全体の整列座標へ即座に再配置されます。
 - **ノード ID 採番仕様** (`nodeIdGenerator.ts`, `nodeIdAllocator.ts`):
   - `createMonotonicIdGenerator` は現在時刻ミリ秒 `Date.now()` を基準とし、同一ミリ秒内の連続生成や時計の逆行時にも `previousId === null ? currentTime : Math.max(currentTime, previousId + 1)` によって狭義単調増加する正の整数を生成します。
-  - `createNodeIdAllocator` の一括採番 `nextAvailableIds(nodes, count)` は、現在マップ上に存在する全ノードの ID 集合（`occupiedIds`）を1回だけ作り、生成した ID が集合にあれば飛ばし、採番した ID も集合に加えながら `count` 個を返します。既存 ID とも、返す ID 同士とも衝突しません。単数の `nextAvailableId(nodes)` は同じ規則で1個だけ採番します（`nextAvailableIds(nodes, 1)[0]`）。枝の複製と枝の貼り付けでは、どちらも対象のノード数ぶんを一括採番で1回で得ます。
+  - `createNodeIdAllocator` の一括採番 `nextAvailableIds(nodes, count)` は、現在マップ上に存在する全ノードの ID 集合（`occupiedIds`）を1回だけ作り、生成した ID が集合にあれば飛ばし、採番した ID も集合に加えながら `count` 個を返します。既存 ID とも、返す ID 同士とも衝突しません。単数の `nextAvailableId(nodes)` は同じ規則で1個だけ採番します（`nextAvailableIds(nodes, 1)[0]`）。枝の複製と枝の貼り付けは、関連線とグループの ID も避ける `nextAvailableEntityIds(state, count)` で、どちらも対象のノード数ぶんを1回で得ます。
   - マップ全体の置換時（`replaceMap`: `localStorage` からの初期復元や JSON ファイルのインポート時）には `allocator.reset()` が呼ばれ、内部ジェネレーターの状態がリセットされます。
 
 ### 3.3 ノードの選択と解除
@@ -1594,7 +1594,7 @@ sequenceDiagram
 
   | 条件 | 扱い |
   | :--- | :--- |
-  | `Escape` | 自動配置でノードを押した時点（しきい値の 4px に達する前を含む）から離すまでの間だけ、中止して `preventDefault()` する（`useSiblingReorderDragEscape`。`isSiblingReorderActive` が真の間）。ほかのジェスチャー中やジェスチャーが無いときは何もしない。IME 変換中は処理しない。ダイアログを開いている間も働く |
+  | `Escape` | 進行中のジェスチャーを中止して `preventDefault()` する（`useSiblingReorderDragEscape`）。並べ替えでは、自動配置でノードを押した時点（しきい値の 4px に達する前を含む）から離すまでの間に働く。`MapStage` は引数 `isSiblingReorderActive` に、進行中のすべてのジェスチャーの判定 `hasActiveGesture` を渡すので、並べ替え以外のジェスチャーも中止する。ジェスチャーが無いときは何もしない。IME 変換中は処理しない。ダイアログを開いている間も働く |
   | `pointercancel`、ステージの外で離す | 中止 |
   | 2本目の指（ピンチ）、ホイール操作 | 中止する |
   | `documentRevision` の変化（成功した Undo / Redo、マップの置き換え） | 中止 |
@@ -2485,8 +2485,8 @@ Phase 17・候補035。ヘッダーの「ノードを分割」「ノードを統
 ### 23.6 確定
 
 1. 確定は `useNodes.splitNode` / `mergeNodes` を **1 回だけ**呼びます。現在のプレビューの計画を `expected` として渡し、フックが**最新の状態から計画を作り直して** `expected` と照合します（プレビューで見せた内容と確定する内容を一致させるためです。分割は対象のノードと断片の配列、統合は残すノード・吸収されるノードの順・ラベル・重要度・イラストの扱いと引き継ぎ元・失われるイラストの件数・付け替える子の件数・連結したメモとその元の件数・連結した URL（要素ごと）とその元の件数・重複で捨てる件数・連結したタグ（要素ごと）とその元の件数・同じタグとみなして捨てる件数・連結した出典（要素ごと）とその元の件数・同じ出典とみなして捨てる件数・連結したマップ間リンク（要素ごと）とその元の件数・同じリンクとみなして捨てる件数・統合するノードを指すため捨てる件数で比べます）。違えば何も変えず `plan-changed` を返します。再計画そのものが失敗したときは、その失敗の理由を返します。
-2. `applyTreeChangeWithOutcome` で 1 回の構造変更として確定するので、**確定全体が 1 操作の Undo / Redo** になります。構造編集なので `documentRevision` は上げません（Undo / Redo とマップの入れ替えだけが上げます）。自動配置では全体を再レイアウトし、失敗したときは何も変えず `placement-failed` を返します。
-3. 分割の新しい ID は、計画が通ったあとに `nextAvailableIds` で 1 回だけ（断片数 − 1 個）採番します。計画が失敗したときは採番しません。計画が通ったあとの自動配置の失敗では採番だけが進み、欠番が出ます（既存の「親の挿入」と同じ）。Undo で消えたノードの ID も再利用しません。
+2. 分割は `applyTreeChangeWithOutcome`、統合は `applyStateChangeWithOutcome` で 1 回の構造変更として確定するので、**確定全体が 1 操作の Undo / Redo** になります。構造編集なので `documentRevision` は上げません（Undo / Redo とマップの入れ替えだけが上げます）。自動配置では全体を再レイアウトし、失敗したときは何も変えず `placement-failed` を返します。
+3. 分割の新しい ID は、計画が通ったあとに `nextAvailableEntityIds` で 1 回だけ（断片数 − 1 個）採番します。計画が失敗したときは採番しません。計画が通ったあとの自動配置の失敗では採番だけが進み、欠番が出ます（既存の「親の挿入」と同じ）。Undo で消えたノードの ID も再利用しません。
 4. 成功すると、ダイアログを閉じ、通知を枝の構造の変更の通知の枠（`publishTreeEditNotice`）へ `status` で出し、ヘッダーのボタンへフォーカスを戻します。通知は分割が「ノードを N 件に分割しました。」（N = 追加した件数 + 1）、統合が「N 件のノードを 1 件に統合しました。」（N = 吸収した件数 + 1）です。新しい通知の枠は増えません（11.4 節の枠を共有し、`documentRevision` が変わると隠れます）。
 5. 失敗したときは、ダイアログを閉じず、23.7 節の文言を `role="alert"` に表示します。直したあとに、もう一度確定できます。
 6. 確定した同じ処理で閉じるので、確定を押し続けたり素早く押し直したりしても、2 回目は `splitNode` / `mergeNodes` を呼びません（`submit` が最新の `screen` と確定の可否を再判定し、確定済みを示す `submittedRef`（開くたびに戻します）でも防ぎます）。

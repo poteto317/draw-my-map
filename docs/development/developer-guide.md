@@ -112,8 +112,8 @@ config・types は全レイヤーから参照する
 ### 2.3 ノードを編集する流れ
 
 1. ボタンやショートカット（`components/` と `use*Action`・`use*Shortcut` のフック）が、`useNodes` の操作（`addChildNode`・`reorderSibling`・`changeNodeIndent`・`insertParentNode` など）を呼びます。
-2. 構造を変える操作は、`useNodeLayoutState` の `applyTreeChange(update)` を1回だけ呼びます。`update` は確定時点の最新のノード配列を受け取り、新しい配列か `null`（変更しない）を返します。自動配置では、その後に `layoutNodeForest` で全体を並べ直します。
-3. `applyTreeChange` が `commit` すると、編集履歴（`domain/history/mapHistory.ts`）に1操作として記録されます。1回のユーザー操作で `applyTreeChange` を2回呼ぶと、Undo が2回必要になってしまうので注意してください。
+2. 構造を変える操作は、`useNodeLayoutState` の `applyTreeChange(update)` を1回だけ呼びます。`update` は確定時点の最新のノード配列を受け取り、新しい配列か `null`（変更しない）を返します。関連線やグループも一緒に変える操作（枝の複製・貼り付け・統合・ノードだけの削除など）は、代わりに `applyStateChange(update)` を使い、マップの状態全体を受け取って返します。自動配置では、その後に `layoutNodeForest` で全体を並べ直します。
+3. どちらも `commit` すると、編集履歴（`domain/history/mapHistory.ts`）に1操作として記録されます。1回のユーザー操作で2回呼ぶと、Undo が2回必要になってしまうので注意してください。
 4. 新しいノードの ID は、`useNodes` が持つ採番器（`createNodeIdAllocator`）から、確定時点の配列を見て採番します。Undo で消えたノードの ID も再利用しません。
 
 ### 2.4 保存と読み込みの流れ

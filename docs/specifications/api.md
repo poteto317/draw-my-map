@@ -577,7 +577,7 @@ export function deleteNodeOnly(
  ) => DeleteNodeOnlyResult;
 ```
 
-安定したcallbackで、`applyTreeChangeWithOutcome` 内の最新全ノード・modeから候補を作り、`applyTreeChange` へ1回渡します。最終 `layoutNodeForest` が失敗した場合も `placement-failed` となり、ノード・選択・履歴・保存対象は不変です。成功後だけ削除対象の選択を解除し、他の選択を維持します。1回のUndo / Redoに対応し、通常成功でID採番・版更新をせず、返却結果に `nodes` は含めません。既存 `deleteNode(id)` の枝削除は別APIです。
+安定したcallbackで、`applyStateChangeWithOutcome` 内の最新の状態から候補を作り、`applyStateChange` へ1回渡します。最終 `layoutNodeForest` が失敗した場合も `placement-failed` となり、ノード・選択・履歴・保存対象は不変です。成功後だけ削除対象の選択を解除し、他の選択を維持します。1回のUndo / Redoに対応し、通常成功でID採番・版更新をせず、返却結果に `nodes` は含めません。既存 `deleteNode(id)` の枝削除は別APIです。
 
 ### 9.3 action・通知・Control
 
@@ -812,7 +812,7 @@ export function unarchiveMapMeta(meta: MapLibraryMetaV1, mapId: string): MapLibr
 ### 15.3 `mapLibraryMetaActions.ts`
 
 - `runArchiveMap(current, mapId, nowIso)` / `runUnarchiveMap(current, mapId)`:
-  - `libraryMetaStatus !== "ready"` または保護モードで拒否。
+  - `libraryMetaStatus !== "ready"` で拒否（保護モードは、呼び出し元の `useMapLibraryMetaActions` が拒む）。
   - 書込前に最新メタを読み、1 回だけ `writeMapLibraryMeta`。
   - 書込失敗時はマップ本体を変更せず通知のみ。
 
@@ -823,7 +823,7 @@ export function unarchiveMapMeta(meta: MapLibraryMetaV1, mapId: string): MapLibr
   - 競合時は `conflict` で拒否。復旧不能時は保護モードへ移行しうる。
 - `archiveMap(mapId: string): MapLibraryOperationResult`
 - `unarchiveMap(mapId: string): MapLibraryOperationResult`
-  - メタデータのみ更新。`applyMetaAction` 経由で `runArchiveMap` / `runUnarchiveMap` を呼ぶ。
+  - メタデータのみ更新。実装は `useMapLibraryMetaActions.ts` の `applyMetaAction` 経由で `runArchiveMap` / `runUnarchiveMap` を呼び、`useMapLibrary` が公開する。
 
 ### 15.5 UI 連携
 
