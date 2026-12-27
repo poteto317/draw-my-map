@@ -20,6 +20,7 @@ import {
   mockStageBounds,
   mockStageHandlers,
   pointer,
+  renderedNodeContainers,
   renderReady,
   resetMapStageTestRuntime,
 } from "@/components/map/testing/mapStageTestRuntime";
@@ -999,11 +1000,13 @@ describe("MapStage boundary", () => {
     });
   });
 
-  it.each([
+  const documentBlockedCases = [
     ["保護", { isProtectedMode: true }],
     ["競合", { hasMapConflict: true }],
     ["外部削除", { isExternallyDeleted: true }],
-  ])("%s では、関連線とグループを削除キーで消さない", async (_reason, blocked) => {
+  ] as const;
+
+  it.each(documentBlockedCases)("%s では、関連線とグループを削除キーで消さない", async (_reason, blocked) => {
     const onDeleteRelation = jest.fn();
     const onDeleteGroup = jest.fn();
     const props = {
@@ -1035,6 +1038,32 @@ describe("MapStage boundary", () => {
     rerender(<MapStage {...props} {...blocked} canvasSelection={relationSelection(10)} />);
     pressDelete();
     expect(onDeleteRelation).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(documentBlockedCases)("%s では、選択中のノードにサイズ変更のハンドルを描かない", async (_reason, blocked) => {
+    const props = {
+      ...defaultProps,
+      learnDisplay: inactiveLearnDisplay,
+      taskProgress: new Map(),
+      nodes: sampleNodes,
+      selectedNodeId: 1,
+      onBeginNodeResize: jest.fn(),
+      onPreviewNodeResize: jest.fn(),
+      onCommitNodeResize: jest.fn(() => true),
+      onCancelNodeResize: jest.fn(),
+    };
+    const drawnHandles = () => renderedNodeContainers()
+      .flatMap((node) => node.children as { resizeHandle?: string }[])
+      .flatMap(({ resizeHandle }) => resizeHandle ?? []);
+
+    // 止める理由が無ければ、8 方向のハンドルを描く
+    const { rerender } = await renderReady(<MapStage {...props} />);
+    expect(drawnHandles()).toEqual(["n", "e", "s", "w", "ne", "nw", "se", "sw"]);
+
+    // 描画の後に理由だけが変わっても、ノードは残してハンドルだけを消す
+    rerender(<MapStage {...props} {...blocked} />);
+    expect(renderedNodeContainers()).toHaveLength(sampleNodes.length);
+    expect(drawnHandles()).toEqual([]);
   });
 
   describe("ドラッグ中に shortcutsEnabled が false になったとき", () => {
