@@ -1,5 +1,8 @@
 import { renderHook } from "@testing-library/react";
-import { useNodeAttributeActions } from "@/hooks/useNodeAttributeActions";
+import {
+  useNodeAttributeActions,
+  type UseNodeAttributeActionsReturn,
+} from "@/hooks/useNodeAttributeActions";
 import { createTestNode } from "@/testing/createTestNode";
 import type { Node } from "@/types/node";
 import type { NodeMapState } from "@/types/nodeMapState";
@@ -33,6 +36,21 @@ describe("useNodeAttributeActions", () => {
     expect(getCurrentState().nodes[0].tags).toEqual(["A", "B"]);
     rerender();
     expect(result.current.addNodeTag).toBe(addNodeTag);
+  });
+
+  it.each<[string, (actions: UseNodeAttributeActionsReturn) => unknown]>([
+    ["addNodeLink", ({ addNodeLink }) => addNodeLink(1, "https://example.com/")],
+    ["addNodeSource", ({ addNodeSource }) => addNodeSource(1, { title: "出典" })],
+    ["addNodeMapLink", ({ addNodeMapLink }) => addNodeMapLink(1, "map-a", { targetMapId: "map-b" })],
+  ])("%s は、計算が通っても確定が拒まれたら locked を返す", (_name, add) => {
+    const { result, getCurrentState, applyNonStructuralChange } = setup();
+    const before = getCurrentState().nodes;
+    applyNonStructuralChange.mockReturnValueOnce(false);
+    expect(add(result.current)).toEqual({ ok: false, reason: "locked" });
+    expect(applyNonStructuralChange).toHaveBeenCalledTimes(1);
+    expect(getCurrentState().nodes).toBe(before);
+    // 同じ入力が次は通ることで、拒んだのが計算ではなく確定だけだと分かる
+    expect(add(result.current)).toEqual({ ok: true });
   });
 
   it("高さが変わらないラベルを一括で非構造変更する", () => {
