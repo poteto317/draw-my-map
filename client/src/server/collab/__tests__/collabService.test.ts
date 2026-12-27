@@ -173,6 +173,80 @@ it.each([
   await expect(perform(service)).resolves.toEqual({ ok: false, reason: "storage-error" });
 });
 
+it.each([
+  ["既存のセッションの検索", "findOpenByOwnerAndLocalMapId"],
+  ["前回の成果物の読み取り", "getArtifact"],
+] as const)("startSession は%sの例外を storage-error に変換する", async (_, method) => {
+  const { service, store } = setup();
+  await insertEndedSessionWithArtifact(store, Uint8Array.of(1));
+  jest.spyOn(store, method).mockRejectedValueOnce(new Error("storage detail"));
+
+  await expect(service.startSession(OWNER, { localMapId: "local-1", seedFromArtifact: true }))
+    .resolves.toEqual({ ok: false, reason: "storage-error" });
+});
+
+it("joinSession のストレージ例外を storage-error に変換する", async () => {
+  const { store, shareStore, room } = setup();
+  const service = createCollabService({
+    store,
+    shareStore: {
+      getMap: shareStore.getMap,
+      findLinkByTokenHash: async () => { throw new Error("storage detail"); },
+    },
+    room, tokenSecret: "token-secret", ticketSecret: "ticket-secret", wsOrigin: "wss://example.com/",
+  });
+
+  await expect(service.joinSession(PARTICIPANT, { token: "edit" }))
+    .resolves.toEqual({ ok: false, reason: "storage-error" });
+});
+
+type StartInput = Parameters<ReturnType<typeof createCollabService>["startSession"]>[1];
+const BROKEN_JSON = "{";
+
+it.each<[string, { existing?: "active" | "ended"; artifact?: Uint8Array }, StartInput, string]>([
+  ["既存のセッションと壊れた文書", { existing: "active" },
+    { localMapId: "local-1", documentJson: BROKEN_JSON }, "already-exists"],
+  ["既存のセッションと無い共有マップ", { existing: "active" },
+    { localMapId: "local-1", sharedMapId: "unknown", documentJson }, "already-exists"],
+  ["他人の共有マップと壊れた文書", {},
+    { localMapId: "local-1", sharedMapId: "foreign", documentJson: BROKEN_JSON }, "not-found"],
+  ["別のローカルマップの共有と壊れた文書", {},
+    { localMapId: "other-local", sharedMapId: "own-share", documentJson: BROKEN_JSON }, "invalid-request"],
+  ["前回の成果物なしと壊れた文書", {},
+    { localMapId: "local-1", seedFromArtifact: true, documentJson: BROKEN_JSON }, "export-empty"],
+  ["成果物の行はあるが R2 に無い", { existing: "ended" },
+    { localMapId: "local-1", seedFromArtifact: true }, "export-empty"],
+  ["成果物が 0 byte", { existing: "ended", artifact: new Uint8Array() },
+    { localMapId: "local-1", seedFromArtifact: true }, "export-empty"],
+  ["文書の指定なし", {}, { localMapId: "local-1" }, "invalid-request"],
+])("開始の拒否（%s）は優先する理由を返し、ID も行も作らない", async (_, { existing, artifact }, input, reason) => {
+  const { store, shareStore, room } = setup();
+  for (const [id, ownerUserId] of [["foreign", "participant"], ["own-share", "owner"]] as const) {
+    await shareStore.insertMap({
+      id, ownerUserId, localMapId: "local-1", title: "共有マップ",
+      createdAt: NOW, updatedAt: NOW, currentRevisionId: null,
+    });
+  }
+  if (existing) {
+    const ended = existing === "ended";
+    await store.insertSession({
+      id: SESSION_ID, ownerUserId: "owner", localMapId: "local-1", sharedMapId: null,
+      status: existing, createdAt: NOW, endedAt: ended ? NOW : null, artifactR2Key: ended ? "artifact" : null,
+    });
+  }
+  if (artifact) await store.putArtifact("artifact", artifact);
+  const insert = jest.spyOn(store, "insertSession");
+  const createId = jest.fn(() => "new-session");
+  const service = createCollabService({
+    store, shareStore, room, createId,
+    tokenSecret: "token-secret", ticketSecret: "ticket-secret", wsOrigin: "wss://example.com/",
+  });
+
+  await expect(service.startSession(OWNER, input)).resolves.toEqual({ ok: false, reason });
+  expect(createId).not.toHaveBeenCalled();
+  expect(insert).not.toHaveBeenCalled();
+});
+
 function encodeArtifact(label: string): Uint8Array {
   const json = serializeMapDocument(createMapDocument([createTestNode({ id: 1, label })], "manual"));
   const result = encodeDocumentJson(json);
