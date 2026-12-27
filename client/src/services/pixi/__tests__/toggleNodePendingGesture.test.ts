@@ -52,7 +52,7 @@ describe("createToggleNodePendingGesture", () => {
     expect(createActivatedDragGestureFn).not.toHaveBeenCalled();
   });
 
-  it("しきい値超なら stage 側ファクトリでドラッグを生成し、トグルしない", () => {
+  it("しきい値超なら渡された生成関数でドラッグを始め、トグルしない", () => {
     const { gesture, onToggleNodeSelectionRef, createActivatedDragGestureFn, dragGesture } =
       createGesture();
 
@@ -79,5 +79,55 @@ describe("createToggleNodePendingGesture", () => {
     expect(createActivatedDragGestureFn).toHaveBeenCalled();
     gesture?.cancel();
     expect(dragGesture.cancel).toHaveBeenCalled();
+  });
+
+  it("内側が null の間は move のたびに作り直し、しきい値は判定し直さない", () => {
+    const { gesture, createActivatedDragGestureFn, dragGesture } = createGesture();
+    createActivatedDragGestureFn.mockReturnValueOnce(null).mockReturnValueOnce(null);
+
+    gesture?.move(pointer(50, 60));
+    gesture?.move(pointer(50, 50));
+    expect(createActivatedDragGestureFn).toHaveBeenCalledTimes(2);
+    expect(gesture?.isActivated?.()).toBe(true);
+    expect(dragGesture.move).not.toHaveBeenCalled();
+
+    gesture?.move(pointer(51, 50));
+    gesture?.move(pointer(52, 50));
+    expect(createActivatedDragGestureFn).toHaveBeenCalledTimes(3);
+    expect(dragGesture.move.mock.calls).toEqual([[pointer(51, 50)], [pointer(52, 50)]]);
+  });
+
+  it("しきい値を超えても内側が null なら、end でトグルする", () => {
+    const { gesture, onToggleNodeSelectionRef } = createGesture(() => null);
+
+    gesture?.move(pointer(50, 60));
+    gesture?.end(pointer(50, 60));
+
+    expect(onToggleNodeSelectionRef.current.mock.calls).toEqual([[2]]);
+  });
+
+  it.each(["end", "cancel"] as const)("%s の後の呼び出しは何もしない", (finish) => {
+    const { gesture, onToggleNodeSelectionRef, createActivatedDragGestureFn } = createGesture();
+    gesture?.[finish](pointer(50, 50));
+    const toggleCalls = onToggleNodeSelectionRef.current.mock.calls.length;
+
+    gesture?.move(pointer(50, 90));
+    gesture?.end(pointer(50, 90));
+    gesture?.cancel();
+
+    expect(onToggleNodeSelectionRef.current).toHaveBeenCalledTimes(toggleCalls);
+    expect(createActivatedDragGestureFn).not.toHaveBeenCalled();
+  });
+
+  it("非有限座標の move ではドラッグへ移らず、移った後は内側へ渡す", () => {
+    const { gesture, createActivatedDragGestureFn, dragGesture } = createGesture();
+
+    gesture?.move(pointer(Number.NaN, 90));
+    expect(gesture?.isActivated?.()).toBe(false);
+    expect(createActivatedDragGestureFn).not.toHaveBeenCalled();
+
+    gesture?.move(pointer(50, 60));
+    gesture?.move(pointer(Number.NaN, 90));
+    expect(dragGesture.move).toHaveBeenLastCalledWith(pointer(Number.NaN, 90));
   });
 });

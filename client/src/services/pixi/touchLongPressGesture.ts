@@ -1,7 +1,6 @@
 import { TOUCH_LONG_PRESS_CONTEXT_MS } from "@/domain/map/touchTabletConstants";
-import { createDragActivation } from "@/services/pixi/dragActivation";
+import { createPendingDragGesture } from "@/services/pixi/pendingDragGesture";
 import type { LatestValue, PointerGesture, PointerSample } from "@/services/pixi/pointerGesture";
-import { hasFinitePointerCoordinates } from "@/services/pixi/pointerSample";
 
 export type TouchLongPressContextRequest = {
   nodeId: number;
@@ -31,13 +30,8 @@ export function createTouchLongPressGesture({
   schedule,
   clearScheduled,
 }: TouchLongPressGestureOptions): PointerGesture | null {
-  if (!hasFinitePointerCoordinates(startSample)) return null;
   if (startSample.pointerType !== "touch") return null;
 
-  const dragActivation = createDragActivation(startSample.screen, dragThreshold);
-  let activated = false;
-  let dragGesture: PointerGesture | null = null;
-  let finished = false;
   let longPressTimer: ReturnType<typeof setTimeout> | null = null;
 
   const clearLongPressTimer = () => {
@@ -46,12 +40,24 @@ export function createTouchLongPressGesture({
     longPressTimer = null;
   };
 
+  const pending = createPendingDragGesture({
+    nodeId,
+    startSample,
+    dragThreshold,
+    onActivate: () => {
+      clearLongPressTimer();
+      return createActivatedDragGesture();
+    },
+    onEndWithoutDrag: () => {},
+  });
+  if (pending === null) return null;
+
   const tryFireLongPress = () => {
-    if (finished || activated || shouldAbortLongPressRef.current()) return;
-    finished = true;
+    // しきい値を超えたとき・終わったときは必ず解除するので、登録中なら保留が続いている
+    if (longPressTimer === null || shouldAbortLongPressRef.current()) return;
     clearLongPressTimer();
-    dragGesture?.cancel();
-    dragGesture = null;
+    // メニューの callback から再入しても動かないよう、開く前に終わった状態にする
+    pending.cancel();
     onLongPressContextMenuRef.current({
       nodeId,
       client: { ...startSample.screen },
@@ -61,35 +67,14 @@ export function createTouchLongPressGesture({
   longPressTimer = schedule(tryFireLongPress, longPressMs);
 
   return {
-    move(sample) {
-      if (finished) return;
-      if (dragGesture) {
-        dragGesture.move(sample);
-        return;
-      }
-      if (!hasFinitePointerCoordinates(sample)) return;
-      if (!dragActivation.update(sample.screen)) return;
-      activated = true;
-      clearLongPressTimer();
-      dragGesture = createActivatedDragGesture();
-      dragGesture?.move(sample);
-    },
+    ...pending,
     end(sample) {
-      if (finished) return;
-      finished = true;
       clearLongPressTimer();
-      if (dragGesture) {
-        dragGesture.end(sample);
-        return;
-      }
+      pending.end(sample);
     },
     cancel() {
-      if (finished) return;
-      finished = true;
       clearLongPressTimer();
-      dragGesture?.cancel();
+      pending.cancel();
     },
-    isActivated: () => activated,
-    activeNodeIds: () => dragGesture?.activeNodeIds?.() ?? [nodeId],
   };
 }
