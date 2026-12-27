@@ -6,6 +6,7 @@ import {
   trashRestoreBodyCorruptNotice,
   trashRestoreBodyMissingNotice,
   trashRestoreBodyReadFailedNotice,
+  trashRestoredBookmarkMigrationFailedNotice,
   trashRestoredCleanupFailedNotice,
   trashRestoredNotice,
   trashRestoreIndexChangedNotice,
@@ -28,17 +29,13 @@ import { createRecordingStorage } from "@/testing/mapLibraryTestStorage";
 import {
   EMPTY_V3,
   entry,
+  idSequence,
   NOW,
   singleMapIndex,
   TRASH_BOOKMARKS_RAW,
   trashBookmarkKey,
   trashEntry,
 } from "@/testing/mapTrashFixtures";
-
-function idSequence(ids: readonly string[]): () => string {
-  let i = 0;
-  return () => ids[i++] ?? `gen-${i}`;
-}
 
 describe("mapTrashRestoreTransaction", () => {
   describe("restoreMapFromTrash", () => {
@@ -537,5 +534,26 @@ describe("ゴミ箱と表示ブックマーク", () => {
       expect(result.nextIndex.maps.map(({ id }) => id)).toEqual(["only", "next-candidate"]);
       expect(storage.getItem(trashBookmarkKey("next-candidate"))).toBe(TRASH_BOOKMARKS_RAW);
     }
+  });
+
+  it("同じ ID・作成日時のマップが一覧にあれば、そのマップのブックマークを移さず warning を返す", () => {
+    const index = singleMapIndex();
+    const item = trashEntry({ id: "deleted", originalMapId: "only", hasBody: false });
+    expect(index.maps[0].createdAt).toBe(item.createdAt);
+    const { storage, operations } = createRecordingStorage({
+      initial: {
+        [MAP_INDEX_STORAGE_KEY]: encodeMapIndex(index),
+        [MAP_TRASH_INDEX_KEY]: encodeMapTrashIndex({ version: 1, items: [item] }),
+        [trashBookmarkKey("only")]: TRASH_BOOKMARKS_RAW,
+      },
+    });
+
+    const result = restoreMapFromTrash({
+      storage, index, trashId: item.id, now: NOW, generateId: idSequence(["restored"]),
+    });
+
+    expect(result).toMatchObject({ ok: true, notice: trashRestoredBookmarkMigrationFailedNotice(item.name) });
+    expect(storage.getItem(trashBookmarkKey("only"))).toBe(TRASH_BOOKMARKS_RAW);
+    expect(operations.map(({ key }) => key)).toEqual([MAP_INDEX_STORAGE_KEY, MAP_TRASH_INDEX_KEY]);
   });
 });

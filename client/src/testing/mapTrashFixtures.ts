@@ -36,6 +36,11 @@ export function singleMapIndex(): MapIndexV1 {
   };
 }
 
+export function idSequence(ids: readonly string[]): () => string {
+  let i = 0;
+  return () => ids[i++] ?? `gen-${i}`;
+}
+
 export const TRASH_BOOKMARKS_RAW = JSON.stringify({ version: 1, bookmarks: [{
   name: "遠景",
   snapshot: {
