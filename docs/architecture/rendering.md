@@ -119,7 +119,7 @@ $$
 
 ## 3.6 ジェスチャーハンドリングと競合調停
 
-キャンバス上のポインター操作は、`src/services/pixi/stageInteractions.ts`、`src/services/pixi/pointerGestureSession.ts`、`src/services/pixi/touchGestureCoordinator.ts` によって一元管理されます。
+キャンバス上のポインター操作は、`src/services/pixi/stageInteractions.ts`、`src/services/pixi/pointerGestureSession.ts`、`src/services/pixi/touchGestureCoordinator.ts` によって一元管理されます。ノードの上で始めるジェスチャーは、`src/services/pixi/nodeGestureFactory.ts` が修飾キー・ポインターの種類・配置モードから選びます。
 
 ```mermaid
 stateDiagram-v2
