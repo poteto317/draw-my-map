@@ -20,10 +20,15 @@ import {
   handleReissueShareLink,
   handleRevokeShareLink,
   handleViewShare,
-  type ShareApiDeps,
 } from "@/server/share/handleShareApi";
+import type { ShareApiDeps } from "@/server/share/shareApiDeps";
 import { DEFAULT_MAX_JSON_BODY_BYTES } from "@/server/common/jsonBody";
-import type { ShareCommentStore } from "@/server/share/shareCommentStore";
+import {
+  createCloudflareShareCommentStore,
+  type ShareCommentStore,
+} from "@/server/share/shareCommentStore";
+import { createCloudflareShareNotificationStore } from "@/server/share/shareNotificationStore";
+import { createCloudflareShareStore } from "@/server/share/shareStore";
 import { createFixedWindowRateLimiter, type FixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
 import { SHARE_OWNER_RATE_LIMIT, SHARE_VIEW_RATE_LIMIT } from "@/server/share/shareRatePolicy";
 import { createShareService } from "@/server/share/shareService";
@@ -34,6 +39,7 @@ import {
   createMemoryShareStore,
   unusedClients,
 } from "@/server/share/testing/memoryShareStore";
+import { createSqliteShareD1 } from "@/server/share/testing/sqliteShareD1";
 import { D1QueryError } from "@/server/common/d1Client";
 import { createTestNode } from "@/testing/createTestNode";
 
@@ -580,6 +586,26 @@ describe("Share API 契約", () => {
     );
     expect(second.status).toBe(429);
     expect(await second.json()).toEqual({ ok: false, reason: "rate-limited" });
+  });
+
+  it("view API は IP の枠で拒んだら 429 で、トークンの枠は取らない", async () => {
+    const keys: string[] = [];
+    const viewRateLimiter: FixedWindowRateLimiter = {
+      take(key) {
+        keys.push(key);
+        return !key.startsWith("view:ip:");
+      },
+      size: () => 0,
+    };
+    const response = await handleViewShare(
+      viewRequest("tok", {}),
+      "tok",
+      deps({ viewRateLimiter }),
+    );
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ ok: false, reason: "rate-limited" });
+    expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(keys).toEqual(["view:ip:unknown"]);
   });
 
   it("view API は異なるトークンでも同一 IP ならレート制限する", async () => {
@@ -1204,6 +1230,72 @@ describe("Share API 共有解除とコメント", () => {
       "notifications",
       "db-map",
     ]);
+  });
+
+  it("ストアの差し込みが無ければ、共有解除は d1 のマップ・コメント・スレッド・通知を消す", async () => {
+    const { d1, db } = createSqliteShareD1([
+      "shared_maps",
+      "share_links",
+      "share_revisions",
+      // 手順書の SQL は 1 つのブロックで share_comments も作る
+      "share_comment_threads",
+      "share_notifications",
+    ]);
+    try {
+      const now = "2026-11-26T00:00:00.000Z";
+      await createCloudflareShareStore(d1, unusedClients().r2).insertMap({
+        id: "map-1",
+        ownerUserId: "user-1",
+        localMapId: "local-1",
+        title: "地図",
+        currentRevisionId: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const seeded = createMemoryShareCommentStore();
+      seedComments(seeded, "map-1");
+      const commentStore = createCloudflareShareCommentStore(d1);
+      await commentStore.insertThreadWithinLimits(seeded.threads[0]);
+      await commentStore.insertCommentWithinLimits(seeded.comments[0]);
+      await createCloudflareShareNotificationStore(d1).insertMany([
+        {
+          id: "notification-1",
+          sharedMapId: "map-1",
+          recipientUserId: "user-1",
+          actorUserId: "user-9",
+          actorName: "閲覧者",
+          kind: "reply",
+          threadId: "thread-map-1",
+          commentId: "comment-map-1",
+          summary: "閲覧者 が返信しました",
+          createdAt: now,
+        },
+      ]);
+      const tables = [
+        "shared_maps",
+        "share_comment_threads",
+        "share_comments",
+        "share_notifications",
+      ];
+      const counts = () =>
+        tables.map((table) => db.prepare(`SELECT * FROM ${table}`).all().length);
+      expect(counts()).toEqual([1, 1, 1, 1]);
+
+      const response = await deleteShare(
+        deps({
+          d1,
+          store: undefined,
+          commentStore: undefined,
+          notificationStore: undefined,
+        }),
+        "map-1",
+      );
+
+      expect(response.status).toBe(200);
+      expect(counts()).toEqual([0, 0, 0, 0]);
+    } finally {
+      db.close();
+    }
   });
 
   it("コメント／通知の表が無い（DDL 未実行）ときも共有解除は 200", async () => {

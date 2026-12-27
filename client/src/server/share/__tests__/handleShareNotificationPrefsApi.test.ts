@@ -11,7 +11,7 @@ import {
 import type { ShareCommentsScope } from "@/domain/share/shareComment";
 import { SHARE_COMMENT_MAX_BODY_BYTES } from "@/domain/share/shareCommentLimits";
 import type { ShareCommenter, ShareSession } from "@/domain/share/shareSession";
-import type { ShareApiDeps } from "@/server/share/handleShareApi";
+import type { ShareApiDeps } from "@/server/share/shareApiDeps";
 import {
   handleGetShareNotificationPrefs,
   handlePatchShareNotificationPrefs,

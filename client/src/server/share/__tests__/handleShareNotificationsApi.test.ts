@@ -8,7 +8,7 @@ import type { ShareCommentsScope } from "@/domain/share/shareComment";
 import { SHARE_COMMENT_MAX_BODY_BYTES } from "@/domain/share/shareCommentLimits";
 import type { ShareNotificationView } from "@/domain/share/shareNotification";
 import type { ShareCommenter, ShareSession } from "@/domain/share/shareSession";
-import type { ShareApiDeps } from "@/server/share/handleShareApi";
+import type { ShareApiDeps } from "@/server/share/shareApiDeps";
 import {
   handleListCommentParticipants,
   handleListShareNotifications,
@@ -21,7 +21,16 @@ import {
   SHARE_VIEW_RATE_LIMIT,
 } from "@/server/share/shareRatePolicy";
 import { createShareService } from "@/server/share/shareService";
-import type { ShareStore } from "@/server/share/shareStore";
+import type { ShareCommentService } from "@/server/share/shareCommentService";
+import { createCloudflareShareCommentStore } from "@/server/share/shareCommentStore";
+import {
+  createCloudflareShareNotificationStore,
+  type ShareNotificationStore,
+} from "@/server/share/shareNotificationStore";
+import {
+  createCloudflareShareStore,
+  type ShareStore,
+} from "@/server/share/shareStore";
 import {
   createMemoryShareCommentStore,
   type MemoryShareCommentStore,
@@ -34,6 +43,7 @@ import {
   createMemoryShareStore,
   unusedClients,
 } from "@/server/share/testing/memoryShareStore";
+import { createSqliteShareD1 } from "@/server/share/testing/sqliteShareD1";
 import { createTestNode } from "@/testing/createTestNode";
 
 const SECRET = "test-token-secret";
@@ -258,7 +268,7 @@ async function seedComment(
 }
 
 async function seedNotification(
-  f: Fixture,
+  f: { notificationStore: ShareNotificationStore },
   args: {
     id: string;
     sharedMapId: string;
@@ -525,6 +535,162 @@ describe("通知 API: GET notifications", () => {
       "bob@example.com",
     ]) {
       expect(text).not.toContain(secret);
+    }
+  });
+});
+
+describe("通知 API: 権限の解決", () => {
+  /** 主体の取得とストアの読み取りを数えながら、通知の一覧を呼ぶ */
+  async function listWithCounts(
+    f: Fixture,
+    scope: ShareCommentsScope,
+    actor: Actor,
+  ) {
+    const getSession = jest.fn(async () => actor.session);
+    const getCommenter = jest.fn(async () => actor.commenter);
+    const getMap = jest.spyOn(f.store, "getMap");
+    const findLinkAndMap = jest.spyOn(f.store, "findLinkAndMapByTokenHash");
+    const response = await handleListShareNotifications(
+      jsonRequest("GET"),
+      scope,
+      f.deps(actor, { getSession, getCommenter }),
+    );
+    return { response, getSession, getCommenter, getMap, findLinkAndMap };
+  }
+
+  it("トークン経路はリンクを 1 回だけ読み、セッションを取得しない", async () => {
+    const f = await setup();
+    const r = await listWithCounts(f, tokenScope(f.mapA.commentToken), AS_ALICE);
+    expect(r.response.status).toBe(200);
+    expect(r.findLinkAndMap).toHaveBeenCalledTimes(1);
+    expect(r.getMap).not.toHaveBeenCalled();
+    expect(r.getSession).not.toHaveBeenCalled();
+    expect(r.getCommenter).toHaveBeenCalledTimes(1);
+  });
+
+  it("所有者経路はマップを 1 回だけ読み、セッションを枠と権限で 1 回ずつ取得する", async () => {
+    const f = await setup();
+    const r = await listWithCounts(f, ownerScope(f.mapA), AS_OWNER);
+    expect(r.response.status).toBe(200);
+    expect(r.getMap).toHaveBeenCalledTimes(1);
+    expect(r.findLinkAndMap).not.toHaveBeenCalled();
+    expect(r.getSession).toHaveBeenCalledTimes(2);
+    expect(r.getCommenter).toHaveBeenCalledTimes(1);
+  });
+
+  it("閲覧用のリンクと未ログインが重なれば 404 で、投稿者を取得しない", async () => {
+    const f = await setup();
+    const r = await listWithCounts(f, tokenScope(f.mapA.viewToken), ANON);
+    expect(r.response.status).toBe(404);
+    expect(await r.response.json()).toEqual({ ok: false, reason: "not-found" });
+    expect(r.getCommenter).not.toHaveBeenCalled();
+  });
+
+  it("他人のマップと投稿者なしが重なれば 404 で、投稿者を取得しない", async () => {
+    const f = await setup();
+    const r = await listWithCounts(f, ownerScope(f.mapA), {
+      session: ALICE_SESSION,
+      commenter: null,
+    });
+    expect(r.response.status).toBe(404);
+    expect(await r.response.json()).toEqual({ ok: false, reason: "not-found" });
+    expect(r.getCommenter).not.toHaveBeenCalled();
+  });
+
+  it("所有者経路でセッションと投稿者の userId が違えば 401", async () => {
+    const f = await setup();
+    const r = await listWithCounts(f, ownerScope(f.mapA), {
+      session: OWNER_SESSION,
+      commenter: ALICE,
+    });
+    expect(r.response.status).toBe(401);
+    expect(await r.response.json()).toEqual({
+      ok: false,
+      reason: "unauthenticated",
+    });
+  });
+
+  it("トークン経路で投稿者の取得が失敗したら 502 storage-error", async () => {
+    const f = await setup();
+    const response = await handleListShareNotifications(
+      jsonRequest("GET"),
+      tokenScope(f.mapA.commentToken),
+      f.deps(AS_ALICE, {
+        getCommenter: async () => {
+          throw new Error("boom");
+        },
+      }),
+    );
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ ok: false, reason: "storage-error" });
+  });
+
+  it("権限の解決に、差し込まれたコメントのサービスを使わない", async () => {
+    const f = await setup();
+    const resolveAccess = jest.fn();
+    const response = await handleListShareNotifications(
+      jsonRequest("GET"),
+      tokenScope(f.mapA.commentToken),
+      f.deps(AS_ALICE, {
+        commentService: { resolveAccess } as unknown as ShareCommentService,
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(resolveAccess).not.toHaveBeenCalled();
+  });
+
+  it("ストアの差し込みが無ければ、共有・コメント・通知を d1 から読む", async () => {
+    const f = await setup();
+    const { d1, db } = createSqliteShareD1([
+      "shared_maps",
+      "share_links",
+      // 手順書の SQL は 1 つのブロックで share_comments も作る
+      "share_comment_threads",
+      "share_notifications",
+    ]);
+    try {
+      const map = await f.store.getMap(f.mapA.sharedMapId);
+      const link = await f.store.getLink(f.mapA.commentLinkId);
+      if (!map || !link) throw new Error("fixture missing");
+      const shareStore = createCloudflareShareStore(d1, unusedClients().r2);
+      await shareStore.insertMap(map);
+      await shareStore.insertLink(link);
+      await seedComment(f, f.mapA, AS_BOB, "hello");
+      const commentStore = createCloudflareShareCommentStore(d1);
+      await commentStore.insertThreadWithinLimits(f.commentStore.threads[0]);
+      await commentStore.insertCommentWithinLimits(f.commentStore.comments[0]);
+      await seedNotification(
+        { notificationStore: createCloudflareShareNotificationStore(d1) },
+        {
+          id: "n-d1",
+          sharedMapId: f.mapA.sharedMapId,
+          recipientUserId: ALICE_ID,
+        },
+      );
+      const deps = f.deps(AS_ALICE, {
+        d1,
+        store: undefined,
+        commentStore: undefined,
+        notificationStore: undefined,
+      });
+      const scope = tokenScope(f.mapA.commentToken);
+
+      const list = await handleListShareNotifications(jsonRequest("GET"), scope, deps);
+      expect(await list.json()).toMatchObject({
+        ok: true,
+        value: { notifications: [{ id: "n-d1" }], unreadCount: 1 },
+      });
+      const participants = await handleListCommentParticipants(
+        jsonRequest("GET"),
+        scope,
+        deps,
+      );
+      expect(await participants.json()).toEqual({
+        ok: true,
+        value: { participants: [{ displayName: "Bob" }] },
+      });
+    } finally {
+      db.close();
     }
   });
 });

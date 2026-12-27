@@ -6,7 +6,7 @@ import {
   createShareCommentServiceFromApiDeps,
   createShareNotificationServiceFromApiDeps,
 } from "@/server/share/createShareApiDeps";
-import type { ShareApiDeps } from "@/server/share/handleShareApi";
+import type { ShareApiDeps } from "@/server/share/shareApiDeps";
 import {
   handleCreateCommentThread,
   handleListCommentThreads,

@@ -1,10 +1,6 @@
 import type { ShareCommentsScope } from "@/domain/share/shareComment";
-import type {
-  ShareCommentParticipantsValue,
-  ShareNotificationsListValue,
-  ShareNotificationsReadValue,
-} from "@/domain/share/shareNotification";
-import type { ShareApiDeps } from "@/server/share/handleShareApi";
+import type { ShareCommentParticipantsValue } from "@/domain/share/shareNotification";
+import type { ShareApiDeps } from "@/server/share/shareApiDeps";
 import {
   INVALID_REQUEST,
   UNAUTHENTICATED,
@@ -14,8 +10,6 @@ import {
 
 /** 既読 body で許すキー（ids のみ。表示名系は受け取らない） */
 const MARK_READ_KEYS: ReadonlySet<string> = new Set(["ids"]);
-
-export type { ShareNotificationsListValue, ShareNotificationsReadValue };
 
 function isMarkReadIds(value: unknown): value is string[] {
   return (

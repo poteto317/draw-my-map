@@ -14,8 +14,8 @@ import {
   handlePublishShareMap,
   handleReissueShareLink,
   handleRevokeShareLink,
-  type ShareApiDeps,
 } from "@/server/share/handleShareApi";
+import type { ShareApiDeps } from "@/server/share/shareApiDeps";
 import { SHARE_OWNER_RATE_LIMIT } from "@/server/share/shareRatePolicy";
 import { createMemoryShareCommentStore } from "@/server/share/testing/memoryShareCommentStore";
 import { createMemoryShareNotificationStore } from "@/server/share/testing/memoryShareNotificationStore";

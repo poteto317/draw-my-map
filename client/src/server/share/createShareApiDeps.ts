@@ -6,14 +6,18 @@ import { createCollabRoomClientFromConfig } from "@/server/collab/createCollabAp
 import { auth } from "@/auth";
 import { toShareCommenter, type ShareCommenter } from "@/domain/share/shareSession";
 import { readTrustedClientIpConfig } from "@/server/clientIp/trustedClientIp";
-import type { ShareApiDeps } from "@/server/share/handleShareApi";
+import {
+  resolveCommentStore,
+  resolveNotificationStore,
+  resolveShareStore,
+  type ShareApiDeps,
+} from "@/server/share/shareApiDeps";
 import type { EmailSender } from "@/server/share/emailSender";
 import { createResendEmailSender } from "@/server/share/resendEmailSender";
 import {
   createShareCommentService,
   type ShareCommentService,
 } from "@/server/share/shareCommentService";
-import { createCloudflareShareCommentStore } from "@/server/share/shareCommentStore";
 import {
   isShareEmailDeliveryEnabled,
   readShareEmailEnvConfig,
@@ -29,13 +33,11 @@ import {
   type ShareNotificationService,
 } from "@/server/share/shareNotificationService";
 import { createCloudflareShareNotificationPrefsStore } from "@/server/share/shareNotificationPrefsStore";
-import { createCloudflareShareNotificationStore } from "@/server/share/shareNotificationStore";
 import {
   processShareCommentWriteRateLimiter,
   processShareOwnerRateLimiter,
   processShareViewRateLimiter,
 } from "@/server/share/shareRatePolicy";
-import { createCloudflareShareStore } from "@/server/share/shareStore";
 import { createCloudflareShareUserEmailStore } from "@/server/share/shareUserEmailStore";
 import { wrapShareProvidersWithEmailUpsert } from "@/server/share/shareEmailUpsertProviders";
 
@@ -53,10 +55,8 @@ export function createShareNotificationServiceFromApiDeps(
   deps: ShareApiDeps,
 ): ShareNotificationService {
   if (deps.notificationService) return deps.notificationService;
-  const commentStore =
-    deps.commentStore ?? createCloudflareShareCommentStore(deps.d1);
-  const notificationStore =
-    deps.notificationStore ?? createCloudflareShareNotificationStore(deps.d1);
+  const commentStore = resolveCommentStore(deps);
+  const notificationStore = resolveNotificationStore(deps);
   const emailStore =
     deps.emailStore ?? createCloudflareShareUserEmailStore(deps.d1);
   return createShareNotificationService({
@@ -80,12 +80,10 @@ export function createShareCommentServiceFromApiDeps(
   deps: ShareApiDeps,
 ): ShareCommentService {
   if (deps.commentService) return deps.commentService;
-  const commentStore =
-    deps.commentStore ?? createCloudflareShareCommentStore(deps.d1);
-  const notificationStore =
-    deps.notificationStore ?? createCloudflareShareNotificationStore(deps.d1);
+  const commentStore = resolveCommentStore(deps);
+  const notificationStore = resolveNotificationStore(deps);
   return createShareCommentService({
-    store: deps.store ?? createCloudflareShareStore(deps.d1, deps.r2),
+    store: resolveShareStore(deps),
     commentStore,
     // 同じ commentStore / notificationStore を notification 側へ渡す
     notificationService: createShareNotificationServiceFromApiDeps({

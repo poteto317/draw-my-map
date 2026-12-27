@@ -1,7 +1,7 @@
 /** @jest-environment node */
 
 import { createShareApiDepsFromEnv, notConfiguredResponse } from "../createShareApiDeps";
-import type { ShareApiDeps } from "../handleShareApi";
+import type { ShareApiDeps } from "../shareApiDeps";
 import { shareMutationWithParams, shareRead, shareReadWithParams } from "../shareRoutes";
 
 jest.mock("../createShareApiDeps", () => ({
