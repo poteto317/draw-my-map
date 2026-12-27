@@ -1,10 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Viewport } from "@/domain/map/mapViewport";
 import type { MarqueeRect, MarqueeSelectionMode } from "@/services/pixi/marqueeSelectGesture";
-import {
-  createStageInteractions,
-  type TouchLongPressContextRequest,
-} from "@/services/pixi/stageInteractions";
+import { createStageInteractions } from "@/services/pixi/stageInteractions";
+import type { TouchLongPressContextRequest } from "@/services/pixi/touchLongPressGesture";
 import type { LatestValue } from "@/services/pixi/pointerGesture";
 import type { PixiRuntime } from "@/services/pixi/pixiTypes";
 import type { SiblingReorderPreview } from "@/domain/map/siblingReorderDropSlot";
