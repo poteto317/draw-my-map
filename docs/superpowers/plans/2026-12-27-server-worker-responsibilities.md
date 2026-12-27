@@ -92,7 +92,7 @@ receiveAwareness(session: SessionSocket, data: Uint8Array, now: number): void
 ```
 
 - [ ] 固定のテストを足す
-  - describe「CollabRoom の 1 通の上限」（`flushMicrotasks` がある）: 失効の確認の間の切断。`linkId` 付きで `open` し、`createRoom` が返す `storage` の `get` を、`revoked:<linkId>` のときだけ止まるものに差し替える。`socket.credential` のチケットを `message` で送り、読み取りが始まってから `close` を届け、再開させる。`send` が呼ばれず、接続数が 0 のまま
+  - describe「CollabRoom の認証の途中の割り込み」: 失効の確認の間の切断。`linkId` 付きで `open` し、`createRoom` が返す `storage` の `get` を、`revoked:<linkId>` のときだけ止まるものに差し替える。`socket.credential` のチケットを `message` で送り、読み取りが始まってから `close` を届け、再開させる。`send` が呼ばれず、接続数が 0 のまま
   - describe「文書の差分保存」（`controlDocumentWrites`・`hold`・`settle`・`edit` がある）: 退避の保存を待つ間に内容が変わったとき。退避先の URL を設定し、書き込みを止めたまま編集して切断し、TTL の alarm を始める。`settle` の後に別の利用者が接続して編集し、書き込みを再開させる。送信 0 回、`evacuate-` で始まるログ 0 回、60 秒後の alarm を張らない、後から来た接続を閉じない
   - 検証が失敗し、その間に閉じたとき（今ある、検証の間に閉じる 4 件は検証が成功するので、拒否の位置を守れない）。有効なチケットで `open` した後、`jest.setSystemTime` で期限を過ぎさせ、`pauseNextTicketVerification` で止めて `message` を送り、`close` を届けてから再開する。`ws-auth-failed` のログも `socket.close` も 0 回
   - 猶予切れの通知を待つ間の切断。`PARTICIPANT_DROP_URL` を設定し、1 人目を切断して猶予を過ぎさせる（alarm は動かさない）。2 人目の認証で `fetch` を止め、その間に 2 人目の `close` を届けて再開する。2 人目の `send` が呼ばれない
