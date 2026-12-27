@@ -1,15 +1,7 @@
 import { readProperty } from "@/domain/shared/unknownRecord";
 import { readEnv } from "@/server/common/readEnv";
-import {
-  ImageGenerationError,
-  type CloudflareConfig,
-  type ImageGenerationErrorKind,
-} from "@/server/illustration/cloudflareErrors";
+import { ImageGenerationError, type CloudflareConfig } from "@/server/illustration/cloudflareErrors";
 import { runCloudflareModel } from "@/server/illustration/cloudflareRunModel";
-
-// 循環importを避けるため、エラーと設定の型は cloudflareErrors.ts に置き、既存のimport元のためにここから再エクスポートする
-export { ImageGenerationError };
-export type { CloudflareConfig, ImageGenerationErrorKind };
 
 const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 

@@ -1,9 +1,6 @@
 /** @jest-environment node */
-import {
-  ImageGenerationError,
-  createCloudflareImageGenerator,
-  readCloudflareConfig,
-} from "@/server/illustration/cloudflareImageGenerator";
+import { ImageGenerationError } from "@/server/illustration/cloudflareErrors";
+import { createCloudflareImageGenerator, readCloudflareConfig } from "@/server/illustration/cloudflareImageGenerator";
 
 const config = { accountId: "acct-123", apiToken: "secret-token-xyz" };
 
