@@ -1540,7 +1540,7 @@ sequenceDiagram
 この節はヘッダーから開いている**1マップ**を扱う JSON です。マップ一覧の一括バックアップ・追加復元は 5.12 節の別形式です。個別 JSON の読み込みは現在のマップを置換しますが、追加復元は置換しません。
 
 #### エクスポート（ダウンロード）仕様 (`mapJsonDownload.ts`, `useMapJsonExport.ts`)
-- **トリガー**: アプリケーションヘッダーの「**JSON書き出し**」ボタン。
+- **トリガー**: アプリケーションヘッダーの「**JSON書き出し**」ボタン。書き出し対象が `全件` なら全ノード、`選択` なら部分木だけを書き出します（`表示中` では無効。[features.md の 6.2 節](./features.md#62-json-インポート--エクスポート)）。
 - **ファイル名命名規則**（`createMapJsonFileName(mapName, now)` → `createMapFileName`。`domain/mapLibrary/mapFileName.ts`）:
   ```text
   <安全なマップ名>-YYYYMMDD-HHmmss.json
@@ -1968,4 +1968,4 @@ export type MapLibraryMetaStatus = "ready" | "corrupt" | "unavailable";
 
 ## 6. Markdown・箇条書き書き出しと保存形式（Phase 15）
 
-`.md` / `.txt` は保存スキーマではなく、正本 `nodes` から作る UTF-8 テキストです。各行は深さと正規化したラベルだけを含み、ID、`parentId`、座標、サイズ、重要度、イラスト、履歴、マップ名を保持しません。前後空白と制御文字は失われ、空ラベルは `（空のノード）` になります。`Node`・`NodeMapState`・`MapDocument` Version 3、`localStorage` と JSON の形式は変更しません。完全バックアップには JSON を使います。
+`.md` / `.txt` は保存スキーマではなく、正本 `nodes` を書き出し対象（Markdown は全件・表示中・選択、箇条書きは全件のみ）で絞ったノードから作る UTF-8 テキストです。各行は深さと正規化したラベルだけを含み、ID、`parentId`、座標、サイズ、重要度、イラスト、履歴、マップ名を保持しません。前後空白と制御文字は失われ、空ラベルは `（空のノード）` になります。`Node`・`NodeMapState`・`MapDocument` Version 3、`localStorage` と JSON の形式は変更しません。完全バックアップには JSON を使います。

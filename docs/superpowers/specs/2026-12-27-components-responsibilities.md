@@ -526,7 +526,7 @@ export function useShareNodeCollapse(nodes: readonly Node[]): {
   - ノードコンテキストメニューの詳細仕様: 同じ古い寸法と、位置の式の数値を直す。
   - マップ間リンクの検証範囲（28.7 節）: `mapLibraryListButtons.test.ts` の名前を直す。
   - 画面の操作の一覧の書き出しの行、6.3 節の冒頭、10.3 節: 「マップ全体」「正本の全ノード」を書き出すという、前から実際と違う説明を、形式ごとに使える書き出しの対象（全件・表示中・選択）と、対象に入るノードに直す。
-- `README.md`・`client/README.md` の、折りたたみと書き出しの説明: 書き出しは常に全件、という同じ古い説明を直す。
+- `README.md`・`client/README.md`・`docs/README.md`・`docs/specifications/data-model.md` の、折りたたみと書き出しの説明: 書き出しは常に全件、という同じ古い説明を直す。`features.md` の競合の通知の節では、通知の JSON 書き出しは常に全件、ヘッダーは書き出しの対象に従う、と書き分ける。
 - `docs/architecture/state.md` の折りたたみの節と、`docs/architecture/outline.md` の冒頭: JSON と画像は常に全件、という同じ古い説明を直す。
 - `docs/testing/browser-test-cases.md` の F-10・N-04・W-01: 隠れたノードも書き出すことを確かめるので、書き出しの対象を「全件」にする条件を足す。
 - `docs/specifications/api.md`
@@ -547,5 +547,5 @@ export function useShareNodeCollapse(nodes: readonly Node[]): {
 - `docs/architecture/hooks.md` の、コンテキストメニューの開閉とキーの登録の項。
 - `docs/specifications/features.md` の、下部 Dock と設定の節（1.2 節）、書き出しの対象の仕様、長押しの仕様（「38.2 タブレット向け操作（091）」。同じ番号の節がもう 1 つある）。長押しは仕様の側が正しい。
 - `docs/specifications/api.md` の、関連線・グループと配置の様式の節にある `NodeContextMenu.tsx` の説明、18.3 節の型。
-- `docs/specifications/data-model.md` のエクスポートの仕様。形式と、フックの型は変わらない。
+- `docs/specifications/data-model.md` のエクスポートの仕様のうち、形式と、フックの型。どちらも変わらない。
 - `docs/development/`。変える名前は出てこない。
