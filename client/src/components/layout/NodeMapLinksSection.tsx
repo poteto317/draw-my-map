@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type FormEvent } from "react";
 import { suppressFormInputEnterKey } from "@/components/layout/imeKeyboard";
+import { NodeItemLimitStatus } from "@/components/layout/NodeItemLimitStatus";
 import { resolveNodeMapLinkDraftTargets } from "@/components/layout/nodeMapLinkDraftTargets";
 import { MapLinkDisclosure, type MapLinkDisclosureState } from "./MapLinkDisclosure";
 import type { CrossMapCorpus } from "@/domain/mapLibrary/crossMapCorpus";
@@ -198,7 +199,6 @@ function NodeMapLinksSectionContent({
   }
 
   const mapLinks = selectedNode?.mapLinks ?? NO_MAP_LINKS;
-  const isAtLimit = mapLinks.length >= NODE_MAP_LINKS_MAX_COUNT;
 
   const {
     targetMapId: effectiveTargetMapId,
@@ -289,15 +289,11 @@ function NodeMapLinksSectionContent({
               ))}
             </ul>
           )}
-          <div className="flex flex-wrap items-baseline gap-x-2">
-            <p id={countId} className="text-xs text-zinc-500 dark:text-zinc-400">
-              {`${mapLinks.length} / ${NODE_MAP_LINKS_MAX_COUNT} 件`}
-            </p>
-            {/* ライブリージョンは常に描画し、中身だけを替える */}
-            <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
-              {isAtLimit ? `上限（${NODE_MAP_LINKS_MAX_COUNT} 件）に達しました` : ""}
-            </p>
-          </div>
+          <NodeItemLimitStatus
+            id={countId}
+            count={mapLinks.length}
+            max={NODE_MAP_LINKS_MAX_COUNT}
+          />
           <form
             noValidate
             onSubmit={handleSubmit}

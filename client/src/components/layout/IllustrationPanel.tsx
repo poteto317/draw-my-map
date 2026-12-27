@@ -4,6 +4,7 @@ import { useRef, useState, type ChangeEvent } from "react";
 import { getNodeDisplayLabel } from "@/domain/nodes/nodeDisplayLabel";
 import { IllustrationImage } from "@/components/layout/IllustrationImage";
 import { getIllustrationPanelView } from "@/components/layout/illustrationPanelView";
+import { NodeDetailTarget } from "@/components/layout/NodeDetailTarget";
 import {
   defaultReadImageFile,
   prepareIllustrationUpload,
@@ -96,15 +97,7 @@ export function IllustrationPanel({
       {selectedNode === null ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">ノードを選択してください</p>
       ) : (
-        <div className="flex flex-col gap-1">
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">対象ノード</span>
-          <p
-            className="line-clamp-3 break-words text-sm text-zinc-800 dark:text-zinc-100"
-            title={selectedNode.label || undefined}
-          >
-            {getNodeDisplayLabel(selectedNode.label)}
-          </p>
-        </div>
+        <NodeDetailTarget label={selectedNode.label} />
       )}
       {view.status === "generating" && (
         <p role="status" className="text-sm text-zinc-500 dark:text-zinc-400">生成中です</p>

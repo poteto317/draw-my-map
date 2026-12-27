@@ -2,7 +2,8 @@
 
 import { useId, useRef, useState, type FormEvent } from "react";
 import { suppressFormInputEnterKey } from "@/components/layout/imeKeyboard";
-import { getNodeDisplayLabel } from "@/domain/nodes/nodeDisplayLabel";
+import { NodeDetailTarget } from "@/components/layout/NodeDetailTarget";
+import { NodeItemLimitStatus } from "@/components/layout/NodeItemLimitStatus";
 import { NODE_TAGS_MAX_COUNT, formatNodeTagFailure, type AddNodeTagOutcome } from "@/domain/nodes/nodeTag";
 import type { Node } from "@/types/node";
 
@@ -41,7 +42,6 @@ export function NodeTagsSection({ node, documentRevision, onAddTag, onRemoveTag 
     setError(null);
   }
   const tags = node?.tags ?? NO_TAGS;
-  const isAtLimit = tags.length >= NODE_TAGS_MAX_COUNT;
 
   // 確定は送信の 1 か所だけ（noValidate でブラウザの検証を止め、独自の文言を出す。L-057・L-161）
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -71,15 +71,7 @@ export function NodeTagsSection({ node, documentRevision, onAddTag, onRemoveTag 
         <p className="text-sm text-zinc-500 dark:text-zinc-400">ノードを選択してください</p>
       ) : (
         <>
-          <div className="flex flex-col gap-1">
-            <span className="text-xs text-zinc-500 dark:text-zinc-400">対象ノード</span>
-            <p
-              className="line-clamp-3 break-words text-sm text-zinc-800 dark:text-zinc-100"
-              title={node.label || undefined}
-            >
-              {getNodeDisplayLabel(node.label)}
-            </p>
-          </div>
+          <NodeDetailTarget label={node.label} />
           {tags.length === 0 ? (
             <p className="text-sm text-zinc-500 dark:text-zinc-400">タグはありません</p>
           ) : (
@@ -102,15 +94,7 @@ export function NodeTagsSection({ node, documentRevision, onAddTag, onRemoveTag 
               ))}
             </ul>
           )}
-          <div className="flex flex-wrap items-baseline gap-x-2">
-            <p id={countId} className="text-xs text-zinc-500 dark:text-zinc-400">
-              {`${tags.length} / ${NODE_TAGS_MAX_COUNT} 件`}
-            </p>
-            {/* ライブリージョンは常に描画し、中身だけを替える */}
-            <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
-              {isAtLimit ? `上限（${NODE_TAGS_MAX_COUNT} 件）に達しました` : ""}
-            </p>
-          </div>
+          <NodeItemLimitStatus id={countId} count={tags.length} max={NODE_TAGS_MAX_COUNT} />
           <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-1">
             <label htmlFor={inputId} className="text-xs font-medium text-zinc-700 dark:text-zinc-300">タグを追加</label>
             <div className="flex gap-2">

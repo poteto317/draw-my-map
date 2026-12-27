@@ -218,6 +218,21 @@ describe("NodeLinksSection", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("リンクは 1 つのノードに 10 件まで追加できます。");
   });
 
+  it("上限の 1 つ前では案内が空で、上限で案内を出す", () => {
+    const props = { documentRevision: 0, onAddLink: jest.fn(), onRemoveLink: jest.fn() };
+    const { rerender } = render(
+      <NodeLinksSection node={{ id: 1, label: "りんご", links: linksOf(9) }} {...props} />,
+    );
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("");
+    expect(urlInput()).toHaveAccessibleDescription("9 / 10 件");
+
+    rerender(<NodeLinksSection node={{ id: 1, label: "りんご", links: linksOf(10) }} {...props} />);
+
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent("上限（10 件）に達しました");
+  });
+
   it("9 件から 10 件目を追加した直後も、フォーカスは入力欄にある", async () => {
     const user = userEvent.setup();
     render(<Harness links={linksOf(9)} />);

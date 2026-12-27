@@ -110,6 +110,12 @@ describe("NodeSourcesSection", () => {
     expect(screen.getByRole("status")).toHaveTextContent("");
   });
 
+  it("タイトルの入力欄の説明に、件数を出す", () => {
+    render(<Harness />);
+
+    expect(titleInput()).toHaveAccessibleDescription("0 / 10 件");
+  });
+
   it("出典を順に並べ、ページは常に p. {page}、URL は新しいタブ（noopener noreferrer）、削除は × で aria-label に page/url を含む", () => {
     render(
       <Harness
