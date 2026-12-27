@@ -1417,6 +1417,76 @@ describe("CollabRoom の 1 通の上限", () => {
     });
   });
 
+  it("チケットの検証中に閉じた接続は、検証が失敗してもログを出さず、閉じ直さない", async () => {
+    const { open } = createRoom();
+    const socket = await open("editor");
+    const { ticket } = socket.credential!;
+    // 接続のときは有効で、検証のときには期限が切れている
+    jest.setSystemTime(NOW + 24 * 60 * 60 * 1000);
+    const paused = pauseNextTicketVerification();
+    socket.message(`ticket:${ticket}`);
+    await paused.signed;
+    socket.dispatchEvent(new Event("close"));
+    paused.release();
+    await flushMicrotasks();
+
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringMatching(/^ws-auth-failed/));
+    expect(socket.close).not.toHaveBeenCalled();
+    expect(socket.send).not.toHaveBeenCalled();
+  });
+
+  it("リンクの失効の確認中に閉じた接続は、確認が済んでも登録しない", async () => {
+    const { open, admin, storage } = createRoom();
+    const socket = await open("editor", { linkId: "link" });
+    const read = storage.get;
+    let markReading!: () => void;
+    const reading = new Promise<void>((resolve) => { markReading = resolve; });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    storage.get = async (key) => {
+      if (key === "revoked:link") {
+        markReading();
+        await gate;
+      }
+      return read(key);
+    };
+
+    socket.message(`ticket:${socket.credential!.ticket}`);
+    await reading;
+    socket.dispatchEvent(new Event("close"));
+    release();
+    await flushMicrotasks();
+
+    expect(socket.send).not.toHaveBeenCalled();
+    await expect((await admin("connections")).json()).resolves.toEqual({ count: 0 });
+  });
+
+  it("認証後、ほかの人の猶予切れの通知を待つ間に閉じた接続には送信しない", async () => {
+    let markPosting!: () => void;
+    const posting = new Promise<void>((resolve) => { markPosting = resolve; });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    jest.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      markPosting();
+      await gate;
+      return new Response(null, { status: 204 });
+    });
+    const { open } = createRoom({ PARTICIPANT_DROP_URL: DROP_URL });
+    const first = await openAs(open, "first");
+    first.dispatchEvent(new Event("close"));
+    jest.setSystemTime(NOW + COLLAB_RECONNECT_GRACE_MS);
+
+    const second = await open("second");
+    second.message(`ticket:${second.credential!.ticket}`);
+    await posting;
+    second.dispatchEvent(new Event("close"));
+    release();
+    await flushMicrotasks();
+
+    expect(console.log).toHaveBeenCalledWith("participant-drop-ok");
+    expect(second.send).not.toHaveBeenCalled();
+  });
+
   it("同じ接続で正当なチケットを 2 通続けて送っても 1 回だけ登録し、切断後の猶予で枠が空く", async () => {
     const { room, open, admin } = createRoom();
     const first = await issueCollabTicket({ sessionId: "map", userId: "editor", linkId: null }, TICKET_SECRET);
@@ -1909,6 +1979,18 @@ describe("CollabRoom の awareness", () => {
       ["ws-message-rejected reason=invalid-message"],
     ]);
     expect(sender.close).not.toHaveBeenCalled();
+  });
+
+  it("レート制限を使い切った後の awareness は判定せずに捨てる", async () => {
+    const { sender, receiver } = await openPair("alice", "bob");
+    for (let count = 0; count < COLLAB_AWARENESS_UPDATE_LIMIT.limit; count++) {
+      sender.message(awarenessMessage([{ clientID: 101, clock: count + 1, state: { name: "a" } }]));
+    }
+    expect(awarenessSends(receiver)).toHaveLength(COLLAB_AWARENESS_UPDATE_LIMIT.limit);
+
+    sender.message(awarenessMessage([{ clientID: 101, clock: 100, stateJson: "{" }]));
+
+    expect(console.log).not.toHaveBeenCalledWith("ws-message-rejected reason=invalid-message");
   });
 });
 
@@ -2621,12 +2703,61 @@ describe("文書の差分保存", () => {
     jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
     await room.room.alarm();
     expect(post).not.toHaveBeenCalled();
+    expect(jest.mocked(console.log).mock.calls.filter(([line]) => line === "evacuate-failed")).toHaveLength(1);
     expect(room.storage.setAlarm).toHaveBeenLastCalledWith(Date.now() + 60_000);
 
     writes.gate = async () => {};
     jest.setSystemTime(Date.now() + 60_000);
     await room.room.alarm();
     expect(readMap(post.mock.calls[0][1]!.body as Uint8Array)).toEqual({ name: "Seed", x: 1 });
+  });
+
+  it("URL への退避は、保存を待つ間に別の人が編集したら送らずに続ける", async () => {
+    const post = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    const room = createRoom({ ARTIFACT_EVACUATE_URL: EVACUATE_URL });
+    await room.admin("seed", "POST", makeUpdate("Seed"));
+    const socket = await openAs(room.open, "editor");
+    const writes = controlDocumentWrites(room);
+    const { gate, release } = hold();
+    writes.gate = gate;
+    edit(socket, "x", 1);
+    socket.dispatchEvent(new Event("close"));
+    jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
+    const alarm = room.room.alarm();
+    await settle();
+    const late = await openAs(room.open, "late");
+    edit(late, "y", 2);
+    release();
+    await alarm;
+
+    expect(post).not.toHaveBeenCalled();
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringMatching(/^evacuate-/));
+    expect(room.storage.setAlarm).not.toHaveBeenCalledWith(Date.now() + 60_000);
+    expect(late.close).not.toHaveBeenCalled();
+    expect(readMap(await exportBytes(room.admin))).toEqual({ name: "Seed", x: 1, y: 2 });
+  });
+
+  it("URL への退避の送信を待つ間に終了したルームは、終了の記録を上書きしない", async () => {
+    let markPosting!: () => void;
+    const posting = new Promise<void>((resolve) => { markPosting = resolve; });
+    const { gate, release } = hold();
+    jest.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      markPosting();
+      await gate();
+      return new Response(null, { status: 204 });
+    });
+    const { room, admin } = createRoom({ ARTIFACT_EVACUATE_URL: EVACUATE_URL });
+    const saved = makeUpdate("Seed");
+    await admin("seed", "POST", saved);
+    jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
+    const alarm = room.alarm();
+    await posting;
+    expect((await admin("destroy-if-unchanged", "POST", saved)).status).toBe(204);
+    release();
+    await alarm;
+
+    expect(console.log).toHaveBeenCalledWith("evacuate-ok");
+    expect((await admin("destroy-if-unchanged", "POST", saved)).status).toBe(204);
   });
 
   it("64 KiB を超える退避では、文書全体を保存してから印を書く", async () => {
