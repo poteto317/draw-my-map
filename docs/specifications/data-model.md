@@ -743,7 +743,7 @@ export type InsertParentNodeResult =
   | { ok: true; insertedId: number }
   | { ok: false; reason: NodeParentInsertionFailureReason };
 ```
-- `applyTreeChange` を1回だけ呼び、T と新しい ID（`nodeIdAllocator.nextAvailableId`）はそのコールバックの中で最新のノード配列から解決・採番します。成功したときだけ1回の commit になり、N を選択します。`documentRevision` は変えません。失敗ではノード・選択・履歴・「やり直す」を変えません。自動配置の `layoutNodeForest` が失敗したときは `placement-failed` です。
+- `applyTreeChange` を1回だけ呼び、そのコールバックの中で、T は最新のノード配列から解決し、新しい ID は関連線とグループの ID も避けて採番します（`nodeIdAllocator.nextAvailableEntityIds`）。成功したときだけ1回の commit になり、N を選択します。`documentRevision` は変えません。失敗ではノード・選択・履歴・「やり直す」を変えません。自動配置の `layoutNodeForest` が失敗したときは `placement-failed` です。
 - この型を受け取った `useNodeParentInsertionAction` が、成功したときだけ通知の枠を空にし（`clearNotice`）、ラベルの編集の要求を出します。失敗したときだけ `formatNodeParentInsertionFailureNotice(reason)`（理由によらず `{ kind: "error", message: "親ノードを挿入できませんでした。" }`）を通知します。
 
 #### `NodeLabelEditRequest` (`client/src/types/nodeLabelEditRequest.ts`)
