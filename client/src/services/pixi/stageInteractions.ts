@@ -5,91 +5,54 @@ import {
   type MarqueeRect,
   type MarqueeSelectionMode,
 } from "@/services/pixi/marqueeSelectGesture";
-import { createNodeMoveGesture } from "@/services/pixi/nodeMoveGesture";
+import {
+  createNodeGestureFactory,
+  type ModifierKeys,
+  type NodeGestureInputs,
+} from "@/services/pixi/nodeGestureFactory";
 import { createNodeResizeGesture } from "@/services/pixi/nodeResizeGesture";
-import type { LatestValue, PointerGesture, PointerSample } from "@/services/pixi/pointerGesture";
+import type { LatestValue, PointerSample } from "@/services/pixi/pointerGesture";
 import { createPointerGestureSession } from "@/services/pixi/pointerGestureSession";
 import {
   hasFinitePointerCoordinates,
   toPointerSample,
 } from "@/services/pixi/pointerSample";
-import { resolveAutoNodeDragKind } from "@/services/pixi/resolveAutoNodeDragKind";
-import { createShiftNodePendingGesture } from "@/services/pixi/shiftNodePendingGesture";
-import { createSiblingReorderGesture } from "@/services/pixi/siblingReorderGesture";
-import { createToggleNodePendingGesture } from "@/services/pixi/toggleNodePendingGesture";
-import {
-  createTouchLongPressGesture,
-  type TouchLongPressContextRequest,
-} from "@/services/pixi/touchLongPressGesture";
 import { canStartTouchLongPressContext } from "@/services/pixi/touchTabletLongPressPolicy";
 import { createTouchGestureCoordinator } from "@/services/pixi/touchGestureCoordinator";
 import { wrapBackgroundGesture } from "@/services/pixi/wrapBackgroundGesture";
-import type { SiblingReorderPreview } from "@/domain/map/siblingReorderDropSlot";
-import type { MapHistoryGroupLease } from "@/domain/history/mapHistory";
 import type { ResizeHandle } from "@/domain/nodes/nodeResize";
-import type { SiblingReorderRequest } from "@/domain/nodes/nodeSiblingOrder";
 import { isApplePlatform as detectApplePlatform } from "@/domain/platform/isApplePlatform";
 import type { Node } from "@/types/node";
-import type { LayoutSnapGesturePrefs } from "@/services/pixi/nodeMoveGesture";
-import type { NodeLayoutMode } from "@/types/nodeLayout";
 import type { Container, FederatedPointerEvent } from "pixi.js";
 
 type NodeRect = Pick<Node, "x" | "y" | "width" | "height">;
 
-export type { LatestValue } from "@/services/pixi/pointerGesture";
-export type { MarqueeRect, MarqueeSelectionMode };
-
-type StageInteractionOptions = {
-  nodesRef: LatestValue<readonly Node[]>;
-  visibleNodeIdsRef?: LatestValue<ReadonlySet<number>>;
+type StageInteractionOptions = NodeGestureInputs & {
   viewportRef: LatestValue<Viewport>;
-  onSelectNodeRef: LatestValue<(id: number | null) => void>;
-  onToggleNodeSelectionRef?: LatestValue<(id: number) => void>;
-  onSelectNodeRangeRef?: LatestValue<(targetId: number, visibleOrdered: readonly number[]) => void>;
   onClearSelectionRef?: LatestValue<() => void>;
   onSetSelectionFromMarqueeRef?: LatestValue<(args: {
     mode: MarqueeSelectionMode;
     ids: readonly number[];
   }) => void>;
   onMarqueeRectChangeRef?: LatestValue<(rect: MarqueeRect | null) => void>;
-  onMoveNodeRef: LatestValue<(id: number, x: number, y: number) => void>;
-  onBeginNodeMoveRef: LatestValue<() => MapHistoryGroupLease>;
-  /** auto+ピン座標ドラッグ。current 未定義ならピンは無操作（並べ替えへ落とさない） */
-  onMovePinnedNodeRef?: LatestValue<((id: number, x: number, y: number) => void) | undefined>;
-  /** ピンドラッグ終了時の再配置（履歴 finish 前）。未定義ならピンは無操作 */
-  onFinalizePinnedNodeMoveRef?: LatestValue<(() => boolean) | undefined>;
   /** 未定義ならリサイズ開始不可 */
   onBeginNodeResizeRef?: LatestValue<(id: number) => void>;
   onPreviewNodeResizeRef?: LatestValue<(id: number, next: NodeRect) => void>;
   onCommitNodeResizeRef?: LatestValue<(id: number, next: NodeRect) => boolean>;
   onCancelNodeResizeRef?: LatestValue<() => void>;
-  layoutSnapPrefsRef?: LatestValue<LayoutSnapGesturePrefs>;
-  onConnectNodesRef: LatestValue<(parentId: number, childId: number) => void>;
-  onConnectionTargetChangeRef: LatestValue<(id: number | null) => void>;
   onViewportChangeRef: LatestValue<(viewport: Viewport) => void>;
-  layoutModeRef: LatestValue<NodeLayoutMode>;
-  onReorderSiblingRef: LatestValue<(nodeId: number, request: SiblingReorderRequest) => void>;
-  onSiblingReorderPreviewChangeRef: LatestValue<(preview: SiblingReorderPreview | null) => void>;
   shouldIgnorePointerDownRef?: LatestValue<() => boolean>;
   structureEditEnabledRef?: LatestValue<boolean>;
   isApplePlatformRef?: LatestValue<() => boolean>;
-  onLongPressContextMenuRef?: LatestValue<(request: TouchLongPressContextRequest) => void>;
   dragThreshold?: number;
 };
 
-export type { TouchLongPressContextRequest };
+export type { TouchLongPressContextRequest } from "@/services/pixi/touchLongPressGesture";
 
 type InteractiveStage = Pick<Container, "on" | "off">;
 
 type StageBinding = {
   stage: InteractiveStage;
-};
-
-type ModifierKeys = {
-  shiftKey: boolean;
-  metaKey: boolean;
-  ctrlKey: boolean;
-  altKey: boolean;
 };
 
 const noopMarqueeRectChange: LatestValue<(rect: MarqueeRect | null) => void> = {
@@ -103,51 +66,24 @@ const noopSetSelectionFromMarquee: LatestValue<(args: {
 };
 
 export function createStageInteractions({
-  nodesRef,
-  visibleNodeIdsRef,
   viewportRef,
-  onSelectNodeRef,
-  onToggleNodeSelectionRef,
-  onSelectNodeRangeRef,
   onClearSelectionRef,
   onSetSelectionFromMarqueeRef = noopSetSelectionFromMarquee,
   onMarqueeRectChangeRef = noopMarqueeRectChange,
-  onMoveNodeRef,
-  onBeginNodeMoveRef,
-  onMovePinnedNodeRef,
-  onFinalizePinnedNodeMoveRef,
   onBeginNodeResizeRef,
   onPreviewNodeResizeRef,
   onCommitNodeResizeRef,
   onCancelNodeResizeRef,
-  layoutSnapPrefsRef,
-  onConnectNodesRef,
-  onConnectionTargetChangeRef,
   onViewportChangeRef,
-  layoutModeRef,
-  onReorderSiblingRef,
-  onSiblingReorderPreviewChangeRef,
   shouldIgnorePointerDownRef,
   structureEditEnabledRef,
   isApplePlatformRef,
-  onLongPressContextMenuRef,
   dragThreshold = 4,
+  ...nodeGestureInputs
 }: StageInteractionOptions) {
+  const { nodesRef, visibleNodeIdsRef, onSelectNodeRef } = nodeGestureInputs;
   let activeBinding: StageBinding | null = null;
   const pointerGestures = createPointerGestureSession();
-  // 省略時は全件が見えている扱い（resolveEffectiveVisibleNodeIds と同じ意味）
-  const siblingReorderVisibleNodeIdsRef: LatestValue<ReadonlySet<number>> = visibleNodeIdsRef ?? {
-    get current() {
-      return new Set(nodesRef.current.map((node) => node.id));
-    },
-  };
-  // Escape / isSiblingReorderActive 用。lease に載っているジェスチャー
-  // （プレーンなら並べ替え本体、トグル経由なら外側 pending wrapper）
-  let siblingReorderLeaseGesture: PointerGesture | null = null;
-
-  const markSiblingReorderActive = (leaseGesture: PointerGesture | null) => {
-    siblingReorderLeaseGesture = leaseGesture;
-  };
 
   const isApple = () => (isApplePlatformRef?.current ?? detectApplePlatform)();
 
@@ -177,6 +113,15 @@ export function createStageInteractions({
     },
   };
 
+  const nodeGestures = createNodeGestureFactory({
+    ...nodeGestureInputs,
+    dragThreshold,
+    isToggleModifier,
+    structureEditEnabled,
+    shouldAbortLongPressRef,
+    currentLeaseGesture: () => pointerGestures.current()?.gesture ?? null,
+  });
+
   const touchGestures = createTouchGestureCoordinator({
     viewportRef,
     onViewportChangeRef,
@@ -197,154 +142,46 @@ export function createStageInteractions({
 
   const isSiblingReorderActive = () => {
     const lease = pointerGestures.current();
-    return lease !== null
-      && siblingReorderLeaseGesture !== null
-      && lease.gesture === siblingReorderLeaseGesture;
+    return lease !== null && lease.gesture === nodeGestures.siblingReorderLeaseGesture();
   };
 
   const isNodeInteractive = (nodeId: number) =>
     nodesRef.current.some((node) => node.id === nodeId)
     && (visibleNodeIdsRef === undefined || visibleNodeIdsRef.current.has(nodeId));
 
-  const createPlainNodeGesture = (
+  /**
+   * 新しいジェスチャーを始めてよければ、進行中のものを取り消してその座標を返す。
+   * null を返すときも、タッチの記録と進行中のジェスチャーの取り消しは済んでいることがある
+   */
+  const acceptNodePointerDown = (
+    bindingAtEntry: StageBinding,
     nodeId: number,
-    sample: PointerSample,
-    options?: {
-      dragThreshold?: number;
-      /** 並べ替え時の Escape 判定対象。省略時は並べ替え本体、トグル経由は現在の lease */
-      siblingReorderLease?: "self" | "currentLease";
-    },
-  ): PointerGesture | null => {
-    if (!structureEditEnabled()) return null;
-    const threshold = options?.dragThreshold ?? dragThreshold;
-    if (layoutModeRef.current === "auto") {
-      const target = nodesRef.current.find((node) => node.id === nodeId);
-      const hasPinnedMoveCallbacks = onMovePinnedNodeRef?.current !== undefined
-        && onFinalizePinnedNodeMoveRef?.current !== undefined;
-      const dragKind = resolveAutoNodeDragKind(target, hasPinnedMoveCallbacks);
-
-      if (dragKind.kind === "noop") {
-        markSiblingReorderActive(null);
-        return null;
-      }
-
-      if (dragKind.kind === "pinned-move") {
-        markSiblingReorderActive(null);
-        // ジェスチャ中にコールバックが外れても throw しない
-        const onMovePinnedNodeLiveRef: LatestValue<(id: number, x: number, y: number) => void> = {
-          get current() {
-            return (id: number, x: number, y: number) => {
-              onMovePinnedNodeRef?.current?.(id, x, y);
-            };
-          },
-        };
-        const onFinalizePinnedLiveRef: LatestValue<() => boolean> = {
-          get current() {
-            return () => onFinalizePinnedNodeMoveRef?.current?.() ?? false;
-          },
-        };
-        return createNodeMoveGesture({
-          nodeId,
-          startSample: sample,
-          nodesRef,
-          onMoveNodeRef: onMovePinnedNodeLiveRef,
-          onBeginNodeMoveRef,
-          onBeforeFinishRef: onFinalizePinnedLiveRef,
-          layoutSnapPrefsRef,
-          dragThreshold: threshold,
-        });
-      }
-
-      const reorder = createSiblingReorderGesture({
-        nodeId,
-        startSample: sample,
-        nodesRef,
-        visibleNodeIdsRef: siblingReorderVisibleNodeIdsRef,
-        layoutModeRef,
-        onReorderSiblingRef,
-        onSiblingReorderPreviewChangeRef,
-        dragThreshold: threshold,
-      });
-      if (reorder === null) {
-        markSiblingReorderActive(null);
-      } else if (options?.siblingReorderLease === "currentLease") {
-        // トグル pending の外側が lease に載るため、現在の lease.gesture を判定基準にする
-        markSiblingReorderActive(pointerGestures.current()?.gesture ?? null);
-      } else {
-        markSiblingReorderActive(reorder);
-      }
-      return reorder;
-    }
-    return createNodeMoveGesture({
-      nodeId,
-      startSample: sample,
-      nodesRef,
-      onMoveNodeRef,
-      onBeginNodeMoveRef,
-      layoutSnapPrefsRef,
-      dragThreshold: threshold,
-    });
-  };
-
-  const createNodeGesture = (
-    nodeId: number,
-    sample: PointerSample,
-    modifiers: ModifierKeys,
-  ): PointerGesture | null => {
-    if (!structureEditEnabled() && (modifiers.shiftKey || isToggleModifier(modifiers))) {
+    event: FederatedPointerEvent,
+  ): PointerSample | null => {
+    if (
+      activeBinding !== bindingAtEntry
+      || !event.composedPath().some((target: unknown) => target === bindingAtEntry.stage)
+    ) {
       return null;
     }
-    if (modifiers.shiftKey) {
-      return createShiftNodePendingGesture({
-        nodeId,
-        startSample: sample,
-        nodesRef,
-        visibleNodeIdsRef,
-        onSelectNodeRef,
-        onSelectNodeRangeRef,
-        onConnectNodesRef,
-        onConnectionTargetChangeRef,
-        dragThreshold,
-      });
-    }
-    if (isToggleModifier(modifiers)) {
-      return createToggleNodePendingGesture({
-        nodeId,
-        startSample: sample,
-        onToggleNodeSelectionRef,
-        createActivatedDragGesture: () => createPlainNodeGesture(nodeId, sample, {
-          dragThreshold: 0,
-          siblingReorderLease: "currentLease",
-        }),
-        dragThreshold,
-      });
-    }
-    return createPlainNodeGesture(nodeId, sample);
-  };
 
-  const createTouchNodeGesture = (
-    nodeId: number,
-    sample: PointerSample,
-    modifiers: ModifierKeys,
-  ): PointerGesture | null => {
-    if (modifiers.shiftKey || isToggleModifier(modifiers)) {
-      return createNodeGesture(nodeId, sample, modifiers);
+    const sample = toPointerSample(event, viewportRef.current);
+    if (!hasFinitePointerCoordinates(sample)) return null;
+    trackTouchPointerDown(sample);
+    if (!isNodeInteractive(nodeId)) {
+      if (pointerGestures.owns(sample.pointerId)) pointerGestures.cancel();
+      return null;
     }
-    if (onLongPressContextMenuRef?.current === undefined) {
-      return createPlainNodeGesture(nodeId, sample);
+    if (touchGestures.pointerDown(sample)) {
+      pointerGestures.cancel();
+      return null;
     }
-    return createTouchLongPressGesture({
-      nodeId,
-      startSample: sample,
-      onLongPressContextMenuRef: onLongPressContextMenuRef as LatestValue<
-        (request: TouchLongPressContextRequest) => void
-      >,
-      createActivatedDragGesture: () => createPlainNodeGesture(nodeId, sample),
-      dragThreshold,
-      shouldAbortLongPressRef,
-      schedule: setTimeout,
-      clearScheduled: clearTimeout,
-    });
+
+    pointerGestures.cancel();
+    if (hasActiveGesture() || activeBinding !== bindingAtEntry || !isNodeInteractive(nodeId)) {
+      return null;
+    }
+    return sample;
   };
 
   const handleNodePointerDown = (
@@ -353,29 +190,8 @@ export function createStageInteractions({
     event: FederatedPointerEvent,
   ) => {
     if (event.button !== 0 || shouldIgnorePointerDownRef?.current()) return;
-    if (
-      activeBinding !== bindingAtEntry
-      || !event.composedPath().some((target: unknown) => target === bindingAtEntry.stage)
-    ) {
-      return;
-    }
-
-    const sample = toPointerSample(event, viewportRef.current);
-    if (!hasFinitePointerCoordinates(sample)) return;
-    trackTouchPointerDown(sample);
-    if (!isNodeInteractive(nodeId)) {
-      if (pointerGestures.owns(sample.pointerId)) pointerGestures.cancel();
-      return;
-    }
-    if (touchGestures.pointerDown(sample)) {
-      pointerGestures.cancel();
-      return;
-    }
-
-    pointerGestures.cancel();
-    if (hasActiveGesture() || activeBinding !== bindingAtEntry || !isNodeInteractive(nodeId)) {
-      return;
-    }
+    const sample = acceptNodePointerDown(bindingAtEntry, nodeId, event);
+    if (sample === null) return;
 
     const modifiers: ModifierKeys = {
       shiftKey: event.shiftKey,
@@ -384,8 +200,8 @@ export function createStageInteractions({
       altKey: event.altKey,
     };
     const gesture = sample.pointerType === "touch"
-      ? createTouchNodeGesture(nodeId, sample, modifiers)
-      : createNodeGesture(nodeId, sample, modifiers);
+      ? nodeGestures.createTouchNodeGesture(nodeId, sample, modifiers)
+      : nodeGestures.createNodeGesture(nodeId, sample, modifiers);
     if (!gesture) return;
 
     const nextGesture = pointerGestures.start(sample.pointerId, gesture);
@@ -427,29 +243,8 @@ export function createStageInteractions({
     ) {
       return;
     }
-    if (
-      activeBinding !== bindingAtEntry
-      || !event.composedPath().some((target: unknown) => target === bindingAtEntry.stage)
-    ) {
-      return;
-    }
-
-    const sample = toPointerSample(event, viewportRef.current);
-    if (!hasFinitePointerCoordinates(sample)) return;
-    trackTouchPointerDown(sample);
-    if (!isNodeInteractive(nodeId)) {
-      if (pointerGestures.owns(sample.pointerId)) pointerGestures.cancel();
-      return;
-    }
-    if (touchGestures.pointerDown(sample)) {
-      pointerGestures.cancel();
-      return;
-    }
-
-    pointerGestures.cancel();
-    if (hasActiveGesture() || activeBinding !== bindingAtEntry || !isNodeInteractive(nodeId)) {
-      return;
-    }
+    const sample = acceptNodePointerDown(bindingAtEntry, nodeId, event);
+    if (sample === null) return;
 
     const gesture = createNodeResizeGesture({
       nodeId,
@@ -545,14 +340,7 @@ export function createStageInteractions({
       touchGestures.pointerUp(sample);
       pointerGestures.end(sample);
     };
-    const handlePointerUpOutside = (event: FederatedPointerEvent) => {
-      if (activeBinding !== binding) return;
-      const sample = toPointerSample(event, viewportRef.current);
-      trackTouchPointerUp(sample);
-      touchGestures.pointerUp(sample);
-      if (pointerGestures.owns(event.pointerId)) pointerGestures.cancel();
-    };
-    const handlePointerCancel = (event: FederatedPointerEvent) => {
+    const handlePointerAbort = (event: FederatedPointerEvent) => {
       if (activeBinding !== binding) return;
       const sample = toPointerSample(event, viewportRef.current);
       trackTouchPointerUp(sample);
@@ -566,8 +354,8 @@ export function createStageInteractions({
     stage.on("pointerdown", handleStagePointerDown);
     stage.on("pointermove", handleStagePointerMove);
     stage.on("pointerup", handlePointerUp);
-    stage.on("pointerupoutside", handlePointerUpOutside);
-    stage.on("pointercancel", handlePointerCancel);
+    stage.on("pointerupoutside", handlePointerAbort);
+    stage.on("pointercancel", handlePointerAbort);
 
     let cleanedUp = false;
     return () => {
@@ -593,8 +381,8 @@ export function createStageInteractions({
       attemptCleanup(() => { stage.off("pointerdown", handleStagePointerDown); });
       attemptCleanup(() => { stage.off("pointermove", handleStagePointerMove); });
       attemptCleanup(() => { stage.off("pointerup", handlePointerUp); });
-      attemptCleanup(() => { stage.off("pointerupoutside", handlePointerUpOutside); });
-      attemptCleanup(() => { stage.off("pointercancel", handlePointerCancel); });
+      attemptCleanup(() => { stage.off("pointerupoutside", handlePointerAbort); });
+      attemptCleanup(() => { stage.off("pointercancel", handlePointerAbort); });
       if (ownsBinding) {
         attemptCleanup(pointerGestures.cancel);
       }
