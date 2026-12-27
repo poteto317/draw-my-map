@@ -97,6 +97,9 @@ const TRIM_RECIPIENTS_SQL = `
   )
 `;
 
+const COUNT_UNREAD_SQL =
+  "SELECT COUNT(*) AS c FROM share_notifications WHERE shared_map_id = ? AND recipient_user_id = ? AND read_at IS NULL";
+
 function viewFromRow(row: NotificationRow): ShareNotificationView {
   return {
     id: row.id,
@@ -152,10 +155,7 @@ export function createCloudflareShareNotificationStore(
     },
 
     async countUnread(sharedMapId, recipientUserId) {
-      const result = await d1.exec(
-        "SELECT COUNT(*) AS c FROM share_notifications WHERE shared_map_id = ? AND recipient_user_id = ? AND read_at IS NULL",
-        [sharedMapId, recipientUserId],
-      );
+      const result = await d1.exec(COUNT_UNREAD_SQL, [sharedMapId, recipientUserId]);
       return readCount(result.results);
     },
 
@@ -180,10 +180,7 @@ export function createCloudflareShareNotificationStore(
       const readIds = (result.results as Array<{ id: string }>).map(
         (row) => row.id,
       );
-      const unread = await d1.exec(
-        "SELECT COUNT(*) AS c FROM share_notifications WHERE shared_map_id = ? AND recipient_user_id = ? AND read_at IS NULL",
-        [sharedMapId, recipientUserId],
-      );
+      const unread = await d1.exec(COUNT_UNREAD_SQL, [sharedMapId, recipientUserId]);
       return { readIds, unreadCount: readCount(unread.results) };
     },
 
