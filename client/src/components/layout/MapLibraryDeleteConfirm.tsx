@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { guardSingleClick } from "@/components/layout/mapFolderScreenControls";
+import { guardSingleClick } from "@/components/layout/guardSingleClick";
 import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import { DEFAULT_MAP_NAME } from "@/domain/mapLibrary/mapName";

@@ -1,4 +1,5 @@
-import { useId, type MouseEvent, type Ref } from "react";
+import { useId, type Ref } from "react";
+import { guardSingleClick } from "@/components/layout/guardSingleClick";
 import { OutlinePreviewTree } from "@/components/layout/OutlinePreviewTree";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import type { OutlineParentCandidate } from "@/components/layout/outlineParentCandidate";
@@ -61,13 +62,6 @@ export function ForestImportPreviewScreen({
 }: ForestImportPreviewScreenProps) {
   const radioName = useId();
   const truncation = formatOutlinePreviewTruncation(preview);
-
-  // ダブルクリックの続きの click（detail > 1）では、続けて追加しない（L-150）。
-  // ダイアログのオーバーレイも detail > 1 の click を止めるが、二重の防御として残す
-  const handleSubmitClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (event.detail > 1) return;
-    onSubmit();
-  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -133,8 +127,10 @@ export function ForestImportPreviewScreen({
         <button
           type="button"
           className={buttonClassName}
-          onClick={handleSubmitClick}
-          // 押し続けの Enter・Space で、続けて追加しない（L-408）。ダブルクリックの続きは handleSubmitClick が無視する
+          // ダブルクリックの続きの click（detail > 1）では、続けて追加しない（L-150）。
+          // ダイアログのオーバーレイも detail > 1 の click を止めるが、二重の防御として残す
+          onClick={guardSingleClick(onSubmit)}
+          // 押し続けの Enter・Space で、続けて追加しない（L-408）
           onKeyDown={preventRepeatedActivationClick}
         >
           マップに追加

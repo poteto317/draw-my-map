@@ -1,10 +1,10 @@
 "use client";
 
 import type { Ref } from "react";
+import { guardSingleClick } from "@/components/layout/guardSingleClick";
 import {
   folderScreenButtonClassName,
   folderScreenDangerButtonClassName,
-  guardSingleClick,
 } from "@/components/layout/mapFolderScreenControls";
 import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";
 import type { MapFolder } from "@/domain/mapLibrary/mapLibraryMeta";

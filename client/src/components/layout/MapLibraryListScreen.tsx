@@ -6,6 +6,7 @@ import { mapLibraryListButtonAttributes } from "@/components/layout/mapLibraryLi
 import { MapLibraryListFilters } from "@/components/layout/MapLibraryListFilters";
 import { MapLibraryListRow } from "@/components/layout/MapLibraryListRow";
 import { MapLibraryMetaStatusNotice } from "@/components/layout/MapLibraryMetaStatusNotice";
+import { guardSingleClick } from "@/components/layout/guardSingleClick";
 import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import {
@@ -126,11 +127,10 @@ export function MapLibraryListScreen({
             disabled={isMetaWriteDisabled}
             {...mapLibraryListButtonAttributes({ kind: "folderButton" })}
             onKeyDown={suppressBackupRestoreActionKey}
-            onClick={(event) => {
-              if (event.detail > 1) return;
+            onClick={guardSingleClick(() => {
               if (isMetaWriteDisabled) return;
               onOpenFolders();
-            }}
+            })}
           >
             フォルダー管理
           </button>
@@ -200,14 +200,13 @@ export function MapLibraryListScreen({
           onFocus={preloadBrokenMapLinks}
           data-map-library-action="brokenLinks"
           onKeyDown={suppressBackupRestoreActionKey}
-          onClick={(event) => {
-            if (event.detail > 1) return;
+          onClick={guardSingleClick(() => {
             if (isProtected) {
               rejectProtected();
               return;
             }
             onOpenBrokenLinks();
-          }}
+          })}
         >
           リンク切れを確認
         </button>
@@ -216,14 +215,13 @@ export function MapLibraryListScreen({
           className={buttonClassName}
           data-map-library-action="trash"
           onKeyDown={suppressBackupRestoreActionKey}
-          onClick={(event) => {
-            if (event.detail > 1) return;
+          onClick={guardSingleClick(() => {
             if (isProtected) {
               rejectProtected();
               return;
             }
             onOpenTrash();
-          }}
+          })}
         >
           {trashButtonLabel(trashCount, trashStatus)}
         </button>

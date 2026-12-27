@@ -1,3 +1,4 @@
+import { guardSingleClick } from "@/components/layout/guardSingleClick";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 
 export type NodeOnlyDeleteControlProps = { canDelete: boolean; onDelete: () => void };
@@ -10,7 +11,7 @@ export function NodeOnlyDeleteControl({ canDelete, onDelete }: NodeOnlyDeleteCon
       aria-label="選択中のノードだけ削除"
       title="子孫を残して、選択中のノードだけ削除"
       disabled={!canDelete}
-      onClick={(event) => { if (event.detail <= 1) onDelete(); }}
+      onClick={guardSingleClick(onDelete)}
       onKeyDown={preventRepeatedActivationClick}
     >
       ノードだけ削除

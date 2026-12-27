@@ -1,6 +1,6 @@
 "use client";
 
-import { guardSingleClick } from "@/components/layout/mapFolderScreenControls";
+import { guardSingleClick } from "@/components/layout/guardSingleClick";
 import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";
 import {
   formatMapDeletedAt,

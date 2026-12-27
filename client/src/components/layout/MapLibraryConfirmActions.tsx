@@ -1,6 +1,7 @@
 "use client";
 
-import { type MouseEvent, type Ref } from "react";
+import type { Ref } from "react";
+import { guardSingleClick } from "@/components/layout/guardSingleClick";
 import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";
 
 const buttonClassName = "shrink-0 rounded-md bg-zinc-100 px-3 py-1 text-sm text-zinc-700 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:bg-zinc-700 dark:text-zinc-200";
@@ -21,15 +22,11 @@ export function MapLibraryConfirmActions({
   onConfirm,
   onCancel,
 }: Props) {
-  const onClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (event.detail > 1) return;
-    onConfirm();
-  };
   const confirmClassName = confirmVariant === "danger" ? dangerButtonClassName : buttonClassName;
   return (
     <div className="flex justify-end gap-2">
       <button ref={cancelButtonRef} type="button" className={buttonClassName} onKeyDown={suppressBackupRestoreActionKey} onClick={onCancel}>キャンセル</button>
-      <button type="button" className={confirmClassName} onKeyDown={suppressBackupRestoreActionKey} onClick={onClick}>{confirmText}</button>
+      <button type="button" className={confirmClassName} onKeyDown={suppressBackupRestoreActionKey} onClick={guardSingleClick(onConfirm)}>{confirmText}</button>
     </div>
   );
 }
