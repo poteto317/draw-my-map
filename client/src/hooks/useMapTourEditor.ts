@@ -145,62 +145,55 @@ export function useMapTourEditor(options: UseMapTourEditorOptions): UseMapTourEd
     setCaptionDraftState(step?.caption ?? "");
   }, [tour]);
 
+  const reportOutcome = useCallback((
+    result: TourStepOutcome,
+    successMessage: string,
+  ): result is Extract<TourStepOutcome, { ok: true }> => {
+    if (!result.ok) {
+      setDialogNotices((state) => showAlert(state, tourFailureMessage(result.reason)));
+      return false;
+    }
+    setDialogNotices((state) => showStatus(state, successMessage));
+    return true;
+  }, []);
+
   const submitCreateTour = useCallback(() => {
     if (editDisabled) return;
     const result = createTour(titleDraft);
-    if (!result.ok) {
-      setDialogNotices((state) => showAlert(state, tourFailureMessage(result.reason)));
-      return;
-    }
-    setDialogNotices((state) => showStatus(state, "ツアーを作成しました。"));
+    if (!reportOutcome(result, "ツアーを作成しました。")) return;
     setFocusRequest(null);
-  }, [createTour, editDisabled, titleDraft]);
+  }, [createTour, editDisabled, reportOutcome, titleDraft]);
 
   const submitSetTitle = useCallback(() => {
     if (editDisabled) return;
     const result = setTourTitle(titleDraft);
-    if (!result.ok) {
-      setDialogNotices((state) => showAlert(state, tourFailureMessage(result.reason)));
-      return;
-    }
-    setDialogNotices((state) => showStatus(state, "タイトルを更新しました。"));
-  }, [editDisabled, setTourTitle, titleDraft]);
+    reportOutcome(result, "タイトルを更新しました。");
+  }, [editDisabled, reportOutcome, setTourTitle, titleDraft]);
 
   const submitRemoveTour = useCallback(() => {
     if (editDisabled) return;
     const result = removeTour();
-    if (!result.ok) {
-      setDialogNotices((state) => showAlert(state, tourFailureMessage(result.reason)));
-      return;
-    }
+    if (!reportOutcome(result, "ツアーを削除しました。")) return;
     setTitleDraftState("");
     setCaptionDraftState("");
     setSelectedStepId(null);
-    setDialogNotices((state) => showStatus(state, "ツアーを削除しました。"));
-  }, [editDisabled, removeTour]);
+  }, [editDisabled, removeTour, reportOutcome]);
 
   const submitAddStep = useCallback(() => {
     if (editDisabled) return;
     const result = addTourStep(captureView());
-    if (!result.ok) {
-      setDialogNotices((state) => showAlert(state, tourFailureMessage(result.reason)));
-      return;
-    }
+    if (!reportOutcome(result, "ステップを追加しました。")) return;
     if (result.stepId !== undefined) {
       setSelectedStepId(result.stepId);
       setCaptionDraftState("");
     }
-    setDialogNotices((state) => showStatus(state, "ステップを追加しました。"));
-  }, [addTourStep, captureView, editDisabled]);
+  }, [addTourStep, captureView, editDisabled, reportOutcome]);
 
   const submitRemoveSelectedStep = useCallback(() => {
     if (editDisabled || selectedStepId === null || tour === undefined) return;
     const removedIndex = tour.steps.findIndex((step) => step.id === selectedStepId);
     const result = removeTourStep(selectedStepId);
-    if (!result.ok) {
-      setDialogNotices((state) => showAlert(state, tourFailureMessage(result.reason)));
-      return;
-    }
+    if (!reportOutcome(result, "ステップを削除しました。")) return;
     const remaining = tour.steps.filter((step) => step.id !== selectedStepId);
     if (remaining.length === 0) {
       setSelectedStepId(null);
@@ -210,8 +203,7 @@ export function useMapTourEditor(options: UseMapTourEditorOptions): UseMapTourEd
       setSelectedStepId(next.id);
       setCaptionDraftState(next.caption ?? "");
     }
-    setDialogNotices((state) => showStatus(state, "ステップを削除しました。"));
-  }, [editDisabled, removeTourStep, selectedStepId, tour]);
+  }, [editDisabled, removeTourStep, reportOutcome, selectedStepId, tour]);
 
   const findSelectedIndex = useCallback((): number | null => {
     if (selectedStepId === null || tour === undefined) return null;
@@ -223,43 +215,27 @@ export function useMapTourEditor(options: UseMapTourEditorOptions): UseMapTourEd
     const index = findSelectedIndex();
     if (editDisabled || index === null || index === 0) return;
     const result = reorderTourStep(index, index - 1);
-    if (!result.ok) {
-      setDialogNotices((state) => showAlert(state, tourFailureMessage(result.reason)));
-      return;
-    }
-    setDialogNotices((state) => showStatus(state, "ステップを上へ移動しました。"));
-  }, [editDisabled, findSelectedIndex, reorderTourStep]);
+    reportOutcome(result, "ステップを上へ移動しました。");
+  }, [editDisabled, findSelectedIndex, reorderTourStep, reportOutcome]);
 
   const submitMoveSelectedStepDown = useCallback(() => {
     const index = findSelectedIndex();
     if (editDisabled || index === null || tour === undefined || index >= tour.steps.length - 1) return;
     const result = reorderTourStep(index, index + 1);
-    if (!result.ok) {
-      setDialogNotices((state) => showAlert(state, tourFailureMessage(result.reason)));
-      return;
-    }
-    setDialogNotices((state) => showStatus(state, "ステップを下へ移動しました。"));
-  }, [editDisabled, findSelectedIndex, reorderTourStep, tour]);
+    reportOutcome(result, "ステップを下へ移動しました。");
+  }, [editDisabled, findSelectedIndex, reorderTourStep, reportOutcome, tour]);
 
   const submitOverwriteSelectedStep = useCallback(() => {
     if (editDisabled || selectedStepId === null) return;
     const result = overwriteTourStepSnapshot(selectedStepId, captureView());
-    if (!result.ok) {
-      setDialogNotices((state) => showAlert(state, tourFailureMessage(result.reason)));
-      return;
-    }
-    setDialogNotices((state) => showStatus(state, "表示をステップに上書きしました。"));
-  }, [captureView, editDisabled, overwriteTourStepSnapshot, selectedStepId]);
+    reportOutcome(result, "表示をステップに上書きしました。");
+  }, [captureView, editDisabled, overwriteTourStepSnapshot, reportOutcome, selectedStepId]);
 
   const submitSetCaption = useCallback(() => {
     if (editDisabled || selectedStepId === null) return;
     const result = setTourStepCaption(selectedStepId, captionDraft);
-    if (!result.ok) {
-      setDialogNotices((state) => showAlert(state, tourFailureMessage(result.reason)));
-      return;
-    }
-    setDialogNotices((state) => showStatus(state, "キャプションを更新しました。"));
-  }, [captionDraft, editDisabled, selectedStepId, setTourStepCaption]);
+    reportOutcome(result, "キャプションを更新しました。");
+  }, [captionDraft, editDisabled, reportOutcome, selectedStepId, setTourStepCaption]);
 
   const consumeFocusRequest = useCallback(() => {
     setFocusRequest(null);
