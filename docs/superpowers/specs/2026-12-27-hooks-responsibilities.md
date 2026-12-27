@@ -332,21 +332,25 @@
   - `useRelationGroupActions.ts` を `selectRelation`・`selectGroup` の正本とする 2 か所: 公開する 2 つの操作（ノードの選択も空にする側）は、`useNodeSelectionActions.ts` が持つ、に直す。`docs/architecture/state.md` の関連線とグループの「責務の分担」も同じ。
   - 新しい項: `useLazyClient.ts`・`shareLocalMetaPersistence.ts`・`dialogError.ts`。
   - 並べ替えの Escape の説明: `MapStage` は、並べ替えだけでなく、進行中のすべてのジェスチャーの判定（`hasActiveGesture`）を渡している。引数の名前 `isSiblingReorderActive` は変えない。
+  - `treeChangeOutcome.ts` の項: 通す操作の列挙に、枝の移動と分割を足す。
   - 依存可能レイヤーの項: UI への `import type` の例を消し、Hooks から UI への参照は無いと書く。`docs/architecture/overview.md` の依存表も、Hooks → UI を × にし、脚注から `useMapLibraryDialogState.ts` の例を消す。
 - `docs/architecture/state.md`
   - 枝の複製・コピーと貼り付け・箇条書きからの追加の節: 複製と貼り付けは `applyStateChange` と `applySubtreeCopy`、箇条書きと部品は `applyTreeChange` と `applySubtreeInsertion`。採番の関数の名前も直す。
   - 枝の別マップへの移動の節: `protectAfterBranchMove` を `enterProtectedMode` に直す。
   - ノードだけの削除の節の「構造確定」: `applyTreeChangeWithOutcome`・`applyTreeChange` を、`applyStateChangeWithOutcome`・`applyStateChange` に直す。
   - 関連線とグループ・配置の様式の「責務の分担」: `nodeMapStateLifecycle.ts` と `useNodePlacementActions.ts` を足す。
+  - ノードの分割・統合の節の「確定」: 統合は `applyStateChangeWithOutcome` を通る、に直す。
   - 自動保存の説明の、保存の状態の件数: 前から実際と違うので、件数を消す。`client/README.md` の同じ件数も消す。
-- `docs/architecture/domain.md`: `relationGroupLifecycle.ts` の近くに `nodeMapStateLifecycle.ts` を足す。
+- `docs/architecture/domain.md`: `relationGroupLifecycle.ts` の近くに `nodeMapStateLifecycle.ts` を足す。採番の関数と `insertNodeSubtree` の説明も、実際に使う関数に合わせる。
 - `docs/architecture/cross-map.md`: メタデータの永続化のファイルの列挙に `mapLibraryMetaPersistence.ts` を足す。図の `mapLibraryMetaActions` の箱にも足す。`client/README.md` にある同じ列挙も直す。
 - `docs/specifications/api.md` の `deleteNodeOnly` の節: `applyTreeChangeWithOutcome`・`applyTreeChange` を、実際に通る `applyStateChangeWithOutcome`・`applyStateChange` に直す。
+- `docs/specifications/api.md` のほかの節: 保護モードを拒むのは呼び出し元の `useMapLibraryMetaActions` であること（15.3 節）、アーカイブの操作の実装の置き場所（15.4 節）、`MapSaveStatus` の列挙に足りない 2 つ（12 節）。
+- `docs/README.md` の保存の状態の件数を消す。`docs/architecture/components.md` と `docs/specifications/features.md` の保存の状態の表示は、実際の文言に合わせる。
 - コードのコメント: 移した・消した・改名した名前を、`client/src` のコメントとテストの題名でも検索して直す。
   - `useNodeSubtreeActions.ts` の「pasteSubtree と同型」は、まとめた後は意味を失うので消す。
   - `useShareCommentsController.ts` の、呼ぶ時まで既定のクライアントを作らない理由（描画だけのテスト環境に `fetch` が無い）は、`useLazyClient.ts` へ移す。「一度だけ作る値は `useState` で作る」という開発者向けガイドの決まりに合わせて、後で描画中に作る形へ直されるのを防ぐ。
 - `docs/architecture/ai-ideation.md`: `applyAiStructureProposals` の実装の置き場所を `useAiProposalActions.ts` にする。
-- `docs/specifications/features.md`・`data-model.md`: 複製・貼り付け・分割の採番を、実際に使う `nextAvailableEntityIds` に直す。統合の確定は `applyStateChangeWithOutcome`、Escape は進行中のすべてのジェスチャーを中止する、に直す。
+- `docs/specifications/features.md`・`data-model.md`: 複製・貼り付け・分割・親の挿入の採番を、実際に使う `nextAvailableEntityIds` に直す。統合の確定は `applyStateChangeWithOutcome`、Escape は進行中のすべてのジェスチャーを中止する、に直す。
 - `docs/development/developer-guide.md` のノードを編集する流れ: 関連線やグループも変える操作は `applyStateChange` を通ることを足す。
 - `docs/architecture/sharing.md`: ローカルの記録を読み書きする `shareLocalMetaPersistence.ts` を足す。
 - `ROADMAP.md`・`docs/roadmap-history.md`: 実装の最後に更新する。
@@ -354,6 +358,6 @@
 確かめて、変えないと決めたもの:
 
 - `docs/specifications/features.md` の部品の挿入（`applySubtreeInsertion` を通る説明は正しい）と、各節の検証範囲のテストの列挙（既存のテストのファイルを移さない）。
-- `docs/specifications/api.md` の `mapLibraryMetaActions.ts`・`useExchangeImport`・`useMapTourEditor`・`useOutlineEditorActions` の節（書いてある名前と型は変わらない）。
+- `docs/specifications/api.md` の `useExchangeImport`・`useMapTourEditor`・`useOutlineEditorActions` の節（書いてある名前と型は変わらない）。
 - `docs/specifications/data-model.md` の、関連線の掃除と自動保存の節。
 - `docs/architecture/` の `comments.md`・`exchange.md`・`outline.md`・`presentation.md`・`voice-mobile.md`・`ai-review.md`・`services.md`・`types.md`。
