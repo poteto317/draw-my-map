@@ -960,7 +960,7 @@ finalizePinnedNodeMove: () => boolean;
 - ヘッダー: `LayoutStyleControl.tsx` / `MapHeaderLayoutControls.tsx` / `useMapHeaderLayoutControls.ts`（様式。ツリー方向は radial 中 disabled、間隔は radial でも有効）。
 - コンテキスト: `NodeContextMenu.tsx`（「この枝の配置方向」「位置を固定」「固定を解除」）。
 - 詳細パネル: `NodeDetailPanel.tsx`（ピン付与／解除）。
-- ピンドラッグ: `stageInteractions.ts` / `MapStage.tsx`（auto+ピンは座標移動、ドロップ後 `finalizePinnedNodeMove`）。
+- ピンドラッグ: `nodeGestureFactory.ts` / `MapStage.tsx`（auto+ピンは座標移動、ドロップ後 `finalizePinnedNodeMove`）。
 
 ## 18. OPML・CSV/TSV 交換のクライアントAPI
 

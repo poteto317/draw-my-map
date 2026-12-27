@@ -285,7 +285,7 @@ Pixi.js による高速な 2D キャンバス描画と、React 19 による宣�
   - サイズ: `48px × 48px`（`size = ILLUSTRATION_SIZE = 48`）
   - X 座標: `node.x + (node.width - 48) / 2`（水平中央、幅 100px の場合は `node.x + 26`）
   - Y 座標: `node.y + 8`（ノード上端から `ILLUSTRATION_TOP_PADDING = 8px` 下）
-- **ラベル描画位置 (`getNodeLabelCenterOffset` in `nodeIllustration.ts`, `createNodeLabelText` in `renderMapNodes.ts`)**:
+- **ラベル描画位置 (`getNodeLabelCenterOffset` in `nodeIllustration.ts`, `createNodeLabelText` in `renderNodeLabel.ts`)**:
   - フォントサイズ: `resolveLabelFontSize(node)`（欠落時 **14px**。許可値は 12 / 14 / 18 / 24）、太字: `resolveLabelBold`（`fontWeight`）、下線: `resolveLabelUnderline`（ラベル Text 直下の Graphics 水平線）、文字色: `#27272a`（`0x27272a`）、折り返し幅 (`wordWrapWidth`): `node.width - NODE_LABEL_HORIZONTAL_PADDING`（合計 **16px**。標準幅 100px のとき **84px**）、水平揃え (`align`): `"center"`、アンカー: `0.5`（中央基準）。
   - 表示文字列: `ellipsizeWrappedLabel` でノード矩形内の本文高さ（`node.height - NODE_LABEL_VERTICAL_PADDING` − イラスト時はさらに `ILLUSTRATION_AREA_HEIGHT`）に収まるよう都度導出する。省略結果は **Node に保存しない**（詳細は 31.8 節）。
   - 中心 X 座標: `node.x + node.width / 2`
@@ -3097,7 +3097,7 @@ Phase 25（候補046〜050）の仕様です。自動配置の方向と間隔を
 - ヘッダーの「編集ロック」メニュー（選択ちょうど 1 件）: ロック切替、枝をロック、枝のロック解除。枝ロックは部分木の未ロックのみ付与／部分木内の全 `locked` を解除し、1 操作 = 1 Undo。
 - ロック中は移動・ラベル・属性・接続・削除・分割・統合・親挿入・整列・等間隔・選択に及ぶ一括変更などを拒否します（`assertNodesEditable`）。選択・検索着地・表示操作・ロック自体の ON/OFF は可能です。
 - コピー時は `locked` を写し、貼り付け・複製で既存ノードの `locked` は変えません。survivor が `locked` の統合は拒否します。
-- ロックノードはキャンバス上で枠と右下の鍵印で示します（`renderMapNodes.ts`）。
+- ロックノードはキャンバス上で枠（`renderMapNodes.ts`）と右下の鍵印（`renderNodeMarkers.ts`）で示します。
 - 配置・ロック・スナップの各メニューは、選択が消えたとき開状態を閉じます（L-214）。
 
 ### 31.6 検証範囲
