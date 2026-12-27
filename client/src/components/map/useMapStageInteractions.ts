@@ -48,8 +48,6 @@ type UseMapStageInteractionsOptions = {
   onLongPressContextMenu?: (request: TouchLongPressContextRequest) => void;
 };
 
-export type { TouchLongPressContextRequest };
-
 function bindPixiStage(
   runtime: PixiRuntime,
   bind: ReturnType<typeof createStageInteractions>["bind"],

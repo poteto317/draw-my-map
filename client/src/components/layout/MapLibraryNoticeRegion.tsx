@@ -3,8 +3,6 @@
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import type { OperationNotice, ShellNotice } from "@/types/operationNotice";
 
-export type { ShellNotice };
-
 type MapLibraryNoticeRegionProps = {
   notice: ShellNotice | null;
 };

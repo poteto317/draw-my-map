@@ -1,5 +1,6 @@
 import {
   areLayoutSpacingEqual,
+  clampLayoutSpacing,
   DEFAULT_LAYOUT_SPACING,
   normalizeMapDocumentLayoutSpacing,
   projectMapDocumentLayoutSpacing,
@@ -54,5 +55,14 @@ describe("areLayoutSpacingEqual", () => {
 
   it("値が違えばfalse", () => {
     expect(areLayoutSpacingEqual(undefined, { childGap: 100, siblingGap: 40 })).toBe(false);
+  });
+});
+
+describe("clampLayoutSpacing", () => {
+  it("各フィールドをクリップする", () => {
+    expect(clampLayoutSpacing({ childGap: 3, siblingGap: 500 })).toEqual({
+      childGap: 8,
+      siblingGap: 400,
+    });
   });
 });

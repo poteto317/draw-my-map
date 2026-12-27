@@ -35,7 +35,7 @@ import { resolveGroupLabelEditAvailability } from "@/domain/map/mapGroupAvailabi
 import { resolveLayoutPinnedDetailPanel } from "@/domain/map/mapLayoutPinnedAvailability";
 import { resolvePinnedNodeDragCallbacks } from "@/domain/map/resolvePinnedNodeDragCallbacks";
 import { resolveRelationMeaningEditAvailability } from "@/domain/map/mapRelationAvailability";
-import { EditorViewModeControl, type EditorViewMode } from "@/components/layout/EditorViewModeControl";
+import { EditorViewModeControl } from "@/components/layout/EditorViewModeControl";
 import type { OutlineEditorProps } from "@/components/outline/OutlineEditor";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import type { MapLibraryMetaV1 } from "@/domain/mapLibrary/mapLibraryMeta";
@@ -86,7 +86,7 @@ import {
 import { MapConflictNotice } from "@/components/layout/MapConflictNotice";
 import { MapConflictConfirmDialog } from "@/components/layout/MapConflictConfirmDialog";
 import { CollabPublishConfirmDialog } from "@/components/layout/CollabPublishConfirmDialog";
-import type { MapCommentsDialogFilter } from "@/components/layout/MapCommentsDialog";
+import type { MapCommentsDialogFilter } from "@/types/mapCommentsDialog";
 import { PresentationPlaybackBar } from "@/components/layout/PresentationPlaybackBar";
 import { resolveMapEditorCrossFeatureLocks } from "@/domain/map/mapEditorCrossFeatureLocks";
 import { resolveMapEditorModalsBlockEditing } from "@/domain/map/mapEditorModalBlocking";
@@ -143,7 +143,9 @@ import { MapEditorImportDialogs } from "@/components/map/MapEditorImportDialogs"
 import { MapEditorLearnDialogs } from "@/components/map/MapEditorLearnDialogs";
 import { MapEditorNodeDialogs } from "@/components/map/MapEditorNodeDialogs";
 import { MapEditorTourDialog } from "@/components/map/MapEditorTourDialog";
-import { MapStage, type MapStageViewportHandle } from "@/components/map/MapStage";
+import { MapStage } from "@/components/map/MapStage";
+import type { EditorViewMode } from "@/domain/view/editorViewMode";
+import type { MapStageViewportHandle } from "@/types/viewport";
 import { PresenceLayer } from "@/components/map/PresenceLayer";
 import { ViewportFrameMinimap } from "@/components/map/ViewportFrameMinimap";
 import { MapViewportZoomControls, ZOOM_FACTOR } from "@/components/map/MapViewportZoomControls";

@@ -1,10 +1,7 @@
 import {
   LAYOUT_SPACING_MAX,
   LAYOUT_SPACING_MIN,
-  clampLayoutSpacing,
 } from "@/domain/persistence/mapDocumentLayoutSpacing";
-
-export { clampLayoutSpacing };
 
 export function clampLayoutSpacingValue(value: number): number {
   const rounded = Math.round(value);

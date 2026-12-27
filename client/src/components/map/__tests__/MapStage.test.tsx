@@ -9,7 +9,8 @@ import {
   useState,
 } from "react";
 import { Application, Graphics } from "pixi.js";
-import { MapStage, type MapStageViewportHandle } from "@/components/map/MapStage";
+import { MapStage } from "@/components/map/MapStage";
+import type { MapStageViewportHandle } from "@/types/viewport";
 import {
   lastWorldContainer,
   mockContainers,

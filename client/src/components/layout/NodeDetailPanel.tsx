@@ -15,7 +15,7 @@ import { NodeSourcesSection } from "@/components/layout/NodeSourcesSection";
 import { NodeTagsSection } from "@/components/layout/NodeTagsSection";
 import { GroupDetailSection } from "@/components/layout/GroupDetailSection";
 import { RelationDetailSection } from "@/components/layout/RelationDetailSection";
-import type { EditorViewMode } from "@/components/layout/EditorViewModeControl";
+import type { EditorViewMode } from "@/domain/view/editorViewMode";
 import type { MapHistoryGroupLease } from "@/domain/history/mapHistory";
 import type { CrossMapCorpus } from "@/domain/mapLibrary/crossMapCorpus";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";

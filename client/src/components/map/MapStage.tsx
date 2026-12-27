@@ -20,10 +20,8 @@ import { usePixiApplication } from "@/components/map/pixi/usePixiApplication";
 import { useHiddenNodeInteractionReset } from "@/components/map/useHiddenNodeInteractionReset";
 import { useDocumentRestoreInteractionReset } from "@/components/map/useDocumentRestoreInteractionReset";
 import { useMapClipboardEvents } from "@/components/map/useMapClipboardEvents";
-import {
-  useMapStageInteractions,
-  type TouchLongPressContextRequest,
-} from "@/components/map/useMapStageInteractions";
+import { useMapStageInteractions } from "@/components/map/useMapStageInteractions";
+import type { TouchLongPressContextRequest } from "@/services/pixi/touchLongPressGesture";
 import { useMapVisibilityTransition } from "@/components/map/useMapVisibilityTransition";
 import { useMapStageReset } from "@/components/map/useMapStageReset";
 import { useMapViewport } from "@/components/map/useMapViewport";
@@ -80,8 +78,6 @@ import type { MapRelation } from "@/types/mapRelation";
 import type { PresenceVisibilityInput } from "@/domain/nodes/mapPresenceVisibility";
 
 const EMPTY_SELECTED_NODE_IDS: readonly number[] = [];
-
-export type { MapStageViewportHandle };
 
 type MapStageProps = {
   mapId?: string;
