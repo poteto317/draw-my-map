@@ -1,8 +1,8 @@
 import {
   AI_APPLY_FAILED_MESSAGE,
+  AI_NOTE_TOO_LONG_APPLY_MESSAGE,
   aiApplyBlockedMessage,
   aiAssistApplySuccessMessage,
-  aiAssistNoteTooLongApplyMessage,
   planAiAssistApplyFollowUp,
 } from "@/hooks/aiAssistDialogApply";
 
@@ -36,7 +36,14 @@ describe("planAiAssistApplyFollowUp", () => {
 describe("aiAssistApplySuccessMessage", () => {
   it("適用件数を含む", () => {
     expect(aiAssistApplySuccessMessage(2)).toContain("2");
-    expect(aiAssistNoteTooLongApplyMessage).toContain("置き換え");
+  });
+});
+
+describe("AI_NOTE_TOO_LONG_APPLY_MESSAGE", () => {
+  it("メモの上限を超える追記では、置き換えを案内する", () => {
+    expect(AI_NOTE_TOO_LONG_APPLY_MESSAGE).toBe(
+      "追記するとメモの上限を超えるため、適用できませんでした。「置き換え」を選んでください。",
+    );
   });
 });
 

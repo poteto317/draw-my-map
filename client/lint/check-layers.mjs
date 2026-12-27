@@ -26,7 +26,6 @@ test("例外のファイル・シンボル・型指定を限定する", async ()
   for (const [path, target, name, type] of [
     ["types/mapImageExport.ts", "domain/imageExport/mapSvgDocument", "MapSvgDocument", true],
     ["types/nodeSearch.ts", "domain/search/nodeLabelSearch", "NodeSearchMatch", true],
-    ["hooks/useMapLibraryDialogState.ts", "components/layout/MapLibraryNoticeRegion", "ShellNotice", true],
     ["app/page.tsx", "domain/mapLibrary/mapIndex", "MapIndexEntry", true],
     ["app/page.tsx", "domain/mapLibrary/mapLibraryMeta", "MapLibraryMetaV1", true],
     ["app/page.tsx", "domain/mapLibrary/mapTrash", "MapTrashEntry", true],
