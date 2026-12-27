@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, type RefObject } from "react";
+import { resolveDocumentProtection } from "@/domain/map/mapDocumentEditGuards";
 import { resolveTourPresentationGuards } from "@/domain/map/mapTourPresentationAvailability";
 import type { ConflictState } from "@/domain/mapLibrary/mapConflict";
 import type { CreateTourOutcome, TourMutationOutcome, TourStepOutcome } from "@/hooks/useMapTourActions";
@@ -62,11 +63,9 @@ export function useMapEditorTourAndPresentation({
   overwriteTourStepSnapshot,
   setTourStepCaption,
 }: UseMapEditorTourAndPresentationOptions): UseMapEditorTourAndPresentationReturn {
-  const { tourEditDisabled, presentationStartBlocked } = resolveTourPresentationGuards({
-    isProtectedMode: storageMode === "protected",
-    hasConflict: conflictState === "conflict",
-    isExternallyDeleted: conflictState === "externallyDeleted",
-  });
+  const { tourEditDisabled, presentationStartBlocked } = resolveTourPresentationGuards(
+    resolveDocumentProtection(storageMode, conflictState),
+  );
   const presentationPlayback = usePresentationPlayback({
     tour,
     startBlocked: presentationStartBlocked,

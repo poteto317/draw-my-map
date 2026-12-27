@@ -21,7 +21,7 @@ function createOptions(query: string, effectiveCanUndo = true) {
     edit: {
       selectedNodeId: null, hasSelectedNode: false, hasNodes: true,
       nodeOpsBlockedByCanvasSelection: false, isProtectedMode: false,
-      conflictState: "none", collabBulkBlocked: null,
+      hasConflict: false, isExternallyDeleted: false, collabBulkBlocked: null,
       effectiveCanUndo, effectiveCanRedo: false, effectiveUndo: jest.fn(), effectiveRedo: jest.fn(),
       duplication: { duplicateSelected: jest.fn() },
       nodeOnlyDeletion: { canDelete: false, deleteSelected: jest.fn() },

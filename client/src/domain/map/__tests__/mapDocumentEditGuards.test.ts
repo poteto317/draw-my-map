@@ -1,6 +1,7 @@
 import {
   isDocumentBlocked,
   isNonNodeSelection,
+  resolveDocumentProtection,
 } from "@/domain/map/mapDocumentEditGuards";
 
 describe("isDocumentBlocked", () => {
@@ -18,6 +19,21 @@ describe("isDocumentBlocked", () => {
     expect(isDocumentBlocked({ ...clear, isProtectedMode: true })).toBe(true);
     expect(isDocumentBlocked({ ...clear, hasConflict: true })).toBe(true);
     expect(isDocumentBlocked({ ...clear, isExternallyDeleted: true })).toBe(true);
+  });
+});
+
+describe("resolveDocumentProtection", () => {
+  it.each([
+    ["persistent", "none", { isProtectedMode: false, hasConflict: false, isExternallyDeleted: false }],
+    ["persistent", "externalUpdate", { isProtectedMode: false, hasConflict: false, isExternallyDeleted: false }],
+    ["persistent", "conflict", { isProtectedMode: false, hasConflict: true, isExternallyDeleted: false }],
+    ["persistent", "externallyDeleted", { isProtectedMode: false, hasConflict: false, isExternallyDeleted: true }],
+    ["protected", "none", { isProtectedMode: true, hasConflict: false, isExternallyDeleted: false }],
+    ["protected", "externalUpdate", { isProtectedMode: true, hasConflict: false, isExternallyDeleted: false }],
+    ["protected", "conflict", { isProtectedMode: true, hasConflict: true, isExternallyDeleted: false }],
+    ["protected", "externallyDeleted", { isProtectedMode: true, hasConflict: false, isExternallyDeleted: true }],
+  ] as const)("%s・%s のときの 3 つの理由", (storageMode, conflictState, expected) => {
+    expect(resolveDocumentProtection(storageMode, conflictState)).toEqual(expected);
   });
 });
 
