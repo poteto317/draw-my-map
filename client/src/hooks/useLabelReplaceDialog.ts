@@ -2,6 +2,7 @@
 
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import { listLabelReplacements, planLabelReplace, type LabelReplaceRow } from "@/domain/search/nodeLabelReplace";
+import type { DialogError } from "@/hooks/dialogError";
 import {
   closeLabelReplaceDialog,
   consumeLabelReplaceFocusRequest,
@@ -15,7 +16,6 @@ import {
   setLabelReplaceScopeSelectedOnly,
   staleLabelReplaceError,
   dismissLabelReplaceDialog,
-  type LabelReplaceError,
   type LabelReplaceFocusRequest,
 } from "@/hooks/labelReplaceDialogState";
 import {
@@ -50,7 +50,7 @@ export type UseLabelReplaceDialogReturn = {
   replaceCount: number;
   statusText: string;
   submitLabel: string;
-  error: LabelReplaceError;
+  error: DialogError;
   focusRequest: LabelReplaceFocusRequest;
   canSubmit: boolean;
   open: () => void;

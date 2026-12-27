@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import type { DialogError } from "@/hooks/dialogError";
 import {
   closeNodeSplitMergeDialog,
   consumeNodeSplitMergeFocusRequest,
@@ -14,7 +15,6 @@ import {
   setNodeSeparatorPreset,
   staleNodeSplitMergeError,
   type NodeSplitMergeDialogState,
-  type NodeSplitMergeError,
   type NodeSplitMergeFocusRequest,
   type OpenNodeSplitMergeDialogInput,
 } from "@/hooks/nodeSplitMergeDialogState";
@@ -41,7 +41,7 @@ export type UseNodeSplitMergeDialogStateReturn = {
   separatorPreset: string;
   customSeparator: string;
   // stale のときは、状態の誤りより優先して更新を促す誤りにする
-  error: NodeSplitMergeError;
+  error: DialogError;
   // 外から閉じられた（mapId が変わった）ときは dismissNodeSplitMergeDialog が null にしている
   focusRequest: NodeSplitMergeFocusRequest;
   open: (opened: OpenNodeSplitMergeDialogInput) => void;

@@ -1,9 +1,9 @@
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
+import { INITIAL_DIALOG_ERROR, nextDialogError, type DialogError } from "@/hooks/dialogError";
 import type { Node } from "@/types/node";
 
 export type BranchMoveMapTarget = Pick<MapIndexEntry, "id" | "name" | "updatedAt">;
 export type BranchMoveFocusRequest = "dialog" | "header" | null;
-export type BranchMoveError = { sequence: number; message: string | null };
 
 export type BranchMoveDialogState = {
   screen: "closed" | "open";
@@ -12,7 +12,7 @@ export type BranchMoveDialogState = {
   targetMapId: string;
   parentTarget: string; // "" は未選択、BRANCH_MOVE_ROOT_TARGET は新しいルート、それ以外はノードID
   focusRequest: BranchMoveFocusRequest;
-  error: BranchMoveError;
+  error: DialogError;
 };
 
 type BranchMoveDialogSubmitInput = {
@@ -28,10 +28,6 @@ type BranchMoveDialogSubmitInput = {
 export const BRANCH_MOVE_ROOT_TARGET = "root";
 const STALE_MESSAGE = "マップが更新されました。閉じてから移動する枝を選び直してください。";
 
-function nextError(previous: BranchMoveError, message: string | null): BranchMoveError {
-  return { sequence: previous.sequence + 1, message };
-}
-
 export function createBranchMoveDialogState(mapId: string): BranchMoveDialogState {
   return {
     screen: "closed",
@@ -40,7 +36,7 @@ export function createBranchMoveDialogState(mapId: string): BranchMoveDialogStat
     targetMapId: mapId,
     parentTarget: "",
     focusRequest: null,
-    error: { sequence: 0, message: null },
+    error: INITIAL_DIALOG_ERROR,
   };
 }
 
@@ -56,7 +52,7 @@ export function openBranchMoveDialog(
     targetMapId: opened.mapId,
     parentTarget: "",
     focusRequest: "dialog",
-    error: nextError(state.error, null),
+    error: nextDialogError(state.error, null),
   };
 }
 
@@ -65,15 +61,15 @@ export function closeBranchMoveDialog(state: BranchMoveDialogState): BranchMoveD
 }
 
 export function selectBranchMoveTargetMap(state: BranchMoveDialogState, targetMapId: string): BranchMoveDialogState {
-  return { ...state, targetMapId, parentTarget: "", error: nextError(state.error, null) };
+  return { ...state, targetMapId, parentTarget: "", error: nextDialogError(state.error, null) };
 }
 
 export function selectBranchMoveParentTarget(state: BranchMoveDialogState, parentTarget: string): BranchMoveDialogState {
-  return { ...state, parentTarget, error: nextError(state.error, null) };
+  return { ...state, parentTarget, error: nextDialogError(state.error, null) };
 }
 
 export function failBranchMoveDialog(state: BranchMoveDialogState, message: string): BranchMoveDialogState {
-  return { ...state, error: nextError(state.error, message) };
+  return { ...state, error: nextDialogError(state.error, message) };
 }
 
 export function consumeBranchMoveFocusRequest(state: BranchMoveDialogState): BranchMoveDialogState {
@@ -81,8 +77,8 @@ export function consumeBranchMoveFocusRequest(state: BranchMoveDialogState): Bra
 }
 
 // 開いた後に文書が変わったときに表示する誤り。状態には残さない
-export function staleBranchMoveError(error: BranchMoveError): BranchMoveError {
-  return nextError(error, STALE_MESSAGE);
+export function staleBranchMoveError(error: DialogError): DialogError {
+  return nextDialogError(error, STALE_MESSAGE);
 }
 
 export function toBranchMoveParentId(parentTarget: string): number | null {

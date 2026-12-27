@@ -1,21 +1,17 @@
+import { INITIAL_DIALOG_ERROR, nextDialogError, type DialogError } from "@/hooks/dialogError";
 import type { Node } from "@/types/node";
 
 export type BranchExtractFocusRequest = "dialog" | "header" | null;
-export type BranchExtractError = { sequence: number; message: string | null };
 
 export type BranchExtractDialogState = {
   screen: "closed" | "open";
   sourceId: number | null;
   openedRevision: number;
   focusRequest: BranchExtractFocusRequest;
-  error: BranchExtractError;
+  error: DialogError;
 };
 
 const STALE_MESSAGE = "マップが更新されました。閉じてから切り出す枝を選び直してください。";
-
-function nextError(previous: BranchExtractError, message: string | null): BranchExtractError {
-  return { sequence: previous.sequence + 1, message };
-}
 
 export function createBranchExtractDialogState(): BranchExtractDialogState {
   return {
@@ -23,7 +19,7 @@ export function createBranchExtractDialogState(): BranchExtractDialogState {
     sourceId: null,
     openedRevision: 0,
     focusRequest: null,
-    error: { sequence: 0, message: null },
+    error: INITIAL_DIALOG_ERROR,
   };
 }
 
@@ -37,7 +33,7 @@ export function openBranchExtractDialog(
     sourceId: opened.sourceId,
     openedRevision: opened.revision,
     focusRequest: "dialog",
-    error: nextError(state.error, null),
+    error: nextDialogError(state.error, null),
   };
 }
 
@@ -46,7 +42,7 @@ export function closeBranchExtractDialog(state: BranchExtractDialogState): Branc
 }
 
 export function failBranchExtractDialog(state: BranchExtractDialogState, message: string): BranchExtractDialogState {
-  return { ...state, error: nextError(state.error, message) };
+  return { ...state, error: nextDialogError(state.error, message) };
 }
 
 export function consumeBranchExtractFocusRequest(state: BranchExtractDialogState): BranchExtractDialogState {
@@ -64,6 +60,6 @@ export function canSubmitBranchExtract(input: {
     && !input.stale;
 }
 
-export function staleBranchExtractError(error: BranchExtractError): BranchExtractError {
-  return nextError(error, STALE_MESSAGE);
+export function staleBranchExtractError(error: DialogError): DialogError {
+  return nextDialogError(error, STALE_MESSAGE);
 }

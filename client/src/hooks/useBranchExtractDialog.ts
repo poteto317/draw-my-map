@@ -10,9 +10,9 @@ import {
   failBranchExtractDialog,
   openBranchExtractDialog,
   staleBranchExtractError,
-  type BranchExtractError,
   type BranchExtractFocusRequest,
 } from "@/hooks/branchExtractDialogState";
+import type { DialogError } from "@/hooks/dialogError";
 import type { MapLibraryOperationResult } from "@/hooks/useMapLibrary";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import type { Node } from "@/types/node";
@@ -28,7 +28,7 @@ export type UseBranchExtractDialogReturn = {
   screen: "closed" | "open";
   displayLabel: string;
   focusRequest: BranchExtractFocusRequest;
-  error: BranchExtractError;
+  error: DialogError;
   canSubmit: boolean;
   open: () => void;
   close: () => void;

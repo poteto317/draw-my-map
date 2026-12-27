@@ -14,10 +14,10 @@ import {
   selectBranchMoveTargetMap,
   staleBranchMoveError,
   toBranchMoveParentId,
-  type BranchMoveError,
   type BranchMoveFocusRequest,
   type BranchMoveMapTarget,
 } from "@/hooks/branchMoveDialogState";
+import type { DialogError } from "@/hooks/dialogError";
 import type { MapLibraryOperationResult } from "@/hooks/useMapLibrary";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import type { MoveBranchResult } from "@/hooks/useNodes";
@@ -44,7 +44,7 @@ export type UseBranchMoveDialogReturn = {
   targetMapId: string;
   parentTarget: string;
   focusRequest: BranchMoveFocusRequest;
-  error: BranchMoveError;
+  error: DialogError;
   sameMap: boolean;
   parentCandidates: readonly Node[];
   allowRoot: boolean;

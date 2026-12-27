@@ -8,7 +8,8 @@ import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnte
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import type { LabelReplaceRow } from "@/domain/search/nodeLabelReplace";
-import type { LabelReplaceError, LabelReplaceFocusRequest } from "@/hooks/labelReplaceDialogState";
+import type { DialogError } from "@/hooks/dialogError";
+import type { LabelReplaceFocusRequest } from "@/hooks/labelReplaceDialogState";
 import { formatPreviewLabel } from "@/hooks/dialogPreviewText";
 
 type LabelReplaceDialogProps = {
@@ -21,7 +22,7 @@ type LabelReplaceDialogProps = {
   previewLimit: number;
   statusText: string;
   submitLabel: string;
-  error: LabelReplaceError;
+  error: DialogError;
   canSubmit: boolean;
   focusRequest: LabelReplaceFocusRequest;
   onFocusRequestApplied: () => void;

@@ -7,7 +7,8 @@ import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnte
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import { formatPreviewLabel } from "@/hooks/dialogPreviewText";
-import type { NodeSplitMergeError, NodeSplitMergeFocusRequest } from "@/hooks/nodeSplitMergeDialogState";
+import type { DialogError } from "@/hooks/dialogError";
+import type { NodeSplitMergeFocusRequest } from "@/hooks/nodeSplitMergeDialogState";
 
 type NodeSplitDialogProps = {
   targetLabel: string;
@@ -16,7 +17,7 @@ type NodeSplitDialogProps = {
   // 分割後の断片。分割できないときは空
   fragments: readonly string[];
   statusText: string;
-  error: NodeSplitMergeError;
+  error: DialogError;
   canSubmit: boolean;
   focusRequest: NodeSplitMergeFocusRequest;
   onFocusRequestApplied: () => void;

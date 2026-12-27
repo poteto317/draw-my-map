@@ -8,10 +8,10 @@ import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import {
   BRANCH_MOVE_ROOT_TARGET,
-  type BranchMoveError,
   type BranchMoveFocusRequest,
   type BranchMoveMapTarget,
 } from "@/hooks/branchMoveDialogState";
+import type { DialogError } from "@/hooks/dialogError";
 
 type BranchMoveDialogProps = {
   mapMoveTargets: readonly BranchMoveMapTarget[];
@@ -23,7 +23,7 @@ type BranchMoveDialogProps = {
   allowRoot: boolean;
   parentTarget: string;
   canSubmit: boolean;
-  error: BranchMoveError;
+  error: DialogError;
   focusRequest: BranchMoveFocusRequest;
   onFocusRequestApplied: () => void;
   onTargetMapChange: (id: string) => void;
