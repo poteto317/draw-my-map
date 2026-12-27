@@ -1,7 +1,6 @@
-import { createDragActivation } from "@/services/pixi/dragActivation";
 import { createNodeConnectionGesture } from "@/services/pixi/nodeConnectionGesture";
+import { createPendingDragGesture } from "@/services/pixi/pendingDragGesture";
 import type { LatestValue, PointerGesture, PointerSample } from "@/services/pixi/pointerGesture";
-import { hasFinitePointerCoordinates } from "@/services/pixi/pointerSample";
 import type { Node } from "@/types/node";
 
 export function resolveVisibleOrderedIds(
@@ -36,50 +35,25 @@ export function createShiftNodePendingGesture({
   onConnectionTargetChangeRef,
   dragThreshold,
 }: ShiftNodePendingGestureOptions): PointerGesture | null {
-  if (!hasFinitePointerCoordinates(startSample)) return null;
-  const dragActivation = createDragActivation(startSample.screen, dragThreshold);
-  let activated = false;
-  let connection: PointerGesture | null = null;
-  let finished = false;
-
-  return {
-    move(sample) {
-      if (finished) return;
-      if (connection) {
-        connection.move(sample);
-        return;
-      }
-      if (!hasFinitePointerCoordinates(sample)) return;
-      if (!dragActivation.update(sample.screen)) return;
-      activated = true;
+  return createPendingDragGesture({
+    nodeId,
+    startSample,
+    dragThreshold,
+    onActivate: () => {
       onSelectNodeRef.current(nodeId);
-      connection = createNodeConnectionGesture({
+      return createNodeConnectionGesture({
         sourceNodeId: nodeId,
         nodesRef,
         visibleNodeIdsRef,
         onConnectNodesRef,
         onConnectionTargetChangeRef,
       });
-      connection?.move(sample);
     },
-    end(sample) {
-      if (finished) return;
-      finished = true;
-      if (connection) {
-        connection.end(sample);
-        return;
-      }
+    onEndWithoutDrag: () => {
       onSelectNodeRangeRef?.current(
         nodeId,
         resolveVisibleOrderedIds(nodesRef.current, visibleNodeIdsRef?.current),
       );
     },
-    cancel() {
-      if (finished) return;
-      finished = true;
-      connection?.cancel();
-    },
-    isActivated: () => activated,
-    activeNodeIds: () => connection?.activeNodeIds?.() ?? [nodeId],
-  };
+  });
 }
