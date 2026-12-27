@@ -42,6 +42,14 @@ export const INITIAL_STATE: DialogState = {
   startupNoticeShown: false,
 };
 
+// change が画面を変えなければ、渡した画面と同じ参照を返す。change の決める画面は、画面以外の状態に依存させない
+export function screenAfter(
+  screen: MapLibraryDialogScreen,
+  change: (state: DialogState) => DialogState,
+): MapLibraryDialogScreen {
+  return change({ ...INITIAL_STATE, screen }).screen;
+}
+
 // 削除した行の次の行の「開く」。無ければ前の行、どちらも無ければ一覧の「新しいマップ」
 export function selectFocusAfterRemoval(
   maps: readonly MapIndexEntry[],
@@ -233,12 +241,6 @@ export function closeAfterEnteringProtectedMode(
   return { ...closeDialog(state, "export"), shellNotice: nextShellNotice(state, notice) };
 }
 
-export function shouldCloseScreenAfterBranchMapOperation(
-  result: MapLibraryOperationResult,
-): boolean {
-  return result.ok || result.enteredProtectedMode === true;
-}
-
 export function nextStateAfterBranchMapOperation(
   state: DialogState,
   result: MapLibraryOperationResult,
@@ -285,19 +287,14 @@ export function returnToList(
   return returnToScreenAfterAction(state, { kind: "list" }, result, focusTarget);
 }
 
-/** アクティブマップ削除結果に応じた次の遷移先画面を返す（画面変更なしの場合は null）。 */
-export function nextScreenAfterActiveDeletion(
+export function returnAfterRestore(
+  state: DialogState,
   result: MapLibraryOperationResult,
-  mapId: string,
-): MapLibraryDialogScreen | null {
-  if (!result.ok) {
-    if (result.enteredProtectedMode) return { kind: "closed" };
-    if (result.canPermanentDelete) {
-      return { kind: "delete", mapId, allowPermanentDelete: true };
-    }
-    return null;
+): DialogState {
+  if (!result.ok && result.enteredProtectedMode) {
+    return closeAfterEnteringProtectedMode(state, result.notice);
   }
-  return result.remounted ? { kind: "closed" } : { kind: "list" };
+  return returnToScreenAfterAction(state, { kind: "list" }, result, { kind: "restoreButton" });
 }
 
 /** アクティブマップ削除結果に応じた次のダイアログ状態を返す。 */
@@ -323,30 +320,6 @@ export function returnAfterActiveDeletion(
   return result.remounted
     ? closeAfterSuccess(state, result)
     : returnToList(state, result, focusTarget);
-}
-
-export function nextScreenOnBack(screen: MapLibraryDialogScreen): MapLibraryDialogScreen {
-  switch (screen.kind) {
-    case "closed":
-    case "list":
-      return { kind: "closed" };
-    case "create":
-      return screen.origin === "header" ? { kind: "closed" } : { kind: "list" };
-    case "trashPermanentDelete":
-    case "trashEmptyConfirm":
-      return { kind: "trash" };
-    case "folderRename":
-    case "folderDeleteConfirm":
-      return { kind: "folders" };
-    case "rename":
-    case "delete":
-    case "trash":
-    case "folders":
-    case "backupConfirm":
-    case "restoreReading":
-    case "restoreConfirm":
-      return { kind: "list" };
-  }
 }
 
 export function backFrom(state: DialogState): DialogState {
