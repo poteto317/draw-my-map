@@ -348,6 +348,17 @@ describe("MapLibraryListScreen", () => {
     expect(screen.getByText("該当するマップはありません")).toBeInTheDocument();
   });
 
+  it("フォルダー管理のボタンは、2 打目のクリックでは開かない", () => {
+    const props = renderList();
+    const button = screen.getByRole("button", { name: "フォルダー管理" });
+
+    fireEvent.click(button, { detail: 2 });
+    expect(props.onOpenFolders).not.toHaveBeenCalled();
+
+    fireEvent.click(button, { detail: 1 });
+    expect(props.onOpenFolders).toHaveBeenCalledTimes(1);
+  });
+
   it("corrupt 時は初期化ボタン付き alert、unavailable（非保護）時は初期化ボタンなし alert、非ready/保護時は書込UIを disabled にする（L-002, L-057, L-061）", async () => {
     const user = userEvent.setup();
     const corruptProps = renderList({ libraryMetaStatus: "corrupt" });

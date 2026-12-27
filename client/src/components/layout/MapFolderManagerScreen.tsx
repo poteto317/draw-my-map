@@ -2,10 +2,10 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { suppressFormInputEnterKey } from "@/components/layout/imeKeyboard";
+import { guardSingleClick } from "@/components/layout/guardSingleClick";
 import {
   folderScreenButtonClassName,
   folderScreenInputClassName,
-  guardSingleClick,
 } from "@/components/layout/mapFolderScreenControls";
 import { mapLibraryFolderTargetAttributes } from "@/components/layout/mapLibraryListButtons";
 import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";

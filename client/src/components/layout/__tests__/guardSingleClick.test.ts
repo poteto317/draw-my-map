@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { guardSingleClick } from "@/components/layout/mapFolderScreenControls";
+import { guardSingleClick } from "@/components/layout/guardSingleClick";
 
 function clickEvent(detail: number) {
   return { detail } as MouseEvent<HTMLButtonElement>;

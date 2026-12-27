@@ -9,7 +9,7 @@ import {
   type RefObject,
 } from "react";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
-import { guardSingleClick } from "@/components/layout/mapFolderScreenControls";
+import { guardSingleClick } from "@/components/layout/guardSingleClick";
 import { useEditorDockOverflowMeasurement } from "@/components/layout/useEditorDockOverflowMeasurement";
 import type { DockSlotId } from "@/domain/dock/dockSlotCatalog";
 

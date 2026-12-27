@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from "react";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
-import { guardSingleClick } from "@/components/layout/mapFolderScreenControls";
+import { guardSingleClick } from "@/components/layout/guardSingleClick";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
 import {
