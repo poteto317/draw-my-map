@@ -7,7 +7,7 @@
   - **レイアウト UI (`src/components/layout/`)**:
     - `AppHeader.tsx`: タイトル、マップの操作（必須の `mapControls`。タイトルの直後）、現在のマップ本体の保存状態（必須の `saveStatus`。マップ操作の直後に常設表示）、表示モード切替（マップ/アウトライン）、ノード検索、レイアウトモード切替、操作ヒント、重要度・解像度フィルタ切替、枝の折りたたみ・展開ボタンと非表示件数（`NodeCollapseControl`）、元に戻す／やり直すボタン、枝を複製ボタン、「枝を移動」ボタン（`BranchMoveControl`）、マップ表示でだけ出す「一括置換」ボタン（`LabelReplaceControl`）、マップ表示でだけ出す「ノードを分割」ボタン（`NodeSplitControl`）と「ノードを統合」ボタン（`NodeMergeControl`）、兄弟の順序の「上へ」「下へ」ボタン、階層の「階層を上げる」「階層を下げる」ボタン、「親を挿入」ボタン、「ノードだけ削除」ボタン、枝のコピー＆ペーストの常設案内、「箇条書きから追加」ボタン、JSON/画像エクスポートボタン、操作通知バーを統合するヘッダー（操作のボタン群と通知は `MapEditor` が `operationControls`・`operationNotices` として渡す）。
     - `EditorViewModeControl.tsx`: マップ表示（キャンバス）とアウトライン表示の表示モード切り替えボタングループ（`role="group"`, `aria-label="表示モード"`）。
-    - `MapSaveStatus.tsx`: 現在のマップの保存状態（保存済み／保存中／保存失敗／保護モード／競合／削除）の常設バッジ表示（`role="status"`）。
+    - `MapSaveStatus.tsx`: 現在のマップの保存状態（保存済み／保存待ち／保存失敗／保護モード／競合／削除など）の常設バッジ表示（`role="status"`）。
     - `MapConflictNotice.tsx`: 複数タブでの編集競合・外部更新・外部削除を通知し、「別名で保存」「最新を読み込む」「JSON書き出し」の解決手段を提供する常設ライブリージョン通知コンポーネント（`role="alert"` / `aria-live="assertive"`）。
     - `MapConflictConfirmDialog.tsx`: 複数タブ競合時に「最新を読み込む」を選択した際、未保存変更の破棄を確認するモーダルダイアログ（安全側のキャンセル初期フォーカス、キーリピート連打抑止）。
     - `OutlineExportControls.tsx`: Markdown・インデント付きテキスト（箇条書き）形式でのアウトライン書き出しボタン。
