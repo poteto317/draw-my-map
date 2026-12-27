@@ -18,7 +18,7 @@ import {
   trashPermanentDeleteFailedNotice,
 } from "@/domain/mapLibrary/mapTrashMessages";
 import type { OperationNotice } from "@/types/operationNotice";
-import { hasActiveJournal, type MapLibraryStorage } from "./mapLibraryStorage";
+import type { MapLibraryStorage } from "./mapLibraryStorage";
 import {
   collectTrashBodyKeys,
   forceClearCorruptTrash,
@@ -33,6 +33,7 @@ import {
 } from "./mapTrashStorage";
 
 import { cleanupTrashedMapViewBookmarks } from "./mapViewBookmarkStorage";
+import { hasActiveJournal } from "./pendingJournal";
 
 export type TrashTransactionFailure = {
   ok: false;

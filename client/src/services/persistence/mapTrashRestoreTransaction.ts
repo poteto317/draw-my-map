@@ -24,7 +24,6 @@ import {
 import { parseMapDocumentJsonWithVersion } from "@/domain/persistence/mapDocumentDecoder";
 import type { OperationNotice } from "@/types/operationNotice";
 import {
-  hasActiveJournal,
   hasMapBody,
   pickNewMapId,
   readMatchingIndexRaw,
@@ -40,6 +39,7 @@ import {
   type TrashTransactionFailure,
 } from "./mapTrashTransaction";
 import { hasStoredMapViewBookmarks, migrateMapViewBookmarks } from "./mapViewBookmarkStorage";
+import { hasActiveJournal } from "./pendingJournal";
 
 type RestoreMapFromTrashInput = {
   storage: MapLibraryStorage;

@@ -1,11 +1,8 @@
-import { BRANCH_MOVE_JOURNAL_KEY } from "@/services/persistence/branchMoveJournal";
-import { LIBRARY_RESTORE_JOURNAL_KEY } from "@/services/persistence/libraryRestoreJournal";
 import {
   MAP_BODY_KEY_PREFIX,
   MAP_INDEX_BACKUP_STORAGE_KEY,
   MAP_INDEX_STORAGE_KEY,
   getBrowserMapLibraryStorage,
-  hasActiveJournal,
   hasMapBody,
   isMapInStorageIndex,
   mapBodyKey,
@@ -726,23 +723,6 @@ describe("mapLibraryStorage", () => {
         const { storage } = createRecordingStorage({ initial: { [MAP_INDEX_STORAGE_KEY]: raw } });
 
         expect(readMatchingIndexRaw(storage, index)).toBeNull();
-      });
-    });
-
-    describe("hasActiveJournal", () => {
-      it("枝移動または復元ジャーナルが存在する場合と読取失敗時は true を返す", () => {
-        expect(hasActiveJournal(createRecordingStorage().storage)).toBe(false);
-        expect(
-          hasActiveJournal(
-            createRecordingStorage({ initial: { [BRANCH_MOVE_JOURNAL_KEY]: "{}" } }).storage,
-          ),
-        ).toBe(true);
-        expect(
-          hasActiveJournal(
-            createRecordingStorage({ initial: { [LIBRARY_RESTORE_JOURNAL_KEY]: "{}" } }).storage,
-          ),
-        ).toBe(true);
-        expect(hasActiveJournal(createRecordingStorage({ failGetItem: true }).storage)).toBe(true);
       });
     });
   });

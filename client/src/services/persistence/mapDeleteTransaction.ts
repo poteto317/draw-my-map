@@ -41,7 +41,6 @@ import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentDecoder";
 import type { MapBackupSnapshot } from "@/types/mapStorageSession";
 import type { OperationNotice } from "@/types/operationNotice";
 import {
-  hasActiveJournal,
   pickNewMapId,
   readMapBody,
   writeMapIndex,
@@ -58,6 +57,7 @@ import {
   writeMapTrashIndex,
   writeTrashBody,
 } from "./mapTrashStorage";
+import { hasActiveJournal } from "./pendingJournal";
 import type { TrashTransactionFailure } from "./mapTrashTransaction";
 import { hasStoredMapViewBookmarks, removeMapViewBookmarks } from "./mapViewBookmarkStorage";
 
