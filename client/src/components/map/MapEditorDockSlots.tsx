@@ -3,18 +3,16 @@ import type { ReactNode, RefObject } from "react";
 import type { useBranchCollapse } from "@/hooks/useBranchCollapse";
 import type { useBranchMoveDialog } from "@/hooks/useBranchMoveDialog";
 import type { useCommandPalette } from "@/hooks/useCommandPalette";
-import type { useExchangeExport } from "@/hooks/useExchangeExport";
 import type { useExchangeImport } from "@/hooks/useExchangeImport";
 import type { useLabelReplaceDialog } from "@/hooks/useLabelReplaceDialog";
 import type { useMapDisplayState } from "@/hooks/useMapDisplayState";
 import type { useMapEditorCollab } from "@/hooks/useMapEditorCollab";
 import type { useMapEditorCommentsDialog } from "@/hooks/useMapEditorCommentsDialog";
+import type { useMapEditorExport } from "@/hooks/useMapEditorExport";
 import type { useMapEditorLearn } from "@/hooks/useMapEditorLearn";
 import type { useMapEditorNotifications } from "@/hooks/useMapEditorNotifications";
 import type { useMapEditorVoice } from "@/hooks/useMapEditorVoice";
-import type { useMapImageExport } from "@/hooks/useMapImageExport";
 import type { useMapPersistence } from "@/hooks/useMapPersistence";
-import type { useMapPrintExport } from "@/hooks/useMapPrintExport";
 import type { useMapResolutionFilter } from "@/hooks/useMapResolutionFilter";
 import type { useMapTourEditor } from "@/hooks/useMapTourEditor";
 import type { useMapViewBookmarks } from "@/hooks/useMapViewBookmarks";
@@ -26,7 +24,6 @@ import type { useNodeOnlyDeletionAction } from "@/hooks/useNodeOnlyDeletionActio
 import type { useNodeParentInsertionAction } from "@/hooks/useNodeParentInsertionAction";
 import type { useNodePins } from "@/hooks/useNodePins";
 import type { useNodeSplitDialog } from "@/hooks/useNodeSplitDialog";
-import type { useOutlineExport } from "@/hooks/useOutlineExport";
 import type { useOutlineImport } from "@/hooks/useOutlineImport";
 import type { useSiblingReorderAction } from "@/hooks/useSiblingReorderAction";
 import { ExportScopeControl } from "@/components/layout/ExportScopeControl";
@@ -73,7 +70,6 @@ import type { SelectionImportanceSummary } from "@/domain/nodes/selectionImporta
 import type { UiPrefsV1 } from "@/domain/uiPrefs/uiPrefsModel";
 import type { NodeSearchNavigationResult } from "@/hooks/useNodeSearchNavigation";
 import type { HighlightMode } from "@/domain/nodes/highlightSets";
-import type { ExportScope } from "@/domain/exportScope/exportScope";
 import type { ExportFormatControls } from "@/domain/exportScope/exportFormatAvailability";
 import type { ShareSession } from "@/domain/share/shareSession";
 import type { MapCommentsDialogFilter } from "@/components/layout/MapCommentsDialog";
@@ -547,41 +543,31 @@ type ExportInput = {
   MapPrintControls: typeof PrintControls;
   editorShortcutsEnabled: boolean;
   persistence: ReturnType<typeof useMapPersistence>;
-  exportScope: ExportScope;
-  setExportScope: (scope: ExportScope) => void;
-  selectionScopeAvailable: boolean;
-  handleExportJson: () => void;
+  /** 形式の可否は、共同編集の制限を重ねた effectiveExportFormatControls だけを使う */
+  mapExport: Omit<ReturnType<typeof useMapEditorExport>, "exportFormatControls" | "scopedJsonNotice">;
   exportButtonRef: RefObject<HTMLButtonElement | null>;
   effectiveExportFormatControls: ExportFormatControls;
   collabJsonImportBlocked: string | null;
-  imageExport: ReturnType<typeof useMapImageExport>;
-  exportNodes: Node[];
-  printSettingsOpen: boolean;
-  setPrintSettingsOpen: (open: boolean) => void;
-  print: ReturnType<typeof useMapPrintExport>;
   onPrintMouseClick: () => void;
-  outlineExport: ReturnType<typeof useOutlineExport>;
-  exchangeExport: ReturnType<typeof useExchangeExport>;
 };
 
 function buildExportSlots({
   MapPrintControls,
-  editorShortcutsEnabled, persistence, exportScope, setExportScope, selectionScopeAvailable,
-  handleExportJson, exportButtonRef, effectiveExportFormatControls, collabJsonImportBlocked,
-  imageExport, exportNodes, printSettingsOpen, setPrintSettingsOpen, print, onPrintMouseClick,
-  outlineExport, exchangeExport,
+  editorShortcutsEnabled, persistence, mapExport, exportButtonRef, effectiveExportFormatControls,
+  collabJsonImportBlocked, onPrintMouseClick,
 }: ExportInput) {
+  const { imageExport, outlineExport, exchangeExport } = mapExport;
   return {
     exportTarget: (
       <ExportScopeControl
-        scope={exportScope}
-        onChange={setExportScope}
-        selectionAvailable={selectionScopeAvailable}
+        scope={mapExport.exportScope}
+        onChange={mapExport.setExportScope}
+        selectionAvailable={mapExport.selectionScopeAvailable}
       />
     ),
     exportJson: (
       <MapPersistenceControls
-        onExport={handleExportJson}
+        onExport={mapExport.handleExportJson}
         onImport={persistence.importJsonFile}
         exportButtonRef={exportButtonRef}
         jsonExportEnabled={effectiveExportFormatControls.json.enabled}
@@ -605,13 +591,13 @@ function buildExportSlots({
     ),
     printPdf: (
       <MapPrintControls
-        nodes={exportNodes}
+        nodes={mapExport.exportNodes}
         {...effectiveExportFormatControls.print}
         canOpen={editorShortcutsEnabled && effectiveExportFormatControls.print.enabled}
-        open={printSettingsOpen}
-        onOpen={() => setPrintSettingsOpen(true)}
-        onClose={() => setPrintSettingsOpen(false)}
-        print={print}
+        open={mapExport.printSettingsOpen}
+        onOpen={() => mapExport.setPrintSettingsOpen(true)}
+        onClose={() => mapExport.setPrintSettingsOpen(false)}
+        print={mapExport.print}
         onMouseClick={onPrintMouseClick}
       />
     ),
@@ -719,6 +705,7 @@ type MapEditorDockInput = {
   sharing: SharingInput;
 };
 
+// フックは使わないが、use を外すと描画中に ref を関数へ渡す扱いになり、react-hooks/refs のエラーになる
 export function useMapEditorDockNodes(input: MapEditorDockInput) {
   return {
     undoRedo: buildHistorySlot(input.history),

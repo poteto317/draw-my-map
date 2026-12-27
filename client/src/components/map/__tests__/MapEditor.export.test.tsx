@@ -358,4 +358,36 @@ describe("書き出し対象スコープの配線", () => {
     );
   });
 
+  it.each([
+    ["JSON", /JSON書き出し/, "JSONファイルを書き出しました。"],
+    ["Markdown", /Markdown書き出し/, "Markdownファイルを書き出しました。"],
+  ])("選択スコープの %s を書き出すと、結果を操作通知バーに出す", async (_format, buttonName, message) => {
+    const user = await renderViewNavigationEditor();
+    await navigateBySearch(user, "集中する枝");
+    await selectExportScope(user, "選択");
+
+    await user.click(screen.getByRole("button", { name: buttonName }));
+
+    expect(screen.getByTestId("operation-notices")).toHaveTextContent(message);
+  });
+
+  it("選択スコープの JSON に、文書の配置の設定と現在のマップ名を渡す", async () => {
+    const user = userEvent.setup();
+    const layout = {
+      layoutMode: "auto",
+      treeDirection: "tb",
+      layoutSpacing: { childGap: 120, siblingGap: 60 },
+      layoutStyle: "radial",
+    };
+    const initialJson = JSON.stringify({ ...JSON.parse(viewNavigationJson) as object, ...layout });
+    await renderEditor({ mapName: "旅行", storage: createTestStorageSession({ initialJson }) });
+    await navigateBySearch(user, "集中する枝");
+    await selectExportScope(user, "選択");
+
+    fireEvent.click(screen.getByRole("button", { name: /JSON書き出し/ }));
+
+    const [json, mapName] = mockDownloadMapJson.mock.lastCall!;
+    expect(JSON.parse(json as string)).toMatchObject(layout);
+    expect(mapName).toBe("旅行");
+  });
 });
