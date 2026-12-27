@@ -23,7 +23,7 @@ Draw My Map の設計・仕様・環境構築・テスト・開発運用に関�
   - 単一責任原則（SRP）に基づくモジュール分割とデータフロー図（Mermaid）。
   - 複数マップのシェル（`Home`）と編集画面（`MapEditor`）の分担、`useMapLibrary`・`mapLibraryStorage`・`domain/mapLibrary/` の責務、セッション番号による保存先の照合。
   - 箇条書きからの追加の流れ（`domain/outline/` の解析、`nodeForestInsertion.ts`・`nodeManualPlacement.ts`、`useOutlineImport`、`useNodes.insertForest` の1回の commit）。
-  - アウトライン書き出しの流れ（正本から先行順モデル、長さ検査、Blob、URL 解放、専用通知）。
+  - アウトライン書き出しの流れ（書き出し対象のノードから先行順モデル、長さ検査、Blob、URL 解放、専用通知）。
   - 兄弟の順序変更の流れ（`nodeSiblingOrder.ts`・`nodeSiblingSwapPlacement.ts`、`useSiblingReorderAction`、`useNodes.reorderSibling` の1回の commit、自動配置の並べ替えのジェスチャー）。
   - 階層の上げ下げの流れ（`nodeIndent.ts`・`nodeIndentPlacement.ts`・`nodeSiblingNeighbors.ts`、`useNodeIndentAction`、`useNodes.changeNodeIndent` の1回の commit、下げたときの新しい親の展開、並べ替えと共有する枝の構造の変更の通知）。
   - 親の挿入の流れ（`nodeParentInsertion.ts`・`nodeParentInsertionMessages.ts`・`nodePlacement.ts` の `createParentNode`、`useNodeParentInsertionAction`、`useNodes.insertParentNode` の1回の commit と新しいノードの選択、成功したときの `clearNotice` とラベルの編集の要求（`useNodeLabelEditRequest`）、失敗の通知、並べ替え・上げ下げと共有する枝の構造の変更の通知）。
@@ -43,7 +43,7 @@ Draw My Map の設計・仕様・環境構築・テスト・開発運用に関�
   - 枝のコピー＆ペースト（専用形式、Ctrl/Cmd+C・V、入力優先、上限、貼り付け後の配置と Undo / Redo）。
   - ノード検索（NFKC正規化、最大50件と総件数、キー操作、隠れたノードの表示切り替えと中央移動）。
   - 枝の折りたたみ（全子孫数、解像度フィルターとの統合、自動配置の表示用座標、検索による祖先展開、保存・復元・Undo / Redo・画像出力との境界、削除・ドラッグ・接続・複製・貼り付けなど既存の編集操作との関係）。
-  - アウトライン表示・編集（19章）と Markdown・箇条書き書き出し（20章）。全件表示・編集、全正本から2形式のテキスト出力、再取込みの保証範囲。
+  - アウトライン表示・編集（19章）と Markdown・箇条書き書き出し（20章）。アウトラインの全件表示・編集、書き出し対象のノードから2形式のテキスト出力（Markdown は全件・表示中・選択、箇条書きは全件のみ）、再取込みの保証範囲。
   - キーボードショートカット・マウス操作一覧表。
   - 複数マップ（作成・一覧・切り替え・名前変更・削除の3通り、名前の規則、ダイアログのキーボード操作とフォーカス、保護モード、起動時の通知、他タブとの同時編集は対象外）。
   - 現在のマップ本体の保存状態（300ms待機、復元失敗、保存失敗と JSON 救出、保護モード）。
