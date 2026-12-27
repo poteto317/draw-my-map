@@ -5,6 +5,12 @@ import {
 
 const container = { width: 800, height: 600 };
 
+describe("NODE_CONTEXT_MENU_SIZE", () => {
+  it("最大の高さは 476", () => {
+    expect(NODE_CONTEXT_MENU_SIZE.height).toBe(476);
+  });
+});
+
 describe("clampNodeContextMenuPosition", () => {
   it("収まる位置はそのまま返す", () => {
     expect(clampNodeContextMenuPosition({ x: 10, y: 20 }, container)).toEqual({ x: 10, y: 20 });

@@ -1,7 +1,6 @@
 "use client";
 
-import { preloadRelationPartnerPicker } from "@/components/layout/preloadDialogs";
-import { preloadBranchExtract } from "@/components/layout/preloadDialogs";
+import { preloadBranchExtract, preloadRelationPartnerPicker } from "@/components/layout/preloadDialogs";
 import { getIllustrationActionLabel } from "@/domain/illustration/illustrationActionLabel";
 import type { Point } from "@/domain/map/mapGeometry";
 import { NODE_CONTEXT_MENU_ATTRIBUTE } from "@/hooks/nodeContextMenuDom";
@@ -9,13 +8,22 @@ import {
   measureNodeContextMenuHeight,
   NODE_CONTEXT_MENU_WIDTH,
 } from "@/components/map/nodeContextMenuLayout";
+import { NodeContextMenuBranchLayout } from "@/components/map/NodeContextMenuBranchLayout";
 import {
   BRANCH_LAYOUT_MENU_ITEM_COUNT,
-  NodeContextMenuBranchLayout,
-} from "@/components/map/NodeContextMenuBranchLayout";
+  NODE_CONTEXT_MENU_ITEM_CLASS_NAME,
+  NODE_CONTEXT_MENU_ITEM_IDS,
+  type NodeContextMenuItemId,
+} from "@/components/map/nodeContextMenuItems";
 import type { BranchLayoutDirection } from "@/types/branchLayout";
 
-const itemClassName = "w-full rounded px-3 py-2 text-left text-sm text-zinc-800 hover:bg-zinc-100 focus:bg-zinc-100 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:text-zinc-100 dark:hover:bg-zinc-700 dark:focus:bg-zinc-700";
+type NodeContextMenuItem = {
+  visible: boolean;
+  label: string;
+  disabled: boolean;
+  onClick: (() => void) | undefined;
+  preload?: () => void;
+};
 
 type NodeContextMenuProps = {
   position: Point;
@@ -77,29 +85,59 @@ export function NodeContextMenu({
   branchLayoutHasExplicit = false,
   onSetBranchLayout,
 }: NodeContextMenuProps) {
-  const illustrationVisible = onGenerateIllustration !== undefined;
-  const branchLayoutItemCount = branchLayoutVisible && onSetBranchLayout !== undefined
-    ? BRANCH_LAYOUT_MENU_ITEM_COUNT
-    : 0;
-  const itemCount = (illustrationVisible ? 1 : 0)
-    + (extractVisible ? 1 : 0)
-    + (relationAddVisible ? 1 : 0)
-    + (relationConnectVisible ? 1 : 0)
-    + (groupCreateVisible ? 1 : 0)
-    + (branchGroupVisible ? 1 : 0)
-    + (layoutPinnedVisible ? 1 : 0)
-    + branchLayoutItemCount;
-  const height = measureNodeContextMenuHeight(itemCount);
-  const autoFocusTarget = ([
-    { id: "illustration" as const, visible: illustrationVisible },
-    { id: "extract" as const, visible: extractVisible && onBeginBranchExtract !== undefined },
-    { id: "relationAdd" as const, visible: relationAddVisible && onBeginRelationAdd !== undefined },
-    { id: "relationConnect" as const, visible: relationConnectVisible && onConnectRelation !== undefined },
-    { id: "groupCreate" as const, visible: groupCreateVisible && onCreateGroup !== undefined },
-    { id: "branchGroup" as const, visible: branchGroupVisible && onCreateBranchGroup !== undefined },
-    { id: "layoutPinned" as const, visible: layoutPinnedVisible && onToggleLayoutPinned !== undefined },
-    { id: "branchLayout" as const, visible: branchLayoutVisible && onSetBranchLayout !== undefined },
-  ]).find((candidate) => candidate.visible)?.id ?? null;
+  const items: Record<NodeContextMenuItemId, NodeContextMenuItem> = {
+    illustration: {
+      visible: onGenerateIllustration !== undefined,
+      label: getIllustrationActionLabel(hasIllustration),
+      disabled: false,
+      onClick: onGenerateIllustration,
+    },
+    extract: {
+      visible: extractVisible,
+      label: "枝を別マップに切り出す",
+      disabled: extractDisabled,
+      onClick: onBeginBranchExtract,
+      preload: preloadBranchExtract,
+    },
+    relationAdd: {
+      visible: relationAddVisible,
+      label: "関連線を追加",
+      disabled: relationAddDisabled,
+      onClick: onBeginRelationAdd,
+      preload: preloadRelationPartnerPicker,
+    },
+    relationConnect: {
+      visible: relationConnectVisible,
+      label: "関連線で結ぶ",
+      disabled: relationConnectDisabled,
+      onClick: onConnectRelation,
+    },
+    groupCreate: {
+      visible: groupCreateVisible,
+      label: "グループ化",
+      disabled: groupCreateDisabled,
+      onClick: onCreateGroup,
+    },
+    branchGroup: {
+      visible: branchGroupVisible,
+      label: "この枝をグループ化",
+      disabled: branchGroupDisabled,
+      onClick: onCreateBranchGroup,
+    },
+    layoutPinned: {
+      visible: layoutPinnedVisible,
+      label: layoutPinnedAction === "unpin" ? "固定を解除" : "位置を固定",
+      disabled: layoutPinnedDisabled,
+      onClick: onToggleLayoutPinned,
+    },
+  };
+  const shownIds = NODE_CONTEXT_MENU_ITEM_IDS.filter(
+    (id) => items[id].visible && items[id].onClick !== undefined,
+  );
+  const branchLayoutShown = branchLayoutVisible && onSetBranchLayout !== undefined;
+  const height = measureNodeContextMenuHeight(
+    shownIds.length + (branchLayoutShown ? BRANCH_LAYOUT_MENU_ITEM_COUNT : 0),
+  );
 
   return (
     <div
@@ -112,106 +150,31 @@ export function NodeContextMenu({
       onContextMenu={(event) => event.preventDefault()}
       onMouseDown={(event) => event.preventDefault()}
     >
-      {illustrationVisible && (
-        <button
-          type="button"
-          role="menuitem"
-          autoFocus={autoFocusTarget === "illustration"}
-          onClick={onGenerateIllustration}
-          className={itemClassName}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          {getIllustrationActionLabel(hasIllustration)}
-        </button>
-      )}
-      {extractVisible && onBeginBranchExtract !== undefined && (
-        <button
-          type="button"
-          role="menuitem"
-          autoFocus={autoFocusTarget === "extract"}
-          disabled={extractDisabled}
-          onPointerEnter={preloadBranchExtract}
-          onFocus={preloadBranchExtract}
-          onClick={onBeginBranchExtract}
-          className={itemClassName}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          枝を別マップに切り出す
-        </button>
-      )}
-      {relationAddVisible && onBeginRelationAdd !== undefined && (
-        <button
-          type="button"
-          role="menuitem"
-          autoFocus={autoFocusTarget === "relationAdd"}
-          disabled={relationAddDisabled}
-          onPointerEnter={preloadRelationPartnerPicker}
-          onFocus={preloadRelationPartnerPicker}
-          onClick={onBeginRelationAdd}
-          className={itemClassName}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          関連線を追加
-        </button>
-      )}
-      {relationConnectVisible && onConnectRelation !== undefined && (
-        <button
-          type="button"
-          role="menuitem"
-          autoFocus={autoFocusTarget === "relationConnect"}
-          disabled={relationConnectDisabled}
-          onClick={onConnectRelation}
-          className={itemClassName}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          関連線で結ぶ
-        </button>
-      )}
-      {groupCreateVisible && onCreateGroup !== undefined && (
-        <button
-          type="button"
-          role="menuitem"
-          autoFocus={autoFocusTarget === "groupCreate"}
-          disabled={groupCreateDisabled}
-          onClick={onCreateGroup}
-          className={itemClassName}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          グループ化
-        </button>
-      )}
-      {branchGroupVisible && onCreateBranchGroup !== undefined && (
-        <button
-          type="button"
-          role="menuitem"
-          autoFocus={autoFocusTarget === "branchGroup"}
-          disabled={branchGroupDisabled}
-          onClick={onCreateBranchGroup}
-          className={itemClassName}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          この枝をグループ化
-        </button>
-      )}
-      {layoutPinnedVisible && onToggleLayoutPinned !== undefined && (
-        <button
-          type="button"
-          role="menuitem"
-          autoFocus={autoFocusTarget === "layoutPinned"}
-          disabled={layoutPinnedDisabled}
-          onClick={onToggleLayoutPinned}
-          className={itemClassName}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          {layoutPinnedAction === "unpin" ? "固定を解除" : "位置を固定"}
-        </button>
-      )}
-      {branchLayoutVisible && onSetBranchLayout !== undefined && (
+      {shownIds.map((id, index) => {
+        const item = items[id];
+        return (
+          <button
+            key={id}
+            type="button"
+            role="menuitem"
+            autoFocus={index === 0}
+            disabled={item.disabled}
+            onPointerEnter={item.preload}
+            onFocus={item.preload}
+            onClick={item.onClick}
+            className={NODE_CONTEXT_MENU_ITEM_CLASS_NAME}
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+      {branchLayoutShown && (
         <NodeContextMenuBranchLayout
           disabled={branchLayoutDisabled}
           current={branchLayoutCurrent}
           hasExplicit={branchLayoutHasExplicit}
-          autoFocusFirst={autoFocusTarget === "branchLayout"}
+          autoFocusFirst={shownIds.length === 0}
           onSetBranchLayout={onSetBranchLayout}
         />
       )}
