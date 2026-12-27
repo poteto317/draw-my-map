@@ -7,12 +7,8 @@ import {
   type ShareCommentStore,
 } from "@/server/share/shareCommentStore";
 import { createShareNotificationService } from "@/server/share/shareNotificationService";
-import {
-  createCloudflareShareStore,
-  type ShareLinkRecord,
-  type SharedMapRecord,
-  type ShareStore,
-} from "@/server/share/shareStore";
+import type { ShareLinkRecord, SharedMapRecord } from "@/server/share/shareRecords";
+import { createCloudflareShareStore, type ShareStore } from "@/server/share/shareStore";
 import { createMemoryShareCommentStore } from "@/server/share/testing/memoryShareCommentStore";
 import { createMemoryShareNotificationStore } from "@/server/share/testing/memoryShareNotificationStore";
 import { createMemoryShareStore } from "@/server/share/testing/memoryShareStore";

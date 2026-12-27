@@ -3,9 +3,9 @@ import type { ShareWrite, WriteOutcome } from "../shareWrite";
 import type {
   ShareLinkRecord,
   ShareRevisionRecord,
-  ShareStore,
   SharedMapRecord,
-} from "@/server/share/shareStore";
+} from "@/server/share/shareRecords";
+import type { ShareStore } from "@/server/share/shareStore";
 
 /** API 契約テスト用のインメモリ Store */
 export function createMemoryShareStore(): ShareStore {
@@ -96,12 +96,6 @@ export function createMemoryShareStore(): ShareStore {
     },
     async getMap(id) {
       return maps.get(id) ?? null;
-    },
-    async findMapByOwnerAndLocalMapId(ownerUserId, localMapId) {
-      return (
-        [...maps.values()].find((m) => m.ownerUserId === ownerUserId && m.localMapId === localMapId) ??
-        null
-      );
     },
     async insertMap(row) {
       maps.set(row.id, { ...row });

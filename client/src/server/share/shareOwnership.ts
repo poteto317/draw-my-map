@@ -1,7 +1,8 @@
 import type { ShareResult } from "@/domain/share/shareResult";
 import { requireOwner, type ShareSession } from "@/domain/share/shareSession";
 import { guardStorage } from "@/server/common/guardStorage";
-import type { ShareLinkRecord, SharedMapRecord, ShareStore } from "@/server/share/shareStore";
+import type { ShareLinkRecord, SharedMapRecord } from "@/server/share/shareRecords";
+import type { ShareStore } from "@/server/share/shareStore";
 
 export async function requireOwnedMap(
   store: ShareStore,

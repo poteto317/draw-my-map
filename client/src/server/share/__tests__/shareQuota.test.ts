@@ -55,13 +55,11 @@ describe.each([createMemoryShareStore, sqliteStore])("%p", (factory) => {
     return { store, service, create, add, publish };
   }
 
-  it("重複共有は個別照会をせず R2 保存前に拒否する", async () => {
+  it("重複共有は R2 保存前に拒否する", async () => {
     const { store, create, add } = setup();
-    const find = jest.spyOn(store, "findMapByOwnerAndLocalMapId");
     const put = jest.spyOn(store, "putDocument");
     await add(1);
     expect(await create(1)).toEqual({ ok: false, reason: "already-exists" });
-    expect(find).not.toHaveBeenCalled();
     expect(put).toHaveBeenCalledTimes(1);
   });
 
@@ -118,7 +116,8 @@ describe.each([createMemoryShareStore, sqliteStore])("%p", (factory) => {
         expect((await publish(map)).ok).toBe(true);
     }
     for (let j = 1; j < 9; j++) expect((await publish(id)).ok).toBe(true);
-    const small = (await store.findMapByOwnerAndLocalMapId(owner.userId, "50"))!.id;
+    const maps = await store.listMapsByOwner(owner.userId);
+    const small = maps.find((map) => map.localMapId === "50")!.id;
     expect(await Promise.all([publish(id), publish(small)])).toContainEqual(quota);
     expect(await publish(small)).toEqual(quota);
     expect(await create(51)).toEqual(quota);

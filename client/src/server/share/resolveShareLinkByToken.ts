@@ -1,15 +1,10 @@
-import {
-  parseShareLinkPermission,
-  type ShareLinkPermission,
-} from "@/domain/share/shareLinkPermission";
+import type { ShareLinkPermission } from "@/domain/share/shareLinkPermission";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { tokenHash } from "@/domain/share/tokenHash";
 import { guardStorage } from "@/server/common/guardStorage";
-import type {
-  ShareLinkRecord,
-  SharedMapRecord,
-  ShareStore,
-} from "@/server/share/shareStore";
+import { activeLinkPermission } from "@/server/share/activeLinkPermission";
+import type { ShareLinkRecord, SharedMapRecord } from "@/server/share/shareRecords";
+import type { ShareStore } from "@/server/share/shareStore";
 
 export type ResolvedShareLink = {
   link: ShareLinkRecord;
@@ -31,10 +26,8 @@ export async function resolveShareLinkByToken(
   }
   return guardStorage(async () => {
     const found = await store.findLinkAndMapByTokenHash(tokenHash(token, tokenSecret));
-    if (!found || found.link.revokedAt !== null || found.map.currentRevisionId === null) {
-      return { ok: false, reason: "not-found" };
-    }
-    const permission = parseShareLinkPermission(found.link.permission);
+    if (!found) return { ok: false, reason: "not-found" };
+    const permission = activeLinkPermission(found);
     if (permission === null) {
       return { ok: false, reason: "not-found" };
     }

@@ -1,11 +1,11 @@
 /** @jest-environment node */
 
-import {
-  createCloudflareShareStore,
-  type SharedMapRecord,
-  type ShareLinkRecord,
-  type ShareRevisionRecord,
-} from "@/server/share/shareStore";
+import type {
+  SharedMapRecord,
+  ShareLinkRecord,
+  ShareRevisionRecord,
+} from "@/server/share/shareRecords";
+import { createCloudflareShareStore, type ShareStore } from "@/server/share/shareStore";
 import type { D1Client } from "@/server/common/d1Client";
 import type { R2Client } from "@/server/common/r2Client";
 import { createMemoryShareStore, unusedClients } from "@/server/share/testing/memoryShareStore";
@@ -40,7 +40,7 @@ function setup() {
 }
 
 describe("Cloudflare ShareStore", () => {
-  it("所有者の共有マップを更新順で読み、ID と所有者・ローカルマップの組でも検索できる", async () => {
+  it("所有者の共有マップを更新順で読み、ID でも検索できる", async () => {
     const { store, exec, reply } = setup();
     const row = {
       id: "shared", owner_user_id: "owner", local_map_id: "local", title: "地図",
@@ -48,15 +48,11 @@ describe("Cloudflare ShareStore", () => {
     };
     reply(row, { ...row, id: "older", current_revision_id: null });
     reply(row);
-    reply(row);
     await expect(store.listMapsByOwner("owner")).resolves.toEqual([map, { ...map, id: "older", currentRevisionId: null }]);
     await expect(store.getMap("shared")).resolves.toEqual(map);
-    await expect(store.findMapByOwnerAndLocalMapId("owner", "local")).resolves.toEqual(map);
     await expect(store.getMap("absent")).resolves.toBeNull();
-    await expect(store.findMapByOwnerAndLocalMapId("owner", "absent")).resolves.toBeNull();
     expect(exec).toHaveBeenNthCalledWith(1, expect.stringContaining("ORDER BY updated_at DESC"), ["owner"]);
     expect(exec).toHaveBeenNthCalledWith(2, expect.stringContaining("WHERE id = ? LIMIT 1"), ["shared"]);
-    expect(exec).toHaveBeenNthCalledWith(3, expect.stringContaining("WHERE owner_user_id = ? AND local_map_id = ?"), ["owner", "local"]);
   });
 
   it("マップを追加し、更新日時付きで公開リビジョンを設定・解除し、ID で削除する", async () => {
@@ -135,6 +131,107 @@ describe("Cloudflare ShareStore", () => {
     await store.deleteDocument("doc");
     expect(r2.deleteObject).toHaveBeenCalledWith("doc");
     await expect(store.getDocument("doc")).resolves.toBeNull();
+  });
+
+  it.each<[string, (store: ShareStore) => Promise<unknown>, string, unknown[]]>([
+    [
+      "listMapsByOwner",
+      (store) => store.listMapsByOwner("owner"),
+      "SELECT id, owner_user_id, local_map_id, title, current_revision_id, created_at, updated_at FROM shared_maps WHERE owner_user_id = ? ORDER BY updated_at DESC",
+      ["owner"],
+    ],
+    [
+      "getMap",
+      (store) => store.getMap("shared"),
+      "SELECT id, owner_user_id, local_map_id, title, current_revision_id, created_at, updated_at FROM shared_maps WHERE id = ? LIMIT 1",
+      ["shared"],
+    ],
+    [
+      "listRevisionsByMap",
+      (store) => store.listRevisionsByMap("shared"),
+      "SELECT id, shared_map_id, r2_key, byte_size, content_sha256, published_at FROM share_revisions WHERE shared_map_id = ?",
+      ["shared"],
+    ],
+    [
+      "getRevision",
+      (store) => store.getRevision("revision"),
+      "SELECT id, shared_map_id, r2_key, byte_size, content_sha256, published_at FROM share_revisions WHERE id = ? LIMIT 1",
+      ["revision"],
+    ],
+    [
+      "getLink",
+      (store) => store.getLink("link"),
+      "SELECT id, shared_map_id, token_hash, permission, created_at, revoked_at, expires_at FROM share_links WHERE id = ? LIMIT 1",
+      ["link"],
+    ],
+    [
+      "listLinksByOwner",
+      (store) => store.listLinksByOwner("owner"),
+      "SELECT id, shared_map_id, token_hash, permission, created_at, revoked_at, expires_at FROM share_links WHERE shared_map_id IN (SELECT id FROM shared_maps WHERE owner_user_id = ?) ORDER BY created_at ASC, rowid ASC",
+      ["owner"],
+    ],
+    [
+      "findLinkByTokenHash",
+      (store) => store.findLinkByTokenHash("token"),
+      "SELECT id, shared_map_id, token_hash, permission, created_at, revoked_at, expires_at FROM share_links WHERE token_hash = ? LIMIT 1",
+      ["token"],
+    ],
+    [
+      "findLinkAndMapByTokenHash",
+      (store) => store.findLinkAndMapByTokenHash("token"),
+      `SELECT
+  l.id AS link_id,
+  l.shared_map_id AS link_shared_map_id,
+  l.token_hash AS link_token_hash,
+  l.permission AS map_permission,
+  l.created_at AS link_created_at,
+  l.revoked_at AS link_revoked_at,
+  l.expires_at AS link_expires_at,
+  m.id AS map_id,
+  m.owner_user_id AS map_owner_user_id,
+  m.local_map_id AS map_local_map_id,
+  m.title AS map_title,
+  m.current_revision_id AS map_current_revision_id,
+  m.created_at AS map_created_at,
+  m.updated_at AS map_updated_at
+FROM share_links AS l
+INNER JOIN shared_maps AS m ON m.id = l.shared_map_id
+WHERE l.token_hash = ? AND l.revoked_at IS NULL
+LIMIT 1`,
+      ["token"],
+    ],
+    [
+      "findShareViewByTokenHash",
+      (store) => store.findShareViewByTokenHash("token"),
+      `SELECT
+  l.id AS link_id,
+  l.shared_map_id AS link_shared_map_id,
+  l.token_hash AS link_token_hash,
+  l.permission AS map_permission,
+  l.created_at AS link_created_at,
+  l.revoked_at AS link_revoked_at,
+  l.expires_at AS link_expires_at,
+  m.id AS map_id,
+  m.owner_user_id AS map_owner_user_id,
+  m.local_map_id AS map_local_map_id,
+  m.title AS map_title,
+  m.current_revision_id AS map_current_revision_id,
+  m.created_at AS map_created_at,
+  m.updated_at AS map_updated_at,
+  r.id AS revision_id,
+  r.r2_key AS r2_key,
+  r.content_sha256 AS content_sha256
+FROM share_links AS l
+INNER JOIN shared_maps AS m ON m.id = l.shared_map_id
+INNER JOIN share_revisions AS r ON r.id = m.current_revision_id
+WHERE l.token_hash = ? AND l.revoked_at IS NULL AND m.current_revision_id IS NOT NULL
+LIMIT 1`,
+      ["token"],
+    ],
+  ])("%s が発行する SQL の全文と引数", async (_name, run, sql, params) => {
+    const { store, exec } = setup();
+    await run(store);
+    expect(exec.mock.calls).toEqual([[sql, params]]);
   });
 });
 

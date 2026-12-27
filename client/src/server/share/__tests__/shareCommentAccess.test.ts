@@ -12,7 +12,7 @@ import type {
   ShareCommentRecord,
   ShareCommentThreadRecord,
 } from "@/server/share/shareCommentStore";
-import type { SharedMapRecord } from "@/server/share/shareStore";
+import type { SharedMapRecord } from "@/server/share/shareRecords";
 import { createMemoryShareStore } from "@/server/share/testing/memoryShareStore";
 
 const SECRET = "test-token-secret";

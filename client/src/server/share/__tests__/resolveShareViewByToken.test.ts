@@ -5,13 +5,12 @@ import { tokenHash } from "@/domain/share/tokenHash";
 import { loadCurrentShareDocument } from "@/server/share/loadCurrentShareDocument";
 import { resolveShareViewByToken } from "@/server/share/resolveShareViewByToken";
 import { createShareService } from "@/server/share/shareService";
-import {
-  createCloudflareShareStore,
-  type ShareLinkRecord,
-  type ShareRevisionRecord,
-  type SharedMapRecord,
-  type ShareStore,
-} from "@/server/share/shareStore";
+import type {
+  ShareLinkRecord,
+  ShareRevisionRecord,
+  SharedMapRecord,
+} from "@/server/share/shareRecords";
+import { createCloudflareShareStore, type ShareStore } from "@/server/share/shareStore";
 import { createMemoryShareCommentStore } from "@/server/share/testing/memoryShareCommentStore";
 import { createMemoryShareNotificationStore } from "@/server/share/testing/memoryShareNotificationStore";
 import { createMemoryShareStore } from "@/server/share/testing/memoryShareStore";
@@ -478,5 +477,27 @@ describe("loadCurrentShareDocument（投稿用）", () => {
       reason: "storage-error",
     });
     expect(getDocument).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveShareViewByToken の有効なリンクの判定", () => {
+  it.each([
+    ["失効だけ", { link: { ...link, revokedAt: updatedAt }, map }],
+    ["未公開だけ", { link, map: { ...map, currentRevisionId: null } }],
+    ["未知の権限だけ", { link: { ...link, permission: "admin" }, map }],
+  ])("ストアが返した行が%sなら not-found", async (_case, found) => {
+    const store = createMemoryShareStore();
+    const find = jest.spyOn(store, "findShareViewByTokenHash").mockResolvedValue({
+      ...found,
+      revisionId: currentRevision.id,
+      r2Key: currentRevision.r2Key,
+      contentSha256: currentSha,
+    });
+
+    await expect(resolveShareViewByToken(store, TOKEN, SECRET)).resolves.toEqual({
+      ok: false,
+      reason: "not-found",
+    });
+    expect(find).toHaveBeenCalledTimes(1);
   });
 });
