@@ -64,6 +64,16 @@ describe("renderMapEdges", () => {
     });
   });
 
+  it("子だけが強調ならエッジを DIM にする", () => {
+    const harness = createPixiTestHarness();
+
+    renderMapEdges(
+      harness.app.stage as never, harness.constructors as never, [root, child], undefined, new Set([2]),
+    );
+
+    expect(harness.Graphics.mock.results[0].value).toMatchObject({ alpha: 0.25, visible: true });
+  });
+
   it("両端が強調ならエッジは通常 alpha", () => {
     const harness = createPixiTestHarness();
 
@@ -104,6 +114,22 @@ describe("renderMapEdges", () => {
       visible: false,
       eventMode: "none",
     });
+  });
+
+  it("同じ ID の親が 2 つあるときは先のノードの座標を使う", () => {
+    const harness = createPixiTestHarness();
+
+    renderMapEdges(
+      harness.app.stage as never,
+      harness.constructors as never,
+      [root, { ...root, x: 1000, y: 900 }, child],
+      undefined,
+      new Set<number>(),
+    );
+
+    const edge = harness.Graphics.mock.results[0].value;
+    expect(edge.moveTo.mock.calls).toEqual([[150, 60]]);
+    expect(edge.bezierCurveTo.mock.calls).toEqual([[210, 60, 210, 120, 270, 120]]);
   });
 
   it("カリング後ノード配列に両端が無い辺は描画しない", () => {

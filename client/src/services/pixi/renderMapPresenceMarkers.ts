@@ -1,3 +1,4 @@
+import { indexFirstNodes } from "@/domain/nodes/nodeTree";
 import type { PixiConstructors } from "@/services/pixi/pixiTypes";
 import type { Node } from "@/types/node";
 import type { Container } from "pixi.js";
@@ -40,19 +41,11 @@ function nodeCenter(node: Node): { x: number; y: number } {
   return { x: node.x + node.width / 2, y: node.y + node.height / 2 };
 }
 
-function buildNodesById(nodes: readonly Node[]): Map<number, Node> {
-  const nodesById = new Map<number, Node>();
-  for (const node of nodes) {
-    if (!nodesById.has(node.id)) nodesById.set(node.id, node);
-  }
-  return nodesById;
-}
-
 export function projectMapPresenceMarkers(options: ProjectPresenceMarkersOptions) {
   if (options.presenceNodeIds.size === 0 && options.presenceEdgeChildIds.length === 0) {
     return { edges: [], markers: [] };
   }
-  const nodesById = buildNodesById(options.nodes);
+  const nodesById = indexFirstNodes(options.nodes);
   const strokeWidth = presenceEdgeStrokeWidth(options.scale);
   const radius = presenceMarkerWorldRadius(options.scale);
   const edges = options.presenceEdgeChildIds.flatMap((childId) => {

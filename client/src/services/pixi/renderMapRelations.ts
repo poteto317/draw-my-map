@@ -1,7 +1,8 @@
 import type { PixiConstructors } from "@/services/pixi/pixiTypes";
 import { relationSegmentOutsideNodes } from "@/domain/map/relationSegmentGeometry";
 import { RELATION_KIND_COLORS } from "@/domain/map/relationKindColors";
-import { HIGHLIGHT_DIM_ALPHA } from "@/domain/nodes/highlightSets";
+import { indexFirstNodes } from "@/domain/nodes/nodeTree";
+import { resolveHighlightAlpha } from "@/services/pixi/resolveHighlightAlpha";
 import type { MapRelation } from "@/types/mapRelation";
 import type { Node } from "@/types/node";
 import type { Container, FederatedPointerEvent, Graphics } from "pixi.js";
@@ -13,16 +14,6 @@ export type ProjectMapRelationsOptions = {
   highlightNodeIds: ReadonlySet<number>;
   selectedRelationId: number | null;
 };
-
-function resolveRelationAlpha(
-  fromId: number,
-  toId: number,
-  highlightNodeIds: ReadonlySet<number>,
-): number {
-  if (highlightNodeIds.size === 0) return 1;
-  const both = highlightNodeIds.has(fromId) && highlightNodeIds.has(toId);
-  return both ? 1 : HIGHLIGHT_DIM_ALPHA;
-}
 
 /** tip は end（対象ノード外周）。本体は外周の外側に描き、ノード描画の下に隠れない */
 function drawArrowHead(
@@ -57,10 +48,7 @@ export function projectMapRelations({
 }: ProjectMapRelationsOptions) {
   if (relations === undefined || relations.length === 0) return [];
 
-  const nodesById = new Map<number, Node>();
-  for (const node of nodes) {
-    if (!nodesById.has(node.id)) nodesById.set(node.id, node);
-  }
+  const nodesById = indexFirstNodes(nodes);
 
   return relations.flatMap((relation) => {
     const { id, fromId, toId, directed, kind } = relation;
@@ -75,7 +63,7 @@ export function projectMapRelations({
       id, directed, segment,
       color: RELATION_KIND_COLORS[kind],
       strokeWidth: selectedRelationId === id ? 4 : 2.5,
-      alpha: resolveRelationAlpha(fromId, toId, highlightNodeIds),
+      alpha: resolveHighlightAlpha(fromId, toId, highlightNodeIds),
     }];
   });
 }

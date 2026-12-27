@@ -121,6 +121,21 @@ describe("renderMapPresenceMarkers", () => {
     expect(cy).not.toBe(raw.y + raw.height / 2);
   });
 
+  it("同じ ID のノードが 2 つあるときは先のノードの座標を使う", () => {
+    const parent = createTestNode({ id: 1, parentId: null, x: 0, y: 0, width: 100, height: 60 });
+    const child = createTestNode({ id: 2, parentId: 1, x: 200, y: 40, width: 100, height: 60 });
+
+    const { edges, markers } = projectMapPresenceMarkers({
+      nodes: [parent, child, { ...parent, x: 1000, y: 900 }, { ...child, x: 2000, y: 1900 }],
+      presenceNodeIds: new Set([2]),
+      presenceEdgeChildIds: [2],
+      scale: 1,
+    });
+
+    expect(edges).toEqual([{ from: { x: 50, y: 30 }, to: { x: 250, y: 70 }, strokeWidth: 1 }]);
+    expect(markers).toEqual([{ center: { x: 250, y: 70 }, radius: 3 }]);
+  });
+
   it("nodes に無い presence id や親欠落の edge は描かない", () => {
     const harness = createPixiTestHarness();
     const orphan = createTestNode({ id: 2, parentId: 99, x: 50, y: 50, width: 100, height: 60 });
