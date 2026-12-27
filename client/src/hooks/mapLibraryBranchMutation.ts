@@ -38,7 +38,7 @@ export type PrepareBranchMutationInput = {
   readonly sourceSession: MapStorageSession;
   readonly flush: MapFlushResult;
   readonly notices: BranchMutationFlushNotices;
-  readonly validateBeforeFlush?: (
+  readonly validateTarget?: (
     before: PersistentLibraryState,
   ) => MapLibraryOperationResult | null;
   /** テストや差し替え用。未指定時はストレージからインデックスを読む。 */
@@ -57,21 +57,21 @@ export function resolveBranchMutationStoredIndex(
   return stored;
 }
 
-// flush 前: セッション・flush 結果・任意の事前条件。失敗時だけ結果を返し、通過時は null。
-export function rejectBranchMutationBeforeFlush(
+// flush の後に呼び、flush の前の状態・validateTarget・flush の結果の順に調べる。失敗時だけ結果を返し、通過時は null。
+export function rejectBranchMutation(
   input: Pick<
     PrepareBranchMutationInput,
-    "before" | "sourceSession" | "flush" | "notices" | "validateBeforeFlush"
+    "before" | "sourceSession" | "flush" | "notices" | "validateTarget"
   >,
 ): MapLibraryOperationResult | null {
-  const { before, sourceSession, flush, notices, validateBeforeFlush } = input;
+  const { before, sourceSession, flush, notices, validateTarget } = input;
 
   if (!isActiveBranchMoveSource(before, sourceSession)) {
     return failedOperation(notices.rejected);
   }
-  const preFlushFailure = validateBeforeFlush?.(before);
-  if (preFlushFailure !== undefined && preFlushFailure !== null) {
-    return preFlushFailure;
+  const targetFailure = validateTarget?.(before);
+  if (targetFailure !== undefined && targetFailure !== null) {
+    return targetFailure;
   }
   if (flush.status === "conflict") {
     return failedOperation(notices.conflict);
@@ -82,20 +82,19 @@ export function rejectBranchMutationBeforeFlush(
   return null;
 }
 
-// flush 後: セッションがまだ有効かとストレージ上インデックスの一致を検証する。読み取りは readStoredIndex に委譲する。
-export function prepareBranchMutationAfterFlush(
-  input: Pick<
-    PrepareBranchMutationInput,
-    "current" | "sourceSession" | "notices"
-  > & {
-    readonly stored: BranchMutationStoredIndex | null;
-  },
+// flush 後にストレージ上のインデックスを読み直し、枝の移動・切り出しで共通の前提をそろえる。
+export function prepareBranchMutation(
+  input: PrepareBranchMutationInput,
 ): MapLibraryOperationResult | PreparedBranchMutation {
-  const { current, sourceSession, notices, stored } = input;
-
+  const failure = rejectBranchMutation(input);
+  if (failure !== null) {
+    return failure;
+  }
+  const { current, sourceSession, notices, readStoredIndex } = input;
   if (!isActiveBranchMoveSource(current, sourceSession)) {
     return failedOperation(notices.rejected);
   }
+  const stored = (readStoredIndex ?? readBranchMoveIndex)(current.storage);
   const resolved = resolveBranchMutationStoredIndex(
     stored,
     sourceSession.mapId,
@@ -105,27 +104,6 @@ export function prepareBranchMutationAfterFlush(
     return resolved;
   }
   return { current, stored: resolved };
-}
-
-// flush 後にストレージ上のインデックスを読み直し、枝の移動・切り出しで共通の前提をそろえる。
-export function prepareBranchMutation(
-  input: PrepareBranchMutationInput,
-): MapLibraryOperationResult | PreparedBranchMutation {
-  const preFlushFailure = rejectBranchMutationBeforeFlush(input);
-  if (preFlushFailure !== null) {
-    return preFlushFailure;
-  }
-  const { current, sourceSession, notices, readStoredIndex } = input;
-  if (!isActiveBranchMoveSource(current, sourceSession)) {
-    return failedOperation(notices.rejected);
-  }
-  const stored = (readStoredIndex ?? readBranchMoveIndex)(current.storage);
-  return prepareBranchMutationAfterFlush({
-    current,
-    sourceSession,
-    notices,
-    stored,
-  });
 }
 
 export type BranchStorageOpFailure = {

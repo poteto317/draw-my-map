@@ -2,8 +2,7 @@ import type { MapIndexV1 } from "@/domain/mapLibrary/mapIndex";
 import { createEmptyMapLibraryMeta } from "@/domain/mapLibrary/mapLibraryMeta";
 import {
   prepareBranchMutation,
-  prepareBranchMutationAfterFlush,
-  rejectBranchMutationBeforeFlush,
+  rejectBranchMutation,
   resolveBranchMutationStoredIndex,
   resolveBranchStorageFailure,
 } from "@/hooks/mapLibraryBranchMutation";
@@ -45,12 +44,12 @@ const notices = {
   rejected: { kind: "error" as const, message: "rejected" },
 };
 
-describe("rejectBranchMutationBeforeFlush", () => {
+describe("rejectBranchMutation", () => {
   it("flush が conflict のときは conflict 通知だけを返す", () => {
     const session = createTestStorageSession().session;
     const before = persistentState(session);
     expect(
-      rejectBranchMutationBeforeFlush({
+      rejectBranchMutation({
         before,
         sourceSession: session,
         flush: { status: "conflict" },
@@ -63,7 +62,7 @@ describe("rejectBranchMutationBeforeFlush", () => {
     const session = createTestStorageSession().session;
     const before = persistentState(session);
     expect(
-      rejectBranchMutationBeforeFlush({
+      rejectBranchMutation({
         before,
         sourceSession: session,
         flush: { status: "saved" },
@@ -98,23 +97,23 @@ describe("resolveBranchMutationStoredIndex", () => {
   });
 });
 
-describe("prepareBranchMutationAfterFlush", () => {
+describe("prepareBranchMutation", () => {
   it("セッションが無効なときは拒否する", () => {
     const session = createTestStorageSession().session;
     const before = persistentState(session);
     const index = before.index;
     expect(
-      prepareBranchMutationAfterFlush({
+      prepareBranchMutation({
+        before,
         current: null,
         sourceSession: session,
+        flush: { status: "saved" },
         notices,
-        stored: { index, raw: "{}" },
+        readStoredIndex: () => ({ index, raw: "{}" }),
       }),
     ).toEqual(failedOperation(notices.rejected));
   });
-});
 
-describe("prepareBranchMutation", () => {
   it("readStoredIndex で注入したインデックスを使う", () => {
     const session = createTestStorageSession().session;
     const before = persistentState(session);
@@ -130,6 +129,37 @@ describe("prepareBranchMutation", () => {
     });
     expect(readStoredIndex).toHaveBeenCalledWith(before.storage);
     expect(outcome).toEqual({ current: before, stored: { index, raw: "{}" } });
+  });
+
+  it("validateTarget の失敗と flush の競合が重なると、validateTarget の結果を返す", () => {
+    const session = createTestStorageSession().session;
+    const before = persistentState(session);
+    const outcome = prepareBranchMutation({
+      before,
+      current: before,
+      sourceSession: session,
+      flush: { status: "conflict" },
+      notices,
+      validateTarget: () => failedOperation({ kind: "error", message: "invalid target" }),
+    });
+    expect(outcome).toEqual(failedOperation({ kind: "error", message: "invalid target" }));
+  });
+
+  it("今のセッションが別のセッションなら拒み、一覧を読まない", () => {
+    const session = createTestStorageSession().session;
+    const before = persistentState(session);
+    const current = persistentState(createTestStorageSession().session);
+    const readStoredIndex = jest.fn(() => ({ index: before.index, raw: "{}" }));
+    const outcome = prepareBranchMutation({
+      before,
+      current,
+      sourceSession: session,
+      flush: { status: "saved" },
+      notices,
+      readStoredIndex,
+    });
+    expect(outcome).toEqual(failedOperation({ kind: "error", message: "rejected" }));
+    expect(readStoredIndex).not.toHaveBeenCalled();
   });
 });
 
