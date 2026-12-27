@@ -407,6 +407,39 @@ describe("閉じた relations / groups の写し", () => {
   });
 });
 
+describe("書き出す文字列", () => {
+  // 1 の枝の外に 4 を置く
+  const nodes = [node(1, null), node(2, 1), node(3, 1), node(4, null)];
+
+  it.each([
+    [
+      "閉じたものだけを、決まった並びの文字列にする",
+      {
+        branchLayouts: [
+          { nodeId: 2, direction: "tb" as const },
+          { nodeId: 4, direction: "rl" as const },
+        ],
+        groups: [
+          { id: 20, nodeIds: [2, 3], label: "closed" },
+          { id: 21, nodeIds: [2, 3, 4], label: "split" },
+        ],
+        relations: [
+          { id: 10, fromId: 2, toId: 3, kind: "related" as const, directed: false },
+          { id: 11, fromId: 2, toId: 4, kind: "related" as const, directed: false },
+        ],
+      },
+      '{"type":"draw-my-map/subtree","version":1,"nodes":[{"id":1,"parentId":null,"x":10,"y":20,"width":100,"height":60,"label":"n1","importance":"medium"},{"id":2,"parentId":1,"x":20,"y":40,"width":100,"height":60,"label":"n2","importance":"medium"},{"id":3,"parentId":1,"x":30,"y":60,"width":100,"height":60,"label":"n3","importance":"medium"}],"relations":[{"id":10,"fromId":2,"toId":3,"kind":"related","directed":false}],"groups":[{"id":20,"nodeIds":[2,3],"label":"closed"}],"branchLayouts":[{"nodeId":2,"direction":"tb"}]}',
+    ],
+    [
+      "関連線・グループ・枝の配置を渡さなければ、項目を書かない",
+      undefined,
+      '{"type":"draw-my-map/subtree","version":1,"nodes":[{"id":1,"parentId":null,"x":10,"y":20,"width":100,"height":60,"label":"n1","importance":"medium"},{"id":2,"parentId":1,"x":20,"y":40,"width":100,"height":60,"label":"n2","importance":"medium"},{"id":3,"parentId":1,"x":30,"y":60,"width":100,"height":60,"label":"n3","importance":"medium"}]}',
+    ],
+  ])("%s", (_, slice, expected) => {
+    expect(encodeSubtreeClipboard(nodes, 1, slice)).toEqual({ ok: true, value: expected });
+  });
+});
+
 describe("validateSubtreeClipboardNodes", () => {
   it("単一ルート判定とグラフ検証を、ノード数に比例する読み取り回数で終える", () => {
     const nodeCount = MAX_SUBTREE_CLIPBOARD_NODES;

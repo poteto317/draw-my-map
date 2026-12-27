@@ -50,10 +50,9 @@ import { resolveExportNodes } from "@/domain/exportScope/resolveExportNodes";
 import { resolveSelectionTargetIds } from "@/domain/exportScope/resolveSelectionTargetIds";
 import { summarizeSelectionImportance } from "@/domain/nodes/selectionImportanceSummary";
 import { buildOutlineRows, EMPTY_OUTLINE_ROWS } from "@/domain/outline/outlineRows";
-import { remapClosedForNodeIdMap } from "@/domain/map/relationGroupLifecycle";
+import { selectClosedEntities } from "@/domain/map/nodeMapStateLifecycle";
 import { encodeMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
 import { mapDocumentOptionsFromState } from "@/domain/persistence/mapDocumentState";
-import { remapClosedBranchLayouts } from "@/domain/map/branchLayoutLifecycle";
 import { useCrossMapCorpus } from "@/hooks/useCrossMapCorpus";
 import { useCrossMapDialogs } from "@/hooks/useCrossMapDialogs";
 import { useCrossMapNavigation } from "@/hooks/useCrossMapNavigation";
@@ -701,14 +700,15 @@ export function MapEditor({
   const [printSettingsOpen, setPrintSettingsOpen] = useState(false);
   // 書き出しクリックまで全文 JSON を作らない
   const getScopedSnapshot = useCallback(() => {
-    const exportIdMap = new Map(exportDocumentNodes.map((node) => [node.id, node.id]));
-    const closed = remapClosedForNodeIdMap(relations, groups, exportIdMap);
-    const closedBranchLayouts = remapClosedBranchLayouts(branchLayouts, exportIdMap);
+    const closed = selectClosedEntities(
+      { relations, groups, branchLayouts },
+      exportDocumentNodes.map((node) => node.id),
+    );
     return encodeMapDocumentJson(exportDocumentNodes, layoutMode, {
       ...mapDocumentOptionsFromState({ treeDirection, layoutSpacing, layoutStyle }),
       relations: closed.relations,
       groups: closed.groups,
-      branchLayouts: closedBranchLayouts,
+      branchLayouts: closed.branchLayouts,
     });
   }, [
     exportDocumentNodes,

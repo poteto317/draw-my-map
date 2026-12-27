@@ -43,6 +43,24 @@ function baseState(extra: Partial<NodeMapState> = {}): NodeMapState {
   };
 }
 
+// 枝の外に、枝の配置を持つ根をもう 1 つ置く
+function stateWithOutsideNode(): NodeMapState {
+  const base = baseState();
+  return {
+    ...base,
+    nodes: [...base.nodes, createTestNode({ id: 4, label: "d", y: 400 })],
+    branchLayouts: [
+      { nodeId: 2, direction: "tb" },
+      { nodeId: 4, direction: "rl" },
+    ],
+  };
+}
+
+// 新しい ID を 1000 からの連番にする
+function fixGeneratedIds() {
+  jest.spyOn(Date, "now").mockReturnValue(1_000);
+}
+
 function renderNodes(initial: NodeMapState) {
   const view = renderHook(() => useNodes());
   act(() => view.result.current.replaceMap(initial));
@@ -50,6 +68,10 @@ function renderNodes(initial: NodeMapState) {
 }
 
 describe("useNodes relations/groups GC・統合・貼付・永続化", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it("枝削除で端点欠損 relation とメンバー不足 group を GC する", () => {
     const { result } = renderNodes(baseState());
     act(() => {
@@ -178,6 +200,52 @@ describe("useNodes relations/groups GC・統合・貼付・永続化", () => {
         + (result.current.relations ?? []).length
         + (result.current.groups ?? []).length,
     );
+  });
+
+  it("複製で閉じた枝の配置を新しい ID で写す", () => {
+    fixGeneratedIds();
+    const { result } = renderNodes(stateWithOutsideNode());
+    act(() => {
+      expect(result.current.duplicateSubtree(1)).toBe(1000);
+    });
+    expect(result.current.nodes.map((node) => node.id)).toEqual([1, 2, 3, 4, 1000, 1001, 1002]);
+    expect(result.current.branchLayouts).toEqual([
+      { nodeId: 2, direction: "tb" },
+      { nodeId: 4, direction: "rl" },
+      { nodeId: 1001, direction: "tb" },
+    ]);
+  });
+
+  it("コピーの後に元の枝を消しても、貼り付けで閉じた関連線・グループ・枝の配置を新しい ID で写す", () => {
+    fixGeneratedIds();
+    const { result } = renderNodes(stateWithOutsideNode());
+    const copied = result.current.copySubtree(1);
+    if (!copied.ok) throw new Error(`copy failed: ${copied.reason}`);
+    const decoded = decodeSubtreeClipboard(copied.value);
+    if (!decoded.ok) throw new Error(`decode failed: ${decoded.reason}`);
+    act(() => {
+      result.current.deleteNode(1);
+    });
+    expect(result.current.nodes.map((node) => node.id)).toEqual([4]);
+    expect(result.current.relations).toBeUndefined();
+    expect(result.current.groups).toBeUndefined();
+
+    act(() => {
+      expect(result.current.pasteSubtree(decoded.value)).toBe(1000);
+    });
+    expect(result.current.nodes.map((node) => node.id)).toEqual([4, 1000, 1001, 1002]);
+    expect(result.current.relations).toEqual([
+      relation({ id: 1003, fromId: 1000, toId: 1001 }),
+      relation({ id: 1004, fromId: 1001, toId: 1002 }),
+    ]);
+    expect(result.current.groups).toEqual([
+      group({ id: 1005, nodeIds: [1000, 1001, 1002], label: "all" }),
+      group({ id: 1006, nodeIds: [1001, 1002], label: "kids" }),
+    ]);
+    expect(result.current.branchLayouts).toEqual([
+      { nodeId: 4, direction: "rl" },
+      { nodeId: 1001, direction: "tb" },
+    ]);
   });
 
   it("createMapDocument 往復で relations/groups が残る", () => {
