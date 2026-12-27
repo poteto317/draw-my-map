@@ -1,8 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
-import {
-  MapLibraryNoticeRegion,
-  type ShellNotice,
-} from "@/components/layout/MapLibraryNoticeRegion";
+import { MapLibraryNoticeRegion } from "@/components/layout/MapLibraryNoticeRegion";
+import type { ShellNotice } from "@/types/operationNotice";
 
 function notice(
   sequence: number,

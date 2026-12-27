@@ -32,8 +32,6 @@ import type { MapEditorComments } from "@/hooks/useMapEditorComments";
 import { useShareCommentWrites } from "@/hooks/useShareCommentWrites";
 import { useShareMentionCandidates } from "@/hooks/useShareMentionCandidates";
 
-export type { MapCommentsDialogFilter };
-
 export type MapCommentsDialogProps = {
   comments: MapEditorComments;
   /** ローカル文書のノードのラベル（スレッド見出しと投稿欄の名前に使う） */

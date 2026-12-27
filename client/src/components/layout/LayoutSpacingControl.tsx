@@ -1,11 +1,9 @@
 "use client";
 
-import {
-  clampLayoutSpacing,
-  clampLayoutSpacingValue,
-} from "@/components/layout/layoutSpacingClamp";
+import { clampLayoutSpacingValue } from "@/components/layout/layoutSpacingClamp";
 import { useDisclosurePanel } from "@/components/layout/useDisclosurePanel";
 import { resolveLayoutSpacing } from "@/domain/nodes/nodeMapLayoutContext";
+import { clampLayoutSpacing } from "@/domain/persistence/mapDocumentLayoutSpacing";
 import type { LayoutSpacing } from "@/types/layoutSpacing";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
 

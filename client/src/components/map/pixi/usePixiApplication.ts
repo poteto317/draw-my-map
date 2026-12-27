@@ -10,8 +10,6 @@ import {
 import { preloadPixi } from "@/services/pixi/preloadPixi";
 import type { PixiRuntime } from "@/services/pixi/pixiTypes";
 
-export type { PixiRuntime } from "@/services/pixi/pixiTypes";
-
 export function usePixiApplication(
   containerRef: RefObject<HTMLDivElement | null>,
   onScreenResize?: (screen: ScreenSize) => void,

@@ -1,7 +1,4 @@
-import {
-  clampLayoutSpacing,
-  clampLayoutSpacingValue,
-} from "@/components/layout/layoutSpacingClamp";
+import { clampLayoutSpacingValue } from "@/components/layout/layoutSpacingClamp";
 
 describe("clampLayoutSpacingValue", () => {
   it.each([
@@ -14,14 +11,5 @@ describe("clampLayoutSpacingValue", () => {
     [99.6, 100],
   ] as const)("%s を %s にクリップする", (input, expected) => {
     expect(clampLayoutSpacingValue(input)).toBe(expected);
-  });
-});
-
-describe("clampLayoutSpacing", () => {
-  it("各フィールドをクリップする", () => {
-    expect(clampLayoutSpacing({ childGap: 3, siblingGap: 500 })).toEqual({
-      childGap: 8,
-      siblingGap: 400,
-    });
   });
 });

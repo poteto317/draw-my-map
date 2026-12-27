@@ -62,7 +62,7 @@ describe("必須 Dialog の dynamic", () => {
     }
     expect(importDialogsSource).toContain(`import("${EXCHANGE_IMPORT_DIALOG_MODULE}")`);
     expect(editorSource).toContain(
-      'import type { MapCommentsDialogFilter } from "@/components/layout/MapCommentsDialog"',
+      'import type { MapCommentsDialogFilter } from "@/types/mapCommentsDialog"',
     );
   });
 

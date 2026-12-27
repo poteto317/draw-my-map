@@ -65,14 +65,14 @@ import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnte
 import { VoiceInputControl } from "@/components/layout/VoiceInputControl";
 import type { Node } from "@/types/node";
 import type { NodeImportance } from "@/types/nodeImportance";
-import type { MapStageViewportHandle } from "@/components/map/MapStage";
+import type { MapStageViewportHandle } from "@/types/viewport";
 import type { SelectionImportanceSummary } from "@/domain/nodes/selectionImportanceSummary";
 import type { UiPrefsV1 } from "@/domain/uiPrefs/uiPrefsModel";
 import type { NodeSearchNavigationResult } from "@/hooks/useNodeSearchNavigation";
 import type { HighlightMode } from "@/domain/nodes/highlightSets";
 import type { ExportFormatControls } from "@/domain/exportScope/exportFormatAvailability";
 import type { ShareSession } from "@/domain/share/shareSession";
-import type { MapCommentsDialogFilter } from "@/components/layout/MapCommentsDialog";
+import type { MapCommentsDialogFilter } from "@/types/mapCommentsDialog";
 
 type HistoryInput = {
   listening: boolean;
