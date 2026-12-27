@@ -1,13 +1,14 @@
 import { useNodeStructureActions, type UseNodeStructureActionsReturn } from "@/hooks/useNodeStructureActions";
 import { useNodeSubtreeActions, type UseNodeSubtreeActionsReturn } from "@/hooks/useNodeSubtreeActions";
 import { useNodeAttributeActions, type UseNodeAttributeActionsReturn } from "@/hooks/useNodeAttributeActions";
+import { useNodeSelectionActions, type UseNodeSelectionActionsReturn } from "@/hooks/useNodeSelectionActions";
+import { useNodePlacementActions, type UseNodePlacementActionsReturn } from "@/hooks/useNodePlacementActions";
+import { useAiProposalActions, type UseAiProposalActionsReturn } from "@/hooks/useAiProposalActions";
 import { useState, useCallback, useMemo } from "react";
-import { moveNodeSubtree } from "@/domain/nodes/nodeTree";
 import {
   createNodeIdAllocator,
   type NodeIdAllocator,
 } from "@/domain/nodes/nodeIdAllocator";
-import type { BranchLayoutDirection } from "@/types/branchLayout";
 import type { MapCanvasSelection } from "@/types/mapCanvasSelection";
 import type { MapRelation } from "@/types/mapRelation";
 import type { MapViewSnapshot } from "@/types/mapViewSnapshot";
@@ -16,13 +17,6 @@ import {
   toggleNodeLock,
   unlockSubtree,
 } from "@/domain/nodes/nodeLockUpdate";
-import {
-  applySetNodeLayoutPinned,
-  movePinnedNodeCoordinate,
-  type SetNodeLayoutPinnedResult,
-} from "@/domain/nodes/nodeLayoutPinned";
-import { applyNodePositionUpdates } from "@/domain/nodes/selectionLayoutShared";
-import { applyManualPositionIfUnlocked } from "@/hooks/applyManualPositionIfUnlocked";
 import {
   layoutContextFromState,
   resolveLayoutNodeForestOptions,
@@ -41,21 +35,6 @@ import {
 } from "@/hooks/useMapLearnActions";
 import type { LearnMutationGuardInput, LearnSelectionGuardInput } from "@/domain/map/mapLearnGuards";
 import { fitNodesHeightToLabels } from "@/domain/nodes/nodeLabelLayout";
-import { MERGE_DEFAULT_SEPARATOR } from "@/domain/nodes/nodeSeparator";
-import {
-  applyAiProposals as computeAiProposalsApplication,
-  summaryInputFingerprintOf,
-  type AcceptedAiProposal,
-  type AiProposalsApplyOutcome,
-} from "@/domain/aiAssist/aiProposal";
-import {
-  applyAiStructureProposals as computeAiStructureProposalsApplication,
-} from "@/domain/aiAssist/aiStructureProposalApply";
-import { aiStructureInputFingerprintOf } from "@/domain/aiAssist/aiBranchInput";
-import type {
-  AcceptedAiStructureProposal,
-  AiStructureApplyOutcome,
-} from "@/domain/aiAssist/aiStructureProposal";
 import type { MapHistoryGroupLease } from "@/domain/history/mapHistory";
 import { useNodeLayoutState } from "@/hooks/useNodeLayoutState";
 import {
@@ -70,19 +49,7 @@ import {
 import type { Node } from "@/types/node";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
 import type { NodeMapState } from "@/types/nodeMapState";
-import type { LayoutSpacing } from "@/types/layoutSpacing";
-import type { LayoutStyle } from "@/types/layoutStyle";
-import type { TreeDirection } from "@/types/treeDirection";
-import {
-  addMarquee,
-  addRange,
-  clear as clearSelectionState,
-  pruneMissing,
-  replaceWithMarquee,
-  selectOnly,
-  toggle,
-  type NodeSelectionState,
-} from "@/domain/selection/nodeSelection";
+import { clear as clearSelectionState, type NodeSelectionState } from "@/domain/selection/nodeSelection";
 
 export type { InsertForestResult } from "@/hooks/useNodeSubtreeActions";
 
@@ -101,7 +68,13 @@ export type {
   LearnMutationOutcome,
 };
 
-type UseNodesReturn = UseNodeAttributeActionsReturn & UseNodeSubtreeActionsReturn & UseNodeStructureActionsReturn & {
+type UseNodesReturn = UseNodeAttributeActionsReturn
+  & UseNodeSubtreeActionsReturn
+  & UseNodeStructureActionsReturn
+  & UseNodeSelectionActionsReturn
+  & UseNodePlacementActionsReturn
+  & UseAiProposalActionsReturn
+  & {
   nodes: Node[];
   selectedNodeId: number | null;
   selectedNodeIds: readonly number[];
@@ -123,18 +96,8 @@ type UseNodesReturn = UseNodeAttributeActionsReturn & UseNodeSubtreeActionsRetur
   resetLearnProgress: (guard: LearnMutationGuardInput) => LearnMutationOutcome;
   replaceLearnCards: (cards: readonly import("@/types/mapLearn").MapReviewCard[]) => LearnMutationOutcome;
   generateLearnReviewCards: (guard: LearnMutationGuardInput) => LearnMutationOutcome;
-  selectNode: (id: number | null) => void;
-  selectRelation: (id: number) => void;
-  selectGroup: (id: number) => void;
-  restoreSelection: (selection: NodeSelectionState) => void;
-  toggleNodeSelection: (id: number) => void;
-  /** Shift範囲選択: アンカー〜target を現在の集合へ加算する（置換ではない。domain の `addRange`）。 */
-  selectNodeRange: (targetId: number, visibleNodeIdsOrdered: readonly number[]) => void;
-  setSelectionFromMarquee: (args: { mode: "replace" | "add"; ids: readonly number[] }) => void;
-  clearSelection: () => void;
   /** 関連線／グループのキャンバス選択だけ外す（ノード選択は触らない）。アウトライン切替など */
   clearNonNodeSelection: () => void;
-  pruneSelectionToVisible: (visibleNodeIds: ReadonlySet<number>) => void;
   // 既定 kind=related / directed=false。重複・locked・欠落は拒否
   addRelation: (fromId: number, toId: number) => AddRelationOutcome;
   removeRelation: (relationId: number) => RemoveRelationOutcome;
@@ -155,42 +118,12 @@ type UseNodesReturn = UseNodeAttributeActionsReturn & UseNodeSubtreeActionsRetur
   reorderTourStep: (fromIndex: number, toIndex: number) => TourMutationOutcome;
   overwriteTourStepSnapshot: (stepId: string, snapshot: MapViewSnapshot) => TourMutationOutcome;
   setTourStepCaption: (stepId: string, caption: string) => TourMutationOutcome;
-  // AI の提案の採用分を適用する（Phase 32）。最新の状態から照合し、成功なら1操作として確定する（1 回の Undo）。
-  // 古い・上限超過・変化なし・拒否（関連線の選択中など）は何も変えず理由を返す。documentRevision は変えない
-  applyAiProposals: (accepted: readonly AcceptedAiProposal[]) => AiProposalsApplyOutcome;
-  // AI の構造提案の採用分を適用する（Phase 33）。最新の状態から照合し、成功なら1操作として確定する（1 回の Undo）。
-  applyAiStructureProposals: (
-    accepted: readonly AcceptedAiStructureProposal[],
-    visibleNodeIds: ReadonlySet<number>,
-    currentMapId: string,
-  ) => AiStructureApplyOutcome;
-  // 手動配置での座標一括確定。layoutMode が auto のときは false
-  commitManualNodes: (nextNodes: Node[]) => boolean;
   // 単一ノードの編集ロックを切り替え。1操作として確定する
   toggleNodeEditLock: (nodeId: number) => boolean;
   // 部分木をロック／解除。各 1 操作として確定する
   lockNodeSubtree: (rootId: number) => boolean;
   unlockNodeSubtree: (rootId: number) => boolean;
-  moveNode: (id: number, x: number, y: number) => void;
   setLayoutMode: (mode: NodeLayoutMode) => void;
-  setTreeDirection: (direction: TreeDirection) => void;
-  setLayoutSpacing: (spacing: LayoutSpacing) => void;
-  // レイアウト様式。auto なら即リレイアウト 1 Undo。関連線／グループ選択中は拒否
-  setLayoutStyle: (style: LayoutStyle) => void;
-  // 位置固定の付与／解除。auto なら即リレイアウト（1 Undo）。locked は拒否
-  setNodeLayoutPinned: (
-    nodeId: number,
-    pinned: boolean,
-  ) => { ok: true } | { ok: false; reason: "locked" | "node-missing" | "invalid" | "placement-failed" };
-  // 枝方向の設定／null＝文書の既定に戻す。auto+orthogonal なら即リレイアウト。locked は拒否
-  setBranchLayout: (
-    nodeId: number,
-    direction: BranchLayoutDirection | null,
-  ) => { ok: true } | { ok: false; reason: "locked" | "node-missing" | "invalid" | "placement-failed" };
-  // auto+ピンの座標ドラッグ（当該ノードのみ）。子孫は追従しない
-  movePinnedNode: (id: number, x: number, y: number) => boolean;
-  // ピンドラッグ終了後の再配置（履歴グループ内）。成功時 true
-  finalizePinnedNodeMove: () => boolean;
   replaceMap: (state: NodeMapState) => void;
   // 成功したUndo／RedoとreplaceMapで増える。編集・ジェスチャー・生成結果の失効に使う
   documentRevision: number;
@@ -291,27 +224,18 @@ export function useNodes(options?: { onContentCommitted?: () => void }): UseNode
     [],
   );
   const {
-    createTour: createTourRaw,
-    removeTour: removeTourRaw,
-    setTourTitle: setTourTitleRaw,
-    addTourStep: addTourStepRaw,
-    removeTourStep: removeTourStepRaw,
-    reorderTourStep: reorderTourStepRaw,
-    overwriteTourStepSnapshot: overwriteTourStepSnapshotRaw,
-    setTourStepCaption: setTourStepCaptionRaw,
+    createTour,
+    removeTour,
+    setTourTitle,
+    addTourStep,
+    removeTourStep,
+    reorderTourStep,
+    overwriteTourStepSnapshot,
+    setTourStepCaption,
   } = useMapTourActions({
-    applyStateChangeRaw: applyStateChangeRaw,
+    applyStateChangeRaw,
     newStepId: newTourStepId,
   });
-
-  const createTour = createTourRaw;
-  const removeTour = removeTourRaw;
-  const setTourTitle = setTourTitleRaw;
-  const addTourStep = addTourStepRaw;
-  const removeTourStep = removeTourStepRaw;
-  const reorderTourStep = reorderTourStepRaw;
-  const overwriteTourStepSnapshot = overwriteTourStepSnapshotRaw;
-  const setTourStepCaption = setTourStepCaptionRaw;
 
   const {
     revealLearnNode,
@@ -430,50 +354,13 @@ export function useNodes(options?: { onContentCommitted?: () => void }): UseNode
     setLayoutMode(mode);
   }, [isNodeResizeInProgress, setLayoutMode]);
 
-  const selectNode = useCallback((id: number | null) => {
-    clearNonNodeSelection();
-    setSelection(id === null ? clearSelectionState() : selectOnly(id));
-  }, [clearNonNodeSelection]);
-
-  // 関連線／グループ選択時はノード選択を空にする（選択は排他）
-  const selectRelation = useCallback((id: number) => {
-    selectRelationOnly(id);
-    setSelection(clearSelectionState());
-  }, [selectRelationOnly]);
-
-  const selectGroup = useCallback((id: number) => {
-    selectGroupOnly(id);
-    setSelection(clearSelectionState());
-  }, [selectGroupOnly]);
-
-  const toggleNodeSelection = useCallback((id: number) => {
-    clearNonNodeSelection();
-    const orderedNodeIds = getCurrentState().nodes.map((node) => node.id);
-    setSelection((prev) => toggle(prev, id, orderedNodeIds));
-  }, [clearNonNodeSelection, getCurrentState]);
-
-  // 加算（置換ではない）。公開名は設計の selectNodeRange に合わせる
-  const selectNodeRange = useCallback((targetId: number, visibleNodeIdsOrdered: readonly number[]) => {
-    clearNonNodeSelection();
-    setSelection((prev) => addRange(prev, targetId, visibleNodeIdsOrdered));
-  }, [clearNonNodeSelection]);
-
-  const setSelectionFromMarquee = useCallback((args: { mode: "replace" | "add"; ids: readonly number[] }) => {
-    clearNonNodeSelection();
-    setSelection((prev) => (
-      args.mode === "replace" ? replaceWithMarquee(args.ids) : addMarquee(prev, args.ids)
-    ));
-  }, [clearNonNodeSelection]);
-
-  const clearSelection = useCallback(() => {
-    clearNonNodeSelection();
-    setSelection(clearSelectionState());
-  }, [clearNonNodeSelection]);
-
-  const pruneSelectionToVisible = useCallback((visibleNodeIds: ReadonlySet<number>) => {
-    const orderedNodeIds = getCurrentState().nodes.map((node) => node.id);
-    setSelection((prev) => pruneMissing(prev, visibleNodeIds, orderedNodeIds));
-  }, [getCurrentState]);
+  const selectionActions = useNodeSelectionActions({
+    setSelection,
+    clearNonNodeSelection,
+    selectRelationOnly,
+    selectGroupOnly,
+    getCurrentState,
+  });
 
   const attributeActions = useNodeAttributeActions({
     getCurrentState,
@@ -482,50 +369,12 @@ export function useNodes(options?: { onContentCommitted?: () => void }): UseNode
     applyNonStructuralPreview,
   });
 
-  // 判定と確定は同じ最新の状態で行う（addNodeLink と同じ。L-453）。
-  // applyNonStructuralChange の戻り値を見て、拒否されたら成功として扱わない（L-001）
-  const applyAiProposals = useCallback((accepted: readonly AcceptedAiProposal[]): AiProposalsApplyOutcome => {
-    const currentNodes = getCurrentState().nodes;
-    const result = computeAiProposalsApplication(
-      currentNodes,
-      accepted,
-      (rootId) => summaryInputFingerprintOf(currentNodes, rootId),
-    );
-    if (!result.ok) return result;
-    if (!applyNonStructuralChange(() => result.nodes)) return { ok: false, reason: "rejected" };
-    return { ok: true, appliedCount: result.appliedCount };
-  }, [getCurrentState, applyNonStructuralChange]);
-
-  const applyAiStructureProposals = useCallback((
-    accepted: readonly AcceptedAiStructureProposal[],
-    visibleNodeIds: ReadonlySet<number>,
-    currentMapId: string,
-  ): AiStructureApplyOutcome => {
-    const current = getCurrentState();
-    const result = computeAiStructureProposalsApplication({
-      state: current,
-      accepted,
-      rebuildInputFingerprint: (rootId, kind) =>
-        aiStructureInputFingerprintOf(current.nodes, rootId, kind),
-      allocateNodeIds: (count) => allocateEntityIds(current.nodes, count),
-      mergeJoiner: MERGE_DEFAULT_SEPARATOR,
-      visibleNodeIds,
-      currentMapId,
-    });
-    if (!result.ok) return result;
-    if (!applyStateChange(() => result.state)) return { ok: false, reason: "rejected" };
-    return { ok: true, appliedCount: result.appliedCount };
-  }, [getCurrentState, applyStateChange, allocateEntityIds]);
-
-  const commitManualNodes = useCallback((nextNodes: Node[]) => (
-    applyManualPositionIfUnlocked(applyManualMove, (currentNodes) => {
-      const updates = new Map<number, { x: number; y: number }>();
-      for (const node of nextNodes) {
-        updates.set(node.id, { x: node.x, y: node.y });
-      }
-      return applyNodePositionUpdates(currentNodes, updates);
-    })
-  ), [applyManualMove]);
+  const aiProposalActions = useAiProposalActions({
+    getCurrentState,
+    applyNonStructuralChange,
+    applyStateChange,
+    allocateEntityIds,
+  });
 
   const toggleNodeEditLock = useCallback((nodeId: number) => (
     applyNonStructuralChange((currentNodes) => toggleNodeLock(currentNodes, nodeId))
@@ -539,62 +388,17 @@ export function useNodes(options?: { onContentCommitted?: () => void }): UseNode
     applyNonStructuralChange((currentNodes) => unlockSubtree(currentNodes, rootId))
   ), [applyNonStructuralChange]);
 
-  const moveNode = useCallback((id: number, x: number, y: number) => {
-    applyManualPositionIfUnlocked(applyManualMove, (currentNodes) => (
-      moveNodeSubtree(currentNodes, id, x, y)
-    ));
-  }, [applyManualMove]);
-
-  const setNodeLayoutPinned = useCallback((nodeId: number, pinned: boolean) => {
-    if (isNodeMutationBlocked()) return { ok: false, reason: "invalid" } as const;
-    let rejectReason: Exclude<SetNodeLayoutPinnedResult, { ok: true }>["reason"] | null = null;
-    const applied = applyTreeChange((currentNodes) => {
-      const planned = applySetNodeLayoutPinned(currentNodes, nodeId, pinned);
-      if (!planned.ok) {
-        rejectReason = planned.reason;
-        return null;
-      }
-      return planned.nodes;
-    });
-    if (applied) return { ok: true } as const;
-    if (rejectReason === "unchanged") return { ok: true } as const;
-    if (rejectReason === "locked" || rejectReason === "node-missing") {
-      return { ok: false, reason: rejectReason } as const;
-    }
-    return { ok: false, reason: "placement-failed" } as const;
-  }, [applyTreeChange, isNodeMutationBlocked]);
-
-  const setTreeDirection = useCallback((direction: TreeDirection) => {
-    if (isNodeMutationBlocked()) return;
-    setTreeDirectionRaw(direction);
-  }, [isNodeMutationBlocked, setTreeDirectionRaw]);
-
-  const setLayoutSpacing = useCallback((spacing: LayoutSpacing) => {
-    if (isNodeMutationBlocked()) return;
-    setLayoutSpacingRaw(spacing);
-  }, [isNodeMutationBlocked, setLayoutSpacingRaw]);
-
-  const setLayoutStyle = useCallback((style: LayoutStyle) => {
-    if (isNodeMutationBlocked()) return;
-    setLayoutStyleRaw(style);
-  }, [isNodeMutationBlocked, setLayoutStyleRaw]);
-
-  const setBranchLayout = useCallback((
-    nodeId: number,
-    direction: BranchLayoutDirection | null,
-  ) => {
-    if (isNodeMutationBlocked()) return { ok: false, reason: "invalid" } as const;
-    return setBranchLayoutRaw(nodeId, direction);
-  }, [isNodeMutationBlocked, setBranchLayoutRaw]);
-
-  const movePinnedNode = useCallback((id: number, x: number, y: number) => (
-    applyPinnedCoordinateMove((currentNodes) => movePinnedNodeCoordinate(currentNodes, id, x, y))
-  ), [applyPinnedCoordinateMove]);
-
-  const finalizePinnedNodeMove = useCallback(() => {
-    if (isNodeMutationBlocked()) return false;
-    return relayoutAfterPinnedMoveRaw();
-  }, [isNodeMutationBlocked, relayoutAfterPinnedMoveRaw]);
+  const placementActions = useNodePlacementActions({
+    applyManualMove,
+    applyTreeChange,
+    applyPinnedCoordinateMove,
+    isNodeMutationBlocked,
+    setTreeDirection: setTreeDirectionRaw,
+    setLayoutSpacing: setLayoutSpacingRaw,
+    setLayoutStyle: setLayoutStyleRaw,
+    setBranchLayout: setBranchLayoutRaw,
+    relayoutAfterPinnedMove: relayoutAfterPinnedMoveRaw,
+  });
 
   const structureActions = useNodeStructureActions({
     getCurrentState,
@@ -614,13 +418,6 @@ export function useNodes(options?: { onContentCommitted?: () => void }): UseNode
     setSelection,
   });
 
-  const restoreSelection = useCallback((next: NodeSelectionState) => {
-    clearNonNodeSelection();
-    setSelection(next);
-  }, [clearNonNodeSelection]);
-
-  // 「1つ上・1つ下」は描画時の配列ではなく、確定時点の最新の配列から挿入先を解決する。
-  // 並べ替えは編集中の折りたたみや通知を保つため、documentRevision を上げない
   return {
     nodes,
     selectedNodeId,
@@ -640,16 +437,8 @@ export function useNodes(options?: { onContentCommitted?: () => void }): UseNode
     replaceLearnCards,
     generateLearnReviewCards,
     ...structureActions,
-    selectNode,
-    selectRelation,
-    selectGroup,
-    restoreSelection,
-    toggleNodeSelection,
-    selectNodeRange,
-    setSelectionFromMarquee,
-    clearSelection,
+    ...selectionActions,
     clearNonNodeSelection,
-    pruneSelectionToVisible,
     addRelation,
     removeRelation,
     updateRelation,
@@ -665,22 +454,13 @@ export function useNodes(options?: { onContentCommitted?: () => void }): UseNode
     overwriteTourStepSnapshot,
     setTourStepCaption,
     ...attributeActions,
-    applyAiProposals,
-    applyAiStructureProposals,
-    commitManualNodes,
+    ...aiProposalActions,
+    ...placementActions,
     toggleNodeEditLock,
     lockNodeSubtree,
     unlockNodeSubtree,
-    moveNode,
     ...subtreeActions,
     setLayoutMode: setLayoutModeGuarded,
-    setTreeDirection,
-    setLayoutSpacing,
-    setLayoutStyle,
-    setNodeLayoutPinned,
-    setBranchLayout,
-    movePinnedNode,
-    finalizePinnedNodeMove,
     replaceMap,
     documentRevision,
     canUndo,

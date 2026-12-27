@@ -10,6 +10,7 @@ import {
   interpretCustomAttributeUpdateOutcome,
   interpretTaskUpdateOutcome,
 } from "@/domain/nodes/nodeTaskUpdateOutcome";
+import type { NodeChange } from "@/hooks/useNodeLayoutState";
 import type { EditOutcome } from "@/hooks/useNodeTaskAttributeEditing";
 import { shouldLayoutAfterHeightFit } from "@/domain/nodes/layoutNodesIfChanged";
 import { replaceNodeImportance, replaceNodesImportance } from "@/domain/nodes/nodeImportanceUpdate";
@@ -52,8 +53,6 @@ import { clearNodeIllustration, replaceNodeIllustration } from "@/domain/nodes/n
 import type { Node, NodeCustomAttribute, NodeMapLink } from "@/types/node";
 import type { NodeImportance } from "@/types/nodeImportance";
 import type { NodeMapState } from "@/types/nodeMapState";
-
-type NodeChange = (currentNodes: readonly Node[]) => Node[] | null;
 
 type UseNodeAttributeActionsArgs = {
   getCurrentState: () => NodeMapState;

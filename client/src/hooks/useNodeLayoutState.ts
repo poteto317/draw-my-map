@@ -73,7 +73,7 @@ type UseNodeLayoutStateReturn = {
   isEditLocked: () => boolean;
 };
 
-type NodeChange = (currentNodes: readonly Node[]) => Node[] | null;
+export type NodeChange = (currentNodes: readonly Node[]) => Node[] | null;
 // 候補生成は確定時点の最新の配置モードとレイアウト設定を受け取る
 export type TreeChange = (
   currentNodes: readonly Node[],
