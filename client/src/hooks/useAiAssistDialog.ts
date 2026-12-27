@@ -18,6 +18,7 @@ import type {
   AcceptedAiStructureProposal,
   AiStructureApplyOutcome,
 } from "@/domain/aiAssist/aiStructureProposal";
+import { classifyReorderSimLayoutFromState } from "@/domain/aiAssist/aiClassifyReorderValidation";
 import {
   CLOSED_AI_ASSIST_DIALOG,
   acceptedAiProposals,
@@ -55,7 +56,6 @@ import {
 } from "@/hooks/aiAssistSendPlan";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import {
-  classifyReorderSimLayoutFromState,
   DEFAULT_AI_ASSIST_API,
   toAiAssistClientErrorKind,
   type AiAssistApi,

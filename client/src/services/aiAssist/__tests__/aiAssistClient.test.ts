@@ -8,11 +8,11 @@ import {
   requestClassifyReorder,
   requestDuplicatePairs,
   requestMissingPerspectives,
-  type ClassifyReorderSimLayout,
   requestImportanceSuggestions,
   type AiAssistClientErrorKind,
 } from "@/services/aiAssist/aiAssistClient";
 import type { AiBranchInput } from "@/domain/aiAssist/aiBranchInput";
+import type { ClassifyReorderSimLayout } from "@/domain/aiAssist/aiClassifyReorderValidation";
 
 import { DEFAULT_LAYOUT_SPACING } from "@/domain/persistence/mapDocumentLayoutSpacing";
 import { DEFAULT_LAYOUT_NODE_FOREST_OPTIONS } from "@/domain/nodes/nodeAutoLayout";

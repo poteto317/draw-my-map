@@ -24,7 +24,10 @@ import {
   importanceTargetIds,
   type AiBranchInput,
 } from "@/domain/aiAssist/aiBranchInput";
-import type { AiClassifyMove } from "@/domain/aiAssist/aiClassifyReorderValidation";
+import type {
+  AiClassifyMove,
+  ClassifyReorderSimLayout,
+} from "@/domain/aiAssist/aiClassifyReorderValidation";
 import { buildNoteProposal, buildImportanceProposals, defaultNoteApplyMode } from "@/domain/aiAssist/aiProposal";
 import {
   buildChildCandidateProposals,
@@ -36,7 +39,6 @@ import type { AiAssistReviewInput } from "@/hooks/aiAssistDialogState";
 import type {
   AiAssistApi,
   AiAssistRequestOptions,
-  ClassifyReorderSimLayout,
 } from "@/services/aiAssist/aiAssistClient";
 import type { Node } from "@/types/node";
 
