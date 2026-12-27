@@ -77,7 +77,7 @@
     - `mapRelationAvailability.ts` / `mapGroupAvailability.ts`: コンテキスト・Delete の有効判定。
     - `mapRelationGroupContextMenus.ts`: コンテキストメニュー項目（関連線追加／結ぶ／グループ化／枝グループ化）の有効判定の解決。
     - `mapCanvasSelectionGuards.ts`: 関連線／グループ選択中のノード操作無効化。
-    - `mapDocumentEditGuards.ts`: `isDocumentBlocked` / `isNonNodeSelection` の共有正本。関連線・グループ枠・Phase 29 入口がここへ寄せる。
+    - `mapDocumentEditGuards.ts`: `isDocumentBlocked` / `isNonNodeSelection` の共有正本。`resolveDocumentProtection` は、`storageMode` と `conflictState` から、編集を止める 3 つの理由（保護・競合・外部削除）を求める。関連線・グループ枠・Phase 29 入口がここへ寄せる。
     - `relationKindLabels.ts` / `relationKindColors.ts` / `relationSegmentGeometry.ts` / `mapGroupGeometry.ts`: 表示ラベル・色・ヒット幾何。
     - `branchLayoutLifecycle.ts`: 枝方向の GC／remap／merge rewrite／append（`types/branchLayout` から移した prune／remap／rewrite／append）。
     - `mapHeaderLayoutControlTypes.ts`: ヘッダー配置コントロール共有型（`HeaderControlState` / `HeaderControlDisabledReason`）。

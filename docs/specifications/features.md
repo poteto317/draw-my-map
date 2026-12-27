@@ -712,7 +712,7 @@ flowchart TD
 
 ### 6.3 画像エクスポート（PNG / SVG）
 
-マップ全体を美しく切り出して画像ファイルとしてダウンロードできます。
+書き出し対象のノードを囲む範囲を切り出し、画像ファイルとしてダウンロードできます。
 
 #### 共通仕様（対象ノード・空マップ通知・バウンディングボックス計算）
 - **書き出し対象の切替（Phase 23）**: 画像・JSON・Markdown・箇条書きの直前に「書き出し対象」ボタン群（`ExportScopeControl`。`全件`／`表示中`／`選択`）があります。対象ノード集合の正本は `resolveExportNodes` です（29.1 節）。
@@ -781,8 +781,8 @@ flowchart TD
 
 #### ノードコンテキストメニューの詳細仕様
 - **レイアウトとクランプ** (`nodeContextMenuLayout.ts`):
-  - メニュー寸法は固定サイズ **幅 `176px` × 高さ `44px`**（`NODE_CONTEXT_MENU_SIZE = { width: 176, height: 44 }`）。
-  - ステージ右端・下端からはみ出さないよう、`clampNodeContextMenuPosition` により `x = Math.max(0, Math.min(anchor.x, container.width - 176))`、`y = Math.max(0, Math.min(anchor.y, container.height - 44))` にクランプされます。
+  - メニューの幅は `220px` で固定です（`NODE_CONTEXT_MENU_WIDTH`）。位置の計算に使う寸法（`NODE_CONTEXT_MENU_SIZE`）の高さは、項目の最大の数から求めます（`nodeContextMenuItems.ts` の並びが正本）。
+  - ステージ右端・下端からはみ出さないよう、`clampNodeContextMenuPosition` により `x = Math.max(0, Math.min(anchor.x, container.width - NODE_CONTEXT_MENU_SIZE.width))`、`y = Math.max(0, Math.min(anchor.y, container.height - NODE_CONTEXT_MENU_SIZE.height))` にクランプされます。
 - **右クリック時のアクション分岐** (`resolveMapContextMenuAction` in `mapContextMenuAction.ts`):
   - インライン編集中（`isEditing`）またはテキスト入力要素上（`isTextEntryTarget`）での右クリックは `"native"` を返し、ブラウザ標準のコンテキストメニューをそのまま表示します。
   - 既存メニュー内部（`isInsideMenu`）またはドラッグ・ピンチ等のジェスチャー進行中（`hasActiveGesture`）は `"suppress"` を返し、`event.preventDefault()` のみを行います（macOS の `Ctrl + クリック` による副ボタン発火時は、先に進行中の主ボタンジェスチャーを `cancelActiveGesture()` で解除します）。
@@ -970,8 +970,8 @@ sequenceDiagram
 ### 10.3 保存、復元、画像出力
 
 - 折りたたみ状態は画面表示専用です。JSON、`localStorage`、V3保存形式には含めず、import、自動復元、成功した Undo / Redo で全展開へ戻ります。
-- 自動配置で折りたたみ中に自動保存・JSON 書き出しを行っても、表示用座標ではなく正本の全ノードと座標を保存します。
-- PNG / SVG は折りたたみ中も正本の全ノードと保存座標を出力します。
+- 自動配置で折りたたみ中に自動保存・JSON 書き出しを行っても、表示用座標ではなく正本の座標を保存します。自動保存と `全件` の JSON 書き出しには全ノードが、`選択` の JSON 書き出しには隠れた子孫を含む部分木が入ります（6.2 節）。
+- PNG / SVG も正本の保存座標で出力します。`全件` は折りたたみ中も全ノードを、`表示中` は隠れたノードを除いて出力します。`選択`（PNG のみ）は、隠れた子孫を含む部分木を出力します（6.3 節）。
 
 ### 10.4 既存の編集操作との関係
 
@@ -1091,12 +1091,12 @@ sequenceDiagram
 | **枝のコピー＆ペースト案内** | （テキスト・`/help`） | 「枝をコピー: Ctrl/Cmd+C ／ 貼り付け: Ctrl/Cmd+V（新しいルートとして追加）」。編集画面には出さず `/help` に掲載（ボタンはなく、操作は 3.9 節のキーボードで行う） |
 | **箇条書きから追加** | `箇条書きから追加` | Dock（既定では非表示）。箇条書きからの追加のダイアログを開く（13 章。ノードの選択の有無、配置モード、保護モードによらず押せる。`aria-haspopup="dialog"` と、ダイアログを開いている間だけ `true` になる `aria-expanded` を付ける。Enter・Space の押し続けでは開いた直後のダイアログへ入力を送らない）。成功は通知バーに表示 |
 | **編集履歴** | `元に戻す` / `やり直す` | マップの直前の編集を戻す / 戻した編集をやり直す（戻せる操作がない側は無効化。Enter の押し続けでは連続実行しない） |
-| **データ管理** | `JSON書き出し` | 現在のマップを `<マップ名>-YYYYMMDD-HHMMSS.json` としてダウンロード（6.2 節） |
+| **データ管理** | `JSON書き出し` | 現在のマップを `<マップ名>-YYYYMMDD-HHMMSS.json` としてダウンロード（`全件`／`選択` のみ。6.2 節） |
 | **データ管理** | `JSON読み込み` | 外部 JSON ファイルを選択して読み込み、開いているマップの中身を置き換える（マップ名は変えない。`finally` で `input.value = ""` にリセットし同一ファイルの再選択に対応） |
-| **画像書き出し** | `PNG書き出し` | マップ全体を高解像度 PNG 画像（2倍スケール）としてダウンロード（変換中はボタン無効化） |
-| **画像書き出し** | `SVG書き出し` | マップ全体をベクター SVG 画像としてダウンロード |
+| **画像書き出し** | `PNG書き出し` | 書き出し対象のノードを高解像度 PNG 画像（2倍スケール）としてダウンロード（`全件`／`表示中`／`選択`。変換中はボタン無効化。6.3 節） |
+| **画像書き出し** | `SVG書き出し` | 書き出し対象のノードをベクター SVG 画像としてダウンロード（`全件`／`表示中` のみ。6.3 節） |
 | **画像書き出し** | `HTML書き出し` | 埋め込み SVG の単体 HTML をダウンロード（`全件`／`表示中` のみ。6.4 節） |
-| **テキスト書き出し** | `Markdown書き出し` / `箇条書き書き出し` | 正本の全ノードを `.md` / `.txt` の先行順テキストとしてダウンロード開始（20章）。map / outline 両モードで表示 |
+| **テキスト書き出し** | `Markdown書き出し` / `箇条書き書き出し` | 書き出し対象のノードを `.md` / `.txt` の先行順テキストとしてダウンロード開始（Markdown は `全件`／`表示中`／`選択`、箇条書きは `全件` のみ。20章）。map / outline 両モードで表示 |
 | **操作通知バー** | （10系統独立表示） | ヘッダー下段に自動配置不能の通知・永続化通知・画像エクスポート通知・枝の複製の通知・枝のコピー／貼り付けの通知・ノード検索の通知・箇条書きからの追加の成功の通知・枝の構造の変更の通知（兄弟の順序変更・階層の上げ下げ・親の挿入・ノードだけ削除・同じマップ内の枝の移動・ラベルの一括置換・ノードの分割・統合の成功）・アウトライン書き出しの通知・複数タブ競合通知を独立して表示（マップを切り替えると消える） |
 | **シェルの通知** | （常設のライブリージョン） | ヘッダーの上の1行に、マップの作成・切り替え・開いているマップの削除の結果と、起動時の通知を表示する（マップを切り替えても残り、次のシェルの通知で置き換わる） |
 | **ノードの詳細（詳細メモ）** | テキスト欄「詳細メモ」 / タブ「編集」「プレビュー」 | 選択中のノード（複数選択では主選択）の詳細メモを編集し、「編集」「プレビュー」タブで Markdown（CommonMark + GFM）プレビューに切り替え。入力は止まってから 300ms（入力が続いても最長 2 秒）でマップへ反映し、フォーカスを外すか「プレビュー」へ切り替えると 1 操作の履歴に確定。`Escape` で取り消し。最大 10,000 文字 |
@@ -2961,7 +2961,7 @@ Phase 19。増えた複数マップを横断して検索し、マップやノー
 
 ### 28.7 検証範囲と対象外
 
-- **検証範囲**: Jest（jsdom）で、ドメイン（`nodeMapLink.test.ts`、`mapDocumentNodeMapLinks.test.ts`、`nodeAttributePolicy.test.ts`、`nodeMerge.test.ts`、`nodeMergeMessages.test.ts`、`mapLibraryMeta.test.ts`、`crossMapCorpus.test.ts`、`crossMapSearch.test.ts`、`mapLinkGraph.test.ts`、`libraryBackupCodec.test.ts`、`mapTimestamp.test.ts`）、サービス（`mapLibraryMetaStorage.test.ts`、`mapLibraryCorpusReader.test.ts`、`libraryBackupExport.test.ts`、`libraryRestoreTransaction.test.ts`）、フック（`useNodes.test.ts`、`nodeMergePreview.test.ts`、`useNodeMergeDialog.test.ts`、`mapLibraryState.test.ts`、`useMapLibrary.test.tsx`、`useMapPersistence.test.tsx`、`mapLibraryDialogState.test.ts`、`useMapLibraryDialogState.test.tsx`、`useMapLibraryDialogBackup.test.tsx`、`useCrossMapCorpus.test.tsx`）、部品（`NodeMergeDialog.test.tsx`、`MapFolderManagerScreen.test.tsx`、`MapLibraryListScreen.test.tsx`、`MapLibraryDialog.test.tsx`、`MapLibraryBackupRestoreDialog.test.tsx`、`mapLibraryListButtons.test.ts`、`NodeMapLinksSection.test.tsx`、`NodeBacklinksSection.test.tsx`、`NodeDetailPanel.test.tsx`、`CrossMapSearchDialog.test.tsx`、`BrokenMapLinksDialog.test.tsx`、`MapEditor.test.tsx`、`MapEditorOutline.test.tsx`）、ページ統合（`pageCrossMapSearch.test.tsx`、`pageMapLinksAndBacklinks.test.tsx`、`pageMapFavoritesAndFolders.test.tsx`）を検証済み。実ブラウザでの確認（`docs/testing/browser-test-cases.md` の AK 節）は、2026-11-20 にアプリ内ブラウザ（Chromium）と `next dev` で全 15 ケースを確認済み（12 ケースは ○、AK-02 の実 IME・AK-05 の 10 件超過での統合拒否・AK-12 の「リンク切れの確認」のダークモードは未実施。スクリーンリーダー・Safari・Firefox・本番ビルドは未確認。その後に追加した AK-11d（2 タブでのメタデータの書き込み）は未実施）です。
+- **検証範囲**: Jest（jsdom）で、ドメイン（`nodeMapLink.test.ts`、`mapDocumentNodeMapLinks.test.ts`、`nodeAttributePolicy.test.ts`、`nodeMerge.test.ts`、`nodeMergeMessages.test.ts`、`mapLibraryMeta.test.ts`、`crossMapCorpus.test.ts`、`crossMapSearch.test.ts`、`mapLinkGraph.test.ts`、`libraryBackupCodec.test.ts`、`mapTimestamp.test.ts`）、サービス（`mapLibraryMetaStorage.test.ts`、`mapLibraryCorpusReader.test.ts`、`libraryBackupExport.test.ts`、`libraryRestoreTransaction.test.ts`）、フック（`useNodes.test.ts`、`nodeMergePreview.test.ts`、`useNodeMergeDialog.test.ts`、`mapLibraryState.test.ts`、`useMapLibrary.test.tsx`、`useMapPersistence.test.tsx`、`mapLibraryDialogState.test.ts`、`useMapLibraryDialogState.test.tsx`、`useMapLibraryDialogBackup.test.tsx`、`useCrossMapCorpus.test.tsx`）、部品（`NodeMergeDialog.test.tsx`、`MapFolderManagerScreen.test.tsx`、`MapLibraryListScreen.test.tsx`、`MapLibraryDialog.test.tsx`、`MapLibraryBackupRestoreDialog.test.tsx`、`mapLibraryFocusTargets.test.ts`、`NodeMapLinksSection.test.tsx`、`NodeBacklinksSection.test.tsx`、`NodeDetailPanel.test.tsx`、`CrossMapSearchDialog.test.tsx`、`BrokenMapLinksDialog.test.tsx`、`MapEditor.test.tsx`、`MapEditorOutline.test.tsx`）、ページ統合（`pageCrossMapSearch.test.tsx`、`pageMapLinksAndBacklinks.test.tsx`、`pageMapFavoritesAndFolders.test.tsx`）を検証済み。実ブラウザでの確認（`docs/testing/browser-test-cases.md` の AK 節）は、2026-11-20 にアプリ内ブラウザ（Chromium）と `next dev` で全 15 ケースを確認済み（12 ケースは ○、AK-02 の実 IME・AK-05 の 10 件超過での統合拒否・AK-12 の「リンク切れの確認」のダークモードは未実施。スクリーンリーダー・Safari・Firefox・本番ビルドは未確認。その後に追加した AK-11d（2 タブでのメタデータの書き込み）は未実施）です。
 - **対象外（YAGNI）**: 多階層フォルダー（サブフォルダー）、1 マップの複数フォルダー所属、フォルダーのドラッグ＆ドロップ並べ替え、マップ間リンクのキャンバス上バッジ／ミニプレビュー／リンクグラフ可視化ビュー、ノード・マップ削除時の自動一括リンク書き換え、全マップ横断の一括置換や検索結果からのインライン編集、ゴミ箱内マップの横断検索・被リンク対象化、別タブでの `draw-my-map.library-meta.v1` のリアルタイム自動同期。
 
 ## 29. テンプレート・部品ライブラリ・書き出し対象
