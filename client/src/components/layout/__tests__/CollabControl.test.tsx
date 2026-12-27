@@ -180,4 +180,10 @@ describe("CollabControl", () => {
     await user.click(screen.getByRole("button", { name: COLLAB_MESSAGES.start }));
     expect(onStartCollab).toHaveBeenCalledTimes(1);
   });
+
+  it("開始できない理由があれば、開始のボタンの名前に出す", () => {
+    render(<CollabControl {...createProps({ startDisabledReason: "共有していません" })} />);
+
+    expect(screen.getByRole("button", { name: "共同編集を開始（共有していません）" })).toBeInTheDocument();
+  });
 });

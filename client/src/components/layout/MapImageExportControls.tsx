@@ -1,3 +1,5 @@
+import { labelWithDisabledReason } from "@/components/layout/labelWithDisabledReason";
+
 type MapImageExportControlsProps = {
   onExportPng: () => void;
   onExportSvg: () => void;
@@ -27,15 +29,9 @@ export function MapImageExportControls({
   htmlDisabledReason,
 }: MapImageExportControlsProps) {
   const pngDisabled = !pngEnabled || isExportingPng;
-  const pngLabel = !pngEnabled && pngDisabledReason
-    ? `PNG書き出し（${pngDisabledReason}）`
-    : "PNG書き出し";
-  const svgLabel = !svgEnabled && svgDisabledReason
-    ? `SVG書き出し（${svgDisabledReason}）`
-    : "SVG書き出し";
-  const htmlLabel = !htmlEnabled && htmlDisabledReason
-    ? `HTML書き出し（${htmlDisabledReason}）`
-    : "HTML書き出し";
+  const pngLabel = labelWithDisabledReason("PNG書き出し", pngEnabled ? undefined : pngDisabledReason);
+  const svgLabel = labelWithDisabledReason("SVG書き出し", svgEnabled ? undefined : svgDisabledReason);
+  const htmlLabel = labelWithDisabledReason("HTML書き出し", htmlEnabled ? undefined : htmlDisabledReason);
 
   return (
     <div className="flex shrink-0 gap-2">

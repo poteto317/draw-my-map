@@ -1,3 +1,4 @@
+import { labelWithDisabledReason } from "@/components/layout/labelWithDisabledReason";
 import type { ExportScope } from "@/domain/exportScope/exportScope";
 
 type ExportScopeControlProps = {
@@ -29,17 +30,15 @@ export function ExportScopeControl({
     <div role="group" aria-label="書き出し対象" className="flex shrink-0 gap-2">
       {OPTIONS.map(({ scope: option, label }) => {
         const available = option !== "selection" || selectionAvailable;
-        const accessibleName = available
-          ? label
-          : `${label}（${SELECTION_UNAVAILABLE_REASON}）`;
+        const unavailableReason = available ? undefined : SELECTION_UNAVAILABLE_REASON;
         return (
           <button
             key={option}
             type="button"
             className={buttonClassName}
             aria-pressed={scope === option}
-            aria-label={accessibleName}
-            title={available ? undefined : SELECTION_UNAVAILABLE_REASON}
+            aria-label={labelWithDisabledReason(label, unavailableReason)}
+            title={unavailableReason}
             disabled={!available}
             onClick={() => onChange(option)}
           >

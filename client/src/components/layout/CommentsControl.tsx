@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode, Ref } from "react";
+import { labelWithDisabledReason } from "@/components/layout/labelWithDisabledReason";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";
 
@@ -28,9 +29,10 @@ export function CommentsControl({
   buttonRef,
   trailing,
 }: CommentsControlProps) {
-  const label = disabled && disabledReason
-    ? `${SHARE_COMMENT_MESSAGES.title}（${disabledReason}）`
-    : SHARE_COMMENT_MESSAGES.title;
+  const label = labelWithDisabledReason(
+    SHARE_COMMENT_MESSAGES.title,
+    disabled ? disabledReason : undefined,
+  );
 
   return (
     <div className="flex items-center gap-1" data-testid="comments-control">

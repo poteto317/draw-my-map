@@ -98,4 +98,25 @@ describe("MapPersistenceControls", () => {
 
     expect(onImport).not.toHaveBeenCalled();
   });
+
+  it("有効なら、理由を渡しても名前に出さない", () => {
+    render(
+      <MapPersistenceControls onExport={jest.fn()} onImport={jest.fn()} jsonExportDisabledReason="JSONの理由" />,
+    );
+
+    expect(screen.getByRole("button", { name: "JSON書き出し" })).toBeEnabled();
+  });
+
+  it("無効なら、名前（理由）になる", () => {
+    render(
+      <MapPersistenceControls
+        onExport={jest.fn()}
+        onImport={jest.fn()}
+        jsonExportEnabled={false}
+        jsonExportDisabledReason="JSONの理由"
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "JSON書き出し（JSONの理由）" })).toBeDisabled();
+  });
 });

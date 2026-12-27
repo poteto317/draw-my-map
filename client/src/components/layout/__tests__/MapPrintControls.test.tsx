@@ -25,17 +25,22 @@ const nodes = [createTestNode({ width: 1500, height: 1050 })];
 function Harness({
   startPrint,
   exportNodes = nodes,
+  enabled = true,
+  disabledReason,
 }: {
   startPrint: typeof startMapPrint;
   exportNodes?: typeof nodes;
+  enabled?: boolean;
+  disabledReason?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const print = useMapPrintExport({ nodes: exportNodes, mapName: "テストのマップ", enabled: true, startPrint });
+  const print = useMapPrintExport({ nodes: exportNodes, mapName: "テストのマップ", enabled, startPrint });
   return (
     <div inert={open} data-testid="editor-root">
       <MapPrintControls
         nodes={exportNodes}
-        enabled
+        enabled={enabled}
+        disabledReason={disabledReason}
         canOpen={!open}
         open={open}
         onOpen={() => setOpen(true)}
@@ -173,5 +178,15 @@ describe("MapPrintControls", () => {
 
     expect(dialog.getByRole("alert")).toHaveTextContent(/10 MiB/);
     expect(dialog.getByRole("button", { name: "印刷画面を開く" })).toBeEnabled();
+  });
+
+  it.each([
+    ["有効なら、理由を渡しても aria-label を付けない", true, null],
+    ["無効なら、名前（理由）になる", false, "PDF・印刷設定（印刷の理由）"],
+  ])("%s", (_title, enabled, expected) => {
+    const { start } = createPrintService();
+    render(<Harness startPrint={start} enabled={enabled} disabledReason="印刷の理由" />);
+
+    expect(screen.getByRole("button", { name: /PDF・印刷設定/ }).getAttribute("aria-label")).toBe(expected);
   });
 });

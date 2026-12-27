@@ -1,3 +1,5 @@
+import { labelWithDisabledReason } from "@/components/layout/labelWithDisabledReason";
+
 type ExchangeExportControlsProps = {
   onExportOpml: () => void;
   onExportCsv: () => void;
@@ -13,14 +15,6 @@ type ExchangeExportControlsProps = {
 const buttonClassName =
   "rounded-md bg-zinc-100 px-3 py-1 text-sm text-zinc-700 transition-colors disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-700 dark:text-zinc-200";
 
-function exportLabel(
-  defaultLabel: string,
-  enabled: boolean,
-  disabledReason: string | undefined,
-): string {
-  return !enabled && disabledReason ? `${defaultLabel}（${disabledReason}）` : defaultLabel;
-}
-
 export function ExchangeExportControls({
   onExportOpml,
   onExportCsv,
@@ -32,9 +26,9 @@ export function ExchangeExportControls({
   csvDisabledReason,
   tsvDisabledReason,
 }: ExchangeExportControlsProps) {
-  const opmlLabel = exportLabel("OPML書き出し", opmlEnabled, opmlDisabledReason);
-  const csvLabel = exportLabel("CSV書き出し", csvEnabled, csvDisabledReason);
-  const tsvLabel = exportLabel("TSV書き出し", tsvEnabled, tsvDisabledReason);
+  const opmlLabel = labelWithDisabledReason("OPML書き出し", opmlEnabled ? undefined : opmlDisabledReason);
+  const csvLabel = labelWithDisabledReason("CSV書き出し", csvEnabled ? undefined : csvDisabledReason);
+  const tsvLabel = labelWithDisabledReason("TSV書き出し", tsvEnabled ? undefined : tsvDisabledReason);
 
   return (
     <div className="flex shrink-0 gap-2">

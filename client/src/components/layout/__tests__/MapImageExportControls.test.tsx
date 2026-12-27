@@ -68,3 +68,36 @@ describe("MapImageExportControls", () => {
     expect(screen.getByRole("button", { name: "SVG書き出し" })).toBeEnabled();
   });
 });
+
+describe("MapImageExportControlsの名前", () => {
+  const props = {
+    onExportPng: jest.fn(),
+    onExportSvg: jest.fn(),
+    onExportHtml: jest.fn(),
+    isExportingPng: false,
+    pngDisabledReason: "PNGの理由",
+    svgDisabledReason: "SVGの理由",
+    htmlDisabledReason: "HTMLの理由",
+  };
+
+  it("有効なら、理由を渡しても名前に出さない", () => {
+    render(<MapImageExportControls {...props} />);
+
+    expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+      "PNG書き出し",
+      "SVG書き出し",
+      "HTML書き出し",
+    ]);
+  });
+
+  it.each([
+    ["PNG", { pngEnabled: false }],
+    ["SVG", { svgEnabled: false }],
+    ["HTML", { htmlEnabled: false }],
+  ])("%sが無効なら、名前（理由）になる", (format, disabled) => {
+    render(<MapImageExportControls {...props} {...disabled} />);
+
+    expect(screen.getByRole("button", { name: `${format}書き出し（${format}の理由）` })).toBeDisabled();
+    expect(screen.getAllByRole("button", { name: /（/ })).toHaveLength(1);
+  });
+});
