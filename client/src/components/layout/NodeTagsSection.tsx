@@ -1,9 +1,10 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId } from "react";
 import { suppressFormInputEnterKey } from "@/components/layout/imeKeyboard";
 import { NodeDetailTarget } from "@/components/layout/NodeDetailTarget";
 import { NodeItemLimitStatus } from "@/components/layout/NodeItemLimitStatus";
+import { useSingleInputAttributeForm } from "@/components/layout/useSingleInputAttributeForm";
 import { NODE_TAGS_MAX_COUNT, formatNodeTagFailure, type AddNodeTagOutcome } from "@/domain/nodes/nodeTag";
 import type { Node } from "@/types/node";
 
@@ -20,49 +21,23 @@ const NO_TAGS: readonly string[] = [];
 
 const buttonClassName = "shrink-0 rounded-md bg-zinc-100 px-2 py-1 text-xs text-zinc-700 transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:bg-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-600";
 
-// 右パネルの「タグ」節。一覧（削除）と追加のフォームを持ち、入力欄の下書き・エラーの文言・フォーカスを受け持つ。
+// 右パネルの「タグ」節。一覧（削除）と追加のフォームを持つ。下書き・エラーの文言・フォーカスの規則は useSingleInputAttributeForm。
 // NodeDetailPanel が対象のノードの ID だけを key にして作り直す（別のノードの下書きを引き継がない）。
-// documentRevision（Undo / Redo・JSON 読み込み・マップの切り替えで増える）では作り直さず、描画中に前回の世代と比べて
-// 下書きとエラーだけを消す（L-588）。作り直すと、削除ボタンにあったフォーカスが body へ落ち、続けて押した
-// Delete などのキーがマップの操作になるため（L-155）。入力欄とボタンは disabled にしない（L-155・L-157）
+// 入力欄とボタンは disabled にしない（L-155・L-157）
 export function NodeTagsSection({ node, documentRevision, onAddTag, onRemoveTag }: NodeTagsSectionProps) {
   const headingId = useId();
   const inputId = useId();
   const countId = useId();
   const errorId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [input, setInput] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [seenRevision, setSeenRevision] = useState(documentRevision);
-
-  // 文書が入れ替わったら、古い下書きとエラーを新しい文書へ残さない（レンダー中に調整し、effect 内の同期 setState を避ける）
-  if (documentRevision !== seenRevision) {
-    setSeenRevision(documentRevision);
-    setInput("");
-    setError(null);
-  }
-  const tags = node?.tags ?? NO_TAGS;
-
   // 確定は送信の 1 か所だけ（noValidate でブラウザの検証を止め、独自の文言を出す。L-057・L-161）
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (node === null || input.trim() === "") return;
-    const outcome = onAddTag(node.id, input);
-    if (outcome.ok) {
-      setInput("");
-      setError(null);
-      inputRef.current?.focus();
-      return;
-    }
-    if (outcome.reason !== "empty") setError(formatNodeTagFailure(outcome.reason));
-  };
-
-  // 押した削除ボタンは消えるので、フォーカスを常に有効な入力欄へ移す（L-155）
-  const handleRemove = (tag: string) => {
-    if (node === null) return;
-    if (onRemoveTag(node.id, tag)) setError(null);
-    inputRef.current?.focus();
-  };
+  const { inputRef, input, error, handleInputChange, handleSubmit, handleRemove } = useSingleInputAttributeForm({
+    nodeId: node?.id ?? null,
+    documentRevision,
+    onAdd: onAddTag,
+    onRemove: onRemoveTag,
+    formatFailure: formatNodeTagFailure,
+  });
+  const tags = node?.tags ?? NO_TAGS;
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
@@ -106,10 +81,7 @@ export function NodeTagsSection({ node, documentRevision, onAddTag, onRemoveTag 
                 value={input}
                 aria-invalid={error === null ? undefined : "true"}
                 aria-describedby={error === null ? countId : `${countId} ${errorId}`}
-                onChange={(event) => {
-                  setInput(event.target.value);
-                  setError(null);
-                }}
+                onChange={handleInputChange}
                 onKeyDown={suppressFormInputEnterKey}
                 className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100"
               />

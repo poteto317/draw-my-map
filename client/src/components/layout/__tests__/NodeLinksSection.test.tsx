@@ -267,6 +267,30 @@ describe("NodeLinksSection", () => {
     expect(screen.getByRole("status")).toHaveTextContent("");
     expect(urlInput()).toHaveFocus();
   });
+
+  it("削除に成功するとエラーを消し、失敗すると残す", async () => {
+    const user = userEvent.setup();
+    const onRemoveLink = jest.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    render(
+      <NodeLinksSection
+        node={{ id: 1, label: "りんご", links: [A] }}
+        documentRevision={0}
+        onAddLink={() => ({ ok: false, reason: "too-many" })}
+        onRemoveLink={onRemoveLink}
+      />,
+    );
+    await user.type(urlInput(), `${B}{Enter}`);
+    const removeButton = screen.getByRole("button", { name: `リンクを削除: ${A}` });
+
+    await user.click(removeButton);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(urlInput()).toHaveFocus();
+
+    await user.click(removeButton);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(urlInput()).toHaveFocus();
+  });
+
   it("documentRevision が変わると、作り直さずに入力欄の下書きとエラーを消す（フォーカスと要素はそのまま。L-588・L-155）", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<Harness links={[A]} />);
