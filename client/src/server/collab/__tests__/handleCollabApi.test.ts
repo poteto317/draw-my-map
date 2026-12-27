@@ -26,6 +26,7 @@ import {
 } from "@/server/collab/collabRateLimit";
 import { COLLAB_PRIVATE_NO_STORE } from "@/server/collab/collabResponses";
 import { createUnimplementedCollabRoomClient, type CollabRoomClient } from "@/server/collab/collabRoomClient";
+import type { CollabService } from "@/server/collab/collabService";
 import {
   COLLAB_TICKET_TTL_SECONDS,
   verifyCollabTicket,
@@ -121,8 +122,7 @@ function createMemoryRoom(options?: {
       }
       return { ok: true, value: connectionCount };
     },
-    async destroyIfUnchanged(sessionId) { return this.destroy(sessionId); },
-    async destroy(sessionId) {
+    async destroyIfUnchanged(sessionId) {
       if (destroyFail) {
         return { ok: false, reason: "destroy-failed" };
       }
@@ -265,6 +265,37 @@ describe("共同編集の不正な本文", () => {
       expect(add).not.toHaveBeenCalled();
       expect(await store.listParticipants(sessionId)).toEqual(participants);
     });
+  });
+});
+
+describe("チケットの再発行の不正な本文", () => {
+  const body = JSON.stringify({ token: "edit-token-1" });
+
+  it.each<{ name: string; body: string; maxBodyBytes?: number; status: number; reason: string }>([
+    { name: "壊れた JSON", body: body.slice(0, -1), status: 400, reason: "invalid-request" },
+    {
+      name: "上限超過",
+      body,
+      maxBodyBytes: Buffer.byteLength(body) - 1,
+      status: 413,
+      reason: "too-large",
+    },
+  ])("$name を $status で拒否し、再発行しない", async ({ body, maxBodyBytes, status, reason }) => {
+    const reissueTicket = jest.fn();
+    const response = await handleReissueCollabTicket(
+      new Request("http://localhost/api/collab/sessions/id-1/ticket", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      }),
+      "id-1",
+      deps({ maxBodyBytes, service: { reissueTicket } as unknown as CollabService }),
+    );
+
+    expect(response.status).toBe(status);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({ ok: false, reason });
+    expect(reissueTicket).not.toHaveBeenCalled();
   });
 });
 

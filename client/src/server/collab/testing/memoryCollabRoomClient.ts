@@ -243,15 +243,6 @@ export function createMemoryCollabRoomClient(
       return { ok: true };
     },
 
-    async destroy(sessionId) {
-      const room = rooms.get(sessionId);
-      if (!room || room.destroyed) return { ok: true };
-      room.destroyed = true;
-      room.participants.clear();
-      log?.("room-destroyed");
-      return { ok: true };
-    },
-
     async connect(sessionId, ticket) {
       const now = nowMs();
       const claims = verifyCollabTicket(ticket, options.ticketSecret, now);

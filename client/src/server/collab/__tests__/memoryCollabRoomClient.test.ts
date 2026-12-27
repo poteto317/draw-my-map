@@ -284,7 +284,7 @@ describe("memoryCollabRoomClient（Task 3 契約）", () => {
     expect(awarenessRejected).toBeGreaterThan(0);
   });
 
-  it("destroy 後は接続拒否（end 後の DO 残留防止）", async () => {
+  it("destroyIfUnchanged 後は接続拒否（end 後の DO 残留防止）", async () => {
     const nowMs = Date.parse("2026-11-27T12:00:00.000Z");
     const room = createMemoryCollabRoomClient({
       ticketSecret: SECRET,
@@ -295,7 +295,9 @@ describe("memoryCollabRoomClient（Task 3 契約）", () => {
       ok: true,
       userId: "u1",
     });
-    await room.destroy(SESSION);
+    const exported = await room.exportYjsUpdate(SESSION);
+    if (!exported.ok) throw new Error(exported.reason);
+    expect(await room.destroyIfUnchanged(SESSION, exported.value)).toEqual({ ok: true });
     expect(await room.connect(SESSION, ticketFor("u2", nowMs))).toEqual({
       ok: false,
       reason: "room-gone",

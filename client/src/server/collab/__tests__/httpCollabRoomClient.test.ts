@@ -149,56 +149,6 @@ describe("httpCollabRoomClient", () => {
     });
   });
 
-  it("destroy は POST /rooms/:id/destroy", async () => {
-    const calls: Array<{ url: string; method: string }> = [];
-    const client = createHttpCollabRoomClient({
-      origin: "https://collab.example.test",
-      serviceSecret: "svc",
-      fetchImpl: async (input, init) => {
-        calls.push({ url: String(input), method: init?.method ?? "GET" });
-        return new Response(null, { status: 204 });
-      },
-    });
-    expect(await client.destroy("s1")).toEqual({ ok: true });
-    expect(calls).toEqual([
-      { url: "https://collab.example.test/rooms/s1/destroy", method: "POST" },
-    ]);
-  });
-
-  it("destroy 非2xx と例外は destroy-failed", async () => {
-    const httpFail = createHttpCollabRoomClient({
-      origin: "https://collab.example.test",
-      serviceSecret: "svc",
-      fetchImpl: async () => new Response(null, { status: 500 }),
-    });
-    expect(await httpFail.destroy("s1")).toEqual({
-      ok: false,
-      reason: "destroy-failed",
-    });
-
-    const unauthorized = createHttpCollabRoomClient({
-      origin: "https://collab.example.test",
-      serviceSecret: "svc",
-      fetchImpl: async () => new Response("Unauthorized", { status: 401 }),
-    });
-    expect(await unauthorized.destroy("s1")).toEqual({
-      ok: false,
-      reason: "destroy-failed",
-    });
-
-    const networkFail = createHttpCollabRoomClient({
-      origin: "https://collab.example.test",
-      serviceSecret: "svc",
-      fetchImpl: async () => {
-        throw new Error("network");
-      },
-    });
-    expect(await networkFail.destroy("s1")).toEqual({
-      ok: false,
-      reason: "destroy-failed",
-    });
-  });
-
   it("Authorization ヘッダに ticket 平文を載せない（service secret のみ）", async () => {
     const headersSeen: string[] = [];
     const client = createHttpCollabRoomClient({
@@ -213,6 +163,93 @@ describe("httpCollabRoomClient", () => {
     await client.seed("s1", new Uint8Array([1]));
     expect(headersSeen.join("")).toContain("Bearer svc-only");
     expect(headersSeen.join("")).not.toMatch(/ticket/i);
+  });
+});
+
+describe("httpCollabRoomClient の要求と成功の条件", () => {
+  type Room = ReturnType<typeof createHttpCollabRoomClient>;
+
+  const AUTH = { Authorization: "Bearer svc" };
+  const BINARY = { ...AUTH, "content-type": "application/octet-stream" };
+  const bytes = Uint8Array.of(0, 255, 128);
+
+  function setup(status: number) {
+    const fetchImpl = jest
+      .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockImplementation(async () => new Response(null, { status }));
+    const room = createHttpCollabRoomClient({
+      origin: "https://collab.example.test",
+      serviceSecret: "svc",
+      fetchImpl,
+    });
+    return { fetchImpl, room };
+  }
+
+  it.each<{
+    name: string;
+    invoke: (room: Room) => Promise<unknown>;
+    action: string;
+    init: RequestInit;
+  }>([
+    {
+      name: "seed",
+      invoke: (room) => room.seed("a/b", bytes),
+      action: "seed",
+      init: { method: "POST", headers: BINARY, body: Buffer.from(bytes) },
+    },
+    {
+      name: "exportYjsUpdate（GET）",
+      invoke: (room) => room.exportYjsUpdate("a/b"),
+      action: "export",
+      init: { method: "GET", headers: AUTH },
+    },
+    {
+      name: "exportYjsUpdate（POST）",
+      invoke: (room) => room.exportYjsUpdate("a/b", bytes),
+      action: "export",
+      init: { method: "POST", headers: BINARY, body: Buffer.from(bytes) },
+    },
+    {
+      name: "getConnectionCount",
+      invoke: (room) => room.getConnectionCount("a/b"),
+      action: "connections",
+      init: { method: "GET", headers: AUTH },
+    },
+    {
+      name: "revokeLink",
+      invoke: (room) => room.revokeLink("a/b", "link-1"),
+      action: "revoke-link",
+      init: { method: "POST", headers: AUTH, body: "link-1" },
+    },
+    {
+      name: "destroyIfUnchanged",
+      invoke: (room) => room.destroyIfUnchanged("a/b", bytes),
+      action: "destroy-if-unchanged",
+      init: { method: "POST", headers: AUTH, body: Buffer.from(bytes) },
+    },
+  ])("$name の URL と init 全体", async ({ invoke, action, init }) => {
+    const { fetchImpl, room } = setup(204);
+
+    await invoke(room);
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, actual] = fetchImpl.mock.calls[0]!;
+    expect(url).toBe(`https://collab.example.test/rooms/a%2Fb/${action}`);
+    expect(actual).toStrictEqual({
+      ...init,
+      redirect: "error",
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  // 想定外の 2xx を「切断できた」とみなすと、文書とリンクを消す処理へ進む
+  it.each([200, 500])("revokeLink と destroyIfUnchanged は %i を成功とみなさない", async (status) => {
+    const { room } = setup(status);
+    expect(await room.revokeLink("s1", "link-1")).toEqual({ ok: false, reason: "revoke-failed" });
+    expect(await room.destroyIfUnchanged("s1", bytes)).toEqual({
+      ok: false,
+      reason: "destroy-failed",
+    });
   });
 });
 
@@ -325,8 +362,13 @@ describe("httpCollabRoomClient の fetch タイムアウト（#115）", () => {
       failed: { ok: false, reason: "connection-count-failed" },
     },
     {
-      name: "destroy",
-      invoke: (room) => room.destroy("s1"),
+      name: "revokeLink",
+      invoke: (room) => room.revokeLink("s1", "link-1"),
+      failed: { ok: false, reason: "revoke-failed" },
+    },
+    {
+      name: "destroyIfUnchanged",
+      invoke: (room) => room.destroyIfUnchanged("s1", new Uint8Array([1])),
       failed: { ok: false, reason: "destroy-failed" },
     },
   ];
@@ -372,6 +414,13 @@ describe("httpCollabRoomClient の fetch タイムアウト（#115）", () => {
       expect(JSON.stringify(result)).not.toContain(SECRET);
     },
   );
+
+  it.each(operations)("$name は同期で投げた例外も失敗の理由にする", async ({ invoke, failed }) => {
+    const room = createRoom(() => {
+      throw new Error("sync");
+    });
+    await expect(invoke(room)).resolves.toEqual(failed);
+  });
 
   it.each(operations.filter((operation) => /export|getConnectionCount/.test(operation.name)))(
     "$name は本文の読み込みが止まったまま時間切れになっても、既存の失敗理由を返す",
@@ -445,7 +494,7 @@ it.each(["ws://room.test", "http://room.test", "https://user@room.test", "invali
     try {
       const fetchImpl = jest.fn();
       const room = createHttpCollabRoomClient({ origin, serviceSecret: "svc", fetchImpl });
-      await room.destroy("s");
+      await room.getConnectionCount("s");
       expect(fetchImpl).not.toHaveBeenCalled();
     } finally {
       replacement.restore();
