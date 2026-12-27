@@ -24,10 +24,7 @@ import {
 } from "@/server/share/handleShareApi";
 import type { ShareApiDeps } from "@/server/share/shareApiDeps";
 import { DEFAULT_MAX_JSON_BODY_BYTES } from "@/server/common/jsonBody";
-import {
-  createCloudflareShareCommentStore,
-  type ShareCommentStore,
-} from "@/server/share/shareCommentStore";
+import type { ShareCommentStore } from "@/server/share/shareCommentStore";
 import { createCloudflareShareNotificationStore } from "@/server/share/shareNotificationStore";
 import { createCloudflareShareStore } from "@/server/share/shareStore";
 import { createFixedWindowRateLimiter, type FixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
@@ -40,6 +37,10 @@ import {
   createMemoryShareStore,
   unusedClients,
 } from "@/server/share/testing/memoryShareStore";
+import {
+  copyShareCommentsToD1,
+  SHARE_D1_TABLES,
+} from "@/server/share/testing/shareD1Fixture";
 import { createSqliteShareD1 } from "@/server/share/testing/sqliteShareD1";
 import { D1QueryError } from "@/server/common/d1Client";
 import { createTestNode } from "@/testing/createTestNode";
@@ -1502,14 +1503,7 @@ describe("Share API 共有解除とコメント", () => {
   });
 
   it("ストアの差し込みが無ければ、共有解除は d1 のマップ・コメント・スレッド・通知を消す", async () => {
-    const { d1, db } = createSqliteShareD1([
-      "shared_maps",
-      "share_links",
-      "share_revisions",
-      // 手順書の SQL は 1 つのブロックで share_comments も作る
-      "share_comment_threads",
-      "share_notifications",
-    ]);
+    const { d1, db } = createSqliteShareD1([...SHARE_D1_TABLES, "share_revisions"]);
     try {
       const now = "2026-11-26T00:00:00.000Z";
       await createCloudflareShareStore(d1, unusedClients().r2).insertMap({
@@ -1523,9 +1517,7 @@ describe("Share API 共有解除とコメント", () => {
       });
       const seeded = createMemoryShareCommentStore();
       seedComments(seeded, "map-1");
-      const commentStore = createCloudflareShareCommentStore(d1);
-      await commentStore.insertThreadWithinLimits(seeded.threads[0]);
-      await commentStore.insertCommentWithinLimits(seeded.comments[0]);
+      await copyShareCommentsToD1(d1, seeded);
       await createCloudflareShareNotificationStore(d1).insertMany([
         {
           id: "notification-1",
