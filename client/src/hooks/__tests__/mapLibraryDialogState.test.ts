@@ -14,14 +14,13 @@ import {
   INITIAL_STATE,
   nextNotices,
   nextStateAfterBranchMapOperation,
-  shouldCloseScreenAfterBranchMapOperation,
-  nextScreenAfterActiveDeletion,
-  nextScreenOnBack,
   openScreen,
   publishShellNoticeState,
   returnAfterActiveDeletion,
+  returnAfterRestore,
   returnToList,
   returnToScreenAfterAction,
+  screenAfter,
   selectFocusAfterArchiveToggle,
   selectFocusAfterFavoriteToggle,
   selectFocusAfterFolderAssign,
@@ -226,7 +225,31 @@ describe("mapLibraryDialogState", () => {
     });
   });
 
-  describe("nextScreenOnBack", () => {
+  describe("screenAfter", () => {
+    it("今の画面から変えた後の画面を返す", () => {
+      expect(screenAfter({ kind: "rename", mapId: "a" }, (state) => {
+        expect(state.screen).toEqual({ kind: "rename", mapId: "a" });
+        return { ...state, screen: { kind: "trash" } };
+      })).toEqual({ kind: "trash" });
+    });
+
+    it("画面を変えない更新では、渡した画面と同じ参照を返す", () => {
+      const screen: MapLibraryDialogScreen = { kind: "restoreReading" };
+      const failure = { ok: false as const, notice: { kind: "error" as const, message: "失敗" } };
+      expect(screenAfter(screen, (state) => showFailure(state, failure.notice))).toBe(screen);
+      expect(screenAfter(screen, (state) => stayWithResult(state, failure))).toBe(screen);
+    });
+
+    it("同じ種類の画面へ戻る更新では、別の参照を返す", () => {
+      const screen: MapLibraryDialogScreen = { kind: "list" };
+      const next = screenAfter(screen, (state) =>
+        backToScreen(state, { kind: "list" }, { kind: "folderButton" }));
+      expect(next).toEqual(screen);
+      expect(next).not.toBe(screen);
+    });
+  });
+
+  describe("backFrom の戻り先の画面", () => {
     it.each<[MapLibraryDialogScreen, MapLibraryDialogScreen]>([
       [{ kind: "closed" }, { kind: "closed" }],
       [{ kind: "list" }, { kind: "closed" }],
@@ -244,7 +267,7 @@ describe("mapLibraryDialogState", () => {
       [{ kind: "folderRename", folderId: "f1" }, { kind: "folders" }],
       [{ kind: "folderDeleteConfirm", folderId: "f1" }, { kind: "folders" }],
     ])("画面 %o の戻り先は %o", (screen, expected) => {
-      expect(nextScreenOnBack(screen)).toEqual(expected);
+      expect(screenAfter(screen, backFrom)).toEqual(expected);
       expect(backFrom({ ...INITIAL_STATE, screen }).screen).toEqual(expected);
     });
   });
@@ -252,6 +275,7 @@ describe("mapLibraryDialogState", () => {
   describe("backFrom", () => {
     it("closed なら状態を変えない", () => {
       expect(backFrom(INITIAL_STATE)).toBe(INITIAL_STATE);
+      expect(screenAfter(INITIAL_STATE.screen, backFrom)).toBe(INITIAL_STATE.screen);
     });
 
     it("list / create(header) は閉じてヘッダーフォーカスを要求する", () => {
@@ -448,22 +472,23 @@ describe("mapLibraryDialogState", () => {
   });
 
   describe("branch map operation helpers", () => {
-    it("shouldCloseScreenAfterBranchMapOperation は成功と保護モード移行だけ閉じる", () => {
-      expect(shouldCloseScreenAfterBranchMapOperation({
+    it("nextStateAfterBranchMapOperation は成功と保護モード移行だけ閉じる", () => {
+      const screen: MapLibraryDialogScreen = { kind: "list" };
+      expect(screenAfter(screen, (state) => nextStateAfterBranchMapOperation(state, {
         ok: true,
         remounted: true,
         notice: null,
         saveRetryNotice: null,
-      })).toBe(true);
-      expect(shouldCloseScreenAfterBranchMapOperation({
+      }))).toEqual({ kind: "closed" });
+      expect(screenAfter(screen, (state) => nextStateAfterBranchMapOperation(state, {
         ok: false,
         notice: { kind: "error", message: "保護" },
         enteredProtectedMode: true,
-      })).toBe(true);
-      expect(shouldCloseScreenAfterBranchMapOperation({
+      }))).toEqual({ kind: "closed" });
+      expect(screenAfter(screen, (state) => nextStateAfterBranchMapOperation(state, {
         ok: false,
         notice: { kind: "error", message: "拒否" },
-      })).toBe(false);
+      }))).toBe(screen);
     });
 
     it("nextStateAfterBranchMapOperation は失敗時は状態を変えない", () => {
@@ -545,7 +570,58 @@ describe("mapLibraryDialogState", () => {
     });
   });
 
-  describe("nextScreenAfterActiveDeletion / returnAfterActiveDeletion", () => {
+  describe("returnAfterRestore", () => {
+    const confirmState: DialogState = {
+      ...openScreen(INITIAL_STATE, { kind: "restoreConfirm", preview: dummyRestorePreview }),
+      notices: { status: "", alert: "前の失敗", sequence: 4 },
+    };
+
+    it("保護モードへ移ったら閉じ、export へフォーカス要求して shellNotice を積む", () => {
+      expect(returnAfterRestore(confirmState, {
+        ok: false,
+        notice: { kind: "error", message: "保護モードへ移行しました" },
+        enteredProtectedMode: true,
+      })).toEqual({
+        ...confirmState,
+        screen: { kind: "closed" },
+        notices: { status: "", alert: "", sequence: 5 },
+        focusTarget: null,
+        headerFocusRequest: "export",
+        shellNotice: {
+          sequence: 1,
+          notice: { kind: "error", message: "保護モードへ移行しました" },
+        },
+      });
+    });
+
+    it("失敗は一覧へ戻し、alert に出して復元ボタンへフォーカスを戻す", () => {
+      expect(returnAfterRestore(confirmState, {
+        ok: false,
+        notice: { kind: "error", message: "復元失敗" },
+      })).toEqual({
+        ...confirmState,
+        screen: { kind: "list" },
+        notices: { status: "", alert: "復元失敗", sequence: 5 },
+        focusTarget: { kind: "restoreButton" },
+      });
+    });
+
+    it("成功は一覧へ戻し、status に出して復元ボタンへフォーカスを戻す", () => {
+      expect(returnAfterRestore(confirmState, {
+        ok: true,
+        remounted: false,
+        notice: { kind: "status", message: "追加しました。" },
+        saveRetryNotice: null,
+      })).toEqual({
+        ...confirmState,
+        screen: { kind: "list" },
+        notices: { status: "追加しました。", alert: "", sequence: 5 },
+        focusTarget: { kind: "restoreButton" },
+      });
+    });
+  });
+
+  describe("returnAfterActiveDeletion", () => {
     const deleteState: DialogState = openScreen(INITIAL_STATE, { kind: "delete", mapId: "m1" });
     const nextFocus = { kind: "row", mapId: "m2", action: "open" } as const;
 
@@ -556,7 +632,8 @@ describe("mapLibraryDialogState", () => {
         notice: { kind: "status" as const, message: "削除しました" },
         saveRetryNotice: null,
       };
-      expect(nextScreenAfterActiveDeletion(statusResult, "m1")).toEqual({ kind: "list" });
+      expect(screenAfter(deleteState.screen, (state) =>
+        returnAfterActiveDeletion(state, statusResult, "m1", nextFocus))).toEqual({ kind: "list" });
 
       const nextStatus = returnAfterActiveDeletion(deleteState, statusResult, "m1", nextFocus);
       expect(nextStatus.screen).toEqual({ kind: "list" });
@@ -586,7 +663,8 @@ describe("mapLibraryDialogState", () => {
         notice: { kind: "status" as const, message: "現在のマップを削除しました" },
         saveRetryNotice: null,
       };
-      expect(nextScreenAfterActiveDeletion(remountedResult, "m1")).toEqual({ kind: "closed" });
+      expect(screenAfter(deleteState.screen, (state) =>
+        returnAfterActiveDeletion(state, remountedResult, "m1", nextFocus))).toEqual({ kind: "closed" });
 
       const next = returnAfterActiveDeletion(deleteState, remountedResult, "m1", nextFocus);
       expect(next.screen).toEqual({ kind: "closed" });
@@ -604,7 +682,8 @@ describe("mapLibraryDialogState", () => {
         notice: { kind: "error" as const, message: "容量不足のためゴミ箱へ移せません" },
         canPermanentDelete: true,
       };
-      expect(nextScreenAfterActiveDeletion(permanentResult, "m1")).toEqual({
+      expect(screenAfter(deleteState.screen, (state) =>
+        returnAfterActiveDeletion(state, permanentResult, "m1", nextFocus))).toEqual({
         kind: "delete",
         mapId: "m1",
         allowPermanentDelete: true,
@@ -630,7 +709,8 @@ describe("mapLibraryDialogState", () => {
         notice: { kind: "error" as const, message: "保護モードへ移行しました" },
         enteredProtectedMode: true as const,
       };
-      expect(nextScreenAfterActiveDeletion(protectedResult, "m1")).toEqual({ kind: "closed" });
+      expect(screenAfter(deleteState.screen, (state) =>
+        returnAfterActiveDeletion(state, protectedResult, "m1", nextFocus))).toEqual({ kind: "closed" });
 
       const next = returnAfterActiveDeletion(deleteState, protectedResult, "m1", nextFocus);
       expect(next.screen).toEqual({ kind: "closed" });
@@ -642,12 +722,13 @@ describe("mapLibraryDialogState", () => {
       });
     });
 
-    it("通常失敗は画面を変えず（nextScreen: null）、現在画面を保ったまま alert のみ更新する", () => {
+    it("通常失敗は画面を変えず、現在画面を保ったまま alert のみ更新する", () => {
       const normalFailure = {
         ok: false as const,
         notice: { kind: "error" as const, message: "削除に失敗しました" },
       };
-      expect(nextScreenAfterActiveDeletion(normalFailure, "m1")).toBeNull();
+      expect(screenAfter(deleteState.screen, (state) =>
+        returnAfterActiveDeletion(state, normalFailure, "m1", nextFocus))).toBe(deleteState.screen);
 
       const permanentDeleteScreenState = openScreen(INITIAL_STATE, {
         kind: "delete",

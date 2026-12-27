@@ -16,17 +16,16 @@ import {
   closeAfterSuccess,
   closeDialog,
   nextStateAfterBranchMapOperation,
-  shouldCloseScreenAfterBranchMapOperation,
   closeDialogSilently,
   INITIAL_STATE,
-  nextScreenAfterActiveDeletion,
-  nextScreenOnBack,
   nextShellNotice,
   openScreen,
   publishShellNoticeState,
   returnAfterActiveDeletion,
+  returnAfterRestore,
   returnToList,
   returnToScreenAfterAction,
+  screenAfter,
   selectFocusAfterArchiveToggle,
   selectFocusAfterFavoriteToggle,
   selectFocusAfterFolderAssign,
@@ -155,20 +154,26 @@ export function useMapLibraryDialogState(options: {
   const folderFilterRef = useRef<MapListFolderFilter>(ALL_FOLDERS_FILTER);
   const screenRef = useRef<MapLibraryDialogScreen>(INITIAL_STATE.screen);
   const generationRef = useRef(0);
-  const readingRef = useRef(false);
 
   const transition = useCallback((screen: MapLibraryDialogScreen) => {
     generationRef.current += 1;
     screenRef.current = screen;
-    readingRef.current = false;
   }, []);
 
-  const openDialogScreen = useCallback(
-    (screen: OpenMapLibraryDialogScreen) => {
-      transition(screen);
-      setState((prev) => openScreen(prev, screen));
+  // 種類が同じ画面へ戻るときも世代を進めるため、画面は参照で比べる。
+  // change は 2 回呼ばれるので、マップの操作は中で行わない
+  const applyChange = useCallback(
+    (change: (state: DialogState) => DialogState) => {
+      const nextScreen = screenAfter(screenRef.current, change);
+      if (nextScreen !== screenRef.current) transition(nextScreen);
+      setState(change);
     },
     [transition],
+  );
+
+  const openDialogScreen = useCallback(
+    (screen: OpenMapLibraryDialogScreen) => applyChange((prev) => openScreen(prev, screen)),
+    [applyChange],
   );
 
   // 選択中フォルダーがメタデータから消えた場合は全件フィルタへ戻す（L-475, L-521）
@@ -216,14 +221,13 @@ export function useMapLibraryDialogState(options: {
   // 一覧の行に対するメタデータ操作の結果。行が消えたときだけ戻し先へフォーカスを移す
   const finishListRowMetaAction = useCallback(
     (result: MapLibraryOperationResult, focusAfterRemoval: MapLibraryDialogFocusTarget | null) => {
-      if (result.ok && focusAfterRemoval !== null) {
-        transition({ kind: "list" });
-        setState((prev) => returnToList(prev, result, focusAfterRemoval));
-        return;
-      }
-      setState((prev) => stayWithResult(prev, result));
+      applyChange((prev) =>
+        result.ok && focusAfterRemoval !== null
+          ? returnToList(prev, result, focusAfterRemoval)
+          : stayWithResult(prev, result),
+      );
     },
-    [transition],
+    [applyChange],
   );
 
   const setListTab = useCallback((tab: MapListTab) => {
@@ -292,27 +296,21 @@ export function useMapLibraryDialogState(options: {
     [openDialogScreen],
   );
 
-  const back = useCallback(() => {
-    transition(nextScreenOnBack(screenRef.current));
-    setState(backFrom);
-  }, [transition]);
+  const back = useCallback(() => applyChange(backFrom), [applyChange]);
 
-  const close = useCallback(() => {
-    transition({ kind: "closed" });
-    setState((prev) => closeDialog(prev, "list"));
-  }, [transition]);
+  const close = useCallback(
+    () => applyChange((prev) => closeDialog(prev, "list")),
+    [applyChange],
+  );
 
-  const closeSilently = useCallback(() => {
-    transition({ kind: "closed" });
-    setState(closeDialogSilently);
-  }, [transition]);
+  const closeSilently = useCallback(() => applyChange(closeDialogSilently), [applyChange]);
 
   const publishShellNotice = useCallback((notice: OperationNotice) => {
     setState((prev) => publishShellNoticeState(prev, notice));
   }, []);
 
   const prepareBackup = useCallback(() => {
-    if (screenRef.current.kind !== "list" || readingRef.current) return;
+    if (screenRef.current.kind !== "list") return;
     const prepared = libraryRef.current.prepareBackup();
     if (!prepared.ok) {
       setState((prev) => showFailure(prev, { kind: "error", message: prepared.error }));
@@ -326,17 +324,12 @@ export function useMapLibraryDialogState(options: {
     if (screen.kind !== "backupConfirm") return;
     transition({ kind: "list" });
     const result = libraryRef.current.downloadBackup(screen.preview);
-    setState((prev) =>
-      result.ok
-        ? returnToList(prev, result, { kind: "backupButton" })
-        : backToScreen(prev, { kind: "list" }, { kind: "backupButton" }, result.notice.message),
-    );
+    setState((prev) => returnToScreenAfterAction(prev, { kind: "list" }, result, { kind: "backupButton" }));
   }, [transition]);
 
   const selectRestoreFile = useCallback(async (file: File) => {
-    if (screenRef.current.kind !== "list" || readingRef.current) return;
+    if (screenRef.current.kind !== "list") return;
     openDialogScreen({ kind: "restoreReading" });
-    readingRef.current = true;
     const generation = generationRef.current;
     let prepared: Awaited<ReturnType<MapLibraryOperations["previewRestore"]>>;
     try {
@@ -345,66 +338,48 @@ export function useMapLibraryDialogState(options: {
       prepared = { ok: false, error: "バックアップを読み込めませんでした。再試行してください。" };
     }
     if (generationRef.current !== generation || (screenRef.current as MapLibraryDialogScreen).kind !== "restoreReading") return;
-    readingRef.current = false;
     if (!prepared.ok) {
-      transition({ kind: "list" });
-      setState((prev) => backToScreen(prev, { kind: "list" }, { kind: "restoreButton" }, prepared.error));
+      applyChange((prev) => backToScreen(prev, { kind: "list" }, { kind: "restoreButton" }, prepared.error));
       return;
     }
     openDialogScreen({ kind: "restoreConfirm", preview: prepared.value });
-  }, [openDialogScreen, transition]);
+  }, [applyChange, openDialogScreen]);
 
   const confirmRestore = useCallback(() => {
     const screen = screenRef.current;
     if (screen.kind !== "restoreConfirm") return;
     const result = libraryRef.current.confirmRestore(screen.preview);
-    transition(
-      !result.ok && result.enteredProtectedMode ? { kind: "closed" } : { kind: "list" },
-    );
-    setState((prev) => {
-      if (!result.ok && result.enteredProtectedMode) {
-        return closeAfterEnteringProtectedMode(prev, result.notice);
-      }
-      if (!result.ok) {
-        return backToScreen(prev, { kind: "list" }, { kind: "restoreButton" }, result.notice.message);
-      }
-      return returnToList(prev, result, { kind: "restoreButton" });
-    });
-  }, [transition]);
+    applyChange((prev) => returnAfterRestore(prev, result));
+  }, [applyChange]);
 
   const submitCreate = useCallback((nameInput: string, templateId: string | null = null) => {
     const result = libraryRef.current.createMapFromTemplate({ name: nameInput, templateId });
-    if (result.ok) transition({ kind: "closed" });
-    setState((prev) => (result.ok ? closeAfterSuccess(prev, result) : showFailure(prev, result.notice)));
-  }, [transition]);
+    applyChange((prev) => (result.ok ? closeAfterSuccess(prev, result) : showFailure(prev, result.notice)));
+  }, [applyChange]);
 
   // 開いているマップは本物が「変化なし」（remounted: false）を返すので、何もせず閉じる
   const switchTo = useCallback((mapId: string) => {
     const result = libraryRef.current.switchMap(mapId);
-    if (result.ok) transition({ kind: "closed" });
-    setState((prev) => (result.ok ? closeAfterSuccess(prev, result) : showFailure(prev, result.notice)));
-  }, [transition]);
+    applyChange((prev) => (result.ok ? closeAfterSuccess(prev, result) : showFailure(prev, result.notice)));
+  }, [applyChange]);
 
   const submitRename = useCallback((mapId: string, nameInput: string) => {
     const result = libraryRef.current.renameMap(mapId, nameInput);
-    if (result.ok) transition({ kind: "list" });
-    setState((prev) =>
+    applyChange((prev) =>
       result.ok
         ? returnToList(prev, result, { kind: "row", mapId, action: "rename" })
         : showFailure(prev, result.notice),
     );
-  }, [transition]);
+  }, [applyChange]);
 
   const runActiveDeletion = useCallback(
     (mapId: string, deleteOperation: (id: string) => MapLibraryOperationResult) => {
       // 戻し先は削除前の絞り込み済み表示配列で決める（L-460）
       const focusAfterRemoval = selectFocusAfterRemoval(currentVisibleMaps(), mapId);
       const result = deleteOperation(mapId);
-      const nextScreen = nextScreenAfterActiveDeletion(result, mapId);
-      if (nextScreen !== null) transition(nextScreen);
-      setState((prev) => returnAfterActiveDeletion(prev, result, mapId, focusAfterRemoval));
+      applyChange((prev) => returnAfterActiveDeletion(prev, result, mapId, focusAfterRemoval));
     },
-    [currentVisibleMaps, transition],
+    [applyChange, currentVisibleMaps],
   );
 
   const confirmDelete = useCallback(
@@ -419,15 +394,13 @@ export function useMapLibraryDialogState(options: {
 
   const finishTrashTransition = useCallback(
     (result: MapLibraryOperationResult, nextFocusTarget: MapLibraryDialogFocusTarget) => {
-      if (!result.ok && result.enteredProtectedMode) {
-        transition({ kind: "closed" });
-        setState((prev) => closeAfterEnteringProtectedMode(prev, result.notice));
-        return;
-      }
-      transition({ kind: "trash" });
-      setState((prev) => returnToScreenAfterAction(prev, { kind: "trash" }, result, nextFocusTarget));
+      applyChange((prev) =>
+        !result.ok && result.enteredProtectedMode
+          ? closeAfterEnteringProtectedMode(prev, result.notice)
+          : returnToScreenAfterAction(prev, { kind: "trash" }, result, nextFocusTarget),
+      );
     },
-    [transition],
+    [applyChange],
   );
 
   // 成功で行が消えたら隣の行へ、失敗で行が残るなら押した行の同じボタンへ戻す。
@@ -516,15 +489,13 @@ export function useMapLibraryDialogState(options: {
       setState((prev) => showFailure(prev, result.notice));
       return false;
     }
-    transition({ kind: "folders" });
-    setState((prev) => returnToScreenAfterAction(prev, { kind: "folders" }, result, { kind: "folderCreateInput" }));
+    applyChange((prev) => returnToScreenAfterAction(prev, { kind: "folders" }, result, { kind: "folderCreateInput" }));
     return true;
-  }, [transition]);
+  }, [applyChange]);
 
   const submitRenameFolder = useCallback((folderId: string, nameInput: string) => {
     const result = libraryRef.current.renameFolder(folderId, nameInput);
-    if (result.ok) transition({ kind: "folders" });
-    setState((prev) =>
+    applyChange((prev) =>
       result.ok
         ? returnToScreenAfterAction(prev, { kind: "folders" }, result, {
           kind: "folderRow",
@@ -533,7 +504,7 @@ export function useMapLibraryDialogState(options: {
         })
         : showFailure(prev, result.notice),
     );
-  }, [transition]);
+  }, [applyChange]);
 
   const confirmDeleteFolder = useCallback((folderId: string) => {
     const focusAfterRemoval = selectFocusAfterFolderRemoval(
@@ -553,9 +524,8 @@ export function useMapLibraryDialogState(options: {
       folderFilterRef.current = ALL_FOLDERS_FILTER;
       setFolderFilterState(ALL_FOLDERS_FILTER);
     }
-    transition({ kind: "folders" });
-    setState((prev) => returnToScreenAfterAction(prev, { kind: "folders" }, result, focusAfterRemoval));
-  }, [transition]);
+    applyChange((prev) => returnToScreenAfterAction(prev, { kind: "folders" }, result, focusAfterRemoval));
+  }, [applyChange]);
 
   const resetLibraryMeta = useCallback(() => {
     const result = libraryRef.current.resetLibraryMeta();
@@ -568,17 +538,15 @@ export function useMapLibraryDialogState(options: {
       setFolderFilterState(ALL_FOLDERS_FILTER);
     }
     // 破損バナーが DOM から消えるため、一覧の「フォルダー管理」ボタンへフォーカスを戻す（L-397）
-    transition({ kind: "list" });
-    setState((prev) => returnToList(prev, result, { kind: "folderButton" }));
-  }, [transition]);
+    applyChange((prev) => returnToList(prev, result, { kind: "folderButton" }));
+  }, [applyChange]);
 
   const applyBranchMapOperationResult = useCallback((
     result: MapLibraryOperationResult,
   ): MapLibraryOperationResult => {
-    if (shouldCloseScreenAfterBranchMapOperation(result)) transition({ kind: "closed" });
-    setState((prev) => nextStateAfterBranchMapOperation(prev, result));
+    applyChange((prev) => nextStateAfterBranchMapOperation(prev, result));
     return result;
-  }, [transition]);
+  }, [applyChange]);
 
   // ダイアログは MapEditor が持つ。再マウントしない失敗は結果を返すだけで、そちらのエラー表示に任せる
   const moveBranchToMap = useCallback((
