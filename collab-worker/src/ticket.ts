@@ -1,4 +1,4 @@
-import { isUsableSecret } from "./secret.js";
+import { isUsableSecret, timingSafeEqualStr } from "./secret.js";
 
 export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -45,13 +45,6 @@ async function signPayload(payloadB64: string, secret: string): Promise<string> 
     new TextEncoder().encode(payloadB64),
   );
   return toBase64Url(mac);
-}
-
-function timingSafeEqualStr(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i)! ^ b.charCodeAt(i)!;
-  return diff === 0;
 }
 
 /**

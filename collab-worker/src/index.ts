@@ -1,5 +1,7 @@
-import { CollabRoom, requireServiceAuth, type CollabEnv } from "./CollabRoom.js";
-import { authorizeUpgrade, UUID_V4 } from "./handshake.js";
+import { CollabRoom, type CollabEnv } from "./CollabRoom.js";
+import { authorizeUpgrade } from "./handshake.js";
+import { requireServiceAuth } from "./serviceAuth.js";
+import { UUID_V4 } from "./ticket.js";
 
 export { CollabRoom };
 

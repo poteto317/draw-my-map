@@ -1,4 +1,10 @@
-import { isUsableSecret, MIN_SECRET_LENGTH, secretUnusableReason } from "../src/secret";
+import {
+  isUsableSecret,
+  MIN_SECRET_LENGTH,
+  secretFailureKey,
+  secretUnusableReason,
+  timingSafeEqualStr,
+} from "../src/secret";
 
 describe("MIN_SECRET_LENGTH", () => {
   // client/src/server/collab/collabSecret.ts の MIN_COLLAB_SECRET_LENGTH と同じ値にする（別パッケージで import できないため、両方のテストで固定する）
@@ -43,5 +49,29 @@ describe("secretUnusableReason", () => {
     [` ${"a".repeat(32)} `, null],
   ])("%p は %p", (value, expected) => {
     expect(secretUnusableReason(value)).toBe(expected);
+  });
+});
+
+describe("secretFailureKey", () => {
+  it.each([
+    ["service", undefined, "service-secret-missing"],
+    ["service", "a".repeat(31), "service-secret-too-short"],
+    ["ticket", "   ", "ticket-secret-missing"],
+    ["ticket", "a".repeat(31), "ticket-secret-too-short"],
+  ] as const)("%s の秘密が %p なら %s", (name, secret, expected) => {
+    expect(secretFailureKey(name, secret)).toBe(expected);
+  });
+});
+
+describe("timingSafeEqualStr", () => {
+  it.each([
+    ["同じ文字列", "abc", "abc", true],
+    ["空どうし", "", "", true],
+    ["最後の 1 文字だけ違う", "abc", "abd", false],
+    ["最初の 1 文字だけ違う", "abc", "xbc", false],
+    ["後ろが長い", "abc", "abcd", false],
+    ["前が長い", "abcd", "abc", false],
+  ])("%s", (_name, a, b, expected) => {
+    expect(timingSafeEqualStr(a, b)).toBe(expected);
   });
 });

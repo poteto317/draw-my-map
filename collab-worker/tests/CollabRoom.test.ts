@@ -32,7 +32,6 @@ import {
   encodeSyncUpdate,
   handleAwarenessMessage,
   handleSyncMessage,
-  readAwarenessEntries,
   Y,
 } from "../src/yjsProtocol";
 import { scanUpdate } from "../src/yjsUpdateScan";
@@ -1135,6 +1134,17 @@ describe("CollabRoom の文書の上限", () => {
 
     expect(sender.close).not.toHaveBeenCalled();
     expect(readSize(await exportBytes(admin), "m")).toBe(count);
+  });
+
+  it("上限の半分を超える文書を別の接続が step2 で送り直しても、すでにある内容は数えずに通す", async () => {
+    const { sender, receiver } = await openPair();
+    const full = makeUpdate("x".repeat(COLLAB_MAX_DOC_BYTES * 0.75));
+
+    sender.message(encodeSyncStep2(full));
+    receiver.message(encodeSyncStep2(full));
+
+    expect(sender.close).not.toHaveBeenCalled();
+    expect(receiver.close).not.toHaveBeenCalled();
   });
 
   it("step1 は判定せずに step2 で応答する（回帰）", async () => {
@@ -2344,6 +2354,65 @@ it("旧形式の印しかない場合は空文書を公開しない", async () =
   expect((await restart.admin("export")).status).toBe(503);
   expect((await restart.request("/collab/map", { headers: { Upgrade: "websocket" } })).status).toBe(503);
   expect((await restart.admin("destroy-if-unchanged", "POST", makeUpdate("wrong"))).status).toBe(412);
+});
+
+describe("destroy-if-unchanged の保存値との比較", () => {
+  async function digestOf(update: Uint8Array): Promise<Uint8Array> {
+    return new Uint8Array(await crypto.subtle.digest("SHA-256", update as Uint8Array<ArrayBuffer>));
+  }
+
+  /** 長さは同じで、最後の 1 byte だけ違う写し（長さだけの比較では見分けられない） */
+  function withLastByteFlipped(bytes: Uint8Array): Uint8Array {
+    const copy = bytes.slice();
+    copy[copy.length - 1]! ^= 0xff;
+    return copy;
+  }
+
+  async function destroyIfUnchanged(room: ReturnType<typeof createRoom>, body: Uint8Array): Promise<number> {
+    return (await room.admin("destroy-if-unchanged", "POST", body)).status;
+  }
+
+  it("destroy で終わった部屋は、再生成の前も後も 412", async () => {
+    const data = new Map<string, unknown>();
+    const room = createRoom({}, data);
+    await room.admin("seed", "POST", makeUpdate("Seed"));
+    const saved = await exportBytes(room.admin);
+    expect((await room.admin("destroy", "POST")).status).toBe(204);
+    expect(data.get("ended")).toEqual(new Uint8Array());
+    expect(await destroyIfUnchanged(room, saved)).toBe(412);
+    expect(await destroyIfUnchanged(createRoom({}, data), saved)).toBe(412);
+  });
+
+  it.each(["ended", "snapshot"])("%s の digest が同じ本文なら 204、1 byte 違えば 412", async (key) => {
+    const body = makeUpdate("saved");
+    const digest = await digestOf(body);
+    const changed = createRoom({}, new Map([[key, withLastByteFlipped(digest)]]));
+    expect(await destroyIfUnchanged(changed, body)).toBe(412);
+    const data = new Map<string, unknown>([[key, digest]]);
+    expect(await destroyIfUnchanged(createRoom({}, data), body)).toBe(204);
+    expect(data.get("ended")).toEqual(digest);
+  });
+
+  it.each(["ended", "snapshot"])("%s の先頭が digest と同じでも、長ければ 412", async (key) => {
+    const body = makeUpdate("saved");
+    const longer = new Uint8Array(33);
+    longer.set(await digestOf(body));
+    expect(await destroyIfUnchanged(createRoom({}, new Map([[key, longer]])), body)).toBe(412);
+  });
+
+  it("旧形式の snapshot が空の配列なら 412 で、終了を記録しない", async () => {
+    const data = new Map<string, unknown>([["snapshot", new Uint8Array()]]);
+    expect(await destroyIfUnchanged(createRoom({}, data), makeUpdate("saved"))).toBe(412);
+    expect(data.has("ended")).toBe(false);
+  });
+
+  it("今の文書と 1 byte 違う本文は 409 で、同じ本文なら 204", async () => {
+    const room = createRoom();
+    await room.admin("seed", "POST", makeUpdate("Seed"));
+    const saved = await exportBytes(room.admin);
+    expect(await destroyIfUnchanged(room, withLastByteFlipped(saved))).toBe(409);
+    expect(await destroyIfUnchanged(room, saved)).toBe(204);
+  });
 });
 
 it("別の有効なチケットへの差し替えを拒否する", async () => {
