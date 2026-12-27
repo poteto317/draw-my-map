@@ -24,11 +24,11 @@ import {
   type DeleteNotices,
   type PlannedMapDeletion,
 } from "@/services/persistence/mapDeleteTransaction";
+import { restoreMapFromTrash } from "@/services/persistence/mapTrashRestoreTransaction";
 import {
   emptyTrashStorage,
   permanentlyDeleteTrashEntry,
   refreshTrashState,
-  restoreMapFromTrash,
   type TrashTransactionFailure,
 } from "@/services/persistence/mapTrashTransaction";
 import type { MapLibraryActionContext } from "./mapLibraryActionContext";
