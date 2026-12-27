@@ -38,9 +38,6 @@ const exceptions = new Map([
   ["types/nodeSearch.ts", new Map([
     ["domain/search/nodeLabelSearch", ["type NodeSearchMatch"]],
   ])],
-  ["hooks/useMapLibraryDialogState.ts", new Map([
-    ["components/layout/MapLibraryNoticeRegion", ["type ShellNotice"]],
-  ])],
   ["app/page.tsx", new Map([
     ["domain/mapLibrary/mapIndex", ["type MapIndexEntry"]],
     ["domain/mapLibrary/mapLibraryMeta", ["type MapLibraryMetaV1", "createEmptyMapLibraryMeta"]],

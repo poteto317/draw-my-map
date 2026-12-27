@@ -40,9 +40,9 @@ import {
   type AiAssistOpenedFrom,
 } from "@/hooks/aiAssistDialogState";
 import {
+  AI_NOTE_TOO_LONG_APPLY_MESSAGE,
   aiApplyBlockedMessage,
   aiAssistApplySuccessMessage,
-  aiAssistNoteTooLongApplyMessage,
   planAiAssistApplyFollowUp,
 } from "@/hooks/aiAssistDialogApply";
 import {
@@ -281,7 +281,7 @@ export function useAiAssistDialog(options: UseAiAssistDialogOptions): UseAiAssis
         return;
       }
       if (followUp.kind === "note-too-long") {
-        setState((prev) => failAiProposalsApply(prev, aiAssistNoteTooLongApplyMessage, followUp.noteKeys));
+        setState((prev) => failAiProposalsApply(prev, AI_NOTE_TOO_LONG_APPLY_MESSAGE, followUp.noteKeys));
         return;
       }
       setState((prev) => failAiProposalsApply(prev, followUp.message));

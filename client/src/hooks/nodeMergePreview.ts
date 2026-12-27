@@ -86,8 +86,6 @@ function describeMapLinks(plan: Extract<NodeMergePlan, { ok: true }>): string | 
   return `${plan.mapLinks?.length ?? 0} 件${suffix}`;
 }
 
-export { describeMergeTaskAttributes };
-
 // 統合の計画をプレビューの表示用にまとめる。失敗の計画（見せるものが無い）は null
 export function buildNodeMergePreview(nodes: readonly Node[], plan: NodeMergePlan): NodeMergePreview | null {
   if (!plan.ok) return null;

@@ -40,5 +40,3 @@ export function planAiAssistApplyFollowUp(
 
 export const aiAssistApplySuccessMessage = (appliedCount: number): string =>
   `AIの提案を ${appliedCount} 件適用しました。元に戻すで取り消せます。`;
-
-export const aiAssistNoteTooLongApplyMessage = AI_NOTE_TOO_LONG_APPLY_MESSAGE;
