@@ -55,7 +55,7 @@ export function useMapLibraryBranchActions({
           failed: branchMoveFlushFailedNotice(),
           rejected,
         },
-        validateBeforeFlush: (state) => (
+        validateTarget: (state) => (
           state.index.currentMapId === targetId || findMapEntry(state.index, targetId) === null
             ? failedOperation(rejected)
             : null
