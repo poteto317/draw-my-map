@@ -5,7 +5,7 @@ import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnte
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import { formatExchangeDecodeError } from "@/domain/exchange/exchangeMessages";
 import type { ExchangeFormatEntry } from "@/domain/exchange/parseExchangeContent";
-import type { ExchangeInputError } from "@/hooks/useExchangeImport";
+import type { ExchangeInputError } from "@/hooks/exchangeImportState";
 import { readExchangeFileBytes } from "@/services/exchange/readExchangeFileBytes";
 import {
   ExchangeFileReadError,

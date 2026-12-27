@@ -207,6 +207,7 @@ beforeEach(() => {
 
 describe("parseExchangeContent の動的 import", () => {
   const hookSource = fs.readFileSync(path.join(__dirname, "../useExchangeImport.ts"), "utf8");
+  const stateSource = fs.readFileSync(path.join(__dirname, "../exchangeImportState.ts"), "utf8");
   const testSource = fs.readFileSync(path.join(__dirname, "useExchangeImport.test.tsx"), "utf8");
   const parserSource = fs.readFileSync(
     path.join(__dirname, "../../domain/exchange/parseExchangeContent.ts"),
@@ -214,9 +215,11 @@ describe("parseExchangeContent の動的 import", () => {
   );
 
   it("値の静的 import は無く、parseExchangeContent は import() だけ", () => {
-    expect(hasRuntimeImport(hookSource, "@/domain/exchange/parseExchangeContent")).toBe(false);
-    expect(hasRuntimeImport(hookSource, "@/domain/exchange/xmindCodec")).toBe(false);
-    expect(hookSource).not.toMatch(/from\s+["']fflate["']/);
+    for (const source of [hookSource, stateSource]) {
+      expect(hasRuntimeImport(source, "@/domain/exchange/parseExchangeContent")).toBe(false);
+      expect(hasRuntimeImport(source, "@/domain/exchange/xmindCodec")).toBe(false);
+      expect(source).not.toMatch(/from\s+["']fflate["']/);
+    }
     expect(hookSource).toMatch(
       /import\s*\{[^}]*\bdefaultDelimiterFromFileName\b[^}]*\}\s*from\s*["']@\/domain\/exchange\/csvTsvCodec["']/,
     );
@@ -507,6 +510,56 @@ describe("parseExchangeContent の動的 import", () => {
       expect(hook.result.current.fileText).toBe("");
       expect(hook.result.current.parsed).toBeNull();
       expect(hook.result.current.inputError.message).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("差し替えた後に、古い番号の読み込みだけが失敗しても、誤りを出さない", async () => {
+    const load = parseExchangeContentImporter.load;
+    let rejectFirst!: (reason: unknown) => void;
+    let releaseSecond!: () => void;
+    const spy = jest
+      .spyOn(parseExchangeContentImporter, "load")
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectFirst = reject;
+          }),
+      )
+      .mockImplementationOnce(async () => {
+        await new Promise<void>((resolve) => {
+          releaseSecond = resolve;
+        });
+        return load();
+      });
+    try {
+      const hook = renderExchangeImport();
+      openOpmlInput(hook);
+      loadFile(hook, "tree.opml", OPML_TEXT);
+
+      let first!: Promise<void>;
+      let second!: Promise<void>;
+      act(() => {
+        first = hook.result.current.requestPreview();
+        hook.result.current.setFile("other.opml", OTHER_OPML);
+        second = hook.result.current.requestPreview();
+      });
+      await act(async () => {
+        rejectFirst(new Error("chunk failed"));
+        await first;
+      });
+
+      expect(hook.result.current.screen).toBe("input");
+      expect(hook.result.current.inputError.message).toBeNull();
+
+      await act(async () => {
+        releaseSecond();
+        await second;
+      });
+
+      expect(hook.result.current.screen).toBe("preview");
+      expect(hook.result.current.parsed?.items.map((item) => item.label)).toEqual(["別", "葉"]);
     } finally {
       spy.mockRestore();
     }

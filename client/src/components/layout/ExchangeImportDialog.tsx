@@ -13,7 +13,7 @@ import type {
   ExchangeDialogNotices,
   ExchangeImportFocusRequest,
   ExchangeInputError,
-} from "@/hooks/useExchangeImport";
+} from "@/hooks/exchangeImportState";
 import type { OutlineImportTarget } from "@/domain/nodes/resolveForestImportInsertionTarget";
 import type { ParsedExchange } from "@/domain/exchange/parseExchangeContent";
 
