@@ -3,7 +3,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import type { Node } from "@/types/node";
 import type { OperationNotice } from "@/types/operationNotice";
-import type { ConflictState } from "@/domain/mapLibrary/mapConflict";
 import type { MapStageViewportHandle } from "@/types/viewport";
 import type { EditorViewMode } from "@/domain/view/editorViewMode";
 import type { UseCommandPaletteResult } from "./useCommandPalette";
@@ -54,7 +53,8 @@ type Options = {
     hasNodes: boolean;
     nodeOpsBlockedByCanvasSelection: boolean;
     isProtectedMode: boolean;
-    conflictState: ConflictState;
+    hasConflict: boolean;
+    isExternallyDeleted: boolean;
     collabBulkBlocked: string | null;
     effectiveCanUndo: boolean;
     effectiveCanRedo: boolean;
@@ -113,7 +113,7 @@ export function useMapEditorCommandPalette({
   } = view;
   const {
     selectedNodeId, hasSelectedNode, hasNodes, nodeOpsBlockedByCanvasSelection,
-    isProtectedMode, conflictState, collabBulkBlocked,
+    isProtectedMode, hasConflict, isExternallyDeleted, collabBulkBlocked,
     effectiveCanUndo, effectiveCanRedo, effectiveUndo, effectiveRedo,
     duplication, nodeOnlyDeletion, nodeParentInsertion, siblingReorder, nodeIndent,
     outlineModel, outlineActions,
@@ -166,8 +166,8 @@ export function useMapEditorCommandPalette({
         selectedNodeId,
         focusing,
         isProtectedMode,
-        hasConflict: conflictState === "conflict",
-        isExternallyDeleted: conflictState === "externallyDeleted",
+        hasConflict,
+        isExternallyDeleted,
         canUndo: effectiveCanUndo,
         canRedo: effectiveCanRedo,
         canFitAll: fitNodes.length > 0,
@@ -237,7 +237,7 @@ export function useMapEditorCommandPalette({
         learnGenerateDisabledReason: learnGenerateBlockedReason,
       }),
     [
-      viewMode, selectedNodeId, focusing, isProtectedMode, conflictState,
+      viewMode, selectedNodeId, focusing, isProtectedMode, hasConflict, isExternallyDeleted,
       learningActive, playingPresentation, listening, learnStartBlockedReason, learnResetBlockedReason,
       learnGenerateBlockedReason, canVoiceInputStart, canVoiceInputStop, voiceStartDisabledReason,
       collabBulkBlocked,

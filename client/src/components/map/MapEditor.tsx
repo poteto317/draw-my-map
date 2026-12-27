@@ -136,7 +136,7 @@ import { useMapEditorShare } from "@/hooks/useMapEditorShare";
 import { useMapEditorVoice } from "@/hooks/useMapEditorVoice";
 import { useNarrowViewport } from "@/hooks/useNarrowViewport";
 import { usePointerCoarse } from "@/hooks/usePointerCoarse";
-import { isDocumentBlocked } from "@/domain/map/mapDocumentEditGuards";
+import { isDocumentBlocked, resolveDocumentProtection } from "@/domain/map/mapDocumentEditGuards";
 import { shouldShowTouchFloatingToolbar } from "@/domain/map/touchFloatingToolbarVisibility";
 import { TouchFloatingToolbar } from "@/components/layout/TouchFloatingToolbar";
 import {
@@ -631,27 +631,27 @@ export function MapEditor({
     getLocalSaveEnabled: getCollabLocalSaveEnabled,
     isImportBlocked: isCollabImportBlocked,
   });
+  const documentProtection = resolveDocumentProtection(storageMode, persistence.conflictState);
+  const {
+    isProtectedMode,
+    hasConflict: hasMapConflict,
+    isExternallyDeleted: isMapExternallyDeleted,
+  } = documentProtection;
   const relationEditDisabled = !resolveRelationMeaningEditAvailability({
     viewMode,
-    isProtectedMode: storageMode === "protected",
-    hasConflict: persistence.conflictState === "conflict",
-    isExternallyDeleted: persistence.conflictState === "externallyDeleted",
+    ...documentProtection,
     nodes,
     relation: selectedRelation ?? undefined,
   }).enabled;
   const groupEditDisabled = !resolveGroupLabelEditAvailability({
     viewMode,
-    isProtectedMode: storageMode === "protected",
-    hasConflict: persistence.conflictState === "conflict",
-    isExternallyDeleted: persistence.conflictState === "externallyDeleted",
+    ...documentProtection,
     nodes,
     group: selectedGroup ?? undefined,
   }).enabled;
   const layoutPinnedPanel = resolveLayoutPinnedDetailPanel({
     viewMode,
-    isProtectedMode: storageMode === "protected",
-    hasConflict: persistence.conflictState === "conflict",
-    isExternallyDeleted: persistence.conflictState === "externallyDeleted",
+    ...documentProtection,
     selectedNodeId,
     selectedNodeIds,
     nodes,
@@ -754,9 +754,7 @@ export function MapEditor({
   const nodeOpsBlockedByCanvasSelection = isNodeTargetOperationBlocked(canvasSelection);
   const pinnedNodeDragCallbacks = resolvePinnedNodeDragCallbacks({
     viewMode,
-    isProtectedMode: storageMode === "protected",
-    hasConflict: persistence.conflictState === "conflict",
-    isExternallyDeleted: persistence.conflictState === "externallyDeleted",
+    ...documentProtection,
     canvasSelection,
     layoutMode,
     nodes,
@@ -861,9 +859,6 @@ export function MapEditor({
     insertForest,
     expandNodes: branchCollapse.expandNodes,
   });
-  const isProtectedMode = storageMode === "protected";
-  const hasMapConflict = persistence.conflictState === "conflict";
-  const isMapExternallyDeleted = persistence.conflictState === "externallyDeleted";
   // useMapEditorLearn / Tour が useMapEditorVoice より先に走るため、排他は listening のミラー state で渡す
   const [voiceListening, setVoiceListening] = useState(false);
   const {
@@ -1458,9 +1453,7 @@ export function MapEditor({
   );
   const { headerLayoutControls, layoutSnapPrefs } = useMapHeaderLayoutControls({
     viewMode,
-    isProtectedMode: storageMode === "protected",
-    hasConflict: persistence.conflictState === "conflict",
-    isExternallyDeleted: persistence.conflictState === "externallyDeleted",
+    ...documentProtection,
     canvasSelection,
     nodes,
     layoutMode,
@@ -1653,7 +1646,7 @@ export function MapEditor({
     },
     edit: {
       selectedNodeId, hasSelectedNode: selectedNode !== null, hasNodes: nodes.length > 0, nodeOpsBlockedByCanvasSelection,
-      isProtectedMode: storageMode === "protected", conflictState: persistence.conflictState, collabBulkBlocked,
+      ...documentProtection, collabBulkBlocked,
       effectiveCanUndo, effectiveCanRedo, effectiveUndo, effectiveRedo,
       duplication, nodeOnlyDeletion, nodeParentInsertion, siblingReorder, nodeIndent,
       outlineModel, outlineActions,
@@ -2017,9 +2010,9 @@ export function MapEditor({
                 onClipboardNotice={publishClipboardNotice}
                 onGenerateIllustration={generateIllustration}
                 onBeginBranchExtract={branchExtract.open}
-                isProtectedMode={storageMode === "protected"}
-                hasMapConflict={persistence.conflictState === "conflict"}
-                isExternallyDeleted={persistence.conflictState === "externallyDeleted"}
+                isProtectedMode={isProtectedMode}
+                hasMapConflict={hasMapConflict}
+                isExternallyDeleted={isMapExternallyDeleted}
                 resetRevision={resetRevision}
                 documentRevision={documentRevision}
                 shortcutsEnabled={editorShortcutsEnabled}

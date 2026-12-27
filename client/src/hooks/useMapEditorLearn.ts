@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { LearnLabelDisplayContext } from "@/domain/map/mapLearnMode";
+import { resolveDocumentProtection } from "@/domain/map/mapDocumentEditGuards";
 import {
   learnGenerateBlockedMessage,
   learnGenerateMutationOutcomeMessage,
@@ -81,9 +82,11 @@ export function useMapEditorLearn({
   selectNode,
   voiceListening = false,
 }: UseMapEditorLearnOptions): UseMapEditorLearnReturn {
-  const isProtectedMode = storageMode === "protected";
-  const hasMapConflict = conflictState === "conflict";
-  const isMapExternallyDeleted = conflictState === "externallyDeleted";
+  const {
+    isProtectedMode,
+    hasConflict: hasMapConflict,
+    isExternallyDeleted: isMapExternallyDeleted,
+  } = resolveDocumentProtection(storageMode, conflictState);
   const learnMode = useMapLearnMode({
     playingPresentation,
     isProtectedMode,
