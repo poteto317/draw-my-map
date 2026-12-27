@@ -45,7 +45,7 @@ import {
   createNodeLockMarker,
   createNodePinMarker,
 } from "@/services/pixi/renderNodeMarkers";
-import type { Container, FederatedPointerEvent, Graphics, Sprite, Texture } from "pixi.js";
+import type { Container, FederatedPointerEvent, Graphics, Sprite, Text, Texture } from "pixi.js";
 
 function nodeKindBarPixiColor(kind: NodeKind): number {
   return Number.parseInt(NODE_KIND_BAR_FALLBACK_COLORS[kind].slice(1), 16);
@@ -165,7 +165,52 @@ function resolveNodeRenderState(
     && selectedIds.size === 1
     && isSelected
     && options.onResizeHandlePointerDown !== undefined;
-  return { isVisible, isEditing, isSelected, isConnectionTarget, isLocked, contentAlpha, showResizeHandles };
+  // 見えていないノードを、進捗や件数の変化だけで描き直さない
+  const progress = isVisible ? options.taskProgress.get(node.id) : undefined;
+  const commentCount = isVisible ? options.commentNodeCounts.get(node.id) : undefined;
+  return {
+    isVisible, isEditing, isSelected, isConnectionTarget, isLocked, contentAlpha, showResizeHandles,
+    progress, commentCount,
+  };
+}
+
+/** 進捗を出すときだけ、ラベル一式を縮めた上段と、下段の進捗の文字を作る。出さなければ null */
+function createTaskProgressDisplay(
+  constructors: PixiConstructors,
+  node: Node,
+  progress: TaskProgress | undefined,
+  { text, icon, underline }: { text: Text; icon: Text | null; underline: Graphics | null },
+): { upper: Container; badge: Text } | null {
+  const body = resolveTaskProgressMapBody(node);
+  if (!shouldShowTaskProgressMapBadge(progress, body) || !progress) return null;
+
+  const layout = computeTaskProgressMapLabelLayout(node, {
+    textWidth: text.width,
+    textHeight: text.height,
+    textY: text.y,
+    iconWidth: icon?.width,
+    iconX: icon?.x,
+    iconHeight: icon?.height,
+    hasUnderline: underline !== null,
+  }, body);
+  const upper = new constructors.Container();
+  upper.scale.set(layout.upper.scale);
+  upper.position.set(layout.upper.x, layout.upper.y);
+  upper.addChild(text);
+  if (icon) upper.addChild(icon);
+  if (underline) upper.addChild(underline);
+
+  const badge = new constructors.Text({
+    text: formatTaskProgressMapBadgeText(progress),
+    style: { fontSize: 10, fill: NODE_LABEL_FILL },
+  });
+  badge.anchor.set(0.5);
+  badge.x = layout.badge.x;
+  badge.y = layout.badge.y;
+  if (badge.scale) {
+    badge.scale.set(Math.min(1, body.innerWidth / Math.max(1, badge.width)));
+  }
+  return { upper, badge };
 }
 
 function registerNodePointerDown(
@@ -226,38 +271,11 @@ function createRenderedNode(
       underline.alpha = contentAlpha;
 
     }
-    const progress = isVisible ? options.taskProgress.get(node.id) : undefined;
-    const body = resolveTaskProgressMapBody(node);
-    if (shouldShowTaskProgressMapBadge(progress, body) && progress) {
-      const layout = computeTaskProgressMapLabelLayout(node, {
-        textWidth: text.width,
-        textHeight: text.height,
-        textY: text.y,
-        iconWidth: icon?.width,
-        iconX: icon?.x,
-        iconHeight: icon?.height,
-        hasUnderline: underline !== null,
-      }, body);
-      const upper = new constructors.Container();
-      upper.scale.set(layout.upper.scale);
-      upper.position.set(layout.upper.x, layout.upper.y);
-      upper.addChild(text);
-      if (icon) upper.addChild(icon);
-      if (underline) upper.addChild(underline);
-      container.addChild(upper);
-
-      const badge = new constructors.Text({
-        text: formatTaskProgressMapBadgeText(progress),
-        style: { fontSize: 10, fill: NODE_LABEL_FILL },
-      });
-      badge.alpha = contentAlpha;
-      badge.anchor.set(0.5);
-      badge.x = layout.badge.x;
-      badge.y = layout.badge.y;
-      if (badge.scale) {
-        badge.scale.set(Math.min(1, body.innerWidth / Math.max(1, badge.width)));
-      }
-      container.addChild(badge);
+    const progressDisplay = createTaskProgressDisplay(constructors, node, state.progress, { text, icon, underline });
+    if (progressDisplay !== null) {
+      progressDisplay.badge.alpha = contentAlpha;
+      container.addChild(progressDisplay.upper);
+      container.addChild(progressDisplay.badge);
     } else {
       container.addChild(text);
       if (icon) container.addChild(icon);
@@ -284,9 +302,7 @@ function createRenderedNode(
   }
 
   // 件数を読めるよう角印より手前に描く
-  const commentBadge = isVisible
-    ? createNodeCommentBadge(constructors, node, options.commentNodeCounts.get(node.id))
-    : null;
+  const commentBadge = createNodeCommentBadge(constructors, node, state.commentCount);
   if (commentBadge !== null) {
     commentBadge.circle.alpha = contentAlpha;
     commentBadge.text.alpha = contentAlpha;
@@ -317,7 +333,6 @@ export function renderMapNodes(
 }
 
 function nodeDrawingInputs(node: Node, options: RenderMapNodesOptions, state: ReturnType<typeof resolveNodeRenderState>) {
-  const progress = state.isVisible ? options.taskProgress.get(node.id) : undefined;
   const { text, realLabelForWidth } = resolveLearnLabelDisplay(node, options.learnDisplay);
   const style = resolveLabelTextPresentation(node);
   return [
@@ -325,8 +340,7 @@ function nodeDrawingInputs(node: Node, options: RenderMapNodesOptions, state: Re
     style.textDecoration, node.illustration !== undefined,
     node.illustration === undefined ? undefined : options.illustrationTextures?.get(node.illustration),
     node.kind, node.icon, Boolean(node.links?.length), options.pinnedNodeIds.has(node.id),
-    progress?.percent, progress?.remaining,
-    state.isVisible ? options.commentNodeCounts.get(node.id) : undefined,
+    state.progress?.percent, state.progress?.remaining, state.commentCount,
     state.isEditing, state.isSelected, state.isConnectionTarget, state.isLocked,
     state.contentAlpha, state.showResizeHandles,
   ];
