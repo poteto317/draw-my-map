@@ -22,19 +22,9 @@ import type { MapLibraryMetaV1 } from "@/domain/mapLibrary/mapLibraryMeta";
 import { validateMapNameInput } from "@/domain/mapLibrary/mapName";
 import {
   loadStartupLibraryMeta,
-  metaProtectedUnavailableNotice,
   persistMapOpenedMeta,
-  runAssignFolder,
-  runCreateFolder,
-  runDeleteFolder,
-  runRenameFolder,
-  runResetLibraryMeta,
-  runArchiveMap,
-  runToggleFavorite,
-  runUnarchiveMap,
-  type LibraryMetaActionOutcome,
   type StartupLibraryMetaResult,
-} from "@/hooks/mapLibraryMetaActions";
+} from "@/hooks/mapLibraryMetaPersistence";
 import {
   createPersistentMapSession,
   flushRegisteredSession,
@@ -74,13 +64,14 @@ import { operationError, RESTORE_RETRY, type MapLibraryActionContext, type MapLi
 import { useMapLibraryTrashActions, type MapLibraryTrashActions } from "./useMapLibraryTrashActions";
 import { useMapLibraryBranchActions, type MapLibraryBranchActions } from "./useMapLibraryBranchActions";
 import { useMapLibraryBackupActions, type MapLibraryBackupActions } from "./useMapLibraryBackupActions";
+import { useMapLibraryMetaActions, type MapLibraryMetaActions } from "./useMapLibraryMetaActions";
 
 export type { MapLibraryDeps } from "./mapLibraryActionContext";
 
 // 表示用の値と操作の結果の型は mapLibraryState が定義する。既存の import 先を保つため再エクスポートする
 export type { LibraryRestorePreview, MapLibraryOperationResult, MapLibraryView } from "@/hooks/mapLibraryState";
 
-export type UseMapLibraryResult = MapLibraryTrashActions & MapLibraryBranchActions & MapLibraryBackupActions & {
+export type UseMapLibraryResult = MapLibraryTrashActions & MapLibraryBranchActions & MapLibraryBackupActions & MapLibraryMetaActions & {
   view: MapLibraryView;
   createMap: (nameInput: string) => MapLibraryOperationResult;
   switchMap: (id: string) => MapLibraryOperationResult;
@@ -90,14 +81,6 @@ export type UseMapLibraryResult = MapLibraryTrashActions & MapLibraryBranchActio
     name: string;
     templateId: string | null;
   }) => MapLibraryOperationResult;
-  toggleFavorite: (mapId: string) => MapLibraryOperationResult;
-  archiveMap: (mapId: string) => MapLibraryOperationResult;
-  unarchiveMap: (mapId: string) => MapLibraryOperationResult;
-  assignFolder: (mapId: string, folderId: string | null) => MapLibraryOperationResult;
-  createFolder: (name: string) => MapLibraryOperationResult;
-  renameFolder: (folderId: string, name: string) => MapLibraryOperationResult;
-  deleteFolder: (folderId: string) => MapLibraryOperationResult;
-  resetLibraryMeta: () => MapLibraryOperationResult;
 };
 
 export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
@@ -393,6 +376,7 @@ export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
   const trashActions = useMapLibraryTrashActions(context);
   const branchActions = useMapLibraryBranchActions(context);
   const backupActions = useMapLibraryBackupActions(context);
+  const metaActions = useMapLibraryMetaActions(context);
 
   const saveCurrentAsNewMap = useCallback(
     (nameInput: string, snapshotJson: string): MapLibraryOperationResult =>
@@ -429,83 +413,6 @@ export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
     [createMap, flushAndCreateNewMap],
   );
 
-  const applyMetaAction = useCallback(
-    (
-      run: (current: PersistentLibraryState) => LibraryMetaActionOutcome,
-    ): MapLibraryOperationResult =>
-      requirePersistent(metaProtectedUnavailableNotice(), (current) => {
-        const outcome = run(current);
-        if (outcome.nextState !== undefined) {
-          commitLibrary({
-            ...current,
-            libraryMeta: outcome.nextState.libraryMeta,
-            libraryMetaStatus: outcome.nextState.libraryMetaStatus,
-          });
-        }
-        return outcome.result;
-      }),
-    [commitLibrary, requirePersistent],
-  );
-
-  const toggleFavorite = useCallback(
-    (mapId: string): MapLibraryOperationResult =>
-      applyMetaAction((current) => runToggleFavorite(current, mapId)),
-    [applyMetaAction],
-  );
-
-  const archiveMap = useCallback(
-    (mapId: string): MapLibraryOperationResult =>
-      applyMetaAction((current) =>
-        runArchiveMap(current, mapId, depsRef.current.now().toISOString()),
-      ),
-    [applyMetaAction],
-  );
-
-  const unarchiveMap = useCallback(
-    (mapId: string): MapLibraryOperationResult =>
-      applyMetaAction((current) => runUnarchiveMap(current, mapId)),
-    [applyMetaAction],
-  );
-
-  const assignFolder = useCallback(
-    (mapId: string, folderId: string | null): MapLibraryOperationResult =>
-      applyMetaAction((current) => runAssignFolder(current, mapId, folderId)),
-    [applyMetaAction],
-  );
-
-  const createFolder = useCallback(
-    (name: string): MapLibraryOperationResult =>
-      applyMetaAction((current) =>
-        runCreateFolder(
-          current,
-          name,
-          depsRef.current.now().toISOString(),
-          depsRef.current.generateId,
-        ),
-      ),
-    [applyMetaAction],
-  );
-
-  const renameFolder = useCallback(
-    (folderId: string, name: string): MapLibraryOperationResult =>
-      applyMetaAction((current) =>
-        runRenameFolder(current, folderId, name, depsRef.current.now().toISOString()),
-      ),
-    [applyMetaAction],
-  );
-
-  const deleteFolder = useCallback(
-    (folderId: string): MapLibraryOperationResult =>
-      applyMetaAction((current) => runDeleteFolder(current, folderId)),
-    [applyMetaAction],
-  );
-
-  const resetLibraryMeta = useCallback(
-    (): MapLibraryOperationResult =>
-      applyMetaAction((current) => runResetLibraryMeta(current)),
-    [applyMetaAction],
-  );
-
   return {
     view,
     createMap,
@@ -514,15 +421,8 @@ export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
     ...trashActions,
     ...branchActions,
     ...backupActions,
+    ...metaActions,
     saveCurrentAsNewMap,
     createMapFromTemplate,
-    toggleFavorite,
-    archiveMap,
-    unarchiveMap,
-    assignFolder,
-    createFolder,
-    renameFolder,
-    deleteFolder,
-    resetLibraryMeta,
   };
 }

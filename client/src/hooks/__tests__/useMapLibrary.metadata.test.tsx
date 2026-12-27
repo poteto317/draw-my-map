@@ -6,7 +6,11 @@ import {
   type MapLibraryMetaV1,
 } from "@/domain/mapLibrary/mapLibraryMeta";
 import { parseLibraryBackupJson } from "@/domain/mapLibrary/libraryBackupCodec";
-import { useMapLibrary } from "@/hooks/useMapLibrary";
+import {
+  useMapLibrary,
+  type MapLibraryOperationResult,
+  type UseMapLibraryResult,
+} from "@/hooks/useMapLibrary";
 import { MAP_INDEX_STORAGE_KEY, mapBodyKey } from "@/services/persistence/mapLibraryStorage";
 import { MAP_LIBRARY_META_STORAGE_KEY } from "@/services/persistence/mapLibraryMetaStorage";
 import { MAP_STORAGE_KEY } from "@/services/persistence/mapStorage";
@@ -337,6 +341,37 @@ describe("useMapLibrary のライブラリバックアップ境界", () => {
           expect(protectedHook.result.current.deleteFolder("f-1").ok).toBe(false);
           expect(protectedHook.result.current.resetLibraryMeta().ok).toBe(false);
         });
+      });
+
+      it.each<[string, (actions: UseMapLibraryResult) => MapLibraryOperationResult]>([
+        ["toggleFavorite", (actions) => actions.toggleFavorite("memory")],
+        ["archiveMap", (actions) => actions.archiveMap("memory")],
+        ["unarchiveMap", (actions) => actions.unarchiveMap("memory")],
+        ["assignFolder", (actions) => actions.assignFolder("memory", null)],
+        ["createFolder", (actions) => actions.createFolder("仕事")],
+        ["renameFolder", (actions) => actions.renameFolder("f-1", "業務")],
+        ["deleteFolder", (actions) => actions.deleteFolder("f-1")],
+        ["resetLibraryMeta", (actions) => actions.resetLibraryMeta()],
+      ])("保護モードでは、8 つの操作をすべて同じ文言で拒む（%s）", (_name, run) => {
+        const { result } = renderHook(() =>
+          useMapLibrary({
+            getStorage: () => null,
+            now: () => new Date(NOW),
+            generateId: idSequence(["memory"]),
+          }),
+        );
+        const viewBefore = readyView(result.current.view);
+        expect(viewBefore.storageMode).toBe("protected");
+        act(() => {
+          expect(run(result.current)).toEqual({
+            ok: false,
+            notice: {
+              kind: "error",
+              message: "保護モード中は、お気に入り・フォルダー・アーカイブ情報を変更できません。",
+            },
+          });
+        });
+        expect(result.current.view).toBe(viewBefore);
       });
 
       it("お気に入り・フォルダーを持つマップをゴミ箱へ移して戻すと、マップは戻るがお気に入り・フォルダーの所属は外れたまま（メタはアクティブなマップだけが対象・設計どおり）", () => {

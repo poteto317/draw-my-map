@@ -3,7 +3,7 @@
 import { useCallback, useRef } from "react";
 import { conflictRestoreRejectedNotice } from "@/domain/mapLibrary/mapConflictMessages";
 import { findMapEntry } from "@/domain/mapLibrary/mapIndex";
-import { persistRestoredMeta, resolveBackupLibraryMeta } from "@/hooks/mapLibraryMetaActions";
+import { persistRestoredMeta, resolveBackupLibraryMeta } from "@/hooks/mapLibraryMetaPersistence";
 import {
   failedOperation,
   protectedModeFailure,
