@@ -5,8 +5,7 @@ import {
   type ApplyAiStructureProposalsResult,
   type StructureAiProposal,
 } from "@/domain/aiAssist/aiStructureProposal";
-import { rewriteAfterNodeMerge } from "@/domain/map/relationGroupLifecycle";
-import { rewriteBranchLayoutsAfterNodeMerge } from "@/domain/map/branchLayoutLifecycle";
+import { applyNodeMergeToState } from "@/domain/map/nodeMapStateLifecycle";
 import {
   layoutNodeForest,
   type LayoutNodeForestOptions,
@@ -201,27 +200,7 @@ function applyMergePair(
     currentMapId,
   );
   if (!merged.ok) return { ok: false, reason: "placement-failed" };
-  const rewritten = rewriteAfterNodeMerge(
-    merged.survivorId,
-    merged.absorbedIds,
-    working.relations,
-    working.groups,
-  );
-  const rewrittenBranchLayouts = rewriteBranchLayoutsAfterNodeMerge(
-    merged.survivorId,
-    merged.absorbedIds,
-    working.branchLayouts,
-  );
-  return {
-    ok: true,
-    state: {
-      ...working,
-      nodes: merged.nodes,
-      relations: rewritten.relations,
-      groups: rewritten.groups,
-      branchLayouts: rewrittenBranchLayouts,
-    },
-  };
+  return { ok: true, state: applyNodeMergeToState(working, merged) };
 }
 
 function applyReparent(
