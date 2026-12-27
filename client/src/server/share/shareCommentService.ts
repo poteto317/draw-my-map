@@ -13,7 +13,7 @@ import { normalizeShareCommentAuthorName } from "@/domain/share/normalizeShareCo
 import { normalizeShareCommentNodeLabel } from "@/domain/share/normalizeShareCommentNodeLabel";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { requireCommenter, type ShareCommenter, type ShareSession } from "@/domain/share/shareSession";
-import { guardStorage, STORAGE_ERROR } from "@/server/share/guardStorage";
+import { guardStorage, STORAGE_ERROR } from "@/server/common/guardStorage";
 import { loadCurrentShareDocument } from "@/server/share/loadCurrentShareDocument";
 import { resolveShareLinkByToken } from "@/server/share/resolveShareLinkByToken";
 import type {

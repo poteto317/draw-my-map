@@ -14,7 +14,7 @@ import {
 import type { ShareListItem } from "@/domain/share/shareLocalMetaProjection";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { requireOwner, type ShareSession } from "@/domain/share/shareSession";
-import { guardStorage, STORAGE_ERROR } from "@/server/share/guardStorage";
+import { guardStorage, STORAGE_ERROR } from "@/server/common/guardStorage";
 import { loadShareDocumentFromRevision } from "@/server/share/loadShareDocumentFromRevision";
 import { resolveShareViewByToken } from "@/server/share/resolveShareViewByToken";
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
