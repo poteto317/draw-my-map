@@ -8,7 +8,10 @@ Phase 39 共同編集用 Cloudflare Worker + Durable Object。
 - `POST /rooms/:sessionId/seed` — 管理 API（`Authorization: Bearer <SERVICE_SECRET>`）
 - `GET /rooms/:sessionId/export` — 従来の本文なし終了向けに文書を書き出す
 - `POST /rooms/:sessionId/export` — 終了時のバイナリ Yjs update を検証・適用してから文書を書き出す
-- `GET /rooms/:sessionId/connections`
+- `GET /rooms/:sessionId/connections` — 接続数（再接続の猶予中の枠を含む）
+- `POST /rooms/:sessionId/revoke-link` — リンクを失効させ、そのリンクで参加した接続を切る
+- `POST /rooms/:sessionId/destroy-if-unchanged` — 文書が、送られた保存済みの文書と同じときだけ、全員を切断してルームを破棄する
+- `POST /rooms/:sessionId/destroy` — 文書を比べずに破棄する。今の Next は呼ばず、版の違う Next のために残している
 
 ## 秘密（リポジトリに書かない）
 

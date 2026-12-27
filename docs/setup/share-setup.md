@@ -280,7 +280,7 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
    | Worker 秘密 | Next（`.env.local`） | 意味 |
    |-------------|----------------------|------|
    | `TICKET_SECRET` | `CF_COLLAB_TICKET_SECRET` | 参加チケットの署名・検証。**両方で同じ値・32 文字以上** |
-   | `SERVICE_SECRET` | `CF_COLLAB_SERVICE_SECRET` | Next → Worker 管理 API（seed／export／connections）の共有秘密。**両方で同じ値・32 文字以上** |
+   | `SERVICE_SECRET` | `CF_COLLAB_SERVICE_SECRET` | Next → Worker の管理 API と、Worker → Next の呼び出しの共有秘密。**両方で同じ値・32 文字以上** |
 
    秘密は `openssl rand -base64 32`（44 文字。`-hex 32` は 64 文字）で作る。前後の空白を除いた長さが 32 文字未満だと、Worker も Next も、その秘密を未設定と同じに扱って共同編集を止める（短い秘密を受け入れる経路は無い）。2 つの秘密は別の値にし、`AUTH_SECRET`・`CF_SHARE_TOKEN_SECRET` とも別にする。値の前後に改行や空白を入れない。文字種・エントロピーの検査はしないので、人が選んだ弱い 32 文字は防げない。
 
@@ -329,7 +329,7 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 
 #### 共同編集の秘密の最小長と更新手順（#118）
 
-共同編集の共有秘密 2 組（`TICKET_SECRET`／`CF_COLLAB_TICKET_SECRET`、`SERVICE_SECRET`／`CF_COLLAB_SERVICE_SECRET`）は、前後の空白を除いて 32 文字以上でなければ使えない。短い秘密は未設定と同じに扱われ、共同編集が止まる（Worker は管理 API が 401・WebSocket の Upgrade が HTTP 403、Next は共同編集 API が 503 `not-configured`）。**このルールを入れたコードは、運用者が本番の秘密を確認（または再生成）するまで、マージ・デプロイしない。**
+共同編集の共有秘密 2 組（`TICKET_SECRET`／`CF_COLLAB_TICKET_SECRET`、`SERVICE_SECRET`／`CF_COLLAB_SERVICE_SECRET`）は、前後の空白を除いて 32 文字以上でなければ使えない。短い秘密は未設定と同じに扱われ、共同編集が止まる（Worker は管理 API が 401・WebSocket の Upgrade が HTTP 403、Next は、チケットの秘密なら共同編集 API がすべて 503 `not-configured`、管理 API の秘密ならルームの操作がすべて失敗し、Worker からの呼び出しが 503）。**このルールを入れたコードは、運用者が本番の秘密を確認（または再生成）するまで、マージ・デプロイしない。**
 
 秘密の値は、リポジトリ・ログ・チャット・画面共有に出さない。長さの確認も、値を表示せず長さだけを表示する。
 
@@ -356,7 +356,7 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 
 4. **食い違いの間に起きること**。
    - チケット: Next が発行した参加チケットを Worker が拒否し、新しい接続・再接続の Upgrade が HTTP 403 になる（チケットの有効期限は 60 秒）。すでに認証済みの接続には影響しない。両側が揃った後は、クライアントの再接続で回復する。
-   - 管理 API: Next → Worker の seed・export・connections・destroy が 401 で失敗する（共同編集の開始・終了が失敗する）。Worker → Next の参加者削除も 401 で失敗する。
+   - 管理 API: Next → Worker の `seed`・`export`・`connections`・`revoke-link`・`destroy-if-unchanged` が 401 で失敗する（共同編集の開始・参加・終了と、セッション中の編集リンクの失効・共有解除が失敗する）。Worker → Next の参加者削除も 401 で失敗する。
    - **TTL 退避は、秘密が食い違う間は完了しません。** 最後の切断から 5 分後に Worker が Next に退避を依頼します。Bearer が一致しなければ 401、Next の鍵が未設定・32 文字未満なら 503 となります。退避できなかった Worker はルームを保持し、60 秒後に再試行します。Next は保存後に Worker へ比較付き切断を依頼し、その確認後に退避成功を返します。退避再送時は切断を再確認し、未確認のままなら 409 を返します。所有者が同じセッションの終了または共有解除で切断を再確認してください。
    - 緩和: 管理 API の秘密は参加者がいない時間帯に更新し、食い違いの時間を最短にする。参加者がいないことを確実に保証する手段は無い（事前の周知、利用の少ない時間帯、`wrangler tail` での接続の確認）。
 5. **新しいコードのデプロイは、両側が 32 文字以上になってから**行う。(a) 両側の秘密を更新して反映、(b) 共同編集が動くことを確認（セッションの作成・参加・退避）、(c) Worker を `npm run deploy`、Next をホスティング先の手順でデプロイ、(d) もう一度確認。先に新しいコードを出すと、短い秘密のままの側で共同編集が止まる。Worker が短い `SERVICE_SECRET` のまま新しいコードになると、TTL 退避は Durable Object の storage にしか保存されず（取り出す API は無い）、編集が失われる。
@@ -364,9 +364,9 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 
 **障害時の復旧**
 
-7. **本番が短い秘密のままデプロイされてしまった場合**。手がかりは、Worker のログの `service-secret-too-short`、Next の `collab-secret-too-short <変数名>`、共同編集 API の 503、Worker の 401・403。復旧は 2 つの経路がある。
+7. **本番が短い秘密のままデプロイされてしまった場合**。手がかりは、Worker のログの `service-secret-too-short`、Next の `collab-secret-too-short <変数名>`、共同編集 API の 503（管理 API の秘密が短いときは、開始の 502 `seed-failed`）、Worker の 401・403。復旧は 2 つの経路がある。
    - 経路 A（秘密を直す）: 両側に 32 文字以上の新しい値を入れる（ペアごとに同じ値。手順 2・3）。
-   - 経路 B（コードを戻す）: Worker は `cd collab-worker && npx wrangler rollback`。Next は前のビルドを再デプロイする（ホスティング先は運用者が確認する）。**#178 より前の版へ Worker を戻すときは、先に共同編集の開始・参加・再接続を止め、全セッションを保存・終了する。** 旧版は差分の保存を読まないため、終了せずに戻すと最後の全体保存より後の編集が失われる（[ルームの文書の保存](../architecture/collaboration.md)）。秘密の不備で終了できない（Worker の管理 API が 401、または Next が 503 `not-configured`）ときは、経路 B を使わず経路 A だけで復旧する。経路 A の後に別の理由で戻すときは `npx wrangler rollback <version-id>` で戻す版を指定する（`secret put` も版を作るため、指定しないと秘密を直す前の版に戻る）。
+   - 経路 B（コードを戻す）: Worker は `cd collab-worker && npx wrangler rollback`。Next は前のビルドを再デプロイする（ホスティング先は運用者が確認する）。**#178 より前の版へ Worker を戻すときは、先に共同編集の開始・参加・再接続を止め、全セッションを保存・終了する。** 旧版は差分の保存を読まないため、終了せずに戻すと最後の全体保存より後の編集が失われる（[ルームの文書の保存](../architecture/collaboration.md)）。秘密の不備で終了できない（Worker の管理 API が 401、Next が 503 `not-configured`、または Next の管理 API の秘密が使えずルームの操作が失敗する）ときは、経路 B を使わず経路 A だけで復旧する。経路 A の後に別の理由で戻すときは `npx wrangler rollback <version-id>` で戻す版を指定する（`secret put` も版を作るため、指定しないと秘密を直す前の版に戻る）。
    - 全セッションを終了できる場合、または戻す先が #178 以降の版の場合に限り、先に Worker のコードを戻して止血してから、経路 A で秘密を直し、新しいコードを出し直してよい。それ以外は経路 A だけを行う。どちらも両側を同じ値にする。
 
 #### 参加チケットの一回利用への切替（#138）
@@ -522,7 +522,7 @@ CREATE も `--command` で 1 文ずつ。`collab-worker/wrangler.toml` は共有
    | `CF_COLLAB_TICKET_SECRET` | 参加チケット署名。**本番では必須**（空のとき `AUTH_SECRET` を使うのは開発とテストだけ）。Worker の `TICKET_SECRET` と同一。**32 文字以上**（短いと未設定と同じ。詳細は 4.4 節） |
    | `CF_COLLAB_WS_ORIGIN` | 発行する `wsUrl` の origin 正本（`x-forwarded-host` は使わない）。画面の CSP（Report-Only）の `connect-src` にもこの origin を使う。ホストが IPv6 リテラルや `_` を含む場合は `connect-src` に足されず、違反が報告される（強制の CSP へ切り替えた後は接続できなくなる） |
    | `CF_COLLAB_DO_BINDING` | Durable Object バインディング名（Worker の `COLLAB_ROOM` と揃える） |
-   | `CF_COLLAB_SERVICE_SECRET` | Next → collab-worker 管理 API 用。Worker の `SERVICE_SECRET` と同一。**32 文字以上**（短いと未設定と同じ。詳細は 4.4 節） |
+   | `CF_COLLAB_SERVICE_SECRET` | Next → collab-worker の管理 API と、collab-worker → Next の呼び出しの共有秘密。Worker の `SERVICE_SECRET` と同一。**32 文字以上**（短いと未設定と同じ。詳細は 4.4 節） |
 
    `CF_COLLAB_WS_ORIGIN` には `wss://` または `https://` を使う。`ws://` と `http://` は `NODE_ENV` が `development`・`test` の場合か、解析後の hostname が `localhost` と完全一致する場合だけ許可する。本番や環境不明時の `127.0.0.1` は例外に含まれない。資格情報付きや解析できない URL など、不正な設定では共同編集 API が 503 を返し、共有側の切断要求も送信しない。管理 API は検証済みの origin から送信先を組み立て、リダイレクトに追従しない。
 
