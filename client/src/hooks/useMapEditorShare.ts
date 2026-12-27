@@ -7,7 +7,6 @@ import type { ShareLocalMetaRead, ShareLocalMetaValue } from "@/domain/share/sha
 import {
   planShareLocalMetaClear,
   planShareLocalMetaPersist,
-  type ShareLocalMetaPersistResult,
 } from "@/domain/share/shareLocalMetaPersist";
 import {
   shareLocalMetaAfterPublish,
@@ -34,11 +33,6 @@ import { shareOperationFailureMessage } from "@/domain/share/shareOperationMessa
 import { omissionMessage, type ShareResult } from "@/domain/share/shareResult";
 import type { ShareSession } from "@/domain/share/shareSession";
 import {
-  clearShareLocalMetaForMap,
-  readShareLocalMeta,
-  writeShareLocalMetaForMap,
-} from "@/services/persistence/shareLocalMetaStorage";
-import {
   getBrowserMapLibraryStorage,
   type MapLibraryStorage,
 } from "@/services/persistence/mapLibraryStorage";
@@ -47,6 +41,12 @@ import {
   type ShareApiClient,
   type ShareListItemClient,
 } from "@/services/share/shareApiClient";
+import {
+  clearMeta,
+  presentMetaValue,
+  readMeta,
+  writeMeta,
+} from "./shareLocalMetaPersistence";
 
 export type UseMapEditorShareOptions = {
   mapId: string;
@@ -59,82 +59,6 @@ export type UseMapEditorShareOptions = {
   api?: ShareApiClient;
   getStorage?: () => MapLibraryStorage | null;
 };
-
-function presentMetaValue(localMeta: ShareLocalMetaRead): ShareLocalMetaValue | null {
-  return localMeta.status === "present" ? localMeta.value : null;
-}
-
-const STORAGE_UNAVAILABLE_PERSIST: ShareLocalMetaPersistResult = {
-  ok: false,
-  kind: "read-error",
-  error: "storage-unavailable",
-};
-
-/** storage === null のときの読取／書込失敗写像を 1 箇所に閉じる */
-function withShareStorage<T>(
-  getStorage: () => MapLibraryStorage | null,
-  onUnavailable: T,
-  op: (storage: MapLibraryStorage) => T,
-): T {
-  const storage = getStorage();
-  if (storage === null) return onUnavailable;
-  return op(storage);
-}
-
-function mapLocalMetaWriteResult(
-  result: ReturnType<typeof writeShareLocalMetaForMap>,
-): ShareLocalMetaPersistResult {
-  if (result.status === "ok") return { ok: true };
-  if (result.status === "skipped-read-error") {
-    return { ok: false, kind: "read-error", error: result.error };
-  }
-  return {
-    ok: false,
-    kind: "write-error",
-    error: result.status === "quota-exceeded" ? "quota-exceeded" : result.error,
-  };
-}
-
-function readMeta(getStorage: () => MapLibraryStorage | null, mapId: string): ShareLocalMetaRead {
-  return withShareStorage(
-    getStorage,
-    { status: "read-error", error: "storage-unavailable" },
-    (storage) => readShareLocalMeta(storage, mapId),
-  );
-}
-
-function writeMeta(
-  getStorage: () => MapLibraryStorage | null,
-  mapId: string,
-  value: ShareLocalMetaValue,
-): ShareLocalMetaPersistResult {
-  return withShareStorage(getStorage, STORAGE_UNAVAILABLE_PERSIST, (storage) =>
-    mapLocalMetaWriteResult(writeShareLocalMetaForMap(storage, mapId, value)),
-  );
-}
-
-function clearMeta(
-  getStorage: () => MapLibraryStorage | null,
-  mapId: string,
-): ShareLocalMetaPersistResult {
-  return withShareStorage(getStorage, STORAGE_UNAVAILABLE_PERSIST, (storage) =>
-    mapLocalMetaWriteResult(clearShareLocalMetaForMap(storage, mapId)),
-  );
-}
-
-/** 純関数の PersistPlan を state へ適用し、操作結果の notice 形へ写す */
-function applyLocalMetaPersistPlan(
-  plan: ReturnType<typeof planShareLocalMetaPersist>,
-  setLocalMeta: (next: ShareLocalMetaRead) => void,
-): { notice: "success" } | { notice: "error"; message: string } {
-  if (plan.localMeta !== null) {
-    setLocalMeta(plan.localMeta);
-  }
-  if (plan.notice === "success") {
-    return { notice: "success" };
-  }
-  return { notice: "error", message: plan.message };
-}
 
 export function useMapEditorShare({
   mapId,
@@ -275,6 +199,23 @@ export function useMapEditorShare({
     [shareSession],
   );
 
+  /** API の成功後に呼ぶ。mapId は操作を始めた時点の値で、待つ間にマップが変わっても別のマップへ書かない */
+  const persistLocalMeta = useCallback((next: ShareLocalMetaValue) => {
+    const plan = planShareLocalMetaPersist(writeMeta(getStorageRef.current, mapId, next), next);
+    if (plan.localMeta !== null) {
+      setLocalMeta(plan.localMeta);
+    }
+    if (plan.notice === "success") {
+      return { notice: "success" as const };
+    }
+    return { notice: "error" as const, message: plan.message };
+  }, [mapId]);
+
+  const rejectNotShared = useCallback(() => {
+    setNoticeState((prev) => publishShareError(prev, SHARE_MESSAGES.notShared));
+    return { ok: false as const, reason: "not-shared" as const };
+  }, []);
+
   const onCreateShare = useCallback(async () => {
     return runOperation(
       () => resolveApi().createShare({
@@ -285,25 +226,20 @@ export function useMapEditorShare({
       (value: CreateShareValue) => {
         const publishedAt = new Date().toISOString();
         const next = shareLocalMetaFromCreate(value, publishedAt);
-        const plan = planShareLocalMetaPersist(writeMeta(getStorageRef.current, mapId, next), next);
-        const applied = applyLocalMetaPersistPlan(plan, setLocalMeta);
+        const applied = persistLocalMeta(next);
         // 発行リンクはメモリのみ（localStorage に token/url を書かない）
         setLastIssuedLink(value.link);
         return applied;
       },
       SHARE_MESSAGES.createShareSuccess,
     );
-  }, [mapId, mapTitle, resolveApi, runOperation]);
+  }, [mapId, mapTitle, persistLocalMeta, resolveApi, runOperation]);
 
   const sharedMapId =
     localMeta.status === "present" ? localMeta.value.sharedMapId : null;
 
   const onPublish = useCallback(async () => {
-    if (sharedMapId === null) {
-      const failed = { ok: false as const, reason: "not-shared" };
-      setNoticeState((prev) => publishShareError(prev, SHARE_MESSAGES.notShared));
-      return failed;
-    }
+    if (sharedMapId === null) return rejectNotShared();
     return runOperation(
       () => resolveApi().publish(sharedMapId, { documentJson: getDocumentJsonRef.current() }),
       () => {
@@ -312,35 +248,29 @@ export function useMapEditorShare({
           new Date().toISOString(),
           presentMetaValue(localMeta),
         );
-        const plan = planShareLocalMetaPersist(writeMeta(getStorageRef.current, mapId, next), next);
-        return applyLocalMetaPersistPlan(plan, setLocalMeta);
+        return persistLocalMeta(next);
       },
       SHARE_MESSAGES.publishSuccess,
     );
-  }, [localMeta, mapId, resolveApi, runOperation, sharedMapId]);
+  }, [localMeta, persistLocalMeta, rejectNotShared, resolveApi, runOperation, sharedMapId]);
 
   /** 閲覧・コメント・編集リンクの発行を 1 経路にまとめる（権限と成功文言だけが違う） */
   const createLinkWithPermission = useCallback(async (
     permission: ShareLinkPermission,
     successMessage: string,
   ): Promise<ShareResult<ShareLinkIssued>> => {
-    if (sharedMapId === null) {
-      const failed = { ok: false as const, reason: "not-shared" };
-      setNoticeState((prev) => publishShareError(prev, SHARE_MESSAGES.notShared));
-      return failed;
-    }
+    if (sharedMapId === null) return rejectNotShared();
     return runOperation(
       () => resolveApi().createLink(sharedMapId, permission),
       (link) => {
         const next = shareLocalMetaWithActiveLink(sharedMapId, presentMetaValue(localMeta));
-        const plan = planShareLocalMetaPersist(writeMeta(getStorageRef.current, mapId, next), next);
-        const applied = applyLocalMetaPersistPlan(plan, setLocalMeta);
+        const applied = persistLocalMeta(next);
         setLastIssuedLink(link);
         return applied;
       },
       successMessage,
     );
-  }, [localMeta, mapId, resolveApi, runOperation, sharedMapId]);
+  }, [localMeta, persistLocalMeta, rejectNotShared, resolveApi, runOperation, sharedMapId]);
 
   const onCreateLink = useCallback(
     () => createLinkWithPermission("view", SHARE_MESSAGES.createLinkSuccess),
@@ -372,12 +302,11 @@ export function useMapEditorShare({
           presentMetaValue(localMeta),
           shareListHasActiveLink(nextList, sharedMapId),
         );
-        const plan = planShareLocalMetaPersist(writeMeta(getStorageRef.current, mapId, next), next);
-        return applyLocalMetaPersistPlan(plan, setLocalMeta);
+        return persistLocalMeta(next);
       },
       SHARE_MESSAGES.revokeSuccess,
     );
-  }, [localMeta, mapId, resolveApi, runOperation, shareList, sharedMapId]);
+  }, [localMeta, persistLocalMeta, resolveApi, runOperation, shareList, sharedMapId]);
 
   const onReissueLink = useCallback(async (linkId: string) => {
     return runOperation(
@@ -400,8 +329,7 @@ export function useMapEditorShare({
             createdAt,
           ));
           const next = shareLocalMetaWithActiveLink(sharedMapId, presentMetaValue(localMeta));
-          const plan = planShareLocalMetaPersist(writeMeta(getStorageRef.current, mapId, next), next);
-          const applied = applyLocalMetaPersistPlan(plan, setLocalMeta);
+          const applied = persistLocalMeta(next);
           setLastIssuedLink(link);
           return applied;
         }
@@ -410,14 +338,10 @@ export function useMapEditorShare({
       },
       SHARE_MESSAGES.reissueSuccess,
     );
-  }, [localMeta, mapId, resolveApi, runOperation, sharedMapId]);
+  }, [localMeta, persistLocalMeta, resolveApi, runOperation, sharedMapId]);
 
   const onDeleteShare = useCallback(async () => {
-    if (sharedMapId === null) {
-      const failed = { ok: false as const, reason: "not-shared" };
-      setNoticeState((prev) => publishShareError(prev, SHARE_MESSAGES.notShared));
-      return failed;
-    }
+    if (sharedMapId === null) return rejectNotShared();
     return runOperation(
       () => resolveApi().deleteShare(sharedMapId),
       (value) => {
@@ -436,7 +360,7 @@ export function useMapEditorShare({
       SHARE_MESSAGES.deleteSuccess,
       SHARE_MESSAGES.deleteRetry,
     );
-  }, [mapId, resolveApi, runOperation, sharedMapId]);
+  }, [mapId, rejectNotShared, resolveApi, runOperation, sharedMapId]);
 
   const clearNotice = useCallback(() => {
     setNoticeState((prev) => clearShareNotice(prev));
