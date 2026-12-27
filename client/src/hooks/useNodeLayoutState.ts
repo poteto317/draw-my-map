@@ -138,8 +138,9 @@ export function useNodeLayoutState(options?: UseMapHistoryOptions): UseNodeLayou
   }, [getPresent, commit, isEditLocked]);
 
   // 履歴グループ中は表示上の現在値だけを更新し、グループ外では1操作として確定する。
-  // applyManualMove と違い、自動配置でも受理する（詳細メモの途中反映に使う）
-  const applyNonStructuralPreview = useCallback((update: NodeChange): boolean => {
+  // applyManualMove と違い、自動配置でも受理する（詳細メモの途中反映、リサイズの途中反映と確定、自動配置中のピンドラッグに使う）。
+  // useNodes で掛けるガードが違うので、applyNonStructuralPreview と applyPinnedCoordinateMove の 2 つの名前で返す
+  const previewInAnyLayoutMode = useCallback((update: NodeChange): boolean => {
     if (isEditLocked()) return false;
     const current = getPresent();
     const nextNodes = update(current.nodes);
@@ -252,16 +253,6 @@ export function useNodeLayoutState(options?: UseMapHistoryOptions): UseNodeLayou
     return { ok: true } as const;
   }, [getPresent, commit, isEditLocked]);
 
-  // auto 中のピンドラッグ用。グループ中は preview、グループ外は1操作。layoutMode に依らず受理
-  const applyPinnedCoordinateMove = useCallback((update: NodeChange): boolean => {
-    if (isEditLocked()) return false;
-    const current = getPresent();
-    const nextNodes = update(current.nodes);
-    if (!nextNodes) return false;
-    preview(withUpdatedNodes(current, nextNodes));
-    return true;
-  }, [getPresent, preview, isEditLocked]);
-
   // ピンドラッグ終了時: 現在座標のまま他ノードを再配置して preview（グループ内なら1 Undo に載る）
   const relayoutAfterPinnedMove = useCallback((): boolean => {
     if (isEditLocked()) return false;
@@ -291,9 +282,9 @@ export function useNodeLayoutState(options?: UseMapHistoryOptions): UseNodeLayou
     getCurrentState: getPresent,
     getContentRevision,
     applyNonStructuralChange,
-    applyNonStructuralPreview,
+    applyNonStructuralPreview: previewInAnyLayoutMode,
     applyManualMove,
-    applyPinnedCoordinateMove,
+    applyPinnedCoordinateMove: previewInAnyLayoutMode,
     relayoutAfterPinnedMove,
     applyTreeChange,
     applyStateChange,
