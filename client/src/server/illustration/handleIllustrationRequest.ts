@@ -7,11 +7,10 @@ import { isRecord } from "@/domain/shared/unknownRecord";
 import { readBodyWithinLimit } from "@/server/common/requestBody";
 import {
   ImageGenerationError,
-  readCloudflareConfig,
   type CloudflareConfig,
   type ImageGenerationErrorKind,
-  type ImageGenerator,
-} from "@/server/illustration/cloudflareImageGenerator";
+} from "@/server/illustration/cloudflareErrors";
+import { readCloudflareConfig, type ImageGenerator } from "@/server/illustration/cloudflareImageGenerator";
 import type { Translator } from "@/server/illustration/cloudflareTranslator";
 import { checkRequestOrigin, readAllowedHosts } from "@/server/requestOrigin";
 

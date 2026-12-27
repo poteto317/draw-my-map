@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { ImageGenerationError } from "@/server/illustration/cloudflareImageGenerator";
+import { ImageGenerationError } from "@/server/illustration/cloudflareErrors";
 import { handleIllustrationRequest } from "@/server/illustration/handleIllustrationRequest";
 
 const env = { CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_API_TOKEN: "token" };
