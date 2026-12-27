@@ -2,7 +2,6 @@
 
 import { useCallback, useRef } from "react";
 import { conflictRestoreRejectedNotice } from "@/domain/mapLibrary/mapConflictMessages";
-import { findMapEntry } from "@/domain/mapLibrary/mapIndex";
 import { persistRestoredMeta, resolveBackupLibraryMeta } from "@/hooks/mapLibraryMetaPersistence";
 import {
   failedOperation,
@@ -27,7 +26,6 @@ import {
 } from "@/services/persistence/libraryRestoreTransaction";
 import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentDecoder";
 import { isEligibleMapBackupSnapshot } from "@/domain/persistence/mapBackupSnapshot";
-import { createProtectedStorageSession } from "@/services/persistence/protectedStorageSession";
 import type { MapDocumentResult } from "@/types/mapDocument";
 import type { OperationNotice } from "@/types/operationNotice";
 import { operationError, RESTORE_RETRY, type MapLibraryActionContext } from "./mapLibraryActionContext";
@@ -43,7 +41,7 @@ const BACKUP_RETRY = "マップ一覧を開き直して、バックアップを�
 const RESTORE_FLUSH_FAILED = "現在のマップを保存できませんでした。保存してから復元を再試行してください。";
 
 export function useMapLibraryBackupActions({
-  depsRef, libraryRef, advanceSessionNumber, commitLibrary, flushCurrentSession,
+  depsRef, libraryRef, commitLibrary, enterProtectedMode, flushCurrentSession,
   revisionRef, restoreLockRef,
 }: MapLibraryActionContext): MapLibraryBackupActions {
   const backupPreviewsRef = useRef(new WeakMap<LibraryBackupPreview, number>());
@@ -155,20 +153,14 @@ export function useMapLibraryBackupActions({
       }
       const notice: OperationNotice = { kind: "error", message: written.error };
       if (written.status === "failed") return failedOperation(notice);
-      const entry = findMapEntry(current.index, current.index.currentMapId)!;
-      advanceSessionNumber();
-      commitLibrary({
-        mode: "protected", entry,
-        session: createProtectedStorageSession(entry.id, latest.json),
-        startupNotice: notice,
-      });
+      enterProtectedMode(current, latest.json, notice);
       return protectedModeFailure(notice);
     } catch {
       return operationError("バックアップから復元できませんでした。確認して再試行してください。");
     } finally {
       restoreLockRef.current = false;
     }
-  }, [advanceSessionNumber, commitLibrary, depsRef, flushCurrentSession, libraryRef, restoreLockRef, revisionRef]);
+  }, [commitLibrary, depsRef, enterProtectedMode, flushCurrentSession, libraryRef, restoreLockRef, revisionRef]);
 
   return {
     prepareBackup,

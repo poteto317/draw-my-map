@@ -219,6 +219,21 @@ describe("useMapLibrary のライブラリバックアップ境界", () => {
     expect(readyView(result.current.view).storageSession.readBody()).toEqual({ ok: true, value: latest });
   });
 
+  it("復元で保護モードへ移った後は、古いセッションの書き込みが inactive になり、保存済みの本文を変えない", async () => {
+    const { result, entries } = setup({ initial: singleMapInitial(), ids: ["new-source"],
+      failRemoveItem: key => key === LIBRARY_RESTORE_JOURNAL_KEY });
+    const old = readyView(result.current.view).storageSession;
+    old.registerBackupSnapshot(() => ({ json: EMPTY_V3, hydrated: true, restoreOrigin: "restored", hasSavedBodyThisMount: false }));
+    const preview = await result.current.previewRestore(backupFile());
+    expect(preview.ok).toBe(true);
+    if (!preview.ok) return;
+    act(() => { expect(result.current.confirmRestore(preview.value)).toMatchObject({ ok: false, enteredProtectedMode: true }); });
+    const entriesBefore = { ...entries() };
+    expect(entriesBefore[mapBodyKey("only")]).toBe("body-only");
+    expect(old.writeBody("late")).toEqual({ status: "inactive" });
+    expect(entries()).toEqual(entriesBefore);
+  });
+
   describe("競合検知とガード（Task 3）", () => {
     it("saveCurrentAsNewMap は旧マップの flush をバイパスし、新マップを保存して切り替える（知見 L-061）", () => {
       const { result, entries } = setup({

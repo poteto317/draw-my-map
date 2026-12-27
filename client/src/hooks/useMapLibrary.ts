@@ -163,6 +163,22 @@ export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
     [advanceSessionNumber, commitLibrary, createPersistentSession],
   );
 
+  // 復元・枝の移動・切り出しが元へ戻せずに失敗したとき、json だけを読める保護モードへ移す。
+  // 旧セッションの書き込みは、番号が進むことと、保護モードには一覧が無いことの両方で拒まれる
+  const enterProtectedMode = useCallback(
+    (current: PersistentLibraryState, json: string | null, notice: OperationNotice): void => {
+      const entry = findMapEntry(current.index, current.index.currentMapId)!;
+      advanceSessionNumber();
+      commitLibrary({
+        mode: "protected",
+        entry,
+        session: createProtectedStorageSession(entry.id, json),
+        startupNotice: notice,
+      });
+    },
+    [advanceSessionNumber, commitLibrary],
+  );
+
   // 起動の判定は書き込みを伴うので1回だけ確定させる。StrictMode の2回目の effect は
   // ref の結果を state に設定するだけ。購読やタイマーを持たないので cleanup は無い（L-469）。
   // 状態が確定した後の再実行（開発時の Fast Refresh）では、起動時の結果で設定し直すと
@@ -371,7 +387,7 @@ export function useMapLibrary(deps: MapLibraryDeps): UseMapLibraryResult {
   const context: MapLibraryActionContext = {
     depsRef, libraryRef, revisionRef, restoreLockRef,
     advanceSessionNumber, commitLibrary, createPersistentSession,
-    commitNewSession, flushCurrentSession, requirePersistent,
+    commitNewSession, enterProtectedMode, flushCurrentSession, requirePersistent,
   };
   const trashActions = useMapLibraryTrashActions(context);
   const branchActions = useMapLibraryBranchActions(context);
