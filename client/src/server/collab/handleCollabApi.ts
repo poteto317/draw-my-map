@@ -6,7 +6,7 @@ import {
   processCollabRateLimiter,
   type CollabRateLimiter,
 } from "@/server/collab/collabRateLimit";
-import { collabResultResponse } from "@/server/collab/collabResponses";
+import { COLLAB_PRIVATE_NO_STORE, collabResultResponse } from "@/server/collab/collabResponses";
 import {
   createUnimplementedCollabRoomClient,
   type CollabRoomClient,
@@ -76,19 +76,24 @@ async function withRateLimit(
   return run();
 }
 
+async function readCollabJson(
+  request: Request,
+  deps: Pick<CollabApiDeps, "maxBodyBytes">,
+): ReturnType<typeof readJsonBody> {
+  const body = await readJsonBody(request, deps.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES);
+  // JSON 読取エラーの応答にも no-store を付与
+  if (!body.ok) body.response.headers.set("Cache-Control", COLLAB_PRIVATE_NO_STORE);
+  return body;
+}
+
 export async function handleCreateCollabSession(
   request: Request,
   deps: CollabApiDeps,
 ): Promise<Response> {
   const session = await deps.getSession();
   return withRateLimit(deps, session, async () => {
-    const body = await readJsonBody(request, deps.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES);
-    if (!body.ok) {
-      // JSON 読取エラーの応答にも no-store を付与
-      const response = body.response;
-      response.headers.set("Cache-Control", "private, no-store");
-      return response;
-    }
+    const body = await readCollabJson(request, deps);
+    if (!body.ok) return body.response;
     const record = isRecord(body.value) ? body.value : null;
     if (!record) {
       return collabResultResponse({ ok: false, reason: "invalid-request" });
@@ -122,12 +127,8 @@ export async function handleCollabJoin(
 ): Promise<Response> {
   const session = await deps.getSession();
   return withRateLimit(deps, session, async () => {
-    const body = await readJsonBody(request, deps.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES);
-    if (!body.ok) {
-      const response = body.response;
-      response.headers.set("Cache-Control", "private, no-store");
-      return response;
-    }
+    const body = await readCollabJson(request, deps);
+    if (!body.ok) return body.response;
     const record = isRecord(body.value) ? body.value : null;
     if (!record || typeof record.token !== "string") {
       return collabResultResponse({ ok: false, reason: "invalid-request" });
@@ -247,11 +248,8 @@ export async function handleReissueCollabTicket(
 ): Promise<Response> {
   const session = await deps.getSession();
   return withRateLimit(deps, session, async () => {
-    const body = await readJsonBody(request, deps.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES);
-    if (!body.ok) {
-      body.response.headers.set("Cache-Control", "private, no-store");
-      return body.response;
-    }
+    const body = await readCollabJson(request, deps);
+    if (!body.ok) return body.response;
     if (!isRecord(body.value) || (body.value.token !== undefined && typeof body.value.token !== "string")) {
       return collabResultResponse({ ok: false, reason: "not-found" });
     }
