@@ -4,7 +4,8 @@ import { useCallback, useMemo, useRef } from "react";
 import { SPLIT_DEFAULT_SEPARATOR } from "@/domain/nodes/nodeSeparator";
 import { canSplitNode, planNodeSplit, type NodeSplitPlan, type SplitNodeResult } from "@/domain/nodes/nodeSplit";
 import { formatNodeSplitFailureNotice } from "@/domain/nodes/nodeSplitMessages";
-import type { NodeSplitMergeError, NodeSplitMergeFocusRequest } from "@/hooks/nodeSplitMergeDialogState";
+import type { DialogError } from "@/hooks/dialogError";
+import type { NodeSplitMergeFocusRequest } from "@/hooks/nodeSplitMergeDialogState";
 import { describeNodeSplitStatus } from "@/hooks/nodeSplitPreview";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import { useNodeSplitMergeDialogState } from "@/hooks/useNodeSplitMergeDialogState";
@@ -38,7 +39,7 @@ export type UseNodeSplitDialogReturn = {
   customSeparator: string;
   fragments: readonly string[];
   statusText: string;
-  error: NodeSplitMergeError;
+  error: DialogError;
   focusRequest: NodeSplitMergeFocusRequest;
   canSubmit: boolean;
   open: () => void;

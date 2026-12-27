@@ -22,6 +22,7 @@ import {
   buildOutlinePreview,
   type OutlinePreview,
 } from "@/domain/outline/outlinePreview";
+import { nextDialogError } from "@/hooks/dialogError";
 import { submitForestImport } from "@/hooks/submitForestImport";
 import type { InsertForestResult } from "@/hooks/useNodes";
 import { useRevisionScopedNotice } from "@/hooks/useRevisionScopedNotice";
@@ -101,11 +102,6 @@ function changeInputError(state: ImportState, message: string | null): OutlineIn
     : { sequence: state.inputError.sequence + 1, message };
 }
 
-// 同じ文言でも sequence を進め、読み上げ直させる（L-166）
-function showInputError(state: ImportState, message: string): OutlineInputError {
-  return { sequence: state.inputError.sequence + 1, message };
-}
-
 function clearDialogNotices(state: ImportState): OutlineDialogNotices {
   return { sequence: state.dialogNotices.sequence + 1, status: null, alert: null };
 }
@@ -154,7 +150,7 @@ function applyParseResult(state: ImportState, result: OutlineParseResult): Impor
         focusRequest: "preview",
       };
     case false:
-      return { ...state, inputError: showInputError(state, formatOutlineParseError(result.error)) };
+      return { ...state, inputError: nextDialogError(state.inputError, formatOutlineParseError(result.error)) };
     default: {
       const unreachable: never = result;
       throw new Error(`Unknown outline parse result: ${JSON.stringify(unreachable)}`);

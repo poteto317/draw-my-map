@@ -4,7 +4,8 @@ import { useCallback, useMemo, useRef } from "react";
 import { planNodeMerge, type MergeNodesResult, type NodeMergePlan } from "@/domain/nodes/nodeMerge";
 import { formatNodeMergeFailureNotice } from "@/domain/nodes/nodeMergeMessages";
 import { MERGE_DEFAULT_SEPARATOR } from "@/domain/nodes/nodeSeparator";
-import type { NodeSplitMergeError, NodeSplitMergeFocusRequest } from "@/hooks/nodeSplitMergeDialogState";
+import type { DialogError } from "@/hooks/dialogError";
+import type { NodeSplitMergeFocusRequest } from "@/hooks/nodeSplitMergeDialogState";
 import { buildNodeMergePreview, describeNodeMergeStatus, type NodeMergePreview } from "@/hooks/nodeMergePreview";
 import { useLatestRef } from "@/hooks/useLatestRef";
 import { useNodeSplitMergeDialogState } from "@/hooks/useNodeSplitMergeDialogState";
@@ -39,7 +40,7 @@ export type UseNodeMergeDialogReturn = {
   // 計画が失敗しているときは null
   preview: NodeMergePreview | null;
   statusText: string;
-  error: NodeSplitMergeError;
+  error: DialogError;
   focusRequest: NodeSplitMergeFocusRequest;
   canSubmit: boolean;
   open: () => void;

@@ -5,12 +5,13 @@ import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { useDialogFocusTrap } from "@/components/layout/useDialogFocusTrap";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
-import type { BranchExtractError, BranchExtractFocusRequest } from "@/hooks/branchExtractDialogState";
+import type { BranchExtractFocusRequest } from "@/hooks/branchExtractDialogState";
+import type { DialogError } from "@/hooks/dialogError";
 
 type BranchExtractDialogProps = {
   displayLabel: string;
   canSubmit: boolean;
-  error: BranchExtractError;
+  error: DialogError;
   focusRequest: BranchExtractFocusRequest;
   onFocusRequestApplied: () => void;
   onCancel: () => void;

@@ -19,6 +19,7 @@ import type {
   ParseExchangeResult,
 } from "@/domain/exchange/parseExchangeContent";
 import { OUTLINE_TOO_LONG_MESSAGE } from "@/domain/outline/outlineMessages";
+import { nextDialogError } from "@/hooks/dialogError";
 import { submitForestImport } from "@/hooks/submitForestImport";
 import type { InsertForestResult } from "@/hooks/useNodes";
 import { useRevisionScopedNotice } from "@/hooks/useRevisionScopedNotice";
@@ -134,10 +135,6 @@ function changeInputError(state: ImportState, message: string | null): ExchangeI
     : { sequence: state.inputError.sequence + 1, message };
 }
 
-function showInputError(state: ImportState, message: string): ExchangeInputError {
-  return { sequence: state.inputError.sequence + 1, message };
-}
-
 function clearDialogNotices(state: ImportState): ExchangeDialogNotices {
   return { sequence: state.dialogNotices.sequence + 1, status: null, alert: null };
 }
@@ -249,7 +246,7 @@ function withLoadedFile(
 
 function applyExchangeParseResult(state: ImportState, result: ParseExchangeResult): ImportState {
   if (!result.ok) {
-    return { ...state, inputError: showInputError(state, formatExchangeDecodeError(result.reason)) };
+    return { ...state, inputError: nextDialogError(state.inputError, formatExchangeDecodeError(result.reason)) };
   }
   return {
     ...state,
@@ -363,15 +360,15 @@ export function useExchangeImport(options: UseExchangeImportOptions): UseExchang
     if (current.entry === "xmind") {
       if (current.fileBytes === null) {
         const message = formatExchangeDecodeError("empty");
-        replaceState((prev) => ({ ...prev, inputError: showInputError(prev, message) }));
+        replaceState((prev) => ({ ...prev, inputError: nextDialogError(prev.inputError, message) }));
         return;
       }
     } else if (current.fileText.trim() === "") {
       const message = formatExchangeDecodeError("empty");
-      replaceState((prev) => ({ ...prev, inputError: showInputError(prev, message) }));
+      replaceState((prev) => ({ ...prev, inputError: nextDialogError(prev.inputError, message) }));
       return;
     } else if (isExchangeTextTooLong(current.fileText)) {
-      replaceState((prev) => ({ ...prev, inputError: showInputError(prev, OUTLINE_TOO_LONG_MESSAGE) }));
+      replaceState((prev) => ({ ...prev, inputError: nextDialogError(prev.inputError, OUTLINE_TOO_LONG_MESSAGE) }));
       return;
     }
 
@@ -409,7 +406,7 @@ export function useExchangeImport(options: UseExchangeImportOptions): UseExchang
           prev.screen !== "input" ||
           !stillOwnsPreview()
             ? prev
-            : { ...prev, inputError: showInputError(prev, EXCHANGE_PARSER_LOAD_FAILED_MESSAGE) },
+            : { ...prev, inputError: nextDialogError(prev.inputError, EXCHANGE_PARSER_LOAD_FAILED_MESSAGE) },
         );
         return;
       }
@@ -494,7 +491,7 @@ export function useExchangeImport(options: UseExchangeImportOptions): UseExchang
       fileName: null,
       fileText: "",
       fileBytes: null,
-      inputError: showInputError(prev, message),
+      inputError: nextDialogError(prev.inputError, message),
     }));
   }, [replaceState]);
 

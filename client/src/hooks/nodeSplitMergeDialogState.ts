@@ -5,6 +5,7 @@ import {
   findSeparatorPresetId,
   resolveSeparator,
 } from "@/domain/nodes/nodeSeparator";
+import { INITIAL_DIALOG_ERROR, nextDialogError, type DialogError } from "@/hooks/dialogError";
 import { STALE_DIALOG_MESSAGE } from "@/hooks/dialogPreviewText";
 
 // 分割は開いた時点の主選択の 1 ノード、統合は開いた時点の選択集合（配列順）と主選択
@@ -12,7 +13,6 @@ export type NodeSplitMergeTarget =
   | { kind: "split"; nodeId: number }
   | { kind: "merge"; ids: readonly number[]; primaryId: number | null };
 
-export type NodeSplitMergeError = { sequence: number; message: string | null };
 export type NodeSplitMergeFocusRequest = "separator" | "header" | null;
 
 export type NodeSplitMergeDialogState = {
@@ -24,12 +24,8 @@ export type NodeSplitMergeDialogState = {
   separatorPreset: string;
   customSeparator: string;
   focusRequest: NodeSplitMergeFocusRequest;
-  error: NodeSplitMergeError;
+  error: DialogError;
 };
-
-function nextError(previous: NodeSplitMergeError, message: string | null): NodeSplitMergeError {
-  return { sequence: previous.sequence + 1, message };
-}
 
 export function createNodeSplitMergeDialogState(): NodeSplitMergeDialogState {
   return {
@@ -40,7 +36,7 @@ export function createNodeSplitMergeDialogState(): NodeSplitMergeDialogState {
     separatorPreset: findSeparatorPresetId(SPLIT_DEFAULT_SEPARATOR),
     customSeparator: "",
     focusRequest: null,
-    error: { sequence: 0, message: null },
+    error: INITIAL_DIALOG_ERROR,
   };
 }
 
@@ -66,7 +62,7 @@ export function openNodeSplitMergeDialog(
     separatorPreset,
     customSeparator: separatorPreset === NODE_SEPARATOR_CUSTOM_ID ? opened.defaultSeparator : "",
     focusRequest: "separator",
-    error: nextError(state.error, null),
+    error: nextDialogError(state.error, null),
   };
 }
 
@@ -83,15 +79,15 @@ export function dismissNodeSplitMergeDialog(state: NodeSplitMergeDialogState): N
 export function setNodeSeparatorPreset(state: NodeSplitMergeDialogState, presetId: string): NodeSplitMergeDialogState {
   const known = presetId === NODE_SEPARATOR_CUSTOM_ID || NODE_SEPARATOR_PRESETS.some((preset) => preset.id === presetId);
   if (!known) return state;
-  return { ...state, separatorPreset: presetId, error: nextError(state.error, null) };
+  return { ...state, separatorPreset: presetId, error: nextDialogError(state.error, null) };
 }
 
 export function setNodeSeparatorCustom(state: NodeSplitMergeDialogState, customSeparator: string): NodeSplitMergeDialogState {
-  return { ...state, customSeparator, error: nextError(state.error, null) };
+  return { ...state, customSeparator, error: nextDialogError(state.error, null) };
 }
 
 export function failNodeSplitMergeDialog(state: NodeSplitMergeDialogState, message: string): NodeSplitMergeDialogState {
-  return { ...state, error: nextError(state.error, message) };
+  return { ...state, error: nextDialogError(state.error, message) };
 }
 
 export function consumeNodeSplitMergeFocusRequest(state: NodeSplitMergeDialogState): NodeSplitMergeDialogState {
@@ -104,8 +100,8 @@ export function currentNodeSeparator(state: NodeSplitMergeDialogState): string {
 }
 
 // 開いた後に文書が変わったときに表示する誤り。状態には残さない
-export function staleNodeSplitMergeError(error: NodeSplitMergeError): NodeSplitMergeError {
-  return nextError(error, STALE_DIALOG_MESSAGE);
+export function staleNodeSplitMergeError(error: DialogError): DialogError {
+  return nextDialogError(error, STALE_DIALOG_MESSAGE);
 }
 
 // 別のマップへ切り替わった後に古い状態が残っていても、開いていないものとして扱う（外から閉じた扱い。フォーカスは奪わない）

@@ -12,6 +12,7 @@ import { zipSync, strToU8 } from "fflate";
 import { defaultDelimiterFromFileName } from "@/domain/exchange/csvTsvCodec";
 import type { InsertForestResult } from "@/hooks/useNodes";
 import {
+  parseExchangeContentImporter,
   useExchangeImport,
   type UseExchangeImportOptions,
 } from "@/hooks/useExchangeImport";
@@ -913,5 +914,56 @@ describe("useExchangeImport の XMind / FreeMind", () => {
     act(() => hook.result.current.setFileBytes("b.xmind", XMIND_BYTES));
     expect(hook.result.current.fileText).toBe("");
     expect(hook.result.current.fileName).toBe("b.xmind");
+  });
+});
+
+describe("useExchangeImport の入力のエラー", () => {
+  const setText = (text: string) => (hook: Hook) => {
+    openOpmlInput(hook);
+    loadFile(hook, "tree.opml", text);
+  };
+  const failParserLoad = () => {
+    jest.spyOn(parseExchangeContentImporter, "load").mockRejectedValue(new Error("chunk failed"));
+  };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it.each<[string, string, (hook: Hook) => void, (hook: Hook) => void | Promise<void>]>([
+    ["文字列の空の入力", PARSE_FAIL_MESSAGE, setText(" "), preview],
+    ["XMind のファイルなし", PARSE_FAIL_MESSAGE, (hook) => act(() => hook.result.current.open("xmind")), preview],
+    [
+      "上限超過",
+      "テキストが長すぎます（1,000,000文字以内）。",
+      setText("a".repeat(EXCHANGE_MAX_TEXT_LENGTH + 1)),
+      preview,
+    ],
+    ["解析の失敗", "OPML として読み取れません。XML の形式を確認してください。", setText("<opml"), preview],
+    [
+      "パーサの読み込みの失敗",
+      PARSER_LOAD_FAILED_MESSAGE,
+      (hook) => {
+        setText(OPML_TEXT)(hook);
+        failParserLoad();
+      },
+      preview,
+    ],
+    [
+      "reportInputError",
+      "読み込めませんでした。",
+      openOpmlInput,
+      (hook) => act(() => hook.result.current.reportInputError("読み込めませんでした。")),
+    ],
+  ])("同じ誤りが続いても、そのたびに sequence を進める: %s", async (_name, message, arrange, fail) => {
+    const hook = renderExchangeImport();
+    arrange(hook);
+    const start = hook.result.current.inputError.sequence;
+
+    await fail(hook);
+    expect(hook.result.current.inputError).toEqual({ sequence: start + 1, message });
+
+    await fail(hook);
+    expect(hook.result.current.inputError).toEqual({ sequence: start + 2, message });
   });
 });
