@@ -16,7 +16,6 @@ import {
   removeStoredMapJson,
   restoreStoredMapJson,
 } from "./mapStorage";
-import { hasPendingJournal } from "./pendingJournal";
 
 export const MAP_INDEX_STORAGE_KEY = "draw-my-map.maps.v1";
 export const MAP_BODY_KEY_PREFIX = "draw-my-map.maps.v1.doc.";
@@ -229,15 +228,7 @@ export function pickNewMapId(
   );
 }
 
-/** 進行中の枝移動・ライブラリ復元ジャーナルがあるか（読取失敗時は安全側で true） */
-export function hasActiveJournal(storage: MapLibraryStorage): boolean {
-  try {
-    return hasPendingJournal(storage);
-  } catch {
-    return true;
-  }
-}
-
+// 補正の要る一覧は、内容が同じでも一致とみなさない
 export function rawMatchesMapIndex(raw: string, index: MapIndexV1): boolean {
   const decoded = decodeMapIndex(raw);
   return decoded.kind === "ok" &&
