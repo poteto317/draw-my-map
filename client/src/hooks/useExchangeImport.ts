@@ -6,7 +6,6 @@ import type {
   ForestItem,
 } from "@/domain/nodes/nodeForestInsertion";
 import {
-  formatExchangeDecodeError,
   formatExchangeImportSuccess,
   formatExchangeInsertFailure,
 } from "@/domain/exchange/exchangeMessages";
@@ -20,21 +19,32 @@ import type {
 } from "@/domain/exchange/parseExchangeContent";
 import { OUTLINE_TOO_LONG_MESSAGE } from "@/domain/outline/outlineMessages";
 import { nextDialogError } from "@/hooks/dialogError";
+import {
+  applyExchangeParseResult,
+  backToInput,
+  changeInputError,
+  closeAfterSuccess,
+  closeDialog,
+  INITIAL_STATE,
+  isSameCapturedSource,
+  isSameExchangeSource,
+  openDialog,
+  showInsertFailure,
+  validateExchangeSource,
+  withLoadedFile,
+  type ExchangeDialogNotices,
+  type ExchangeImportFocusRequest,
+  type ExchangeImportScreen,
+  type ExchangeInputError,
+  type ExchangeParseSource,
+  type ImportState,
+} from "@/hooks/exchangeImportState";
 import { submitForestImport } from "@/hooks/submitForestImport";
 import type { InsertForestResult } from "@/hooks/useNodes";
 import { useRevisionScopedNotice } from "@/hooks/useRevisionScopedNotice";
 import type { OperationNotice } from "@/types/operationNotice";
 import type { OutlineImportTarget } from "@/domain/nodes/resolveForestImportInsertionTarget";
 import type { OutlinePreview } from "@/domain/outline/outlinePreview";
-
-export type ExchangeImportScreen = "closed" | "input" | "preview";
-export type ExchangeInputError = { sequence: number; message: string | null };
-export type ExchangeDialogNotices = {
-  sequence: number;
-  status: string | null;
-  alert: string | null;
-};
-export type ExchangeImportFocusRequest = "input" | "preview" | "header";
 
 export type UseExchangeImportOptions = {
   selectedNodeId: number | null;
@@ -75,23 +85,6 @@ export type UseExchangeImportReturn = {
   reportInputError: (message: string) => void;
 };
 
-type ImportState = {
-  screen: ExchangeImportScreen;
-  entry: ExchangeFormatEntry | null;
-  fileName: string | null;
-  fileText: string;
-  fileBytes: ArrayBuffer | null;
-  delimiter: "," | "\t";
-  inputError: ExchangeInputError;
-  parsed: ParsedExchange | null;
-  parentCandidateId: number | null;
-  openedRevision: number;
-  target: OutlineImportTarget;
-  dialogNotices: ExchangeDialogNotices;
-  focusRequest: ExchangeImportFocusRequest | null;
-  lastEntry: ExchangeFormatEntry | null;
-};
-
 /**
  * 交換取り込みのパーサだけを遅延読み込みする。
  * モジュール自体は静的のまま。呼び出しはプロパティ経由（import の失敗をテストが再現できる）。
@@ -104,158 +97,6 @@ type ExchangeParsers = Awaited<ReturnType<typeof parseExchangeContentImporter.lo
 
 const EXCHANGE_PARSER_LOAD_FAILED_MESSAGE =
   "取り込みの準備に失敗しました。もう一度お試しください。";
-
-type ExchangeParseSource = {
-  entry: ExchangeFormatEntry;
-  fileText: string;
-  fileBytes: ArrayBuffer | null;
-  delimiter: "," | "\t";
-};
-
-const INITIAL_STATE: ImportState = {
-  screen: "closed",
-  entry: null,
-  fileName: null,
-  fileText: "",
-  fileBytes: null,
-  delimiter: ",",
-  inputError: { sequence: 0, message: null },
-  parsed: null,
-  parentCandidateId: null,
-  openedRevision: 0,
-  target: "root",
-  dialogNotices: { sequence: 0, status: null, alert: null },
-  focusRequest: null,
-  lastEntry: null,
-};
-
-function changeInputError(state: ImportState, message: string | null): ExchangeInputError {
-  return state.inputError.message === message
-    ? state.inputError
-    : { sequence: state.inputError.sequence + 1, message };
-}
-
-function clearDialogNotices(state: ImportState): ExchangeDialogNotices {
-  return { sequence: state.dialogNotices.sequence + 1, status: null, alert: null };
-}
-
-function openDialog(
-  state: ImportState,
-  entry: ExchangeFormatEntry,
-  parentCandidateId: number | null,
-  openedRevision: number,
-): ImportState {
-  return {
-    ...state,
-    screen: "input",
-    entry,
-    lastEntry: entry,
-    parentCandidateId,
-    openedRevision,
-    target: "root",
-    parsed: null,
-    fileName: null,
-    fileText: "",
-    fileBytes: null,
-    delimiter: ",",
-    dialogNotices: clearDialogNotices(state),
-    inputError: changeInputError(state, null),
-    focusRequest: "input",
-  };
-}
-
-function closeDialog(state: ImportState): ImportState {
-  return {
-    ...state,
-    screen: "closed",
-    entry: null,
-    parsed: null,
-    dialogNotices: clearDialogNotices(state),
-    focusRequest: "header",
-  };
-}
-
-function closeAfterSuccess(state: ImportState): ImportState {
-  return {
-    ...closeDialog(state),
-    fileName: null,
-    fileText: "",
-    fileBytes: null,
-  };
-}
-
-function showInsertFailure(state: ImportState, message: string): ImportState {
-  return {
-    ...state,
-    dialogNotices: { sequence: state.dialogNotices.sequence + 1, status: null, alert: message },
-  };
-}
-
-function backToInput(state: ImportState): ImportState {
-  return {
-    ...state,
-    screen: "input",
-    parsed: null,
-    dialogNotices: clearDialogNotices(state),
-    focusRequest: "input",
-  };
-}
-
-function isSameCapturedSource(left: ExchangeParseSource, right: ExchangeParseSource): boolean {
-  return (
-    left.entry === right.entry &&
-    left.fileText === right.fileText &&
-    left.fileBytes === right.fileBytes &&
-    left.delimiter === right.delimiter
-  );
-}
-
-function isSameExchangeSource(state: ImportState, source: ExchangeParseSource): boolean {
-  if (state.entry === null) return false;
-  return isSameCapturedSource(
-    {
-      entry: state.entry,
-      fileText: state.fileText,
-      fileBytes: state.fileBytes,
-      delimiter: state.delimiter,
-    },
-    source,
-  );
-}
-
-// プレビュー確定後のファイル読込は、古い木を残さず入力へ戻す。
-// 閉じたままは開かない。screen が closed 以外だと、エディタはダイアログ開きとみなす。
-function withLoadedFile(
-  prev: ImportState,
-  file: {
-    fileName: string;
-    fileText: string;
-    fileBytes: ArrayBuffer | null;
-    delimiter: "," | "\t";
-    inputError: ExchangeInputError;
-  },
-): ImportState {
-  const returnToInput = prev.screen !== "input" && prev.screen !== "closed";
-  return {
-    ...prev,
-    ...file,
-    screen: returnToInput ? "input" : prev.screen,
-    parsed: returnToInput ? null : prev.parsed,
-  };
-}
-
-function applyExchangeParseResult(state: ImportState, result: ParseExchangeResult): ImportState {
-  if (!result.ok) {
-    return { ...state, inputError: nextDialogError(state.inputError, formatExchangeDecodeError(result.reason)) };
-  }
-  return {
-    ...state,
-    screen: "preview",
-    parsed: result.parsed,
-    inputError: changeInputError(state, null),
-    focusRequest: "preview",
-  };
-}
 
 export function useExchangeImport(options: UseExchangeImportOptions): UseExchangeImportReturn {
   const { selectedNodeId, documentRevision, insertForest, expandNodes } = options;
@@ -356,24 +197,14 @@ export function useExchangeImport(options: UseExchangeImportOptions): UseExchang
     const current = stateRef.current;
     if (current.screen !== "input" || current.entry === null) return;
 
-    // XMind は bytes 経路。fileText が空でも bytes があれば empty に倒さない（L-002）
-    if (current.entry === "xmind") {
-      if (current.fileBytes === null) {
-        const message = formatExchangeDecodeError("empty");
-        replaceState((prev) => ({ ...prev, inputError: nextDialogError(prev.inputError, message) }));
-        return;
-      }
-    } else if (current.fileText.trim() === "") {
-      const message = formatExchangeDecodeError("empty");
-      replaceState((prev) => ({ ...prev, inputError: nextDialogError(prev.inputError, message) }));
-      return;
-    } else if (isExchangeTextTooLong(current.fileText)) {
-      replaceState((prev) => ({ ...prev, inputError: nextDialogError(prev.inputError, OUTLINE_TOO_LONG_MESSAGE) }));
+    const invalidMessage = validateExchangeSource(current);
+    if (invalidMessage !== null) {
+      replaceState((prev) => ({ ...prev, inputError: nextDialogError(prev.inputError, invalidMessage) }));
       return;
     }
 
     // パーサ（fflate）は解析のときだけ読む。解析元は await の前に固定する。
-    // 適用時に entry / fileText / fileBytes / delimiter が違えば捨てる。
+    // 読み込みの後に entry / fileText / fileBytes / delimiter が違えば捨てる。
     // finally は自分のチケットのときだけ下ろす。import() の reject はここで握り、Promise は resolve する。
     const source: ExchangeParseSource = {
       entry: current.entry,
@@ -393,26 +224,22 @@ export function useExchangeImport(options: UseExchangeImportOptions): UseExchang
     const ticket = ++nextPreviewTicketRef.current;
     inflightPreviewRef.current = { ticket, generation, source };
     const stillOwnsPreview = () => inflightPreviewRef.current?.ticket === ticket;
+    const isCurrentPreview = () =>
+      mountedRef.current && dialogGenerationRef.current === generation && stillOwnsPreview();
     try {
       let parsers: ExchangeParsers;
       try {
         parsers = await parseExchangeContentImporter.load();
       } catch {
-        if (!mountedRef.current || dialogGenerationRef.current !== generation || !stillOwnsPreview()) {
-          return;
-        }
+        if (!isCurrentPreview()) return;
         replaceState((prev) =>
-          dialogGenerationRef.current !== generation ||
-          prev.screen !== "input" ||
-          !stillOwnsPreview()
+          prev.screen !== "input"
             ? prev
             : { ...prev, inputError: nextDialogError(prev.inputError, EXCHANGE_PARSER_LOAD_FAILED_MESSAGE) },
         );
         return;
       }
-      if (!mountedRef.current || dialogGenerationRef.current !== generation || !stillOwnsPreview()) {
-        return;
-      }
+      if (!isCurrentPreview()) return;
 
       const latest = stateRef.current;
       if (latest.screen !== "input" || !isSameExchangeSource(latest, source)) return;
@@ -426,17 +253,8 @@ export function useExchangeImport(options: UseExchangeImportOptions): UseExchang
         result = parseExchangeContent(source.fileText, source.entry, source.delimiter);
       }
 
-      if (!mountedRef.current || dialogGenerationRef.current !== generation || !stillOwnsPreview()) {
-        return;
-      }
-      replaceState((prev) =>
-        dialogGenerationRef.current !== generation ||
-        prev.screen !== "input" ||
-        !isSameExchangeSource(prev, source) ||
-        !stillOwnsPreview()
-          ? prev
-          : applyExchangeParseResult(prev, result),
-      );
+      // 解析は同期なので、読み込みの直後に確かめた状態から変わらない
+      replaceState((prev) => applyExchangeParseResult(prev, result));
     } finally {
       if (stillOwnsPreview()) {
         inflightPreviewRef.current = null;
