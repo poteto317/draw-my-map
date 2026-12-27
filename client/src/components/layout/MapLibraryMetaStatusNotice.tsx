@@ -1,7 +1,7 @@
 "use client";
 
 import { guardSingleClick } from "@/components/layout/guardSingleClick";
-import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";
+import { suppressRepeatedOrImeActivationKey } from "@/components/layout/suppressRepeatedOrImeActivationKey";
 import type { MapLibraryMetaStatus } from "@/domain/mapLibrary/mapLibraryMeta";
 
 type MapLibraryMetaStatusNoticeProps = {
@@ -29,7 +29,7 @@ export function MapLibraryMetaStatusNotice({
           <button
             type="button"
             className={buttonClassName}
-            onKeyDown={suppressBackupRestoreActionKey}
+            onKeyDown={suppressRepeatedOrImeActivationKey}
             onClick={guardSingleClick(onReset)}
           >
             メタデータを初期化

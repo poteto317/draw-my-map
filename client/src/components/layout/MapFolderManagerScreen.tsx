@@ -8,7 +8,7 @@ import {
   folderScreenInputClassName,
 } from "@/components/layout/mapFolderScreenControls";
 import { mapLibraryFolderTargetAttributes } from "@/components/layout/mapLibraryListButtons";
-import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";
+import { suppressRepeatedOrImeActivationKey } from "@/components/layout/suppressRepeatedOrImeActivationKey";
 import {
   formatMapFolderFailure,
   MAX_MAP_FOLDERS,
@@ -138,7 +138,7 @@ export function MapFolderManagerScreen({
                       folderId: folder.id,
                       action: "rename",
                     })}
-                    onKeyDown={suppressBackupRestoreActionKey}
+                    onKeyDown={suppressRepeatedOrImeActivationKey}
                     onClick={guardSingleClick(() => onOpenRename(folder.id))}
                   >
                     名前を変更
@@ -153,7 +153,7 @@ export function MapFolderManagerScreen({
                       folderId: folder.id,
                       action: "delete",
                     })}
-                    onKeyDown={suppressBackupRestoreActionKey}
+                    onKeyDown={suppressRepeatedOrImeActivationKey}
                     onClick={guardSingleClick(() => onOpenDelete(folder.id))}
                   >
                     削除
@@ -169,7 +169,7 @@ export function MapFolderManagerScreen({
           type="button"
           className={folderScreenButtonClassName}
           data-map-library-action="backToList"
-          onKeyDown={suppressBackupRestoreActionKey}
+          onKeyDown={suppressRepeatedOrImeActivationKey}
           onClick={guardSingleClick(onBackToList)}
         >
           マップ一覧に戻る

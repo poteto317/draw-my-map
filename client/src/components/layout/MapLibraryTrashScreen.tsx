@@ -1,7 +1,7 @@
 "use client";
 
 import { guardSingleClick } from "@/components/layout/guardSingleClick";
-import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";
+import { suppressRepeatedOrImeActivationKey } from "@/components/layout/suppressRepeatedOrImeActivationKey";
 import {
   formatMapDeletedAt,
   formatMapUpdatedAt,
@@ -79,7 +79,7 @@ export function MapLibraryTrashScreen({
                   aria-label={`復元: ${entry.name}`}
                   data-trash-id={entry.id}
                   data-trash-action="restore"
-                  onKeyDown={suppressBackupRestoreActionKey}
+                  onKeyDown={suppressRepeatedOrImeActivationKey}
                   onClick={guardSingleClick(() => onRestore(entry.id))}
                 >
                   復元
@@ -90,7 +90,7 @@ export function MapLibraryTrashScreen({
                   aria-label={`完全に削除: ${entry.name}`}
                   data-trash-id={entry.id}
                   data-trash-action="permanentDelete"
-                  onKeyDown={suppressBackupRestoreActionKey}
+                  onKeyDown={suppressRepeatedOrImeActivationKey}
                   onClick={guardSingleClick(() => onOpenPermanentDelete(entry.id))}
                 >
                   完全に削除
@@ -106,7 +106,7 @@ export function MapLibraryTrashScreen({
             type="button"
             className={buttonClassName}
             data-map-library-action="emptyTrash"
-            onKeyDown={suppressBackupRestoreActionKey}
+            onKeyDown={suppressRepeatedOrImeActivationKey}
             onClick={guardSingleClick(onOpenEmptyTrash)}
           >
             ゴミ箱を空にする
@@ -116,7 +116,7 @@ export function MapLibraryTrashScreen({
           type="button"
           className={buttonClassName}
           data-map-library-action="backToList"
-          onKeyDown={suppressBackupRestoreActionKey}
+          onKeyDown={suppressRepeatedOrImeActivationKey}
           onClick={guardSingleClick(onBackToList)}
         >
           一覧に戻る

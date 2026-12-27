@@ -17,7 +17,7 @@ import {
   mapLibraryFolderTargetSelector,
   mapLibraryListButtonSelector,
 } from "@/components/layout/mapLibraryListButtons";
-import { suppressBackupRestoreActionKey } from "@/components/layout/suppressBackupRestoreActionKey";
+import { suppressRepeatedOrImeActivationKey } from "@/components/layout/suppressRepeatedOrImeActivationKey";
 import { useReannouncedNotice } from "@/components/layout/useReannouncedNotice";
 import {
   listFocusableElements,
@@ -494,7 +494,7 @@ export function MapLibraryDialog({
       case "backupConfirm":
         return <MapLibraryBackupConfirm headingId={headingId} descriptionId={descriptionId} preview={screen.preview} cancelButtonRef={cancelButtonRef} onConfirm={onDownloadBackup} onCancel={onCancel} />;
       case "restoreReading":
-        return <div className="flex flex-col gap-3"><h2 id={headingId}>バックアップを読み込み中</h2><p>読み込み中です…</p><button ref={cancelButtonRef} type="button" onKeyDown={suppressBackupRestoreActionKey} onClick={onCancel}>キャンセル</button></div>;
+        return <div className="flex flex-col gap-3"><h2 id={headingId}>バックアップを読み込み中</h2><p>読み込み中です…</p><button ref={cancelButtonRef} type="button" onKeyDown={suppressRepeatedOrImeActivationKey} onClick={onCancel}>キャンセル</button></div>;
       case "restoreConfirm":
         return <MapLibraryRestoreConfirm headingId={headingId} descriptionId={descriptionId} preview={screen.preview} cancelButtonRef={cancelButtonRef} onConfirm={onConfirmRestore} onCancel={onCancel} />;
     }

@@ -27,6 +27,15 @@ const maps: MapIndexEntry[] = [
   },
 ];
 
+const blockedKeys = [
+  { key: "Enter", repeat: true },
+  { key: " ", repeat: true },
+  { key: "Enter", isComposing: true },
+  { key: "Enter", keyCode: 229 },
+  { key: " ", isComposing: true },
+  { key: " ", keyCode: 229 },
+];
+
 function renderList(overrides: Partial<Props> = {}) {
   const props: Props = {
     headingId: "map-library-heading",
@@ -214,12 +223,7 @@ describe("MapLibraryListScreen", () => {
     const normalProps = renderList({ trashCount: 1 });
     const buttons = screen.getAllByRole("button", { name: /^ゴミ箱/ });
     const normalTrash = buttons[buttons.length - 1];
-    for (const keyEvent of [
-      { key: "Enter", repeat: true },
-      { key: " ", repeat: true },
-      { key: "Enter", isComposing: true },
-      { key: "Enter", keyCode: 229 },
-    ]) {
+    for (const keyEvent of blockedKeys) {
       expect(fireEvent.keyDown(normalTrash, keyEvent)).toBe(false);
     }
     fireEvent.click(normalTrash, { detail: 2 });
@@ -359,6 +363,17 @@ describe("MapLibraryListScreen", () => {
     expect(props.onOpenFolders).toHaveBeenCalledTimes(1);
   });
 
+  it("フォルダー管理のボタンは、押し続けと変換中の Enter・Space を抑止し、最初の keydown は妨げない", () => {
+    renderList();
+    const button = screen.getByRole("button", { name: "フォルダー管理" });
+
+    for (const keyEvent of blockedKeys) {
+      expect(fireEvent.keyDown(button, keyEvent)).toBe(false);
+    }
+    expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(button, { key: " " })).toBe(true);
+  });
+
   it("corrupt 時は初期化ボタン付き alert、unavailable（非保護）時は初期化ボタンなし alert、非ready/保護時は書込UIを disabled にする（L-002, L-057, L-061）", async () => {
     const user = userEvent.setup();
     const corruptProps = renderList({ libraryMetaStatus: "corrupt" });
@@ -424,12 +439,7 @@ describe("MapLibraryListScreen", () => {
     const normalProps = renderList();
     const buttons = screen.getAllByRole("button", { name: "リンク切れを確認" });
     const normalButton = buttons[buttons.length - 1];
-    for (const keyEvent of [
-      { key: "Enter", repeat: true },
-      { key: " ", repeat: true },
-      { key: "Enter", isComposing: true },
-      { key: "Enter", keyCode: 229 },
-    ]) {
+    for (const keyEvent of blockedKeys) {
       expect(fireEvent.keyDown(normalButton, keyEvent)).toBe(false);
     }
     fireEvent.click(normalButton, { detail: 2 });
