@@ -1,4 +1,9 @@
-import { appendCopiedSubtree, selectClosedEntities } from "@/domain/map/nodeMapStateLifecycle";
+import {
+  appendCopiedSubtree,
+  applyNodeMergeToState,
+  removeNodesFromState,
+  selectClosedEntities,
+} from "@/domain/map/nodeMapStateLifecycle";
 import { createTestNode } from "@/testing/createTestNode";
 import type { BranchLayout } from "@/types/branchLayout";
 import type { MapGroup } from "@/types/mapGroup";
@@ -104,5 +109,75 @@ describe("selectClosedEntities", () => {
     ["閉じたものが無い", sourceEntities(), [4]],
   ])("%sときも 3 つのキーを undefined で持つ", (_, state, nodeIds) => {
     expect(selectClosedEntities(state, nodeIds)).toStrictEqual(EMPTY_ENTITIES);
+  });
+});
+
+describe("removeNodesFromState", () => {
+  it("消したノードの関連線・枝の配置を消し、グループから外す。ほかの項目と入力は変えない", () => {
+    const state: NodeMapState = {
+      layoutMode: "manual",
+      treeDirection: "tb",
+      nodes: nodesOf(1, 2, 3),
+      ...sourceEntities(),
+    };
+    const nodes = nodesOf(1, 2);
+    const before = JSON.parse(JSON.stringify({ state, nodes })) as unknown;
+
+    expect(removeNodesFromState(state, nodes, [3])).toStrictEqual({
+      layoutMode: "manual",
+      treeDirection: "tb",
+      nodes,
+      relations: [relation(10, 1, 2)],
+      groups: [group(20, [1, 2]), group(21, [1, 2])],
+      branchLayouts: [layout(2)],
+    });
+    expect({ state, nodes }).toEqual(before);
+  });
+
+  it.each([
+    ["元から無い", {}],
+    ["すべて消えた", sourceEntities()],
+  ])("%sときも 3 つのキーを undefined で持つ", (_, entities) => {
+    const nodes = nodesOf(1);
+    expect(removeNodesFromState(
+      { layoutMode: "auto", nodes: nodesOf(1, 2, 3), ...entities },
+      nodes,
+      [2, 3],
+    )).toStrictEqual({ layoutMode: "auto", nodes, ...EMPTY_ENTITIES });
+  });
+});
+
+describe("applyNodeMergeToState", () => {
+  it("吸収したノードの関連線・グループ・枝の配置を残る側へ移す。ほかの項目と入力は変えない", () => {
+    const state: NodeMapState = {
+      layoutMode: "manual",
+      treeDirection: "tb",
+      nodes: nodesOf(1, 2, 3),
+      ...sourceEntities(),
+    };
+    const merged = { nodes: nodesOf(1, 2), survivorId: 1, absorbedIds: [3] };
+    const before = JSON.parse(JSON.stringify({ state, merged })) as unknown;
+
+    expect(applyNodeMergeToState(state, merged)).toStrictEqual({
+      layoutMode: "manual",
+      treeDirection: "tb",
+      nodes: merged.nodes,
+      // 11 は 2→1 になり、向きの無い 10 と重なるので、小さい ID の 10 だけが残る
+      relations: [relation(10, 1, 2)],
+      groups: [group(20, [1, 2]), group(21, [1, 2])],
+      branchLayouts: [layout(2), layout(1)],
+    });
+    expect({ state, merged }).toEqual(before);
+  });
+
+  it.each([
+    ["元から無い", {}],
+    ["統合で残らない", { relations: [relation(10, 1, 2)], groups: [group(20, [1, 2])] }],
+  ])("%sときも 3 つのキーを undefined で持つ", (_, entities) => {
+    const nodes = nodesOf(1);
+    expect(applyNodeMergeToState(
+      { layoutMode: "auto", nodes: nodesOf(1, 2), ...entities },
+      { nodes, survivorId: 1, absorbedIds: [2] },
+    )).toStrictEqual({ layoutMode: "auto", nodes, ...EMPTY_ENTITIES });
   });
 });

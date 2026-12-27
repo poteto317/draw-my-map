@@ -12,14 +12,7 @@ import {
   collectSubtreeIds,
   connectNodeTree,
 } from "@/domain/nodes/nodeTree";
-import {
-  pruneAfterRemovedNodeIds,
-  rewriteAfterNodeMerge,
-} from "@/domain/map/relationGroupLifecycle";
-import {
-  pruneBranchLayoutsAfterRemovedNodeIds,
-  rewriteBranchLayoutsAfterNodeMerge,
-} from "@/domain/map/branchLayoutLifecycle";
+import { applyNodeMergeToState, removeNodesFromState } from "@/domain/map/nodeMapStateLifecycle";
 import {
   reorderSiblingByRequest,
   type ReorderSiblingResult,
@@ -289,25 +282,8 @@ export function useNodeStructureActions({
         currentMapId,
       );
       if (!merged.ok) return { state: null, outcome: merged };
-      const rewritten = rewriteAfterNodeMerge(
-        merged.survivorId,
-        merged.absorbedIds,
-        current.relations,
-        current.groups,
-      );
-      const rewrittenBranchLayouts = rewriteBranchLayoutsAfterNodeMerge(
-        merged.survivorId,
-        merged.absorbedIds,
-        current.branchLayouts,
-      );
       return {
-        state: {
-          ...current,
-          nodes: merged.nodes,
-          relations: rewritten.relations,
-          groups: rewritten.groups,
-          branchLayouts: rewrittenBranchLayouts,
-        },
+        state: applyNodeMergeToState(current, merged),
         outcome: { ok: true, survivorId: merged.survivorId, absorbedCount: merged.absorbedIds.length },
       };
     });
@@ -327,6 +303,14 @@ export function useNodeStructureActions({
     return settled;
   }, [applyTreeChange, setSelection]);
 
+  // 確定に成功した後だけ呼ぶ。描画時の値ではなく、呼ばれた時点で残っているノードに選択を合わせる
+  const pruneSelectionToRemaining = useCallback(() => {
+    const remaining = getCurrentState().nodes;
+    const remainingIds = new Set(remaining.map((node) => node.id));
+    const orderedNodeIds = remaining.map((node) => node.id);
+    setSelection((prev) => pruneMissing(prev, remainingIds, orderedNodeIds));
+  }, [getCurrentState, setSelection]);
+
   // 最新の全ノードから候補を一度だけ確定し、成功した削除対象だけ選択解除する。
   const deleteNodeOnly = useCallback((
     nodeId: number,
@@ -340,56 +324,26 @@ export function useNodeStructureActions({
         current.layoutMode,
       );
       if (!deleted.ok) return { state: null, outcome: deleted };
-      const pruned = pruneAfterRemovedNodeIds(current.relations, current.groups, [deleted.deletedId]);
-      const prunedBranchLayouts = pruneBranchLayoutsAfterRemovedNodeIds(
-        current.branchLayouts,
-        [deleted.deletedId],
-      );
       return {
-        state: {
-          ...current,
-          nodes: deleted.nodes,
-          relations: pruned.relations,
-          groups: pruned.groups,
-          branchLayouts: prunedBranchLayouts,
-        },
+        state: removeNodesFromState(current, deleted.nodes, [deleted.deletedId]),
         outcome: { ok: true, deletedId: deleted.deletedId },
       };
     });
-    if (settled.ok) {
-      const remaining = getCurrentState().nodes;
-      const remainingIds = new Set(remaining.map((node) => node.id));
-      const orderedNodeIds = remaining.map((node) => node.id);
-      setSelection((prev) => pruneMissing(prev, remainingIds, orderedNodeIds));
-    }
+    if (settled.ok) pruneSelectionToRemaining();
     return settled;
-  }, [applyStateChange, getCurrentState, setSelection]);
+  }, [applyStateChange, pruneSelectionToRemaining]);
 
   const deleteNode = useCallback((id: number) => {
     const applied = applyStateChange((current) => {
       const subtreeIds = collectSubtreeIds(current.nodes, id);
       if (!assertNodesEditable([...subtreeIds], current.nodes).ok) return null;
       const nextNodes = current.nodes.filter((node) => !subtreeIds.has(node.id));
-      const pruned = pruneAfterRemovedNodeIds(current.relations, current.groups, [...subtreeIds]);
-      const prunedBranchLayouts = pruneBranchLayoutsAfterRemovedNodeIds(
-        current.branchLayouts,
-        [...subtreeIds],
-      );
-      return {
-        ...current,
-        nodes: nextNodes,
-        relations: pruned.relations,
-        groups: pruned.groups,
-        branchLayouts: prunedBranchLayouts,
-      };
+      return removeNodesFromState(current, nextNodes, [...subtreeIds]);
     });
     if (!applied) return;
 
-    const remaining = getCurrentState().nodes;
-    const remainingIds = new Set(remaining.map((node) => node.id));
-    const orderedNodeIds = remaining.map((node) => node.id);
-    setSelection((prev) => pruneMissing(prev, remainingIds, orderedNodeIds));
-  }, [applyStateChange, getCurrentState, setSelection]);
+    pruneSelectionToRemaining();
+  }, [applyStateChange, pruneSelectionToRemaining]);
 
   return {
     addNode,

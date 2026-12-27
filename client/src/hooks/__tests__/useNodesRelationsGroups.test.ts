@@ -67,6 +67,20 @@ function renderNodes(initial: NodeMapState) {
   return view;
 }
 
+// 兄弟 2 と 3 を統合する（survivor=2）
+function mergeSiblings({ result }: ReturnType<typeof renderNodes>) {
+  const visible = new Set([1, 2, 3]);
+  const plan = planNodeMerge(result.current.nodes, [2, 3], 2, "、", visible, MAP_ID);
+  if (!plan.ok) throw new Error(`plan failed: ${plan.reason}`);
+  act(() => {
+    expect(result.current.mergeNodes([2, 3], 2, "、", visible, plan, MAP_ID)).toEqual({
+      ok: true,
+      survivorId: 2,
+      absorbedCount: 1,
+    });
+  });
+}
+
 describe("useNodes relations/groups GC・統合・貼付・永続化", () => {
   afterEach(() => {
     jest.restoreAllMocks();
@@ -91,6 +105,28 @@ describe("useNodes relations/groups GC・統合・貼付・永続化", () => {
     expect(result.current.groups).toEqual([group({ id: 20, nodeIds: [1, 3], label: "all" })]);
   });
 
+  it("ノードだけ削除で、消したノードの枝の配置だけを消し、残るノードのものは残す", () => {
+    const { result } = renderNodes(stateWithOutsideNode());
+    act(() => {
+      expect(result.current.deleteNodeOnly(2, new Set([1, 2, 3, 4]))).toEqual({ ok: true, deletedId: 2 });
+    });
+    expect(result.current.branchLayouts).toEqual([{ nodeId: 4, direction: "rl" }]);
+  });
+
+  it("統合で、吸収されるノードの枝の配置を残る側へ移す", () => {
+    const view = renderNodes(baseState({
+      branchLayouts: [
+        { nodeId: 1, direction: "rl" },
+        { nodeId: 3, direction: "tb" },
+      ],
+    }));
+    mergeSiblings(view);
+    expect(view.result.current.branchLayouts).toEqual([
+      { nodeId: 1, direction: "rl" },
+      { nodeId: 2, direction: "tb" },
+    ]);
+  });
+
   it("統合で rewriteAfterNodeMerge（自己ループ削除・衝突は id 昇順）", () => {
     const initial = baseState({
       relations: [
@@ -104,20 +140,9 @@ describe("useNodes relations/groups GC・統合・貼付・永続化", () => {
         group({ id: 41, nodeIds: [2, 3] }),
       ],
     });
-    const { result } = renderNodes(initial);
-    const visible = new Set([1, 2, 3]);
-    // 兄弟 2 と 3 を統合（survivor=2）
-    const plan = planNodeMerge(result.current.nodes, [2, 3], 2, "、", visible, MAP_ID);
-    expect(plan.ok).toBe(true);
-    if (!plan.ok) return;
-
-    act(() => {
-      expect(result.current.mergeNodes([2, 3], 2, "、", visible, plan, MAP_ID)).toEqual({
-        ok: true,
-        survivorId: 2,
-        absorbedCount: 1,
-      });
-    });
+    const view = renderNodes(initial);
+    const { result } = view;
+    mergeSiblings(view);
 
     // 31: 2-3 → 自己ループ削除。33: 3-2 → 自己ループ削除。
     // 30: 2→1 のまま。32: 3→1 → 2→1 で 30 と衝突し id 昇順で 30 が残る。
