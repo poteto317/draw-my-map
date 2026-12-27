@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ShareCommentsScope } from "@/domain/share/shareComment";
+import { useLazyClient } from "@/hooks/useLazyClient";
 import {
   createShareNotificationsApiClient,
   type ShareNotificationsApiClient,
@@ -30,7 +31,7 @@ export function useShareMentionCandidates({
 }: UseShareMentionCandidatesOptions): ShareMentionCandidates {
   const [names, setNames] = useState<readonly string[]>([]);
   const [reloadNonce, setReloadNonce] = useState(0);
-  const defaultClientRef = useRef<ShareNotificationsApiClient | null>(null);
+  const resolveClient = useLazyClient(api, createShareNotificationsApiClient);
 
   const reload = useCallback(() => {
     setReloadNonce((value) => value + 1);
@@ -41,8 +42,7 @@ export function useShareMentionCandidates({
       return;
     }
     let cancelled = false;
-    const client = api ?? (defaultClientRef.current ??= createShareNotificationsApiClient());
-    void client.listParticipants(scope).then((result) => {
+    void resolveClient().listParticipants(scope).then((result) => {
       if (cancelled) return;
       // parseShareResult は value 欠落の { ok: true } を通しうる。失敗時は直前の names を残す（L-001）
       if (
@@ -66,7 +66,7 @@ export function useShareMentionCandidates({
     return () => {
       cancelled = true;
     };
-  }, [scope, enabled, api, reloadNonce]);
+  }, [scope, enabled, resolveClient, reloadNonce]);
 
   const displayNames = !enabled || scope === null ? [] : names;
   return { displayNames, reload };

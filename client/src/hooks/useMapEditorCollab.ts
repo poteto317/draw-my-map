@@ -39,6 +39,7 @@ import { parseMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
 import type { MapDocumentV3 } from "@/types/mapDocument";
 import { useCollabAwarenessThrottle } from "@/hooks/useCollabAwarenessThrottle";
 import { useLatestRef } from "@/hooks/useLatestRef";
+import { useLazyClient } from "@/hooks/useLazyClient";
 import {
   createCollabApiClient,
   type CollabApiClient,
@@ -135,15 +136,7 @@ export function useMapEditorCollab(
     joinToken = null,
   } = options;
   const nowMs = options.nowMs ?? Date.now;
-  const injectedApi = options.api;
-  const lazyApiRef = useRef<CollabApiClient | null>(null);
-  const resolveApi = useCallback((): CollabApiClient => {
-    if (injectedApi) return injectedApi;
-    if (lazyApiRef.current) return lazyApiRef.current;
-    const created = createCollabApiClient();
-    lazyApiRef.current = created;
-    return created;
-  }, [injectedApi]);
+  const resolveApi = useLazyClient(options.api, createCollabApiClient);
   const createTransport = options.createTransport ?? createBrowserCollabWsTransport;
 
   const [seedFromArtifact, setSeedFromArtifact] = useState(false);

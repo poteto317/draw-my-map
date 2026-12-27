@@ -22,6 +22,7 @@ import {
 } from "@/domain/share/shareNotice";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { isRecord } from "@/domain/shared/unknownRecord";
+import { useLazyClient } from "@/hooks/useLazyClient";
 import {
   createShareCommentsApiClient,
   type ShareCommentsApiClient,
@@ -94,15 +95,7 @@ export function useShareCommentsController({
   scope,
   api,
 }: UseShareCommentsControllerOptions): ShareCommentsController {
-  const defaultClientRef = useRef<ShareCommentsApiClient | null>(null);
-  /** 呼ぶ時までデフォルト client を作らない（idle のまま描画する編集シェルのテスト環境の fetch 欠落を避ける。useMapEditorShare と同じ） */
-  const resolveClient = useCallback((): ShareCommentsApiClient => {
-    if (api !== undefined) return api;
-    if (defaultClientRef.current === null) {
-      defaultClientRef.current = createShareCommentsApiClient();
-    }
-    return defaultClientRef.current;
-  }, [api]);
+  const resolveClient = useLazyClient(api, createShareCommentsApiClient);
 
   const [snapshot, setSnapshot] = useState<ListSnapshot>(() => ({
     key: generationKey,
