@@ -13,7 +13,7 @@ import {
 } from "@/domain/mapLibrary/mapLibraryMessages";
 import { conflictBranchMoveRejectedNotice } from "@/domain/mapLibrary/mapConflictMessages";
 import { findMapEntry } from "@/domain/mapLibrary/mapIndex";
-import { persistMapOpenedMeta } from "@/hooks/mapLibraryMetaActions";
+import { persistMapOpenedMeta } from "@/hooks/mapLibraryMetaPersistence";
 import {
   failedOperation,
   protectedModeFailure,

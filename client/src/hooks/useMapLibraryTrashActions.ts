@@ -8,7 +8,7 @@ import {
   trashPermanentDeleteFailedNotice,
   trashRestoreWriteFailedNotice,
 } from "@/domain/mapLibrary/mapTrashMessages";
-import { persistDeletionMeta } from "@/hooks/mapLibraryMetaActions";
+import { persistDeletionMeta } from "@/hooks/mapLibraryMetaPersistence";
 import {
   failedOperation,
   failedPermanentDeleteOperation,
