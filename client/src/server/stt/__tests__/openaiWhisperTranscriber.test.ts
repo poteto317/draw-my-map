@@ -73,4 +73,26 @@ describe("createOpenAIWhisperTranscriber", () => {
     expect((error as SttError).kind).toBe("upstream");
     expect(JSON.stringify(warn.mock.calls)).not.toContain(secret);
   });
+
+  it.each<[string, Error, string]>([
+    ["HTTP 500", OpenAI.APIError.generate(500, undefined, "失敗", new Headers()), "500"],
+    ["中断", new OpenAI.APIUserAbortError(), "-"],
+    ["時間切れ", new OpenAI.APIConnectionTimeoutError(), "-"],
+    ["接続の失敗", new OpenAI.APIConnectionError({ message: "失敗" }), "-"],
+    ["SDK 以外の例外", new Error("失敗"), "-"],
+  ])("%s は upstream として 1 回だけ記録する", async (_name, cause, status) => {
+    const { transcribe } = fakeClient(jest.fn().mockRejectedValue(cause));
+    const error = await transcribe({
+      audio: AUDIO,
+      fileName: "a.webm",
+      mimeType: "audio/webm",
+      signal: new AbortController().signal,
+    }).then(
+      () => null,
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(SttError);
+    expect((error as SttError).kind).toBe("upstream");
+    expect(warn.mock.calls).toEqual([[`[stt] kind=upstream status=${status}`]]);
+  });
 });

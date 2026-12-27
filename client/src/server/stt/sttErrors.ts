@@ -1,4 +1,4 @@
-export type SttErrorKind = "upstream";
+type SttErrorKind = "upstream";
 
 export class SttError extends Error {
   readonly kind: SttErrorKind;

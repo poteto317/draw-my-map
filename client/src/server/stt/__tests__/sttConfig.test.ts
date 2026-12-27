@@ -10,21 +10,13 @@ describe("STT_MAX_AUDIO_BYTES", () => {
 describe("readSttConfig", () => {
   it.each<[string, Record<string, string | undefined>, ReturnType<typeof readSttConfig>]>([
     ["OPENAI_API_KEY が無い", {}, null],
-    ["鍵だけ", { OPENAI_API_KEY: "sk-test" }, { apiKey: "sk-test", model: STT_DEFAULT_MODEL, allowedHosts: expect.any(Set) }],
-    ["モデルの上書き", { OPENAI_API_KEY: "sk-test", STT_OPENAI_MODEL: " whisper-large " }, { apiKey: "sk-test", model: "whisper-large", allowedHosts: expect.any(Set) }],
+    ["鍵だけ", { OPENAI_API_KEY: "sk-test" }, { apiKey: "sk-test", model: STT_DEFAULT_MODEL }],
+    ["モデルの上書き", { OPENAI_API_KEY: "sk-test", STT_OPENAI_MODEL: " whisper-large " }, { apiKey: "sk-test", model: "whisper-large" }],
     ["空白だけのキーは未設定", { OPENAI_API_KEY: "  \n" }, null],
-    ["末尾改行付きのキーは trim", { OPENAI_API_KEY: "sk-test\n" }, { apiKey: "sk-test", model: STT_DEFAULT_MODEL, allowedHosts: expect.any(Set) }],
-    ["空白だけのモデルは既定", { OPENAI_API_KEY: "sk-test", STT_OPENAI_MODEL: "  " }, { apiKey: "sk-test", model: STT_DEFAULT_MODEL, allowedHosts: expect.any(Set) }],
+    ["末尾改行付きのキーは trim", { OPENAI_API_KEY: "sk-test\n" }, { apiKey: "sk-test", model: STT_DEFAULT_MODEL }],
+    ["空白だけのモデルは既定", { OPENAI_API_KEY: "sk-test", STT_OPENAI_MODEL: "  " }, { apiKey: "sk-test", model: STT_DEFAULT_MODEL }],
   ])("%s", (_name, env, expected) => {
-    const config = readSttConfig(env);
-    if (expected === null) {
-      expect(config).toBeNull();
-      return;
-    }
-    expect(config).toMatchObject({ apiKey: expected.apiKey, model: expected.model });
-    if (expected.allowedHosts) {
-      expect(config?.allowedHosts).toEqual(readSttAllowedHosts(env));
-    }
+    expect(readSttConfig(env)).toEqual(expected);
   });
 });
 

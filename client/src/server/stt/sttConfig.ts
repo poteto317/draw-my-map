@@ -9,7 +9,6 @@ export const STT_RATE_LIMIT = { limit: 20, windowMs: 60_000 } as const;
 export type SttConfig = {
   apiKey: string;
   model: string;
-  allowedHosts: ReadonlySet<string>;
 };
 
 export function readSttAllowedHosts(env: Record<string, string | undefined>): ReadonlySet<string> {
@@ -20,5 +19,5 @@ export function readSttConfig(env: Record<string, string | undefined>): SttConfi
   const apiKey = readEnv(env, "OPENAI_API_KEY");
   if (apiKey === undefined) return null;
   const model = readEnv(env, "STT_OPENAI_MODEL") ?? STT_DEFAULT_MODEL;
-  return { apiKey, model, allowedHosts: readSttAllowedHosts(env) };
+  return { apiKey, model };
 }
