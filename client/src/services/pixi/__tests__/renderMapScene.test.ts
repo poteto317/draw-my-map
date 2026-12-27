@@ -1,7 +1,7 @@
 import type { MarqueeRect } from "@/services/pixi/marqueeSelectGesture";
 import { INITIAL_VIEWPORT } from "@/domain/map/mapViewport";
 import { collectVisibleMapKeys } from "@/services/pixi/mapVisibilityKeys";
-import { COMMENT_BADGE_RADIUS } from "@/services/pixi/renderMapNodes";
+import { COMMENT_BADGE_RADIUS } from "@/services/pixi/renderNodeMarkers";
 import { createMapSceneRenderer, type RenderMapSceneOptions } from "@/services/pixi/renderMapScene";
 import { createPixiTestHarness } from "../testing/pixiTestHarness";
 import type { Node } from "@/types/node";

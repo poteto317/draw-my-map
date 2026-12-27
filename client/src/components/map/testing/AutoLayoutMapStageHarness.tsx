@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { MapStage } from "@/components/map/MapStage";
-import { EMPTY_COMMENT_NODE_COUNTS } from "@/services/pixi/renderMapNodes";
+import { EMPTY_COMMENT_NODE_COUNTS } from "@/services/pixi/renderNodeMarkers";
 import { useNodes } from "@/hooks/useNodes";
 
 type AutoLayoutMapStageHarnessProps = { shortcutsEnabled?: boolean };
