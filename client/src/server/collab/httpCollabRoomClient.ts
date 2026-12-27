@@ -15,9 +15,7 @@ export type HttpCollabRoomClientOptions = {
   fetchImpl?: typeof fetch;
 };
 
-function authHeaders(serviceSecret: string): Record<string, string> {
-  return { Authorization: `Bearer ${serviceSecret}` };
-}
+const BINARY_HEADERS = { "content-type": "application/octet-stream" };
 
 /**
  * Durable Object Worker の管理 HTTP へ seed / export / connections を委譲する。
@@ -35,44 +33,55 @@ export function createHttpCollabRoomClient(
   const base = url.origin;
   const fetchImpl = options.fetchImpl ?? fetch;
 
-  async function postControl(sessionId: string, action: string, body: string | Uint8Array) {
-    try {
-      const response = await fetchImpl(`${base}/rooms/${encodeURIComponent(sessionId)}/${action}`, {
-        method: "POST",
-        headers: authHeaders(options.serviceSecret),
-        body: typeof body === "string" ? body : Buffer.from(body),
-        redirect: "error",
-        signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
-      });
-      return response.status;
-    } catch {
-      return null;
-    }
+  /** fetch の Promise をそのまま返す。同期の例外も失敗の理由にするため、各メソッドの try の中で呼ぶ */
+  function requestRoom(
+    sessionId: string,
+    action: string,
+    init: { method: "GET" | "POST"; headers?: Record<string, string>; body?: BodyInit },
+  ): Promise<Response> {
+    return fetchImpl(`${base}/rooms/${encodeURIComponent(sessionId)}/${action}`, {
+      ...init,
+      headers: { Authorization: `Bearer ${options.serviceSecret}`, ...init.headers },
+      redirect: "error",
+      signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
+    });
   }
 
   return {
     async revokeLink(sessionId, linkId) {
-      const status = await postControl(sessionId, "revoke-link", linkId);
-      return status === 204 ? { ok: true } : { ok: false, reason: "revoke-failed" };
+      try {
+        const response = await requestRoom(sessionId, "revoke-link", {
+          method: "POST",
+          body: linkId,
+        });
+        // 想定外の 2xx を切断できたとみなすと、文書とリンクを消す処理へ進むため、204 だけを成功とする
+        if (response.status !== 204) return { ok: false, reason: "revoke-failed" };
+        return { ok: true };
+      } catch {
+        return { ok: false, reason: "revoke-failed" };
+      }
     },
 
     async destroyIfUnchanged(sessionId, update) {
-      const status = await postControl(sessionId, "destroy-if-unchanged", update);
-      if (status === 204) return { ok: true };
-      return { ok: false, reason: status === 409 ? "room-changed" : "destroy-failed" };
+      try {
+        const response = await requestRoom(sessionId, "destroy-if-unchanged", {
+          method: "POST",
+          body: Buffer.from(update),
+        });
+        // revokeLink と同じ理由で、204 だけを成功とする
+        if (response.status === 204) return { ok: true };
+        return { ok: false, reason: response.status === 409 ? "room-changed" : "destroy-failed" };
+      } catch {
+        return { ok: false, reason: "destroy-failed" };
+      }
     },
 
     async seed(sessionId, yjsUpdate) {
       try {
-        const response = await fetchImpl(`${base}/rooms/${encodeURIComponent(sessionId)}/seed`, {
+        const response = await requestRoom(sessionId, "seed", {
           method: "POST",
-          headers: {
-            ...authHeaders(options.serviceSecret),
-            "content-type": "application/octet-stream",
-          },
+          headers: BINARY_HEADERS,
           body: Buffer.from(yjsUpdate),
-          redirect: "error",
-          signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
         });
         if (!response.ok) return { ok: false, reason: "seed-failed" };
         return { ok: true };
@@ -83,25 +92,12 @@ export function createHttpCollabRoomClient(
 
     async exportYjsUpdate(sessionId, update): Promise<CollabRoomExportResult> {
       try {
-        const response = await fetchImpl(
-          `${base}/rooms/${encodeURIComponent(sessionId)}/export`,
+        const response = await requestRoom(
+          sessionId,
+          "export",
           update === undefined
-            ? {
-                method: "GET",
-                headers: authHeaders(options.serviceSecret),
-                redirect: "error",
-                signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
-              }
-            : {
-                method: "POST",
-                headers: {
-                  ...authHeaders(options.serviceSecret),
-                  "content-type": "application/octet-stream",
-                },
-                body: Buffer.from(update),
-                redirect: "error",
-                signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
-              },
+            ? { method: "GET" }
+            : { method: "POST", headers: BINARY_HEADERS, body: Buffer.from(update) },
         );
         if (response.status === 404 && update === undefined) {
           return { ok: false, reason: "export-empty" };
@@ -121,15 +117,7 @@ export function createHttpCollabRoomClient(
 
     async getConnectionCount(sessionId): Promise<CollabConnectionCountResult> {
       try {
-        const response = await fetchImpl(
-          `${base}/rooms/${encodeURIComponent(sessionId)}/connections`,
-          {
-            method: "GET",
-            headers: authHeaders(options.serviceSecret),
-            redirect: "error",
-            signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
-          },
-        );
+        const response = await requestRoom(sessionId, "connections", { method: "GET" });
         if (!response.ok) {
           return { ok: false, reason: "connection-count-failed" };
         }
@@ -145,24 +133,6 @@ export function createHttpCollabRoomClient(
         return { ok: false, reason: "connection-count-failed" };
       } catch {
         return { ok: false, reason: "connection-count-failed" };
-      }
-    },
-
-    async destroy(sessionId) {
-      try {
-        const response = await fetchImpl(
-          `${base}/rooms/${encodeURIComponent(sessionId)}/destroy`,
-          {
-            method: "POST",
-            headers: authHeaders(options.serviceSecret),
-            redirect: "error",
-            signal: AbortSignal.timeout(COLLAB_ROOM_FETCH_TIMEOUT_MS),
-          },
-        );
-        if (!response.ok) return { ok: false, reason: "destroy-failed" };
-        return { ok: true };
-      } catch {
-        return { ok: false, reason: "destroy-failed" };
       }
     },
   };
