@@ -146,6 +146,16 @@ describe("resolveShareLinkByToken（D1）", () => {
       reason: "storage-error",
     });
   });
+
+  it("トークンのハッシュを計算できなければ、ストアを呼ばず storage-error", async () => {
+    const { store, exec } = setupD1();
+    const invalidSecret = undefined as unknown as string;
+    await expect(resolveShareLinkByToken(store, TOKEN, invalidSecret)).resolves.toEqual({
+      ok: false,
+      reason: "storage-error",
+    });
+    expect(exec).not.toHaveBeenCalled();
+  });
 });
 
 describe("findLinkAndMapByTokenHash（memory）と findLinkByTokenHash の維持", () => {

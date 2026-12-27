@@ -19,10 +19,9 @@ import { loadShareDocumentFromRevision } from "@/server/share/loadShareDocumentF
 import { resolveShareViewByToken } from "@/server/share/resolveShareViewByToken";
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
 import type { ShareNotificationStore } from "@/server/share/shareNotificationStore";
-import type { ShareLinkRecord, SharedMapRecord, ShareStore } from "@/server/share/shareStore";
+import { requireOwnedLink, requireOwnedMap } from "@/server/share/shareOwnership";
+import type { ShareStore } from "@/server/share/shareStore";
 import { isD1MissingTableError } from "@/server/common/d1Client";
-
-export type { ShareListItem };
 
 export type ShareServiceDeps = {
   collab?: CollabClosureDeps;
@@ -70,40 +69,6 @@ function toIssued(
     token,
     permission,
   };
-}
-
-export async function requireOwnedMap(
-  store: ShareStore,
-  session: ShareSession,
-  mapId: string,
-): Promise<ShareResult<SharedMapRecord>> {
-  const owner = requireOwner(session);
-  if (!owner.ok) return owner;
-  return guardStorage(async () => {
-    const map = await store.getMap(mapId);
-    if (!map || map.ownerUserId !== owner.value.userId) {
-      return { ok: false, reason: "not-found" };
-    }
-    return { ok: true, value: map };
-  });
-}
-
-async function requireOwnedLink(
-  store: ShareStore,
-  session: ShareSession,
-  linkId: string,
-): Promise<ShareResult<{ link: ShareLinkRecord; map: SharedMapRecord }>> {
-  const owner = requireOwner(session);
-  if (!owner.ok) return owner;
-  return guardStorage(async () => {
-    const link = await store.getLink(linkId);
-    if (!link) return { ok: false, reason: "not-found" };
-    const map = await store.getMap(link.sharedMapId);
-    if (!map || map.ownerUserId !== owner.value.userId) {
-      return { ok: false, reason: "not-found" };
-    }
-    return { ok: true, value: { link, map } };
-  });
 }
 
 /** Phase 38 の DDL 未実行（コメント／通知の表が無い）だけは許容し、それ以外の失敗は投げ直す */

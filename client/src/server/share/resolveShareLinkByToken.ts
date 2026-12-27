@@ -4,6 +4,7 @@ import {
 } from "@/domain/share/shareLinkPermission";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { tokenHash } from "@/domain/share/tokenHash";
+import { guardStorage } from "@/server/common/guardStorage";
 import type {
   ShareLinkRecord,
   SharedMapRecord,
@@ -28,7 +29,7 @@ export async function resolveShareLinkByToken(
   if (typeof token !== "string" || token.length === 0) {
     return { ok: false, reason: "not-found" };
   }
-  try {
+  return guardStorage(async () => {
     const found = await store.findLinkAndMapByTokenHash(tokenHash(token, tokenSecret));
     if (!found || found.link.revokedAt !== null || found.map.currentRevisionId === null) {
       return { ok: false, reason: "not-found" };
@@ -41,7 +42,5 @@ export async function resolveShareLinkByToken(
       ok: true,
       value: { link: found.link, map: found.map, permission },
     };
-  } catch {
-    return { ok: false, reason: "storage-error" };
-  }
+  });
 }

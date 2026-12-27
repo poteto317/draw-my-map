@@ -4,38 +4,26 @@ import type {
   ShareCommentListValue,
   ShareCommentsScope,
   ShareCommentThreadView,
-  ShareCommentView,
 } from "@/domain/share/shareComment";
-import { resolveShareCommentCapabilities } from "@/domain/share/shareCommentCapabilities";
-import { linkPermissionAllowsComments } from "@/domain/share/shareLinkPermission";
 import { normalizeShareCommentBody } from "@/domain/share/normalizeShareCommentBody";
-import { normalizeShareCommentAuthorName } from "@/domain/share/normalizeShareCommentAuthorName";
 import { normalizeShareCommentNodeLabel } from "@/domain/share/normalizeShareCommentNodeLabel";
 import type { ShareResult } from "@/domain/share/shareResult";
-import { requireCommenter, type ShareCommenter, type ShareSession } from "@/domain/share/shareSession";
+import type { ShareCommenter, ShareSession } from "@/domain/share/shareSession";
 import { guardStorage, STORAGE_ERROR } from "@/server/common/guardStorage";
 import { loadCurrentShareDocument } from "@/server/share/loadCurrentShareDocument";
-import { resolveShareLinkByToken } from "@/server/share/resolveShareLinkByToken";
+import {
+  canDeleteComment,
+  canResolveThread,
+  resolveCommentAccess,
+  type CommentAccess,
+} from "@/server/share/shareCommentAccess";
 import type {
   ShareCommentRecord,
   ShareCommentStore,
-  ShareCommentThreadRecord,
 } from "@/server/share/shareCommentStore";
+import { toThreadView } from "@/server/share/shareCommentViews";
 import type { ShareNotificationService } from "@/server/share/shareNotificationService";
-import { requireOwnedMap } from "@/server/share/shareService";
-import type { SharedMapRecord, ShareStore } from "@/server/share/shareStore";
-
-/** 解決済みの主体。操作関数はこれだけを受け取り、トークンやセッションを読み直さない */
-export type CommentAccess = {
-  readonly map: SharedMapRecord;
-  /** null = 未ログイン（トークン経路の一覧だけで起こりうる）。displayName は正規化済み */
-  readonly actor: {
-    readonly userId: string;
-    readonly displayName: string;
-  } | null;
-  readonly isOwner: boolean;
-  readonly via: "token" | "owner";
-};
+import type { ShareStore } from "@/server/share/shareStore";
 
 export type ShareCommentServiceDeps = {
   store: ShareStore;
@@ -86,135 +74,12 @@ const UNAUTHENTICATED = { ok: false, reason: "unauthenticated" } as const;
 const COMMENT_LIMIT = { ok: false, reason: "comment-limit" } as const;
 const INVALID_COMMENT = { ok: false, reason: "invalid-comment" } as const;
 
-function toActor(commenter: ShareCommenter | null): CommentAccess["actor"] {
-  if (commenter === null) return null;
-  return {
-    userId: commenter.userId,
-    displayName: normalizeShareCommentAuthorName(commenter.displayName),
-  };
-}
-
-function viewerUserId(access: CommentAccess): string | null {
-  return access.actor?.userId ?? null;
-}
-
-function threadCapabilities(
-  access: CommentAccess,
-  thread: ShareCommentThreadRecord,
-) {
-  return resolveShareCommentCapabilities({
-    viewerUserId: viewerUserId(access),
-    isOwner: access.isOwner,
-    threadCreatedByUserId: thread.createdByUserId,
-    commentAuthorUserId: null,
-  });
-}
-
-function toCommentView(
-  access: CommentAccess,
-  thread: ShareCommentThreadRecord,
-  comment: ShareCommentRecord,
-): ShareCommentView {
-  const { canDelete } = resolveShareCommentCapabilities({
-    viewerUserId: viewerUserId(access),
-    isOwner: access.isOwner,
-    threadCreatedByUserId: thread.createdByUserId,
-    commentAuthorUserId: comment.authorUserId,
-  });
-  return {
-    id: comment.id,
-    authorName: comment.authorName,
-    body: comment.body,
-    createdAt: comment.createdAt,
-    canDelete,
-  };
-}
-
-/** 応答の View。userId 系の列は写さない（L-1032） */
-function toThreadView(
-  access: CommentAccess,
-  thread: ShareCommentThreadRecord,
-  comments: readonly ShareCommentRecord[],
-): ShareCommentThreadView {
-  return {
-    id: thread.id,
-    nodeId: thread.nodeId,
-    nodeLabelSnapshot: thread.nodeLabelSnapshot,
-    status: thread.status,
-    resolvedByName: thread.resolvedByName,
-    resolvedAt: thread.resolvedAt,
-    createdAt: thread.createdAt,
-    updatedAt: thread.updatedAt,
-    canResolve: threadCapabilities(access, thread).canResolve,
-    comments: comments.map((comment) => toCommentView(access, thread, comment)),
-  };
-}
-
 export function createShareCommentService(
   deps: ShareCommentServiceDeps,
 ): ShareCommentService {
   const nowIso = deps.nowIso ?? (() => new Date().toISOString());
   const createId = deps.createId ?? (() => crypto.randomUUID());
-  const {
-    store,
-    commentStore,
-    notificationService,
-    tokenSecret,
-    getSession,
-    getCommenter,
-  } = deps;
-
-  async function resolveTokenAccess(
-    token: string,
-    requireActor: boolean,
-  ): Promise<ShareResult<CommentAccess>> {
-    const resolved = await resolveShareLinkByToken(store, token, tokenSecret);
-    if (!resolved.ok) return resolved;
-    // view リンクは所有者の判定まで進めない（リンクの種類も主体も漏らさない）
-    if (!linkPermissionAllowsComments(resolved.value.permission))
-      return NOT_FOUND;
-    const commenter = await getCommenter();
-    if (requireActor) {
-      const required = requireCommenter(commenter);
-      if (!required.ok) return required;
-    }
-    const map = resolved.value.map;
-    return {
-      ok: true,
-      value: {
-        map,
-        actor: toActor(commenter),
-        isOwner: commenter !== null && commenter.userId === map.ownerUserId,
-        via: "token",
-      },
-    };
-  }
-
-  async function resolveOwnerAccess(
-    sharedMapId: string,
-  ): Promise<ShareResult<CommentAccess>> {
-    const session = await getSession();
-    const owned = await requireOwnedMap(store, session, sharedMapId);
-    if (!owned.ok) return owned;
-    const commenter = await getCommenter();
-    // 同じ auth() 由来の 2 値が食い違うときは主体を確定できない（§4.1）
-    if (
-      commenter === null ||
-      session === null ||
-      commenter.userId !== session.userId
-    ) {
-      return UNAUTHENTICATED;
-    }
-    return {
-      ok: true,
-      value: {
-        map: owned.value,
-        actor: toActor(commenter),
-        isOwner: true,
-        via: "owner",
-      },
-    };
-  }
+  const { store, commentStore, notificationService } = deps;
 
   /** 書込み後の確定値を読み直す。消えていれば not-found */
   async function reloadThreadView(
@@ -265,7 +130,7 @@ export function createShareCommentService(
     if (actor === null) return UNAUTHENTICATED;
     return guardStorage(async () => {
       const thread = await commentStore.getThread(access.map.id, threadId);
-      if (!thread || !threadCapabilities(access, thread).canResolve)
+      if (!thread || !canResolveThread(access, thread))
         return NOT_FOUND;
       const previous = {
         resolvedByUserId: thread.resolvedByUserId,
@@ -318,11 +183,7 @@ export function createShareCommentService(
 
   return {
     async resolveAccess(scope, options) {
-      return guardStorage(() =>
-        scope.kind === "token"
-          ? resolveTokenAccess(scope.token, options.requireActor)
-          : resolveOwnerAccess(scope.sharedMapId),
-      );
+      return resolveCommentAccess(deps, scope, options);
     },
 
     async list(access) {
@@ -526,13 +387,7 @@ export function createShareCommentService(
           comment.threadId,
         );
         if (!thread) return NOT_FOUND;
-        const { canDelete } = resolveShareCommentCapabilities({
-          viewerUserId: viewerUserId(access),
-          isOwner: access.isOwner,
-          threadCreatedByUserId: thread.createdByUserId,
-          commentAuthorUserId: comment.authorUserId,
-        });
-        if (!canDelete) return NOT_FOUND;
+        if (!canDeleteComment(access, thread, comment)) return NOT_FOUND;
 
         const deleted = await commentStore.deleteComment(
           sharedMapId,

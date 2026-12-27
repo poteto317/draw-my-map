@@ -250,6 +250,70 @@ describe("Share API 契約", () => {
     expect(del.status).toBe(404);
   });
 
+  describe.each([
+    [
+      "publish",
+      (d: ShareApiDeps, mapId: string) =>
+        handlePublishShareMap(
+          jsonRequest("http://localhost/api/share/maps/x/publish", "POST", {
+            documentJson: validDocumentJson(),
+          }),
+          mapId,
+          d,
+        ),
+    ],
+    [
+      "createLink",
+      (d: ShareApiDeps, mapId: string) =>
+        handleCreateShareLink(
+          jsonRequest("http://localhost/api/share/maps/x/links", "POST", { permission: "view" }),
+          mapId,
+          d,
+        ),
+    ],
+    [
+      "revokeLink",
+      (d: ShareApiDeps, _mapId: string, linkId: string) =>
+        handleRevokeShareLink(
+          jsonRequest("http://localhost/api/share/links/x/revoke", "POST"),
+          linkId,
+          d,
+        ),
+    ],
+    [
+      "reissueLink",
+      (d: ShareApiDeps, _mapId: string, linkId: string) =>
+        handleReissueShareLink(
+          jsonRequest("http://localhost/api/share/links/x/reissue", "POST"),
+          linkId,
+          d,
+        ),
+    ],
+    [
+      "deleteShare",
+      (d: ShareApiDeps, mapId: string) =>
+        handleDeleteShareMap(jsonRequest("http://localhost/api/share/maps/x", "DELETE"), mapId, d),
+    ],
+  ])("所有者の確認: %s", (_name, call) => {
+    it.each([
+      ["未ログインは 401 でストアを読まない", null, 401, "unauthenticated", 0],
+      ["他人のものは 404", OTHER, 404, "not-found", 1],
+    ] as const)("%s", async (_case, session, status, reason, mapReads) => {
+      const store = createMemoryShareStore();
+      const created = await createShare(deps({ store }));
+      const { sharedMapId, link } = created.value;
+      const getMap = jest.spyOn(store, "getMap");
+      const getLink = jest.spyOn(store, "getLink");
+
+      const response = await call(deps({ store, session }), sharedMapId, link.linkId);
+
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual({ ok: false, reason });
+      expect(getMap).toHaveBeenCalledTimes(mapReads);
+      if (session === null) expect(getLink).not.toHaveBeenCalled();
+    });
+  });
+
   it("壊れた documentJson / expires_at 指定は 400", async () => {
     const d = deps();
     const badDoc = await handleCreateShareMap(

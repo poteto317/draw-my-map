@@ -4,6 +4,7 @@ import {
 } from "@/domain/share/shareLinkPermission";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { tokenHash } from "@/domain/share/tokenHash";
+import { guardStorage } from "@/server/common/guardStorage";
 import type { ShareStore, ShareViewRecord } from "@/server/share/shareStore";
 
 export type ShareViewBundle = ShareViewRecord & {
@@ -22,7 +23,7 @@ export async function resolveShareViewByToken(
   if (typeof token !== "string" || token.length === 0) {
     return { ok: false, reason: "not-found" };
   }
-  try {
+  return guardStorage(async () => {
     const found = await store.findShareViewByTokenHash(tokenHash(token, tokenSecret));
     if (!found || found.link.revokedAt !== null || found.map.currentRevisionId === null) {
       return { ok: false, reason: "not-found" };
@@ -32,7 +33,5 @@ export async function resolveShareViewByToken(
       return { ok: false, reason: "not-found" };
     }
     return { ok: true, value: { ...found, permission } };
-  } catch {
-    return { ok: false, reason: "storage-error" };
-  }
+  });
 }
