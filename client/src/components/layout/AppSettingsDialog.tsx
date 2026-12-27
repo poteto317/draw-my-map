@@ -18,7 +18,6 @@ import {
 import { WheelZoomSensitivityControl } from "@/components/layout/WheelZoomSensitivityControl";
 
 export type AppSettingsDialogProps = {
-  open: boolean;
   showMinimap: boolean;
   onShowMinimapChange: (value: boolean) => void;
   wheelZoomSensitivity: number;
@@ -26,17 +25,9 @@ export type AppSettingsDialogProps = {
   onOpenDockCustomize: () => void;
   onClose: () => void;
   dialogMouseClickedAtRef: RefObject<number | null>;
-  initialFocusRef: RefObject<HTMLElement | null>;
 };
 
-type AppSettingsDialogModalProps = Omit<
-  AppSettingsDialogProps,
-  "open" | "initialFocusRef"
-> & {
-  skipRestoreFocusRef: RefObject<boolean>;
-};
-
-function AppSettingsDialogModal({
+export function AppSettingsDialog({
   showMinimap,
   onShowMinimapChange,
   wheelZoomSensitivity,
@@ -44,8 +35,7 @@ function AppSettingsDialogModal({
   onOpenDockCustomize,
   onClose,
   dialogMouseClickedAtRef,
-  skipRestoreFocusRef,
-}: AppSettingsDialogModalProps) {
+}: AppSettingsDialogProps) {
   const headingId = useId();
   const overlayRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -125,13 +115,7 @@ function AppSettingsDialogModal({
             onKeyDown={preventRepeatedActivationClick}
             onPointerEnter={preloadDockCustomize}
             onFocus={preloadDockCustomize}
-            onClick={(event) => {
-              // detail>1 は無視（guardSingleClick と同型）。ref 更新はイベント内のみ（render 時に通さない）
-              if (event.detail > 1) return;
-              // 設定→Dock は親が close→open する。トリガーへ戻す二段 focus を避ける
-              skipRestoreFocusRef.current = true;
-              onOpenDockCustomize();
-            }}
+            onClick={guardSingleClick(onOpenDockCustomize)}
           >
             Dock の表示をカスタマイズ…
           </button>
@@ -150,45 +134,5 @@ function AppSettingsDialogModal({
         </div>
       </div>
     </div>
-  );
-}
-
-export function AppSettingsDialog({
-  open,
-  showMinimap,
-  onShowMinimapChange,
-  wheelZoomSensitivity,
-  onWheelZoomSensitivityChange,
-  onOpenDockCustomize,
-  onClose,
-  dialogMouseClickedAtRef,
-  initialFocusRef,
-}: AppSettingsDialogProps) {
-  const wasOpenRef = useRef(open);
-  const skipRestoreFocusRef = useRef(false);
-
-  useLayoutEffect(() => {
-    if (wasOpenRef.current && !open) {
-      if (!skipRestoreFocusRef.current) {
-        initialFocusRef.current?.focus();
-      }
-      skipRestoreFocusRef.current = false;
-    }
-    wasOpenRef.current = open;
-  }, [open, initialFocusRef]);
-
-  if (!open) return null;
-
-  return (
-    <AppSettingsDialogModal
-      showMinimap={showMinimap}
-      onShowMinimapChange={onShowMinimapChange}
-      wheelZoomSensitivity={wheelZoomSensitivity}
-      onWheelZoomSensitivityChange={onWheelZoomSensitivityChange}
-      onOpenDockCustomize={onOpenDockCustomize}
-      onClose={onClose}
-      dialogMouseClickedAtRef={dialogMouseClickedAtRef}
-      skipRestoreFocusRef={skipRestoreFocusRef}
-    />
   );
 }

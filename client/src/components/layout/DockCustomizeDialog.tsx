@@ -23,15 +23,12 @@ export type DockApplyResult =
   | { ok: false; message: string };
 
 export type DockCustomizeDialogProps = {
-  open: boolean;
   draftVisibleSlotIds: readonly DockSlotId[];
   onDraftChange: (next: DockSlotId[]) => void;
   onApply: () => void | Promise<DockApplyResult | void>;
   onCancel: () => void;
   onResetDefault: () => void;
   dialogMouseClickedAtRef: RefObject<number | null>;
-  /** 閉じた後にフォーカスを戻す要素（カスタマイズボタン） */
-  initialFocusRef: RefObject<HTMLElement | null>;
 };
 
 const GROUP_LABELS: Record<DockSlotGroup, string> = {
@@ -43,19 +40,14 @@ const GROUP_LABELS: Record<DockSlotGroup, string> = {
   "collab-share": "共同編集・共有",
 };
 
-type DockCustomizeDialogModalProps = Omit<
-  DockCustomizeDialogProps,
-  "open" | "initialFocusRef"
->;
-
-function DockCustomizeDialogModal({
+export function DockCustomizeDialog({
   draftVisibleSlotIds,
   onDraftChange,
   onApply,
   onCancel,
   onResetDefault,
   dialogMouseClickedAtRef,
-}: DockCustomizeDialogModalProps) {
+}: DockCustomizeDialogProps) {
   const headingId = useId();
   const overlayRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -254,39 +246,5 @@ function DockCustomizeDialogModal({
         </div>
       </div>
     </div>
-  );
-}
-
-export function DockCustomizeDialog({
-  open,
-  draftVisibleSlotIds,
-  onDraftChange,
-  onApply,
-  onCancel,
-  onResetDefault,
-  dialogMouseClickedAtRef,
-  initialFocusRef,
-}: DockCustomizeDialogProps) {
-  const wasOpenRef = useRef(open);
-
-  useLayoutEffect(() => {
-    if (wasOpenRef.current && !open) {
-      initialFocusRef.current?.focus();
-    }
-    wasOpenRef.current = open;
-  }, [open, initialFocusRef]);
-
-  // ShareDialog / MapConflictConfirmDialog 型: 閉じたら unmount して Escape リスナを外す
-  if (!open) return null;
-
-  return (
-    <DockCustomizeDialogModal
-      draftVisibleSlotIds={draftVisibleSlotIds}
-      onDraftChange={onDraftChange}
-      onApply={onApply}
-      onCancel={onCancel}
-      onResetDefault={onResetDefault}
-      dialogMouseClickedAtRef={dialogMouseClickedAtRef}
-    />
   );
 }

@@ -138,21 +138,37 @@ function useRestoreFocus(open: boolean, target: RefObject<HTMLElement | null>) {
   return () => { skip.current = true; };
 }
 
-export function AppSettingsDialog(props: ComponentProps<typeof LazyAppSettingsDialog>) {
-  const skipRestore = useRestoreFocus(props.open, props.initialFocusRef);
-  if (!props.open) return null;
+type RestoreFocusProps = {
+  open: boolean;
+  // 閉じた後にフォーカスを戻す要素
+  initialFocusRef: RefObject<HTMLElement | null>;
+};
+
+export function AppSettingsDialog({
+  open,
+  initialFocusRef,
+  ...dialogProps
+}: ComponentProps<typeof LazyAppSettingsDialog> & RestoreFocusProps) {
+  const skipRestore = useRestoreFocus(open, initialFocusRef);
+  if (!open) return null;
   return (
     <LazyAppSettingsDialog
-      {...props}
+      {...dialogProps}
       onOpenDockCustomize={() => {
+        // 設定→Dock は親が close→open する。トリガーへ戻す二段 focus を避ける
         skipRestore();
-        props.onOpenDockCustomize();
+        dialogProps.onOpenDockCustomize();
       }}
     />
   );
 }
 
-export function DockCustomizeDialog(props: ComponentProps<typeof LazyDockCustomizeDialog>) {
-  useRestoreFocus(props.open, props.initialFocusRef);
-  return props.open ? <LazyDockCustomizeDialog {...props} /> : null;
+export function DockCustomizeDialog({
+  open,
+  initialFocusRef,
+  ...dialogProps
+}: ComponentProps<typeof LazyDockCustomizeDialog> & RestoreFocusProps) {
+  useRestoreFocus(open, initialFocusRef);
+  // 閉じたら unmount して Escape リスナを外す
+  return open ? <LazyDockCustomizeDialog {...dialogProps} /> : null;
 }
