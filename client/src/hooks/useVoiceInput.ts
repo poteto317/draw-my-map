@@ -105,6 +105,11 @@ export function useVoiceInput({
     return resolveVoiceInputAvailable(webSpeechSupported, available);
   }, [refreshSttAvailability, webSpeechSupported]);
 
+  const updateListening = useCallback((value: boolean): void => {
+    listeningRef.current = value;
+    setListening(value);
+  }, []);
+
   const disposeAdapter = useCallback(() => {
     adapterRef.current?.dispose();
     adapterRef.current = null;
@@ -163,15 +168,21 @@ export function useVoiceInput({
         insertFromTranscriptRef.current(text);
       },
       onFailure: () => {
-        listeningRef.current = false;
-        setListening(false);
+        updateListening(false);
         disposeServerSession();
         onRecognitionErrorRef.current?.("network");
       },
     }, baseDeps);
     serverSessionRef.current = session;
     return session;
-  }, [disposeServerSession, fetchImpl, insertFromTranscriptRef, onRecognitionErrorRef, serverSttDeps]);
+  }, [
+    disposeServerSession,
+    fetchImpl,
+    insertFromTranscriptRef,
+    onRecognitionErrorRef,
+    serverSttDeps,
+    updateListening,
+  ]);
 
   const startServerSession = useCallback(async (): Promise<boolean> => {
     try {
@@ -190,14 +201,20 @@ export function useVoiceInput({
     disposeAdapter();
     void startServerSession().then((ok) => {
       if (!ok) {
-        listeningRef.current = false;
-        setListening(false);
+        updateListening(false);
         disposeServerSession();
         onRecognitionErrorRef.current?.(errorCode);
       }
     });
     return true;
-  }, [disposeAdapter, disposeServerSession, onRecognitionErrorRef, startServerSession, sttAvailableRef]);
+  }, [
+    disposeAdapter,
+    disposeServerSession,
+    onRecognitionErrorRef,
+    startServerSession,
+    sttAvailableRef,
+    updateListening,
+  ]);
 
   const ensureAdapter = useCallback(() => {
     if (adapterRef.current !== null) return adapterRef.current;
@@ -212,15 +229,13 @@ export function useVoiceInput({
       },
       onError: (code) => {
         if (code === "aborted") {
-          setListening(false);
-          listeningRef.current = false;
+          updateListening(false);
           setInterimTranscript("");
           disposeAdapter();
           return;
         }
         if (tryFallbackToServerStt(code)) return;
-        setListening(false);
-        listeningRef.current = false;
+        updateListening(false);
         setInterimTranscript("");
         disposeAdapter();
         onRecognitionError?.(code);
@@ -239,19 +254,25 @@ export function useVoiceInput({
     }, adapterOptions);
     adapterRef.current = adapter;
     return adapter;
-  }, [adapterOptions, disposeAdapter, insertFromTranscriptRef, onRecognitionError, tryFallbackToServerStt]);
+  }, [
+    adapterOptions,
+    disposeAdapter,
+    insertFromTranscriptRef,
+    onRecognitionError,
+    tryFallbackToServerStt,
+    updateListening,
+  ]);
 
   const stopInternal = useCallback((exclusive: boolean) => {
     exclusiveStopRef.current = exclusive;
-    listeningRef.current = false;
-    setListening(false);
+    updateListening(false);
     setInterimTranscript("");
     adapterRef.current?.stop();
     disposeAdapter();
     serverSessionRef.current?.stop();
     disposeServerSession();
     if (exclusive) onStoppedExclusive?.();
-  }, [disposeAdapter, disposeServerSession, onStoppedExclusive]);
+  }, [disposeAdapter, disposeServerSession, onStoppedExclusive, updateListening]);
 
   const start = useCallback(async (options?: StartVoiceInputOptions): Promise<boolean> => {
     if (listeningRef.current) return false;
@@ -266,14 +287,12 @@ export function useVoiceInput({
       const adapter = ensureAdapter();
       if (adapter === null) {
         if (sttAvailableRef.current && await startServerSession()) {
-          listeningRef.current = true;
-          setListening(true);
+          updateListening(true);
           return true;
         }
         return false;
       }
-      listeningRef.current = true;
-      setListening(true);
+      updateListening(true);
       try {
         adapter.start();
       } catch {
@@ -282,8 +301,7 @@ export function useVoiceInput({
           disposeAdapter();
           if (await startServerSession()) return true;
         }
-        listeningRef.current = false;
-        setListening(false);
+        updateListening(false);
         onRecognitionError?.("audio-capture");
         return false;
       }
@@ -292,8 +310,7 @@ export function useVoiceInput({
 
     if (!sttAvailableRef.current) return false;
     if (!(await startServerSession())) return false;
-    listeningRef.current = true;
-    setListening(true);
+    updateListening(true);
     return true;
   }, [
     ensureAdapter,
@@ -302,6 +319,7 @@ export function useVoiceInput({
     refreshVoiceAvailability,
     startServerSession,
     sttAvailableRef,
+    updateListening,
     webSpeechSupported,
   ]);
 
