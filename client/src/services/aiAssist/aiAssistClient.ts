@@ -10,7 +10,6 @@ import {
   type MissingPerspectiveItem,
 } from "@/domain/aiAssist/aiAssistOutput";
 import {
-  classifyReorderSimLayoutFromState,
   validateClassifyReorderOutput,
   type AiClassifyMove,
   type ClassifyReorderSimLayout,
@@ -168,7 +167,7 @@ export async function fetchAiAssistStatus(options: AiAssistRequestOptions): Prom
 }
 
 // 応答の本文はサーバーと同じ関数で検証し直す。
-// 検証に要る値は validate の中で計算する。応答を待つ間に変わった内容で検証し、失敗の応答では計算しないため
+// validate は成功の応答を受けた後にだけ呼ぶ。失敗の応答では、検証に要る値を計算しないため
 async function requestValidated<Success extends { ok: true }>(
   url: string,
   payload: unknown,
@@ -228,8 +227,6 @@ export async function requestClassifyReorder(
   ));
   return result.moves;
 }
-
-export { classifyReorderSimLayoutFromState, type ClassifyReorderSimLayout };
 
 export async function requestDuplicatePairs(
   branch: AiBranchInput,

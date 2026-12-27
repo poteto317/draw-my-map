@@ -1,6 +1,7 @@
 /** @jest-environment node */
+import { classifyReorderSimLayoutFromState } from "@/domain/aiAssist/aiClassifyReorderValidation";
 import { planAiAssistSend, requestAiAssistReview } from "@/hooks/aiAssistSendPlan";
-import { classifyReorderSimLayoutFromState, type AiAssistApi } from "@/services/aiAssist/aiAssistClient";
+import type { AiAssistApi } from "@/services/aiAssist/aiAssistClient";
 import { createTestNode } from "@/testing/createTestNode";
 
 const nodes = [
