@@ -236,6 +236,49 @@ describe("ShareViewer", () => {
     expect(onViewModeChange).toHaveBeenCalledWith("map");
   });
 
+  it("マップの折りたたみのボタンで、`aria-expanded` と名前が変わる", async () => {
+    const user = userEvent.setup();
+    render(<ShareViewer {...createProps()} />);
+
+    await user.click(screen.getByRole("button", { name: "根ノードを折りたたむ", expanded: true }));
+    await user.click(screen.getByRole("button", { name: "根ノードを展開する", expanded: false }));
+
+    expect(screen.getByRole("button", { name: "根ノードを折りたたむ", expanded: true })).toBeInTheDocument();
+  });
+
+  it.each(["map", "outline"] as const)("%s で再描画の前に 2 回切り替えると、開いた状態に戻る", (viewMode) => {
+    render(<ShareViewer {...createProps({ viewMode })} />);
+    const button = screen.getByRole("button", { name: "根ノードを折りたたむ" });
+
+    act(() => {
+      button.click();
+      button.click();
+    });
+
+    expect(screen.getByRole("button", { name: "根ノードを折りたたむ", expanded: true })).toBeInTheDocument();
+  });
+
+  it("ラベルが空で子を持つノードは、マップとアウトラインで（無題）と表示する", () => {
+    const props = createProps({
+      document: createMapDocument(
+        [
+          createTestNode({ id: 1, parentId: null, label: "" }),
+          createTestNode({ id: 2, parentId: 1, label: "子ノード" }),
+        ],
+        "manual",
+      ),
+      commentTarget: { counts: new Map(), selectedNodeId: null, onSelectNode: jest.fn() },
+    });
+    const { rerender } = render(<ShareViewer {...props} />);
+    expect(screen.getByRole("button", { name: "（無題）を折りたたむ" })).toHaveTextContent("▾ （無題）");
+
+    rerender(<ShareViewer {...props} viewMode="outline" />);
+
+    expect(screen.getByRole("button", { name: "（無題）を折りたたむ" })).toBeInTheDocument();
+    expect(screen.getByText("（無題）")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "コメント（（無題））" })).toBeInTheDocument();
+  });
+
   it("編集・書き出し・共有のボタンが 0 件", () => {
     render(<ShareViewer {...createProps()} />);
     expect(screen.queryByRole("button", { name: /書き出し/ })).not.toBeInTheDocument();

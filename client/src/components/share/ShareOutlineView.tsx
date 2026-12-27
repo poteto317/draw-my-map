@@ -1,14 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { buildOutlineRows } from "@/domain/outline/outlineRows";
-import {
-  canCollapse,
-  createNodeCollapseIndex,
-  deriveNodeCollapse,
-  toggleCollapsedNode,
-} from "@/domain/nodes/nodeCollapse";
+import { canCollapse } from "@/domain/nodes/nodeCollapse";
 import type { ShareCommentTarget } from "@/components/share/shareCommentTarget";
+import { useShareNodeCollapse } from "@/components/share/useShareNodeCollapse";
+import { SHARE_COMMENT_NODE_LABEL_FALLBACK } from "@/domain/share/normalizeShareCommentNodeLabel";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";
 import { SHARE_MESSAGES } from "@/domain/share/shareMessages";
 import type { Node } from "@/types/node";
@@ -23,19 +20,7 @@ const commentButtonClassName = "shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc
 
 export function ShareOutlineView({ nodes, commentTarget }: ShareOutlineViewProps) {
   const model = useMemo(() => buildOutlineRows(nodes), [nodes]);
-  const index = useMemo(() => createNodeCollapseIndex(nodes), [nodes]);
-  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<number>>(() => new Set());
-
-  const derived = useMemo(() => {
-    if (!index) {
-      return {
-        collapsedNodeIds: collapsedIds,
-        visibleNodeIds: new Set(nodes.map((n) => n.id)),
-        hiddenCountById: new Map<number, number>(),
-      };
-    }
-    return deriveNodeCollapse(index, collapsedIds);
-  }, [index, collapsedIds, nodes]);
+  const { index, derived, toggle } = useShareNodeCollapse(nodes);
 
   if (nodes.length === 0) {
     return (
@@ -56,6 +41,7 @@ export function ShareOutlineView({ nodes, commentTarget }: ShareOutlineViewProps
           if (!derived.visibleNodeIds.has(row.nodeId)) return null;
           const node = model.nodesById.get(row.nodeId);
           if (!node) return null;
+          const label = node.label || SHARE_COMMENT_NODE_LABEL_FALLBACK;
           const collapsible = index ? canCollapse(index, row.nodeId) : false;
           const isCollapsed = derived.collapsedNodeIds.has(row.nodeId);
           const hiddenCount = derived.hiddenCountById.get(row.nodeId) ?? 0;
@@ -70,19 +56,16 @@ export function ShareOutlineView({ nodes, commentTarget }: ShareOutlineViewProps
                   type="button"
                   className="mt-0.5 shrink-0 rounded px-1 text-xs text-zinc-600 hover:bg-zinc-100"
                   aria-expanded={!isCollapsed}
-                  aria-label={`${node.label || "（無題）"}を${isCollapsed ? SHARE_MESSAGES.viewExpand : SHARE_MESSAGES.viewCollapse}`}
-                  onClick={() => {
-                    if (!index) return;
-                    setCollapsedIds((current) => toggleCollapsedNode(index, current, row.nodeId));
-                  }}
+                  aria-label={`${label}を${isCollapsed ? SHARE_MESSAGES.viewExpand : SHARE_MESSAGES.viewCollapse}`}
+                  onClick={() => toggle(row.nodeId)}
                 >
                   {isCollapsed ? `▸${hiddenCount > 0 ? ` (${hiddenCount})` : ""}` : "▾"}
                 </button>
               ) : (
                 <span className="mt-0.5 inline-block w-4 shrink-0" aria-hidden />
               )}
-              <span>{node.label || "（無題）"}</span>
-              {commentTarget !== null && renderCommentControls(commentTarget, row.nodeId, node.label || "（無題）")}
+              <span>{label}</span>
+              {commentTarget !== null && renderCommentControls(commentTarget, row.nodeId, label)}
             </li>
           );
         })}
