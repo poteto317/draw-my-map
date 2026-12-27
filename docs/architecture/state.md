@@ -185,14 +185,14 @@
 
 ### URLの添付（候補012）の流れ
 
-- **責務の分担**: 規則（検証・正規化・追加・削除・文言）は `domain/nodes/nodeLink.ts`、保存形式の検証は `domain/persistence/mapDocumentNodeLinks.ts`（`mapDocumentNode.ts` から呼ぶ。`mapDocumentNodeProjection.ts` は `links` があるときだけ項目を出す。クリップボードの貼り付けも同じ検証を通る）、複数タブの競合と履歴の比較は `mapConflict.ts`・`mapHistory.ts`（要素ごと）、統合は `nodeMerge.ts`、検索は `nodeLabelSearch.ts`、キャンバスの印は `renderNodeMarkers.ts`、更新経路は `useNodes.addNodeLink` / `removeNodeLink` → `useNodeLayoutState.applyNonStructuralChange`、表示とフォームの状態は `NodeLinksSection`、配置は `NodeDetailPanel`、配線は `MapEditor` が持つ。
+- **責務の分担**: 規則（検証・正規化・追加・削除・文言）は `domain/nodes/nodeLink.ts`、保存形式の検証は `domain/persistence/mapDocumentNodeLinks.ts`（`mapDocumentNode.ts` から呼ぶ。`mapDocumentNodeProjection.ts` は `links` があるときだけ項目を出す。クリップボードの貼り付けも同じ検証を通る）、複数タブの競合と履歴の比較は `mapConflict.ts`・`mapHistory.ts`（要素ごと）、統合は `nodeMerge.ts`、検索は `nodeLabelSearch.ts`、キャンバスの印は `renderNodeMarkers.ts`、更新経路は `useNodes.addNodeLink` / `removeNodeLink` → `useNodeLayoutState.applyNonStructuralChange`、フォームの状態は `useSingleInputAttributeForm`、表示は `NodeLinksSection`、配置は `NodeDetailPanel`、配線は `MapEditor` が持つ。
 - **単一の解釈**: 検証・保存・「開く」は同じ `new URL(...).href` を使う。描画では `toSafeLinkHref` でもう一度確かめ、正規化済みの http / https でない値は `<a>` にしない。
 - **履歴**: 追加・削除はそれぞれ即時に 1 回の履歴（途中反映・履歴グループは使わない）。`mapHistory.areNodesEqual` は配列を要素ごとに比べるので、内容が同じ `links` では履歴を積まない。
 - **文書の入れ替え**: `NodeLinksSection` はノードの ID だけの `key={`links:${id}`}` で作り直し（別のノードの下書きを引き継がない）、`documentRevision` の変化（Undo / Redo・JSON 読み込み・マップの切り替え）では作り直さずに、描画中に前回の世代と比べて下書きとエラーだけを消す（作り直すとリンクや削除ボタンのフォーカスが `body` へ落ちるため。L-155・L-588）。
 
 ### タグ（候補023）の流れ
 
-- **責務の分担**: 規則（正規化・同じタグとみなすものの除去（`uniqueNodeTags`）・追加・削除・文言）は `domain/nodes/nodeTag.ts`、保存形式の検証は `domain/persistence/mapDocumentNodeTags.ts`（`mapDocumentNode.ts` から呼ぶ。`mapDocumentNodeProjection.ts` は `tags` があるときだけ項目を出す。クリップボードの貼り付けも同じ検証を通る）、複数タブの競合と履歴の比較は `mapConflict.ts`・`mapHistory.ts`（要素ごと）、統合は `nodeMerge.ts`（`nodeTag.ts` の `uniqueNodeTags` で同じタグとみなすものを除き、上限超過は `tags-too-many`）、更新経路は `useNodes.addNodeTag` / `removeNodeTag` → `useNodeLayoutState.applyNonStructuralChange`、表示とフォームの状態は `NodeTagsSection`。検索・キャンバス・アウトライン書き出し・画像書き出しは使わない（JSON の書き出し・クリップボードは `tags` を出力する）。
+- **責務の分担**: 規則（正規化・同じタグとみなすものの除去（`uniqueNodeTags`）・追加・削除・文言）は `domain/nodes/nodeTag.ts`、保存形式の検証は `domain/persistence/mapDocumentNodeTags.ts`（`mapDocumentNode.ts` から呼ぶ。`mapDocumentNodeProjection.ts` は `tags` があるときだけ項目を出す。クリップボードの貼り付けも同じ検証を通る）、複数タブの競合と履歴の比較は `mapConflict.ts`・`mapHistory.ts`（要素ごと）、統合は `nodeMerge.ts`（`nodeTag.ts` の `uniqueNodeTags` で同じタグとみなすものを除き、上限超過は `tags-too-many`）、更新経路は `useNodes.addNodeTag` / `removeNodeTag` → `useNodeLayoutState.applyNonStructuralChange`、フォームの状態は `useSingleInputAttributeForm`、表示は `NodeTagsSection`。検索・キャンバス・アウトライン書き出し・画像書き出しは使わない（JSON の書き出し・クリップボードは `tags` を出力する）。
 - **単一の解釈**: 検証・保存・表示は同じ `normalizeNodeTagName` の結果（まとめた名前）を使う。同じタグかどうかは `domain/shared/nameComparisonKey.ts` の `nameComparisonKey`（`U+200D`・`U+FE0E`・`U+FE0F` の除去 → NFKC → 空白のまとめと trim → 小文字化 → NFKC）だけで決め、保存と表示は最初の表記のまま。
 - **履歴**: 追加・削除はそれぞれ即時に 1 回の履歴（途中反映・履歴グループは使わない）。
 - **文書の入れ替え**: `NodeTagsSection` はノードの ID だけの `key={`tags:${id}`}` で作り直し、`documentRevision` の変化では作り直さずに、描画中に前回の世代と比べて下書きとエラーだけを消す（`NodeLinksSection` と同じ。L-155・L-588）。
@@ -218,7 +218,7 @@
 
 - `useBranchCollapse` は正本の全 `nodes` を一度索引化し、子を持つ実在ノードの折りたたみ指定と各ノードの全子孫数を管理する。ヘッダーの件数は、選択中の親が閉じている間はその全子孫数（解像度フィルターで既に非表示の子孫も含む）で、未選択・葉・展開中は 0件。折りたたみ集合は `NodeMapState` に含めず、操作によって `documentRevision` や履歴を変更しない。
 - 折りたたみによる集合を C、全 `nodes` から計算した解像度可視集合を R とし、MapStage、接続線、hit test、メニュー、編集、選択解除は V = C ∩ R を共通利用する。高重要度の子孫も閉じた祖先を越えて表示されない。
-- 自動配置では `nodeCollapseLayout` が C のノードだけを配置して表示用 `displayNodes` へ座標を合成する。保存、コピー、複製、削除、イラスト生成、JSON、`localStorage`、PNG / SVG は正本 `nodes` を使うため、全件と元座標を保つ。手動配置では正本座標をそのまま表示する。
+- 自動配置では `nodeCollapseLayout` が C のノードだけを配置して表示用 `displayNodes` へ座標を合成する。保存（`localStorage`）、コピー、複製、削除、イラスト生成は正本 `nodes` を使うため、隠れたノードと元座標を保つ。JSON・PNG・SVG などの書き出しも正本の座標を使い、どのノードを書き出すかは、書き出しの対象（全件・表示中・選択）で決まる。手動配置では正本座標をそのまま表示する。
 - 検索結果を選ぶと `useNodeSearchNavigation` が対象の厳密な祖先だけを展開し、必要な場合だけ解像度表示も変更する。その描画の最新 `displayNodes` 座標へフォーカスする。無関係な閉じた枝と対象自身の指定は維持する。
 - 閉じた親へ `Tab` で子を追加できたときだけ、`MapEditor.tsx` がその親を展開し、新規ノードの編集が見える状態にする。閉じた親への接続では折りたたみ指定を変えないため、接続した子は V から外れる。
 - 手動配置で閉じた親をドラッグすると、`moveNodeSubtree` が正本 `nodes` の部分木全体を動かすため、隠れた子孫も同じ量だけ移動する。複製・貼り付けで発行した新しいIDは折りたたみ集合に含まれないため、新しい枝は展開した状態で表示され、元の枝の指定は維持される。各操作の利用者向けの説明は features.md の 10.4 節にまとめる。折りたたみや構造変更で選択中・編集中のノードが V から外れた場合は、`useHiddenNodeInteractionReset` が選択解除・編集取消・ジェスチャー取消を行う。

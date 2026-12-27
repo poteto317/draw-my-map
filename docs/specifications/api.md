@@ -640,7 +640,7 @@ type OutlineRows = {
 
 構造APIの可視集合には必ず`model.allNodeIds`を渡します。mapの呼出し元は従来の`displayState.visibleNodeIds`です。ルート追加は`insertForest([{ label: "", parentIndex: null }], { kind: "root" })`、関連追加は既存の末尾追加、削除は`deleteNodeOnly`を1回だけ実行し、戻り値を確認して成功時だけ編集/focusへ進みます。通知は既存formatterと構造通知枠です。
 
-`OutlineFocusRequest`は`{ target: { kind: "row"; nodeId: number } | { kind: "root-add" }, documentRevision: number, sequence: number }`です。`OutlineEditor`の必須propsは`nodes, model, selectedNodeId, documentRevision, enabled, actions`。ローカルキー・textarea・roving tabIndex・一覧内scroll/focusを担い、windowキー・保存・Pixiに依存しません。
+`OutlineFocusRequest`は`{ target: { kind: "row"; nodeId: number } | { kind: "root-add" }, documentRevision: number, sequence: number }`です。`OutlineEditor`の必須propsは`learnDisplay, taskProgress, model, selectedNodeId, documentRevision, enabled, actions`。ローカルキー・textarea・roving tabIndex・一覧内scroll/focusを担い、windowキー・保存・Pixiに依存しません。
 
 ### 10.3 canvas復帰と検索の共通issuer
 
@@ -664,13 +664,13 @@ type OutlineRows = {
 
 ## 11. アウトライン書き出しのクライアントAPI
 
-この機能はクライアント内で完結し、HTTP エンドポイントを追加しません。`MapEditor` は正本 `nodes` から既存の `buildOutlineRows` で作った `outlineModel` を、`mapName` とともに `useOutlineExport` へ渡します。表示用 `displayNodes` と `visibleNodeIds` は入力に使いません。
+この機能はクライアント内で完結し、HTTP エンドポイントを追加しません。`useMapEditorExport` が、書き出しの対象で絞り、対象に無い親を外したノード（`exportDocumentNodes`）を、`mapName` とともに `useOutlineExport` へ渡します。
 
 `formatOutlineRows(model: OutlineRows, format: "md" | "txt"): OutlineExportResult` は純粋関数です。`invalidStructure` / `duplicateIds` または行の ID が見つからなければ `invalid-structure`、行がなければ `empty` を返します。各ラベルを正規化し、`2 * (row.depth - 1) + prefix.length + label.length + 1` で全行の UTF-16 長を安全整数と `MAX_OUTLINE_EXPORT_CODE_UNITS = 1_000_000` で検査します。超過または不正な深さは `too-large` です。検査がすべて通った後だけ `repeat` / `join` で文字列化し、`{ ok: true, text }` を返します。正本は変更しません。
 
 `downloadOutlineText(text, mapName, format, now?)` は `.md` を `text/markdown;charset=utf-8`、`.txt` を `text/plain;charset=utf-8` の Blob にし、既存 `createMapFileName` の無効文字・予約名・ローカル日時の規則で `<mapName>-YYYYMMDD-HHMMSS.md|txt` を作り、共通の `downloadBlob(blob, fileName)`（`services/download/downloadBlob.ts`）に渡します。`downloadBlob` は `URL.createObjectURL` 後のアンカー `click()` と `finally` の `URL.revokeObjectURL` を担当し、失敗例外は呼出し元へ渡します。
 
-`useOutlineExport({ model, mapName, downloadText? })` は `{ exportMarkdown, exportPlainText, notice }` を返します。空と上限は警告、不正構造・生成・ダウンロード例外は形式別のエラーを専用通知枠へ出します。正常復帰時だけ形式別の成功通知を出します。成功はブラウザへのダウンロード開始を指し、ディスクへの保存完了を示しません。`OutlineExportControls` は共通ヘッダーの2ボタンだけを持ち、map / outline のどちらでも使え、ダイアログ中は editor 根の `inert` に従います。保存・JSON・画像の通知、履歴、選択、V3保存形式は変更しません。
+`useOutlineExport({ nodes, mapName, downloadText? })` は `{ exportMarkdown, exportPlainText, notice }` を返します。空と上限は警告、不正構造・生成・ダウンロード例外は形式別のエラーを専用通知枠へ出します。正常復帰時だけ形式別の成功通知を出します。成功はブラウザへのダウンロード開始を指し、ディスクへの保存完了を示しません。`OutlineExportControls` は共通ヘッダーの2ボタンだけを持ち、map / outline のどちらでも使え、ダイアログ中は editor 根の `inert` に従います。保存・JSON・画像の通知、履歴、選択、V3保存形式は変更しません。
 
 ## 12. 保存状態表示のクライアントAPI
 
@@ -781,7 +781,7 @@ export interface MapStorageSession {
 - `MapConflictConfirmDialog.tsx`:
   - 競合時に未保存編集を破棄して最新内容を読み込む際の確認モーダルダイアログ。
   - 初期フォーカスは安全側の「キャンセル」に設定（知見 L-408）。
-  - `suppressBackupRestoreActionKey` と同様のキーリピート連打抑止を適用。
+  - `suppressRepeatedOrImeActivationKey` と同様のキーリピート連打抑止を適用。
 - `MapSaveStatus.tsx`:
   - `"conflict"`（赤色「競合が発生しました」）および `"externallyDeleted"`（赤色「削除されました」）の常設バッジを描画。
 
@@ -998,7 +998,7 @@ export function resolveExchangeExportNodes(
 ```
 
 - `resolveExportFormatControls`（`exportFormatAvailability.ts`）で `opml` / `csv` / `tsv` は全 `ExportScope` で有効です。
-- `MapEditor` は `resolveExchangeExportNodes` の結果を `useExchangeExport` に渡し、`downloadExchangeText`（`services/exchange/exchangeTextDownload.ts`）でダウンロードします。
+- `useMapEditorExport` が `resolveExchangeExportNodes` の結果を `useExchangeExport` に渡し、`useExchangeExport` が `downloadExchangeText`（`services/exchange/exchangeTextDownload.ts`）でダウンロードします。
 
 ### 18.3 `useExchangeImport` / `useExchangeExport`
 
