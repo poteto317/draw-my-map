@@ -129,6 +129,41 @@ describe("stageInteractions touch tablet", () => {
     expect(onLongPress).not.toHaveBeenCalled();
   });
 
+  it.each(["pointerup", "pointerupoutside", "pointercancel"] as const)(
+    "%s で離した指は数えず、次の指の長押しでメニューを開く",
+    (eventName) => {
+      const { nodePointerDown, stageHandlers, onLongPressContextMenu } = createHarness();
+      nodePointerDown(1, pointer(70, 70, { pointerId: 1, pointerType: "touch" }) as never);
+      stageHandlers[eventName](pointer(70, 70, { pointerId: 1, pointerType: "touch" }));
+
+      nodePointerDown(1, pointer(80, 70, { pointerId: 2, pointerType: "touch" }) as never);
+      jest.advanceTimersByTime(TOUCH_LONG_PRESS_CONTEXT_MS);
+
+      expect((onLongPressContextMenu as jest.Mock).mock.calls).toEqual([
+        [{ nodeId: 1, client: { x: 80, y: 70 } }],
+      ]);
+    },
+  );
+
+  it("操作できないノードに2本目の指が触れている間は、長押しメニューを開かない", () => {
+    const { nodePointerDown, onLongPressContextMenu, controller } = createHarness();
+    nodePointerDown(1, pointer(70, 70, { pointerId: 1, pointerType: "touch" }) as never);
+    nodePointerDown(99, pointer(200, 70, { pointerId: 2, pointerType: "touch" }) as never);
+    expect(controller.hasActiveGesture()).toBe(true);
+
+    jest.advanceTimersByTime(TOUCH_LONG_PRESS_CONTEXT_MS);
+
+    expect(onLongPressContextMenu).not.toHaveBeenCalled();
+  });
+
+  it("長押しの入口があっても、マウスは保留せずに移動する", () => {
+    const { nodePointerDown, onMoveNode, stageHandlers } = createHarness();
+    nodePointerDown(1, pointer(70, 70) as never);
+    stageHandlers.pointermove?.(pointer(90, 70));
+
+    expect(onMoveNode).toHaveBeenCalledWith(1, 40, 40);
+  });
+
   it("dialogMouseClickedAtRef 相当の無視窓中は長押しを開始しない", () => {
     const onLongPressContextMenu = jest.fn();
     const { nodePointerDown, onLongPressContextMenu: onLongPress } = createHarness({

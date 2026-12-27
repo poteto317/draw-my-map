@@ -108,6 +108,14 @@ beforeEach(() => {
   boundStageForPointer = null;
 });
 
+const resizeRefNames = [
+  "onBeginNodeResizeRef",
+  "onPreviewNodeResizeRef",
+  "onCommitNodeResizeRef",
+  "onCancelNodeResizeRef",
+] as const;
+type ResizeRefName = typeof resizeRefNames[number];
+
 function createController(overrides: Partial<{
   nodes: readonly Node[];
   viewport: Viewport;
@@ -127,6 +135,9 @@ function createController(overrides: Partial<{
   onPreviewNodeResize: (id: number, next: Pick<Node, "x" | "y" | "width" | "height">) => void;
   onCommitNodeResize: (id: number, next: Pick<Node, "x" | "y" | "width" | "height">) => boolean;
   onCancelNodeResize: () => void;
+  /** 渡さないリサイズの ref */
+  omittedResizeRef: ResizeRefName;
+  onLongPressContextMenu: (request: { nodeId: number; client: { x: number; y: number } }) => void;
   dragThreshold: number;
   visibleNodeIds: ReadonlySet<number>;
   layoutMode: NodeLayoutMode;
@@ -231,7 +242,11 @@ function createController(overrides: Partial<{
       : { current: overrides.shouldIgnorePointerDown },
     structureEditEnabledRef,
     isApplePlatformRef,
+    onLongPressContextMenuRef: overrides.onLongPressContextMenu === undefined
+      ? undefined
+      : { current: overrides.onLongPressContextMenu },
     dragThreshold: overrides.dragThreshold,
+    ...(overrides.omittedResizeRef === undefined ? {} : { [overrides.omittedResizeRef]: undefined }),
   });
 
   return {
@@ -1840,6 +1855,27 @@ describe("createStageInteractions", () => {
       expect(onToggleNodeSelectionRef.current).not.toHaveBeenCalled();
     });
 
+    it("タッチの長押し経由の並べ替えの途中はisSiblingReorderActiveがfalseになる", () => {
+      const { stage, handlers } = createStage();
+      const { controller, onSiblingReorderPreviewChangeRef } = createController({
+        nodes: stackedRoots,
+        layoutMode: "auto",
+        onLongPressContextMenu: jest.fn(),
+      });
+      controller.bind(stage as never);
+
+      nodePointerDown(controller, 1, pointer(50, 30, { pointerType: "touch" }) as never);
+      handlers.pointermove?.(pointer(50, 140, { pointerType: "touch" }));
+
+      expect(onSiblingReorderPreviewChangeRef.current).toHaveBeenLastCalledWith({
+        nodeId: 1,
+        indicator: expect.objectContaining({ y: expect.any(Number) }),
+      });
+      expect(controller.hasActiveGesture()).toBe(true);
+      expect(controller.isSiblingReorderActive()).toBe(false);
+      controller.cancelActiveGesture();
+    });
+
     it("cancelActiveGestureの後はisSiblingReorderActiveがfalseになる", () => {
       const { stage, handlers } = createStage();
       const { controller, onReorderSiblingRef } = createController({ nodes: stackedRoots, layoutMode: "auto" });
@@ -2388,6 +2424,102 @@ describe("createStageInteractions", () => {
 
       expect(onBeginNodeResizeRef.current).not.toHaveBeenCalled();
       expect(onPreviewNodeResizeRef.current).not.toHaveBeenCalled();
+    });
+
+    it.each<[string, Parameters<typeof createController>[0]]>([
+      ["編集できないとき", { structureEditEnabled: false }],
+      ...resizeRefNames.map((name): [string, Parameters<typeof createController>[0]] => [
+        `${name} が無いとき`,
+        { omittedResizeRef: name },
+      ]),
+    ])("%sは、経路も座標も読まず、進行中のジェスチャーを取り消さない", (_name, overrides) => {
+      const { stage, handlers } = createStage();
+      const { controller, onViewportChangeRef } = createController(overrides);
+      controller.bind(stage as never);
+      handlers.pointerdown?.(pointer(400, 400, { target: stage }));
+
+      const composedPath = jest.fn(() => [stage]);
+      const readCoordinate = jest.fn(() => 120);
+      resizeHandlePointerDown(controller, 1, "e", {
+        ...pointer(0, 0),
+        composedPath,
+        get globalX() { return readCoordinate(); },
+        get globalY() { return readCoordinate(); },
+      });
+
+      expect(composedPath).not.toHaveBeenCalled();
+      expect(readCoordinate).not.toHaveBeenCalled();
+      expect(controller.hasActiveGesture()).toBe(true);
+      handlers.pointermove?.(pointer(450, 450));
+      expect(onViewportChangeRef.current).toHaveBeenCalledTimes(1);
+    });
+
+    // 接続の取り消しは、候補を null へ戻す callback を呼ぶ。その中で状況を変える
+    function pressHandleDuringConnection(
+      created: ReturnType<typeof createController>,
+      handlers: Partial<Record<StageEvent, Handler>>,
+      onCancel: () => void,
+    ) {
+      const onTargetChange = jest.fn((id: number | null) => {
+        if (id === null) onCancel();
+      });
+      created.onConnectionTargetChangeRef.current = onTargetChange;
+      nodePointerDown(created.controller, 1, pointer(50, 50, { shiftKey: true, pointerId: 1 }));
+      handlers.pointermove?.(pointer(60, 50, { pointerId: 1 }));
+      expect(onTargetChange).not.toHaveBeenCalled();
+      resizeHandlePointerDown(created.controller, 2, "e", pointer(300, 70, { pointerId: 2 }));
+      expect(onTargetChange).toHaveBeenCalledTimes(1);
+    }
+
+    it("取り消しの中でノードが隠れたら、リサイズを開始しない", () => {
+      const { stage, handlers } = createStage();
+      const created = createController({
+        nodes: [node, targetNode],
+        visibleNodeIds: new Set([1, 2]),
+      });
+      created.controller.bind(stage as never);
+
+      pressHandleDuringConnection(created, handlers, () => {
+        created.visibleNodeIdsRef!.current = new Set([1]);
+      });
+      handlers.pointermove?.(pointer(340, 70, { pointerId: 2 }));
+
+      expect(created.onBeginNodeResizeRef.current).not.toHaveBeenCalled();
+      expect(created.controller.hasActiveGesture()).toBe(false);
+    });
+
+    it("取り消しの中でbindingが解放されたら、リサイズを開始しない", () => {
+      const { stage, handlers } = createStage();
+      const created = createController({ nodes: [node, targetNode] });
+      const cleanup = created.controller.bind(stage as never);
+
+      pressHandleDuringConnection(created, handlers, cleanup);
+
+      expect(created.controller.hasActiveGesture()).toBe(false);
+    });
+
+    it("1本目の指でハンドルを押した後、2本目の指でピンチへ移る", () => {
+      const { stage, handlers } = createStage();
+      const { controller, onBeginNodeResizeRef, onCancelNodeResizeRef, onViewportChangeRef } =
+        createController();
+      controller.bind(stage as never);
+
+      resizeHandlePointerDown(controller, 1, "e", pointer(100, 100, {
+        pointerId: 1,
+        pointerType: "touch",
+      }));
+      handlers.pointermove?.(pointer(110, 100, { pointerId: 1, pointerType: "touch" }));
+      expect(onBeginNodeResizeRef.current).toHaveBeenCalledTimes(1);
+
+      handlers.pointerdown?.(pointer(210, 100, {
+        pointerId: 2,
+        pointerType: "touch",
+        target: stage,
+      }));
+      expect(onCancelNodeResizeRef.current).toHaveBeenCalledTimes(1);
+      handlers.pointermove?.(pointer(310, 100, { pointerId: 2, pointerType: "touch" }));
+
+      expect(onViewportChangeRef.current).toHaveBeenCalledWith(expect.objectContaining({ scale: 2 }));
     });
 
     it("locked ノードではリサイズを開始しない", () => {
