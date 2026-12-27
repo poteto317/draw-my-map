@@ -22,15 +22,11 @@ import {
 } from "@/server/share/shareRatePolicy";
 import { createShareService } from "@/server/share/shareService";
 import type { ShareCommentService } from "@/server/share/shareCommentService";
-import { createCloudflareShareCommentStore } from "@/server/share/shareCommentStore";
 import {
   createCloudflareShareNotificationStore,
   type ShareNotificationStore,
 } from "@/server/share/shareNotificationStore";
-import {
-  createCloudflareShareStore,
-  type ShareStore,
-} from "@/server/share/shareStore";
+import type { ShareStore } from "@/server/share/shareStore";
 import {
   createMemoryShareCommentStore,
   type MemoryShareCommentStore,
@@ -43,6 +39,10 @@ import {
   createMemoryShareStore,
   unusedClients,
 } from "@/server/share/testing/memoryShareStore";
+import {
+  copyShareToD1,
+  SHARE_D1_TABLES,
+} from "@/server/share/testing/shareD1Fixture";
 import { createSqliteShareD1 } from "@/server/share/testing/sqliteShareD1";
 import { createTestNode } from "@/testing/createTestNode";
 
@@ -641,24 +641,13 @@ describe("通知 API: 権限の解決", () => {
 
   it("ストアの差し込みが無ければ、共有・コメント・通知を d1 から読む", async () => {
     const f = await setup();
-    const { d1, db } = createSqliteShareD1([
-      "shared_maps",
-      "share_links",
-      // 手順書の SQL は 1 つのブロックで share_comments も作る
-      "share_comment_threads",
-      "share_notifications",
-    ]);
+    const { d1, db } = createSqliteShareD1(SHARE_D1_TABLES);
     try {
-      const map = await f.store.getMap(f.mapA.sharedMapId);
-      const link = await f.store.getLink(f.mapA.commentLinkId);
-      if (!map || !link) throw new Error("fixture missing");
-      const shareStore = createCloudflareShareStore(d1, unusedClients().r2);
-      await shareStore.insertMap(map);
-      await shareStore.insertLink(link);
       await seedComment(f, f.mapA, AS_BOB, "hello");
-      const commentStore = createCloudflareShareCommentStore(d1);
-      await commentStore.insertThreadWithinLimits(f.commentStore.threads[0]);
-      await commentStore.insertCommentWithinLimits(f.commentStore.comments[0]);
+      await copyShareToD1(d1, f, {
+        sharedMapId: f.mapA.sharedMapId,
+        linkId: f.mapA.commentLinkId,
+      });
       await seedNotification(
         { notificationStore: createCloudflareShareNotificationStore(d1) },
         {

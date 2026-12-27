@@ -24,10 +24,7 @@ import {
   createShareCommentService,
   type ShareCommentService,
 } from "@/server/share/shareCommentService";
-import {
-  createCloudflareShareCommentStore,
-  type ShareCommentStore,
-} from "@/server/share/shareCommentStore";
+import type { ShareCommentStore } from "@/server/share/shareCommentStore";
 import { createShareNotificationService } from "@/server/share/shareNotificationService";
 import type { D1Client } from "@/server/common/d1Client";
 import { createFixedWindowRateLimiter, type FixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
@@ -37,10 +34,7 @@ import {
   SHARE_VIEW_RATE_LIMIT,
 } from "@/server/share/shareRatePolicy";
 import { createShareService } from "@/server/share/shareService";
-import {
-  createCloudflareShareStore,
-  type ShareStore,
-} from "@/server/share/shareStore";
+import type { ShareStore } from "@/server/share/shareStore";
 import {
   createMemoryShareCommentStore,
   type MemoryShareCommentStore,
@@ -50,6 +44,10 @@ import {
   createMemoryShareStore,
   unusedClients,
 } from "@/server/share/testing/memoryShareStore";
+import {
+  copyShareToD1,
+  SHARE_D1_TABLES,
+} from "@/server/share/testing/shareD1Fixture";
 import { createSqliteShareD1 } from "@/server/share/testing/sqliteShareD1";
 import { createTestNode } from "@/testing/createTestNode";
 
@@ -874,13 +872,7 @@ describe("コメント API: ストアの選択", () => {
 
   it("ストアの差し込みが無ければ、共有・コメント・通知を d1 で読み書きする", async () => {
     const f = await setup();
-    const sqlite = createSqliteShareD1([
-      "shared_maps",
-      "share_links",
-      // 手順書の SQL は 1 つのブロックで share_comments も作る
-      "share_comment_threads",
-      "share_notifications",
-    ]);
+    const sqlite = createSqliteShareD1(SHARE_D1_TABLES);
     const db = sqlite.db;
     // 追加できたかをサービスが changes で確かめるため、実際の行数を返す
     const d1: D1Client = {
@@ -891,17 +883,12 @@ describe("コメント API: ストアの選択", () => {
       },
     };
     try {
-      const map = await f.store.getMap(f.mapA.sharedMapId);
-      const link = await f.store.getLink(f.mapA.commentLinkId);
-      if (!map || !link) throw new Error("fixture missing");
-      const shareStore = createCloudflareShareStore(d1, unusedClients().r2);
-      await shareStore.insertMap(map);
-      await shareStore.insertLink(link);
       // 作成は公開中の文書（R2）も読むため、スレッドは先に入れておき、返信で確かめる
       const { threadId } = await seedThread(f);
-      const commentStore = createCloudflareShareCommentStore(d1);
-      await commentStore.insertThreadWithinLimits(f.commentStore.threads[0]);
-      await commentStore.insertCommentWithinLimits(f.commentStore.comments[0]);
+      await copyShareToD1(d1, f, {
+        sharedMapId: f.mapA.sharedMapId,
+        linkId: f.mapA.commentLinkId,
+      });
 
       const replied = await handleReplyCommentThread(
         jsonRequest("POST", { body: "返信" }),
