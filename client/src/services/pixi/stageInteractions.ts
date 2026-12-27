@@ -47,8 +47,6 @@ type StageInteractionOptions = NodeGestureInputs & {
   dragThreshold?: number;
 };
 
-export type { TouchLongPressContextRequest } from "@/services/pixi/touchLongPressGesture";
-
 type InteractiveStage = Pick<Container, "on" | "off">;
 
 type StageBinding = {
@@ -64,6 +62,10 @@ const noopSetSelectionFromMarquee: LatestValue<(args: {
 }) => void> = {
   current: () => {},
 };
+
+function toModifierKeys({ shiftKey, metaKey, ctrlKey, altKey }: FederatedPointerEvent): ModifierKeys {
+  return { shiftKey, metaKey, ctrlKey, altKey };
+}
 
 export function createStageInteractions({
   viewportRef,
@@ -193,12 +195,7 @@ export function createStageInteractions({
     const sample = acceptNodePointerDown(bindingAtEntry, nodeId, event);
     if (sample === null) return;
 
-    const modifiers: ModifierKeys = {
-      shiftKey: event.shiftKey,
-      metaKey: event.metaKey,
-      ctrlKey: event.ctrlKey,
-      altKey: event.altKey,
-    };
+    const modifiers = toModifierKeys(event);
     const gesture = sample.pointerType === "touch"
       ? nodeGestures.createTouchNodeGesture(nodeId, sample, modifiers)
       : nodeGestures.createNodeGesture(nodeId, sample, modifiers);
@@ -307,12 +304,7 @@ export function createStageInteractions({
       }
       if (activeBinding !== binding || hasActiveGesture()) return;
 
-      const modifiers: ModifierKeys = {
-        shiftKey: event.shiftKey,
-        metaKey: event.metaKey,
-        ctrlKey: event.ctrlKey,
-        altKey: event.altKey,
-      };
+      const modifiers = toModifierKeys(event);
       const innerGesture = modifiers.altKey
         ? createMarqueeSelectGesture({
           startSample: sample,
