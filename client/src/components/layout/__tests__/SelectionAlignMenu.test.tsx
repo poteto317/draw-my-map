@@ -66,4 +66,22 @@ describe("SelectionAlignMenu", () => {
       "false",
     );
   });
+
+  it.each(["左揃え", "水平", "垂直"])("%s の後に、メニューを閉じる", async (name) => {
+    const user = userEvent.setup();
+    render(
+      <SelectionAlignMenu
+        layoutMode="manual"
+        selectionActive
+        disabled={false}
+        onAlign={jest.fn()}
+        onDistribute={jest.fn()}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "整列・等間隔" }));
+
+    await user.click(screen.getByRole("menuitem", { name }));
+
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
 });

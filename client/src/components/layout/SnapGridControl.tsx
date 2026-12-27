@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useDisclosurePanel } from "@/components/layout/useDisclosurePanel";
 import { clampGridStep } from "@/domain/nodes/snapGrid";
 import type { LayoutSnapPrefs } from "@/domain/nodes/snapGrid";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
@@ -33,15 +33,7 @@ export function SnapGridControl({
   onShowGridChange,
   onGridStepChange,
 }: SnapGridControlProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuId = useId();
-
-  // L-214: 選択消失で開状態を閉じる（Phase 24 オーバーレイ同期と同型）
-  /* eslint-disable react-hooks/set-state-in-effect -- selectionActive の外部同期 */
-  useEffect(() => {
-    if (!selectionActive) setMenuOpen(false);
-  }, [selectionActive]);
-  /* eslint-enable react-hooks/set-state-in-effect */
+  const { open: menuOpen, panelId: menuId, toggle } = useDisclosurePanel({ available: selectionActive });
 
   if (layoutMode !== "manual") return null;
 
@@ -62,7 +54,7 @@ export function SnapGridControl({
         aria-expanded={menuOpen}
         aria-controls={menuOpen ? menuId : undefined}
         disabled={disabled}
-        onClick={() => setMenuOpen((open) => !open)}
+        onClick={toggle}
         title={MANUAL_MODE_TOOLTIP}
       >
         グリッド・スナップ

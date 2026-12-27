@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
 import {
   clampLayoutSpacing,
   clampLayoutSpacingValue,
 } from "@/components/layout/layoutSpacingClamp";
+import { useDisclosurePanel } from "@/components/layout/useDisclosurePanel";
 import { resolveLayoutSpacing } from "@/domain/nodes/nodeMapLayoutContext";
 import type { LayoutSpacing } from "@/types/layoutSpacing";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
@@ -37,18 +37,13 @@ export function LayoutSpacingControl({
   disabled: disabledProp,
   onChange,
 }: LayoutSpacingControlProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuId = useId();
   const resolved = resolveLayoutSpacing({ layoutSpacing });
   const disabled = disabledProp ?? layoutMode === "manual";
+  const { open: menuOpen, panelId: menuId, toggle } = useDisclosurePanel({
+    available: selectionActive,
+    blocked: disabled,
+  });
   const showManualTooltip = disabled && layoutMode === "manual";
-
-  // L-214: 選択消失で開状態を閉じる（Phase 24 オーバーレイ同期と同型）
-  /* eslint-disable react-hooks/set-state-in-effect -- selectionActive の外部同期 */
-  useEffect(() => {
-    if (!selectionActive || disabled) setMenuOpen(false);
-  }, [selectionActive, disabled]);
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   function commitField(field: keyof LayoutSpacing, raw: string) {
     if (disabled) return;
@@ -76,7 +71,7 @@ export function LayoutSpacingControl({
         disabled={disabled}
         onClick={() => {
           if (disabled) return;
-          setMenuOpen((open) => !open);
+          toggle();
         }}
       >
         配置間隔

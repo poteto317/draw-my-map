@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useDisclosurePanel } from "@/components/layout/useDisclosurePanel";
 import type { SelectionAlignOp } from "@/domain/nodes/selectionAlign";
 import type { SelectionDistributeAxis } from "@/domain/nodes/selectionDistribute";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
@@ -41,17 +41,9 @@ export function SelectionAlignMenu({
   onAlign,
   onDistribute,
 }: SelectionAlignMenuProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuId = useId();
+  const { open: menuOpen, panelId: menuId, toggle, close } = useDisclosurePanel({ available: selectionActive });
   const showManualTooltip = layoutMode !== "manual";
   const showDisabledTooltip = layoutMode === "manual" && disabled;
-
-  // L-214: 選択消失で開状態を閉じる（Phase 24 オーバーレイ同期と同型）
-  /* eslint-disable react-hooks/set-state-in-effect -- selectionActive の外部同期 */
-  useEffect(() => {
-    if (!selectionActive) setMenuOpen(false);
-  }, [selectionActive]);
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   const tooltip = showManualTooltip
     ? MANUAL_MODE_TOOLTIP
@@ -68,7 +60,7 @@ export function SelectionAlignMenu({
         aria-expanded={menuOpen}
         aria-controls={menuOpen ? menuId : undefined}
         disabled={layoutMode !== "manual" || disabled}
-        onClick={() => setMenuOpen((open) => !open)}
+        onClick={toggle}
       >
         整列・等間隔
       </button>
@@ -88,7 +80,7 @@ export function SelectionAlignMenu({
               className={menuItemClassName}
               onClick={() => {
                 onAlign(op);
-                setMenuOpen(false);
+                close();
               }}
             >
               {label}
@@ -101,7 +93,7 @@ export function SelectionAlignMenu({
             className={menuItemClassName}
             onClick={() => {
               onDistribute("x");
-              setMenuOpen(false);
+              close();
             }}
           >
             水平
@@ -112,7 +104,7 @@ export function SelectionAlignMenu({
             className={menuItemClassName}
             onClick={() => {
               onDistribute("y");
-              setMenuOpen(false);
+              close();
             }}
           >
             垂直

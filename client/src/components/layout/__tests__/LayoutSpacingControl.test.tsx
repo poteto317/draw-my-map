@@ -116,4 +116,27 @@ describe("LayoutSpacingControl", () => {
       "false",
     );
   });
+
+  it.each([
+    ["選択が無いまま開いた後に無効になると閉じ、有効に戻しても閉じたまま", false],
+    ["選択があるときに開いた後、無効になって有効に戻しても閉じたまま", true],
+  ])("%s", async (_title, selectionActive) => {
+    const user = userEvent.setup();
+    const props = {
+      layoutMode: "auto",
+      layoutSpacing: DEFAULT_LAYOUT_SPACING,
+      selectionActive,
+      onChange: jest.fn(),
+    } as const;
+    const { rerender } = render(<LayoutSpacingControl {...props} disabled={false} />);
+    await user.click(screen.getByRole("button", { name: "配置間隔" }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+
+    rerender(<LayoutSpacingControl {...props} disabled />);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    rerender(<LayoutSpacingControl {...props} disabled={false} />);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "配置間隔" })).toHaveAttribute("aria-expanded", "false");
+  });
 });

@@ -120,4 +120,16 @@ describe("LabelTextStyleControl", () => {
     expect(screen.queryByRole("group", { name: "文字" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "文字" })).not.toBeInTheDocument();
   });
+
+  it("表示が消えて戻っても、パネルは閉じたまま", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<LabelTextStyleControl {...defaultProps} />);
+    await user.click(screen.getByRole("button", { name: "文字" }));
+    expect(screen.getByRole("group", { name: "文字" })).toBeInTheDocument();
+
+    rerender(<LabelTextStyleControl {...defaultProps} visible={false} />);
+    rerender(<LabelTextStyleControl {...defaultProps} />);
+
+    expect(screen.queryByRole("group", { name: "文字" })).not.toBeInTheDocument();
+  });
 });
