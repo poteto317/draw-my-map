@@ -35,4 +35,17 @@ describe("ExportScopeControl", () => {
     expect(selection).toHaveAccessibleName(/ノードを1つ選んでください/);
     expect(screen.getByRole("button", { name: "表示中" })).toBeEnabled();
   });
+
+  it.each([
+    ["有効なら、理由を名前に出さない", true, "選択"],
+    ["無効なら、名前（理由）になる", false, "選択（ノードを1つ選んでください）"],
+  ])("%s", (_title, selectionAvailable, selectionName) => {
+    render(<ExportScopeControl scope="all" onChange={jest.fn()} selectionAvailable={selectionAvailable} />);
+
+    expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+      "全件",
+      "表示中",
+      selectionName,
+    ]);
+  });
 });

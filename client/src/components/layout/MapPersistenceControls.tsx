@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, type ChangeEvent, type Ref } from "react";
+import { labelWithDisabledReason } from "@/components/layout/labelWithDisabledReason";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 
 type MapPersistenceControlsProps = {
@@ -36,9 +37,10 @@ export function MapPersistenceControls({
     }
   };
 
-  const jsonLabel = !jsonExportEnabled && jsonExportDisabledReason
-    ? `JSON書き出し（${jsonExportDisabledReason}）`
-    : "JSON書き出し";
+  const jsonLabel = labelWithDisabledReason(
+    "JSON書き出し",
+    jsonExportEnabled ? undefined : jsonExportDisabledReason,
+  );
 
   return (
     <div className="flex shrink-0 gap-2">

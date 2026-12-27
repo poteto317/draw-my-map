@@ -1,3 +1,5 @@
+import { labelWithDisabledReason } from "@/components/layout/labelWithDisabledReason";
+
 type OutlineExportControlsProps = {
   onExportMarkdown: () => void;
   onExportPlainText: () => void;
@@ -18,12 +20,14 @@ export function OutlineExportControls({
   markdownDisabledReason,
   plainTextDisabledReason,
 }: OutlineExportControlsProps) {
-  const markdownLabel = !markdownEnabled && markdownDisabledReason
-    ? `Markdown書き出し（${markdownDisabledReason}）`
-    : "Markdown書き出し";
-  const plainTextLabel = !plainTextEnabled && plainTextDisabledReason
-    ? `箇条書き書き出し（${plainTextDisabledReason}）`
-    : "箇条書き書き出し";
+  const markdownLabel = labelWithDisabledReason(
+    "Markdown書き出し",
+    markdownEnabled ? undefined : markdownDisabledReason,
+  );
+  const plainTextLabel = labelWithDisabledReason(
+    "箇条書き書き出し",
+    plainTextEnabled ? undefined : plainTextDisabledReason,
+  );
 
   return (
     <div className="flex shrink-0 gap-2">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { labelWithDisabledReason } from "@/components/layout/labelWithDisabledReason";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";
 
@@ -18,9 +19,7 @@ const buttonClassName =
 export function NodeCommentsSection({ summary, onOpen, disabledReason }: NodeCommentsSectionProps) {
   const headingId = useId();
   const disabled = disabledReason !== null;
-  const label = disabled
-    ? `${SHARE_COMMENT_MESSAGES.openComments}（${disabledReason}）`
-    : SHARE_COMMENT_MESSAGES.openComments;
+  const label = labelWithDisabledReason(SHARE_COMMENT_MESSAGES.openComments, disabledReason);
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">

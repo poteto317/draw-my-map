@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState, type ComponentProps } from "r
 import { createPortal } from "react-dom";
 import { DynamicFailedDialog } from "@/components/layout/DynamicFailedDialog";
 import { dynamicChunkLoading } from "@/components/layout/dynamicChunkLoading";
+import { labelWithDisabledReason } from "@/components/layout/labelWithDisabledReason";
 import type { MapPrintDraft } from "@/components/layout/MapPrintDialog";
 import { retryableDynamic } from "@/components/layout/retryableDynamic";
 import type { useMapPrintExport } from "@/hooks/useMapPrintExport";
@@ -58,7 +59,7 @@ export function MapPrintControls({
         type="button"
         className="shrink-0 rounded-md bg-zinc-100 px-3 py-1 text-sm text-zinc-700 transition-colors disabled:cursor-not-allowed disabled:opacity-60 dark:bg-zinc-700 dark:text-zinc-200"
         disabled={!enabled || !canOpen}
-        aria-label={!enabled && disabledReason ? `PDF・印刷設定（${disabledReason}）` : undefined}
+        aria-label={!enabled && disabledReason ? labelWithDisabledReason("PDF・印刷設定", disabledReason) : undefined}
         title={!enabled ? disabledReason : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}

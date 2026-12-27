@@ -1,6 +1,7 @@
 "use client";
 
 import type { Ref } from "react";
+import { labelWithDisabledReason } from "@/components/layout/labelWithDisabledReason";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 
 type ShareControlProps = {
@@ -22,9 +23,7 @@ export function ShareControl({
   onOpen,
   buttonRef,
 }: ShareControlProps) {
-  const label = disabled && disabledReason
-    ? `共有（${disabledReason}）`
-    : "共有";
+  const label = labelWithDisabledReason("共有", disabled ? disabledReason : undefined);
 
   return (
     <button

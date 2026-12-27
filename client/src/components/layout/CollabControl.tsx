@@ -12,6 +12,7 @@ import type {
 } from "@/domain/collab/collabSessionUi";
 import type { ShareResult } from "@/domain/share/shareResult";
 import type { ShareSession } from "@/domain/share/shareSession";
+import { labelWithDisabledReason } from "@/components/layout/labelWithDisabledReason";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
 
 /**
@@ -110,11 +111,7 @@ export function CollabControl({
         <button
           type="button"
           className={buttonClassName}
-          aria-label={
-            startDisabledReason
-              ? `${COLLAB_MESSAGES.start}（${startDisabledReason}）`
-              : COLLAB_MESSAGES.start
-          }
+          aria-label={labelWithDisabledReason(COLLAB_MESSAGES.start, startDisabledReason)}
           title={startDisabledReason ?? undefined}
           disabled={visibility.startDisabled}
           onClick={() => {
