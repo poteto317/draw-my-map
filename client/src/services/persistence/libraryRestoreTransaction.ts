@@ -8,6 +8,7 @@ import { remapNodeMapLinks } from "@/domain/nodes/nodeMapLink";
 import type { MapDocumentResult } from "@/types/mapDocument";
 import type { BlockedJournalRecovery } from "./blockedJournalRecovery";
 import { BRANCH_MOVE_JOURNAL_KEY } from "./branchMoveJournal";
+import { restoreOriginals, type OriginalEntry } from "./journalRollback";
 import { decodeLibraryRestoreJournal, encodeLibraryRestoreJournal,
   LIBRARY_RESTORE_JOURNAL_KEY, type LibraryRestoreJournal } from "./libraryRestoreJournal";
 import {
@@ -111,34 +112,13 @@ function writeError(error: unknown): string {
   return isQuotaExceededError(error) ? QUOTA_ERROR : WRITE_ERROR;
 }
 
-function rollback(
-  storage: MapLibraryStorage,
-  plan: RestoreWritePlan,
-  writtenBodies: string[],
-  indexWritten: boolean,
-): boolean {
-  let restored = true;
-  if (indexWritten) {
-    try {
-      storage.setItem(MAP_INDEX_STORAGE_KEY, plan.indexBeforeRaw);
-    } catch {
-      restored = false;
-    }
-  }
-  for (let i = writtenBodies.length - 1; i >= 0; i -= 1) {
-    try {
-      storage.removeItem(mapBodyKey(writtenBodies[i]));
-    } catch {
-      restored = false;
-    }
-  }
-  if (!restored) return false;
-  try {
-    storage.removeItem(LIBRARY_RESTORE_JOURNAL_KEY);
-    return true;
-  } catch {
-    return false;
-  }
+function originalIndex(indexBefore: string): OriginalEntry {
+  return { key: MAP_INDEX_STORAGE_KEY, value: indexBefore };
+}
+
+// 新しいIDの本体は、書く前には無かったので消す
+function originalBodies(ids: readonly string[]): OriginalEntry[] {
+  return ids.map(id => ({ key: mapBodyKey(id), value: null })).reverse();
 }
 
 export function writeLibraryRestore(storage: MapLibraryStorage, plan: RestoreWritePlan): RestoreWriteResult {
@@ -170,7 +150,10 @@ export function writeLibraryRestore(storage: MapLibraryStorage, plan: RestoreWri
     storage.removeItem(LIBRARY_RESTORE_JOURNAL_KEY);
     return { status: "saved" };
   } catch (error) {
-    const restored = rollback(storage, plan, writtenBodies, indexWritten);
+    const restored = restoreOriginals(storage, [
+      ...(indexWritten ? [originalIndex(plan.indexBeforeRaw)] : []),
+      ...originalBodies(writtenBodies),
+    ], LIBRARY_RESTORE_JOURNAL_KEY);
     return restored
       ? { status: "failed", error: writeError(error) }
       : { status: "recoveryRequired", error: RECOVERY_ERROR };
@@ -235,24 +218,9 @@ export function recoverLibraryRestore(storage: MapLibraryStorage): LibraryRestor
     return { kind: "unavailable" };
   }
 
-  let restored = true;
-  try {
-    storage.setItem(MAP_INDEX_STORAGE_KEY, journal.indexBefore);
-  } catch {
-    restored = false;
-  }
-  for (let i = journal.bodies.length - 1; i >= 0; i -= 1) {
-    try {
-      storage.removeItem(mapBodyKey(journal.bodies[i].id));
-    } catch {
-      restored = false;
-    }
-  }
-  if (!restored) return blockedRecovery(storage, journal);
-  try {
-    storage.removeItem(LIBRARY_RESTORE_JOURNAL_KEY);
-    return { kind: "recovered" };
-  } catch {
-    return blockedRecovery(storage, journal);
-  }
+  const restored = restoreOriginals(storage, [
+    originalIndex(journal.indexBefore),
+    ...originalBodies(journal.bodies.map(({ id }) => id)),
+  ], LIBRARY_RESTORE_JOURNAL_KEY);
+  return restored ? { kind: "recovered" } : blockedRecovery(storage, journal);
 }
