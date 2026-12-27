@@ -612,6 +612,17 @@ describe("createCloudflareShareNotificationStore", () => {
     );
   });
 
+  it("countUnread が発行する SQL の全文と引数（空白も同じ）", async () => {
+    const { d1, calls } = createMockD1([{ results: [{ c: 0 }], meta: {} }]);
+    await createCloudflareShareNotificationStore(d1).countUnread("m1", "u1");
+    expect(calls).toEqual([
+      {
+        sql: "SELECT COUNT(*) AS c FROM share_notifications WHERE shared_map_id = ? AND recipient_user_id = ? AND read_at IS NULL",
+        params: ["m1", "u1"],
+      },
+    ]);
+  });
+
   it("markRead は ids 省略時に当該範囲をすべて既読にする SQL を発行する", async () => {
     const { d1, calls } = createMockD1([
       {
@@ -672,6 +683,28 @@ describe("createCloudflareShareNotificationStore", () => {
       "n1",
       "missing",
     ]);
+  });
+
+  it("markRead は既読にした後、同じ受信者とマップの未読数を数える SQL を発行する", async () => {
+    const { d1, calls } = createMockD1([
+      { results: [{ id: "n1" }], meta: { changes: 1 } },
+      { results: [{ c: 4 }], meta: {} },
+    ]);
+    const store = createCloudflareShareNotificationStore(d1);
+
+    await expect(
+      store.markRead({
+        sharedMapId: "m1",
+        recipientUserId: "u1",
+        readAt: FIXED_READ_AT,
+        ids: ["n1"],
+      }),
+    ).resolves.toEqual({ readIds: ["n1"], unreadCount: 4 });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toEqual({
+      sql: "SELECT COUNT(*) AS c FROM share_notifications WHERE shared_map_id = ? AND recipient_user_id = ? AND read_at IS NULL",
+      params: ["m1", "u1"],
+    });
   });
 
   it("deleteBySharedMapId は shared_map_id で一括削除する", async () => {
