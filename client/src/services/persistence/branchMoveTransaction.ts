@@ -2,6 +2,7 @@ import { decodeMapIndex } from "@/domain/mapLibrary/mapIndex";
 import { DEFAULT_MAP_NAME } from "@/domain/mapLibrary/mapName";
 import type { BlockedJournalRecovery } from "./blockedJournalRecovery";
 import { BRANCH_MOVE_JOURNAL_KEY, decodeBranchMoveJournal, encodeBranchMoveJournal, type BranchMoveJournal } from "./branchMoveJournal";
+import { restoreOriginals, type OriginalEntry } from "./journalRollback";
 import { isQuotaExceededError, MAP_INDEX_STORAGE_KEY, mapBodyKey, type MapLibraryStorage } from "./mapLibraryStorage";
 import { hasPendingJournal } from "./pendingJournal";
 
@@ -25,13 +26,10 @@ const RECOVERY_ERROR = "枝の移動前の保存データを復元できませ�
 // 必要な空きは枝や両方の本体の大きさで変わるので、固定の倍率は示さない（data-model.md の 5.11 節）
 const QUOTA_ERROR = "保存領域の空きが足りないため、枝を移動できませんでした。移動の間は両方のマップの写しと移す枝の分の空きが一時的に必要です。不要なマップやイラストを減らしてやり直してください。";
 const BROKEN_JOURNAL_ERROR = `枝の移動の記録が壊れているため、保存データを守って開きました。この画面での変更は保存されません。移動前のデータはブラウザの localStorage のキー「${BRANCH_MOVE_JOURNAL_KEY}」に残っています。`;
-type OriginalEntry = {
-  key: string;
-  value: string | null;
-};
 
 type PlannedWrite = OriginalEntry & { after: string };
 
+// 容量を空けるため移動先から戻す
 function originals(journal: BranchMoveJournal): OriginalEntry[] {
   return [
     { key: mapBodyKey(journal.targetId), value: journal.targetBefore },
@@ -42,31 +40,6 @@ function originals(journal: BranchMoveJournal): OriginalEntry[] {
 
 function writeFailureMessage(error: unknown): string {
   return isQuotaExceededError(error) ? QUOTA_ERROR : WRITE_ERROR;
-}
-
-// 容量を空けるため移動先から戻す。1つ失敗しても残りの原本を復元する。
-function restore(storage: MapLibraryStorage, entries: OriginalEntry[]): boolean {
-  let restored = true;
-  for (const { key, value } of entries) {
-    try {
-      if (value === null) {
-        storage.removeItem(key);
-      } else {
-        storage.setItem(key, value);
-      }
-    } catch {
-      restored = false;
-    }
-  }
-  if (!restored) {
-    return false;
-  }
-  try {
-    storage.removeItem(BRANCH_MOVE_JOURNAL_KEY);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 // 書く順に並べる。失敗時は書き終えた分を同じ順で戻す
@@ -105,7 +78,7 @@ function applyWrites(storage: MapLibraryStorage, writes: PlannedWrite[]): WriteR
     storage.removeItem(BRANCH_MOVE_JOURNAL_KEY);
     return { ok: true };
   } catch (error) {
-    const recoveryRequired = !restore(storage, written);
+    const recoveryRequired = !restoreOriginals(storage, written, BRANCH_MOVE_JOURNAL_KEY);
     return { ok: false, error: recoveryRequired ? RECOVERY_ERROR : writeFailureMessage(error), recoveryRequired };
   }
 }
@@ -154,5 +127,7 @@ export function recoverBranchMove(storage: MapLibraryStorage): RecoveryResult {
   if (journal === null) {
     return blocked(null);
   }
-  return restore(storage, originals(journal)) ? { kind: "recovered" } : blocked(journal);
+  return restoreOriginals(storage, originals(journal), BRANCH_MOVE_JOURNAL_KEY)
+    ? { kind: "recovered" }
+    : blocked(journal);
 }

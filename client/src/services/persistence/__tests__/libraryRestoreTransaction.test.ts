@@ -107,6 +107,15 @@ it.each([JOURNAL, mapBodyKey("new-a"), mapBodyKey("new-b"), INDEX])(
   },
 );
 
+it("本体の書き込みの途中で失敗したら、書けた本体だけを消し、一覧と書けなかった本体には触らない", () => {
+  const f = createRecordingStorage({ initial, failSetItem: key => key === mapBodyKey("new-b") });
+  expect(writeLibraryRestore(f.storage, makePlan(f.storage)).status).toBe("failed");
+  expect(f.operations.map(op => `${op.type}:${op.key}`)).toEqual([
+    `setItem:${JOURNAL}`, `setItem:${mapBodyKey("new-a")}`, `setItem:${mapBodyKey("new-b")}`,
+    `removeItem:${mapBodyKey("new-a")}`, `removeItem:${JOURNAL}`,
+  ]);
+});
+
 it("journal削除失敗は一覧原文を戻し、本体を逆順に削除してjournalを最後に消す", () => {
   let removals = 0;
   const f = createRecordingStorage({ initial, failRemoveItem: key => key === JOURNAL && ++removals === 1 });
@@ -377,6 +386,30 @@ describe("recoverLibraryRestore", () => {
     expect(recoverLibraryRestore(retry.storage)).toEqual({ kind: "recovered" });
     expect(retry.entries()).toEqual(initial);
   });
+
+  it("一覧、本体の逆順、ジャーナルの順に戻す", () => {
+    const f = createRecordingStorage({ initial: interrupted("after") });
+    expect(recoverLibraryRestore(f.storage)).toEqual({ kind: "recovered" });
+    expect(f.operations).toEqual([
+      { type: "setItem", key: INDEX, value: beforeRaw },
+      { type: "removeItem", key: mapBodyKey("new-b") },
+      { type: "removeItem", key: mapBodyKey("new-a") },
+      { type: "removeItem", key: JOURNAL },
+    ]);
+  });
+
+  it.each([INDEX, mapBodyKey("new-b"), mapBodyKey("new-a")])(
+    "%s を戻せなくても残りを戻し、ジャーナルの削除は試みない", failedKey => {
+      const state: Record<string, string> = interrupted("after");
+      const f = createRecordingStorage({ initial: state,
+        failSetItem: key => key === failedKey, failRemoveItem: key => key === failedKey });
+      expect(recoverLibraryRestore(f.storage).kind).toBe("blocked");
+      expect(f.operations.map(op => `${op.type}:${op.key}`)).toEqual([
+        `setItem:${INDEX}`, `removeItem:${mapBodyKey("new-b")}`, `removeItem:${mapBodyKey("new-a")}`,
+      ]);
+      expect(f.entries()).toEqual({ ...initial, [JOURNAL]: state[JOURNAL], [failedKey]: state[failedKey] });
+    },
+  );
 });
 
 it("バックアップ追加では同じ作成日時の孤立した表示ブックマークキーを避ける", () => {
