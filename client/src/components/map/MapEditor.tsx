@@ -39,20 +39,9 @@ import { EditorViewModeControl, type EditorViewMode } from "@/components/layout/
 import type { OutlineEditorProps } from "@/components/outline/OutlineEditor";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import type { MapLibraryMetaV1 } from "@/domain/mapLibrary/mapLibraryMeta";
-import {
-  canUseSelectionScope,
-  resolveExportFormatControls,
-} from "@/domain/exportScope/exportFormatAvailability";
-import type { ExportScope } from "@/domain/exportScope/exportScope";
-import { normalizeExportForestParents } from "@/domain/exportScope/normalizeExportForestParents";
-import { resolveExchangeExportNodes } from "@/domain/exportScope/resolveExchangeExportNodes";
-import { resolveExportNodes } from "@/domain/exportScope/resolveExportNodes";
 import { resolveSelectionTargetIds } from "@/domain/exportScope/resolveSelectionTargetIds";
 import { summarizeSelectionImportance } from "@/domain/nodes/selectionImportanceSummary";
 import { buildOutlineRows, EMPTY_OUTLINE_ROWS } from "@/domain/outline/outlineRows";
-import { selectClosedEntities } from "@/domain/map/nodeMapStateLifecycle";
-import { encodeMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
-import { mapDocumentOptionsFromState } from "@/domain/persistence/mapDocumentState";
 import { useCrossMapCorpus } from "@/hooks/useCrossMapCorpus";
 import { useCrossMapDialogs } from "@/hooks/useCrossMapDialogs";
 import { useCrossMapNavigation } from "@/hooks/useCrossMapNavigation";
@@ -170,11 +159,7 @@ import { useIllustrationGeneration } from "@/hooks/useIllustrationGeneration";
 import { useMapHeaderLayoutControls } from "@/hooks/useMapHeaderLayoutControls";
 import { useUiPrefs } from "@/hooks/useUiPrefs";
 import { useMapHistoryShortcuts } from "@/components/map/useMapHistoryShortcuts";
-import { useMapImageExport } from "@/hooks/useMapImageExport";
-import { useMapPrintExport } from "@/hooks/useMapPrintExport";
-import { useMapJsonExport } from "@/hooks/useMapJsonExport";
-import { useExchangeExport } from "@/hooks/useExchangeExport";
-import { useOutlineExport } from "@/hooks/useOutlineExport";
+import { useMapEditorExport } from "@/hooks/useMapEditorExport";
 import { useMapDepthLimit } from "@/hooks/useMapDepthLimit";
 import { useMapHighlightMode } from "@/hooks/useMapHighlightMode";
 import { useMapPersistence } from "@/hooks/useMapPersistence";
@@ -426,8 +411,6 @@ export function MapEditor({
     setEditLocked,
   } = useNodes({ onContentCommitted });
   const [viewMode, setViewMode] = useState<EditorViewMode>("map");
-  const [exportScope, setExportScope] = useState<ExportScope>("all");
-  const [scopedJsonNotice, setScopedJsonNotice] = useState<OperationNotice | null>(null);
   const { maxDepth, setMaxDepth, depthVisibleNodeIds } = useMapDepthLimit(nodes);
   const canvasFocus = useRevisionScopedNodeRequest(documentRevision);
   const [viewportScale, setViewportScale] = useState(1);
@@ -661,78 +644,20 @@ export function MapEditor({
     () => resolveSelectionTargetIds(viewMode, selectedNodeId, selectedNodeIds),
     [viewMode, selectedNodeId, selectedNodeIds],
   );
-  const selectionScopeAvailable = canUseSelectionScope(selectionTargetIds);
-  /* eslint-disable react-hooks/set-state-in-effect -- 選択が外れたときの書き出し対象フォールバック */
-  useEffect(() => {
-    if (exportScope === "selection" && !selectionScopeAvailable) {
-      setExportScope("all");
-    }
-  }, [exportScope, selectionScopeAvailable]);
-  /* eslint-enable react-hooks/set-state-in-effect */
-  const exportNodes = useMemo(
-    () => resolveExportNodes(
-      exportScope,
-      nodes,
-      displayState.visibleNodeIds,
-      selectionTargetIds,
-    ),
-    [exportScope, nodes, displayState.visibleNodeIds, selectionTargetIds],
-  );
-  const exportDocumentNodes = useMemo(
-    () => (exportScope === "all"
-      ? exportNodes
-      : normalizeExportForestParents(exportNodes)),
-    [exportScope, exportNodes],
-  );
-  const imageExport = useMapImageExport({
-    nodes: exportNodes,
-    mapName,
-  });
-  const exportFormatControls = useMemo(
-    () => resolveExportFormatControls(exportScope, exportNodes.length),
-    [exportScope, exportNodes.length],
-  );
-  const print = useMapPrintExport({
-    nodes: exportNodes,
-    mapName,
-    ...exportFormatControls.print,
-  });
-  const [printSettingsOpen, setPrintSettingsOpen] = useState(false);
-  // 書き出しクリックまで全文 JSON を作らない
-  const getScopedSnapshot = useCallback(() => {
-    const closed = selectClosedEntities(
-      { relations, groups, branchLayouts },
-      exportDocumentNodes.map((node) => node.id),
-    );
-    return encodeMapDocumentJson(exportDocumentNodes, layoutMode, {
-      ...mapDocumentOptionsFromState({ treeDirection, layoutSpacing, layoutStyle }),
-      relations: closed.relations,
-      groups: closed.groups,
-      branchLayouts: closed.branchLayouts,
-    });
-  }, [
-    exportDocumentNodes,
+  const mapExport = useMapEditorExport({
+    nodes,
+    visibleNodeIds: displayState.visibleNodeIds,
+    selectionTargetIds,
+    relations,
+    groups,
+    branchLayouts,
     layoutMode,
     treeDirection,
     layoutSpacing,
     layoutStyle,
-    branchLayouts,
-    relations,
-    groups,
-  ]);
-  const exportScopedJson = useMapJsonExport({
-    getSnapshot: getScopedSnapshot,
     mapName,
-    publishNotice: setScopedJsonNotice,
+    exportJsonAll: persistence.exportJson,
   });
-  const exportJsonAll = persistence.exportJson;
-  const handleExportJson = useCallback(() => {
-    if (exportScope === "all") {
-      exportJsonAll();
-      return;
-    }
-    exportScopedJson();
-  }, [exportScope, exportJsonAll, exportScopedJson]);
   const { generation, generateIllustration, dismissGeneration } = useIllustrationGeneration(nodes, documentRevision);
   const duplication = useNodeDuplicationAction({
     selectedNodeId: selectedNode?.id ?? null,
@@ -1265,7 +1190,7 @@ export function MapEditor({
   const commentsDialog = useMapEditorCommentsDialog({ mapId, fallbackFocusRef: exportButtonRef });
   const editorModalsBlockEditing = resolveMapEditorModalsBlockEditing({
     commandPaletteOpen: commandPalette.screen !== "closed",
-    printSettingsOpen,
+    printSettingsOpen: mapExport.printSettingsOpen,
     outlineImportOpen: outlineImport.screen !== "closed",
     exchangeImportOpen: exchangeImport.screen !== "closed",
     tourEditorOpen: tourEditor.screen !== "closed",
@@ -1355,8 +1280,8 @@ export function MapEditor({
     sharedMapIdRef.current = sharedMapId;
   }, [sharedMapId]);
   const effectiveExportFormatControls = useMemo(
-    () => applyCollabOutlineExportBlock(exportFormatControls, collabOutlineExportBlocked),
-    [collabOutlineExportBlocked, exportFormatControls],
+    () => applyCollabOutlineExportBlock(mapExport.exportFormatControls, collabOutlineExportBlocked),
+    [collabOutlineExportBlocked, mapExport.exportFormatControls],
   );
   const effectiveMapControls = useMemo(() => {
     const libraryBlocked = collabMapSwitchBlocked !== null || collabProtectBlocked !== null;
@@ -1545,20 +1470,6 @@ export function MapEditor({
     () => viewMode === "outline" ? buildOutlineRows(nodes) : EMPTY_OUTLINE_ROWS,
     [viewMode, nodes],
   );
-  const exchangeClosedNodes = useMemo(
-    () => resolveExchangeExportNodes(
-      exportScope,
-      nodes,
-      displayState.visibleNodeIds,
-      selectionTargetIds,
-    ),
-    [exportScope, nodes, displayState.visibleNodeIds, selectionTargetIds],
-  );
-  const exchangeExport = useExchangeExport({
-    closedNodes: exchangeClosedNodes,
-    mapName,
-  });
-  const outlineExport = useOutlineExport({ nodes: exportDocumentNodes, mapName });
   const outlineActions = useOutlineEditorActions({
     nodes, selectedNodeId, documentRevision,
     enabled: (editorShortcutsEnabled || learningActive) && viewMode === "outline",
@@ -1681,11 +1592,11 @@ export function MapEditor({
     bookmarks.notice,
     displayState.layoutFailed ? LAYOUT_FAILED_NOTICE : null,
     persistence.notice,
-    scopedJsonNotice,
-    imageExport.notice,
-    print.notice,
-    outlineExport.notice,
-    exchangeExport.notice,
+    mapExport.scopedJsonNotice,
+    mapExport.imageExport.notice,
+    mapExport.print.notice,
+    mapExport.outlineExport.notice,
+    mapExport.exchangeExport.notice,
     duplication.notice,
     clipboardNotice,
     nodeSearchNotice,
@@ -1787,9 +1698,8 @@ export function MapEditor({
     export: {
       // 印刷入口はエディターの静的依存に保つ。
       MapPrintControls,
-      editorShortcutsEnabled, persistence, exportScope, setExportScope, selectionScopeAvailable, handleExportJson,
-      exportButtonRef, effectiveExportFormatControls, collabJsonImportBlocked, imageExport, exportNodes,
-      printSettingsOpen, setPrintSettingsOpen, print, onPrintMouseClick: recordDialogMouseClick, outlineExport, exchangeExport,
+      editorShortcutsEnabled, persistence, mapExport, exportButtonRef, effectiveExportFormatControls,
+      collabJsonImportBlocked, onPrintMouseClick: recordDialogMouseClick,
     },
     sharing: {
       collab, collabJoinToken, shareSession, shareDialogOpen, shareOpenBlockedReason, handleShareControlOpen,
