@@ -69,6 +69,15 @@ describe("useMapTourEditor", () => {
     expect(read().focusRequest).toBeNull();
   });
 
+  it("ツアーの作成に失敗したら、focusRequest を変えない", () => {
+    const { read, options } = setup({ tour: undefined });
+    act(() => read().open());
+    options.createTour.mockReturnValueOnce({ ok: false, reason: "invalid-title" });
+    act(() => read().submitCreateTour());
+    expect(options.createTour).toHaveBeenCalledTimes(1);
+    expect(read().focusRequest).toBe("title");
+  });
+
   it("既存ツアーを開き直すと保存済みタイトルと最初のステップを読み直す", () => {
     const { read, options } = setup();
     act(() => read().open());
