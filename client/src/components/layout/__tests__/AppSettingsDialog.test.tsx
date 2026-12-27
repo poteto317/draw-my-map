@@ -1,4 +1,3 @@
-import { createRef } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -9,7 +8,6 @@ import { DEFAULT_WHEEL_ZOOM_SENSITIVITY } from "@/domain/uiPrefs/uiPrefs";
 
 /** L-060: 必須 props が型上省略不可であることをコンパイル時に担保する参照 */
 const REQUIRED_APP_SETTINGS_DIALOG_PROP_KEYS = [
-  "open",
   "showMinimap",
   "onShowMinimapChange",
   "wheelZoomSensitivity",
@@ -17,14 +15,12 @@ const REQUIRED_APP_SETTINGS_DIALOG_PROP_KEYS = [
   "onOpenDockCustomize",
   "onClose",
   "dialogMouseClickedAtRef",
-  "initialFocusRef",
 ] as const satisfies ReadonlyArray<keyof AppSettingsDialogProps>;
 
 function createProps(
   overrides: Partial<AppSettingsDialogProps> = {},
 ): AppSettingsDialogProps {
   return {
-    open: true,
     showMinimap: true,
     onShowMinimapChange: jest.fn(),
     wheelZoomSensitivity: DEFAULT_WHEEL_ZOOM_SENSITIVITY,
@@ -32,7 +28,6 @@ function createProps(
     onOpenDockCustomize: jest.fn(),
     onClose: jest.fn(),
     dialogMouseClickedAtRef: { current: null },
-    initialFocusRef: createRef<HTMLElement>(),
     ...overrides,
   };
 }
@@ -51,37 +46,17 @@ describe("AppSettingsDialog", () => {
     const full = createProps();
     // @ts-expect-error L-060: dialogMouseClickedAtRef は必須
     const missingMouse: AppSettingsDialogProps = {
-      open: full.open,
       showMinimap: full.showMinimap,
       onShowMinimapChange: full.onShowMinimapChange,
       wheelZoomSensitivity: full.wheelZoomSensitivity,
       onWheelZoomSensitivityChange: full.onWheelZoomSensitivityChange,
       onOpenDockCustomize: full.onOpenDockCustomize,
       onClose: full.onClose,
-      initialFocusRef: full.initialFocusRef,
-    };
-    // @ts-expect-error L-060: initialFocusRef は必須
-    const missingFocus: AppSettingsDialogProps = {
-      open: full.open,
-      showMinimap: full.showMinimap,
-      onShowMinimapChange: full.onShowMinimapChange,
-      wheelZoomSensitivity: full.wheelZoomSensitivity,
-      onWheelZoomSensitivityChange: full.onWheelZoomSensitivityChange,
-      onOpenDockCustomize: full.onOpenDockCustomize,
-      onClose: full.onClose,
-      dialogMouseClickedAtRef: full.dialogMouseClickedAtRef,
     };
     void missingMouse;
-    void missingFocus;
     expect(REQUIRED_APP_SETTINGS_DIALOG_PROP_KEYS).toContain(
       "dialogMouseClickedAtRef",
     );
-    expect(REQUIRED_APP_SETTINGS_DIALOG_PROP_KEYS).toContain("initialFocusRef");
-  });
-
-  it("open=false では描画しない", () => {
-    render(<AppSettingsDialog {...createProps({ open: false })} />);
-    expect(screen.queryByRole("dialog", { name: "設定" })).not.toBeInTheDocument();
   });
 
   it("開くと見出し「設定」と閉じるボタンがあり、初期フォーカスが閉じるボタンにある", async () => {
@@ -185,80 +160,6 @@ describe("AppSettingsDialog", () => {
     );
     expect(onOpenDockCustomize).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it("閉じた後フォーカスが initialFocusRef へ戻る", async () => {
-    const user = userEvent.setup();
-    const triggerRef = createRef<HTMLButtonElement>();
-    const onClose = jest.fn();
-
-    function Harness({ open }: { open: boolean }) {
-      return (
-        <>
-          <button ref={triggerRef} type="button">
-            設定
-          </button>
-          <AppSettingsDialog
-            {...createProps({
-              open,
-              onClose,
-              initialFocusRef: triggerRef,
-            })}
-          />
-        </>
-      );
-    }
-
-    const { rerender } = render(<Harness open />);
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "閉じる" })).toHaveFocus();
-    });
-
-    await user.click(screen.getByRole("button", { name: "閉じる" }));
-    expect(onClose).toHaveBeenCalled();
-
-    rerender(<Harness open={false} />);
-    await waitFor(() => {
-      expect(triggerRef.current).toHaveFocus();
-    });
-  });
-
-  it("設定→Dock 遷移では initialFocusRef へフォーカスを戻さない", async () => {
-    const user = userEvent.setup();
-    const triggerRef = createRef<HTMLButtonElement>();
-    const onOpenDockCustomize = jest.fn();
-
-    function Harness({ open }: { open: boolean }) {
-      return (
-        <>
-          <button ref={triggerRef} type="button">
-            設定
-          </button>
-          <AppSettingsDialog
-            {...createProps({
-              open,
-              onOpenDockCustomize,
-              initialFocusRef: triggerRef,
-            })}
-          />
-        </>
-      );
-    }
-
-    const { rerender } = render(<Harness open />);
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "閉じる" })).toHaveFocus();
-    });
-
-    await user.click(
-      screen.getByRole("button", { name: "Dock の表示をカスタマイズ…" }),
-    );
-    expect(onOpenDockCustomize).toHaveBeenCalledTimes(1);
-
-    rerender(<Harness open={false} />);
-    await waitFor(() => {
-      expect(triggerRef.current).not.toHaveFocus();
-    });
   });
 
   it("ダイアログ内のマウスのクリックを dialogMouseClickedAtRef に記録する（L-408）", () => {

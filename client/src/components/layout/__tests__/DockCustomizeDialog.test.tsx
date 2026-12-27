@@ -1,4 +1,4 @@
-import { createRef, useState } from "react";
+import { useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -12,28 +12,24 @@ import { listDockSlotDefs } from "@/domain/dock/dockSlotCatalog";
 
 /** L-060: 必須 props が型上省略不可であることをコンパイル時に担保する参照 */
 const REQUIRED_DOCK_CUSTOMIZE_DIALOG_PROP_KEYS = [
-  "open",
   "draftVisibleSlotIds",
   "onDraftChange",
   "onApply",
   "onCancel",
   "onResetDefault",
   "dialogMouseClickedAtRef",
-  "initialFocusRef",
 ] as const satisfies ReadonlyArray<keyof DockCustomizeDialogProps>;
 
 function createProps(
   overrides: Partial<DockCustomizeDialogProps> = {},
 ): DockCustomizeDialogProps {
   return {
-    open: true,
     draftVisibleSlotIds: createDefaultDockVisibleSlotIds(),
     onDraftChange: jest.fn(),
     onApply: jest.fn(async (): Promise<DockApplyResult> => ({ ok: true })),
     onCancel: jest.fn(),
     onResetDefault: jest.fn(),
     dialogMouseClickedAtRef: { current: null },
-    initialFocusRef: createRef<HTMLElement>(),
     ...overrides,
   };
 }
@@ -52,35 +48,16 @@ describe("DockCustomizeDialog", () => {
     const full = createProps();
     // @ts-expect-error L-060: dialogMouseClickedAtRef は必須
     const missingMouse: DockCustomizeDialogProps = {
-      open: full.open,
       draftVisibleSlotIds: full.draftVisibleSlotIds,
       onDraftChange: full.onDraftChange,
       onApply: full.onApply,
       onCancel: full.onCancel,
       onResetDefault: full.onResetDefault,
-      initialFocusRef: full.initialFocusRef,
-    };
-    // @ts-expect-error L-060: initialFocusRef は必須
-    const missingFocus: DockCustomizeDialogProps = {
-      open: full.open,
-      draftVisibleSlotIds: full.draftVisibleSlotIds,
-      onDraftChange: full.onDraftChange,
-      onApply: full.onApply,
-      onCancel: full.onCancel,
-      onResetDefault: full.onResetDefault,
-      dialogMouseClickedAtRef: full.dialogMouseClickedAtRef,
     };
     void missingMouse;
-    void missingFocus;
     expect(REQUIRED_DOCK_CUSTOMIZE_DIALOG_PROP_KEYS).toContain(
       "dialogMouseClickedAtRef",
     );
-    expect(REQUIRED_DOCK_CUSTOMIZE_DIALOG_PROP_KEYS).toContain("initialFocusRef");
-  });
-
-  it("open=false では描画しない", () => {
-    render(<DockCustomizeDialog {...createProps({ open: false })} />);
-    expect(screen.queryByTestId("dock-customize-dialog")).not.toBeInTheDocument();
   });
 
   it("グループ見出しと全スロットが一覧に出る", () => {
@@ -190,9 +167,8 @@ describe("DockCustomizeDialog", () => {
       const [ids, setIds] = useState<DockSlotId[]>(draft);
       const [open, setOpen] = useState(true);
       draft = ids;
-      return (
+      return open && (
         <DockCustomizeDialog
-          open={open}
           draftVisibleSlotIds={ids}
           onDraftChange={setIds}
           onApply={onApply}
@@ -202,7 +178,6 @@ describe("DockCustomizeDialog", () => {
           }}
           onResetDefault={() => setIds(createDefaultDockVisibleSlotIds())}
           dialogMouseClickedAtRef={{ current: null }}
-          initialFocusRef={createRef<HTMLElement>()}
         />
       );
     }
@@ -261,58 +236,10 @@ describe("DockCustomizeDialog", () => {
     expect(dialogMouseClickedAtRef.current).not.toBeNull();
   });
 
-  it("閉じた後フォーカスが initialFocusRef（カスタマイズボタン）へ戻る", async () => {
-    const user = userEvent.setup();
-    const customizeRef = createRef<HTMLButtonElement>();
-    const onCancel = jest.fn();
-
-    function Harness({ open }: { open: boolean }) {
-      return (
-        <>
-          <button ref={customizeRef} type="button">
-            カスタマイズ
-          </button>
-          <DockCustomizeDialog
-            {...createProps({
-              open,
-              onCancel,
-              initialFocusRef: customizeRef,
-            })}
-          />
-        </>
-      );
-    }
-
-    const { rerender } = render(<Harness open />);
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "キャンセル" })).toHaveFocus();
-    });
-
-    await user.click(screen.getByRole("button", { name: "キャンセル" }));
-    expect(onCancel).toHaveBeenCalled();
-
-    rerender(<Harness open={false} />);
-    await waitFor(() => {
-      expect(customizeRef.current).toHaveFocus();
-    });
-  });
-
   it("閉じた後は Escape が onCancel を再度呼ばない（フォーカストラップ解除）", async () => {
     const user = userEvent.setup();
     const onCancel = jest.fn();
-
-    function Harness({ open }: { open: boolean }) {
-      return (
-        <DockCustomizeDialog
-          {...createProps({
-            open,
-            onCancel,
-          })}
-        />
-      );
-    }
-
-    const { rerender } = render(<Harness open />);
+    const { unmount } = render(<DockCustomizeDialog {...createProps({ onCancel })} />);
     await waitFor(() => {
       expect(screen.getByTestId("dock-customize-dialog")).toBeInTheDocument();
     });
@@ -320,7 +247,7 @@ describe("DockCustomizeDialog", () => {
     await user.keyboard("{Escape}");
     expect(onCancel).toHaveBeenCalledTimes(1);
 
-    rerender(<Harness open={false} />);
+    unmount();
     expect(screen.queryByTestId("dock-customize-dialog")).not.toBeInTheDocument();
 
     onCancel.mockClear();
