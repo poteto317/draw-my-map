@@ -1,7 +1,6 @@
 import { COLLAB_MAX_TICKET_MESSAGE_BYTES } from "./constants.js";
 import { UUID_V4, verifyCollabTicket } from "./ticket.js";
 
-export { UUID_V4 } from "./ticket.js";
 export const PROTOCOL = "dmm-v1";
 
 export function handshakeTicket(request: Request): string | undefined {

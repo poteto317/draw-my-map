@@ -24,3 +24,18 @@ export function secretUnusableReason(secret: unknown): SecretUnusableReason | nu
 export function isUsableSecret(secret: unknown): secret is string {
   return secretUnusableReason(secret) === null;
 }
+
+/**
+ * 使えない秘密の理由を、ログ用の文字列（`service-secret-missing` / `service-secret-too-short` など）にして返す。ログは呼び出し側が出す。値と長さは含めない。
+ * 呼び出し側は `!isUsableSecret(...)` の分岐の中でだけ呼ぶので、`?? "missing"` は型を満たすためだけのフォールバック（実際には通らない）。
+ */
+export function secretFailureKey(name: "service" | "ticket", secret: unknown): string {
+  return `${name}-secret-${secretUnusableReason(secret) ?? "missing"}`;
+}
+
+export function timingSafeEqualStr(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i)! ^ b.charCodeAt(i)!;
+  return diff === 0;
+}

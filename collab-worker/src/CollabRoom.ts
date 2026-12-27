@@ -7,37 +7,34 @@ import {
   COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE,
   COLLAB_CLOSE_TOO_LARGE,
   COLLAB_DOC_UPDATE_LIMIT,
-  COLLAB_MAX_AWARENESS_MESSAGE_BYTES,
-  COLLAB_MAX_AWARENESS_STATE_NESTED,
   COLLAB_MAX_DOC_BYTES,
   COLLAB_MAX_DOC_NESTED_VALUES,
   COLLAB_MAX_DOC_STRUCTS,
   COLLAB_MAX_MESSAGE_BYTES,
-  COLLAB_MAX_SYNC_STEP1_BYTES,
   COLLAB_MAX_TICKET_MESSAGE_BYTES,
 } from "./constants.js";
 import { createDocumentBudget } from "./documentBudget.js";
 import { createDocumentPersistence, type DocumentPersistence } from "./documentPersistence.js";
 import { readEndUpdate } from "./endUpdateBody.js";
 import { readInboundMessage } from "./inboundMessage.js";
+import { judgeAwarenessMessage, judgeSyncMessage } from "./messageAdmission.js";
 import {
   postParticipantDrop,
   resolveParticipantDropTarget,
 } from "./participantDrop.js";
 import { createSlidingWindowLimiter } from "./rateLimit.js";
 import { RoomConnectionCore } from "./roomCore.js";
-import { isUsableSecret, secretUnusableReason } from "./secret.js";
+import { isUsableSecret, secretFailureKey } from "./secret.js";
+import { requireServiceAuth } from "./serviceAuth.js";
 import { verifyCollabTicket } from "./ticket.js";
-import { judgeUpdateAdmission, type UpdateAdmissionVerdict } from "./updateAdmission.js";
+import { judgeUpdateAdmission } from "./updateAdmission.js";
 import { armWsAuthTimeout } from "./wsAuthTimeout.js";
 import {
   applySeedUpdate,
-  type AwarenessEntry,
   awarenessProtocol,
   classifyMessage,
   createAwareness,
   createRoomDoc,
-  encodeAwarenessEntries,
   encodeAwarenessUpdate,
   encodeStateAsUpdate,
   encodeSyncStep1,
@@ -45,8 +42,6 @@ import {
   handleAwarenessMessage,
   handleSyncMessage,
   hasPendingUpdate,
-  readAwarenessEntries,
-  readSyncUpdatePayload,
   Y,
 } from "./yjsProtocol.js";
 import { countDocStructs, measureDocumentSize } from "./yjsDocumentGrowth.js";
@@ -61,14 +56,6 @@ export type CollabEnv = {
   /** 任意。grace 脱落時に参加者削除 POST（x-collab-session-id / x-collab-user-id） */
   PARTICIPANT_DROP_URL?: string;
 };
-
-/** sync メッセージの入場判定の結果 */
-type SyncMessageVerdict = UpdateAdmissionVerdict | "invalid-message";
-
-/** awareness メッセージの判定の結果 */
-type AwarenessMessageVerdict =
-  | { kind: "apply"; message: Uint8Array; claim: number | null; rejectedState: boolean }
-  | { kind: "drop"; logReason: "awareness-too-large" | "invalid-message" | "awareness-client-limit" | null };
 
 type SessionSocket = {
   linkId: string | null;
@@ -89,28 +76,9 @@ function logSafe(message: string): void {
   console.log(message);
 }
 
-/**
- * 使えない秘密の理由をログに出す（`service-secret-missing` / `service-secret-too-short` など）。値と長さは出さない。
- * 呼び出し側は `!isUsableSecret(...)` の分岐の中でだけ呼ぶので、`?? "missing"` は型を満たすためだけのフォールバック（実際には通らない）。
- */
-function secretFailureKey(name: "service" | "ticket", secret: unknown): string {
-  return `${name}-secret-${secretUnusableReason(secret) ?? "missing"}`;
-}
-
-function timingSafeEqualStr(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i)! ^ b.charCodeAt(i)!;
-  return diff === 0;
-}
-
-export function requireServiceAuth(request: Request, secret: string | undefined): boolean {
-  if (!isUsableSecret(secret)) {
-    logSafe(secretFailureKey("service", secret));
-    return false;
-  }
-  const header = request.headers.get("Authorization") ?? "";
-  return timingSafeEqualStr(header, `Bearer ${secret}`);
+/** 長さと全 byte が同じか */
+function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((byte, i) => byte === b[i]);
 }
 
 /**
@@ -297,17 +265,17 @@ export class CollabRoom implements DurableObject {
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", saved));
     const ended = await this.state.storage.get<Uint8Array>("ended");
     if (ended) {
-      return new Response(null, { status: digest.every((b, i) => b === ended[i]) ? 204 : 412 });
+      return new Response(null, { status: equalBytes(digest, ended) ? 204 : 412 });
     }
     const previous = await this.previousSnapshot;
     if (previous) {
-      if (!digest.every((b, i) => b === previous[i])) return new Response(null, { status: 412 });
+      if (!equalBytes(digest, previous)) return new Response(null, { status: 412 });
       await this.destroyRoom("room-ended", 4410, digest);
       return new Response(null, { status: 204 });
     }
     // 比較と送受信の停止は同じターンで実行する。
     const current = encodeStateAsUpdate(this.doc);
-    if (current.length !== saved.length || current.some((b, i) => b !== saved[i])) {
+    if (!equalBytes(current, saved)) {
       return new Response(null, { status: this.connections.isDestroyed() ? 412 : 409 });
     }
     await this.destroyRoom("room-ended", 4410, digest);
@@ -532,7 +500,11 @@ export class CollabRoom implements DurableObject {
     const now = Date.now();
     if (kind === "sync") {
       if (!this.docLimiter.allow(`${session.userId}:doc`, now)) return;
-      const verdict = this.judgeSyncMessage(data);
+      const verdict = judgeSyncMessage({
+        doc: this.doc,
+        documentBudget: this.documentBudget,
+        data,
+      });
       if (verdict === "invalid-message") {
         logSafe("ws-message-rejected reason=invalid-message");
         return;
@@ -564,7 +536,12 @@ export class CollabRoom implements DurableObject {
     }
     if (kind === "awareness") {
       if (!this.awarenessLimiter.allow(`${session.userId}:aw`, now)) return;
-      const verdict = this.judgeAwarenessMessage(session, data);
+      const verdict = judgeAwarenessMessage({
+        data,
+        session,
+        ownership: this.awarenessOwnership,
+        roomClientId: this.awareness.clientID,
+      });
       if (verdict.kind === "drop") {
         if (verdict.logReason) logSafe(`ws-message-rejected reason=${verdict.logReason}`);
         return;
@@ -572,50 +549,6 @@ export class CollabRoom implements DurableObject {
       if (verdict.rejectedState) logSafe("ws-message-rejected reason=awareness-client-limit");
       handleAwarenessMessage(this.awareness, verdict.message, session.socket);
       if (verdict.claim !== null) this.awarenessOwnership.commit(session, verdict.claim);
-    }
-  }
-
-  /**
-   * awareness メッセージを適用してよいかを判定する（ログ・適用・commit は呼び出し側）。
-   * 256 KiB を超える・状態の入れ子が上限を超えるなら awareness-too-large、読めなければ invalid-message で捨てる。
-   * clientID の規則（awarenessOwnership）で通す項目を選び、一部を落としたら通す項目だけで作り直す。
-   */
-  private judgeAwarenessMessage(session: SessionSocket, data: Uint8Array): AwarenessMessageVerdict {
-    if (data.byteLength > COLLAB_MAX_AWARENESS_MESSAGE_BYTES) {
-      return { kind: "drop", logReason: "awareness-too-large" };
-    }
-    let entries: AwarenessEntry[];
-    try {
-      entries = readAwarenessEntries(data);
-    } catch {
-      return { kind: "drop", logReason: "invalid-message" };
-    }
-    if (entries.some((entry) => entry.hasState && entry.nested > COLLAB_MAX_AWARENESS_STATE_NESTED)) {
-      return { kind: "drop", logReason: "awareness-too-large" };
-    }
-    const { admitted, claim, rejectedState } = this.awarenessOwnership.judge(session, entries, {
-      roomClientId: this.awareness.clientID,
-    });
-    if (admitted.length === 0) {
-      return { kind: "drop", logReason: rejectedState ? "awareness-client-limit" : null };
-    }
-    const message = admitted.length === entries.length ? data : encodeAwarenessEntries(admitted);
-    return { kind: "apply", message, claim, rejectedState };
-  }
-
-  /**
-   * sync メッセージを適用してよいかを判定する（ログ・close はしない。呼び出し側が判定に応じて行う）。
-   * step1 は 64 KiB（COLLAB_MAX_SYNC_STEP1_BYTES）までなら通す（state vector は読まない）。超えれば message-too-large。
-   * step2・update は judgeUpdateAdmission で判定する（message-too-large・document-too-large は 4413 で閉じる）。
-   * 使わない内容の種類・途中で切れた update は invalid-message（接続は閉じない）。
-   */
-  private judgeSyncMessage(data: Uint8Array): SyncMessageVerdict {
-    try {
-      const update = readSyncUpdatePayload(data);
-      if (update === null) return data.byteLength > COLLAB_MAX_SYNC_STEP1_BYTES ? "message-too-large" : "admit";
-      return judgeUpdateAdmission(this.doc, this.documentBudget, update);
-    } catch {
-      return "invalid-message";
     }
   }
 
