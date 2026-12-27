@@ -20,6 +20,7 @@ import { resolveShareViewByToken } from "@/server/share/resolveShareViewByToken"
 import type { ShareCommentStore } from "@/server/share/shareCommentStore";
 import type { ShareNotificationStore } from "@/server/share/shareNotificationStore";
 import { requireOwnedLink, requireOwnedMap } from "@/server/share/shareOwnership";
+import type { ShareLinkRecord, ShareRevisionRecord } from "@/server/share/shareRecords";
 import type { ShareStore } from "@/server/share/shareStore";
 import { isD1MissingTableError } from "@/server/common/d1Client";
 
@@ -49,6 +50,27 @@ function isNonEmptyString(value: unknown): value is string {
 
 function revisionR2Key(sharedMapId: string, revisionId: string): string {
   return `shares/${sharedMapId}/${revisionId}.json`;
+}
+
+function buildRevision(input: {
+  id: string;
+  sharedMapId: string;
+  documentJson: string;
+  publishedAt: string;
+}): { revision: ShareRevisionRecord; body: Uint8Array } {
+  const { id, sharedMapId, publishedAt } = input;
+  const body = new TextEncoder().encode(input.documentJson);
+  return {
+    revision: {
+      id,
+      sharedMapId,
+      r2Key: revisionR2Key(sharedMapId, id),
+      byteSize: body.byteLength,
+      contentSha256: createHash("sha256").update(body).digest("hex"),
+      publishedAt,
+    },
+    body,
+  };
 }
 
 /** view/comment は /share、edit は /collab（参加入口を分離） */
@@ -91,6 +113,28 @@ export function createShareService(deps: ShareServiceDeps) {
   const createId = deps.createId ?? defaultId;
   const createToken = deps.createToken ?? defaultToken;
   const { store, commentStore, notificationStore, tokenSecret, publicOrigin } = deps;
+
+  /** guardStorage の外で呼ぶ。中で呼ぶと、ID やトークンを作るときの例外が storage-error に変わる */
+  function issueLink(
+    sharedMapId: string,
+    permission: ShareLinkPermission,
+  ): { link: ShareLinkRecord; token: string } {
+    const id = createId();
+    const token = createToken();
+    const createdAt = nowIso();
+    const plan = planShareLinkCreate({ id, sharedMapId, token, secret: tokenSecret, permission });
+    // ストアはこの行を JSON のまま D1 に渡すので、項目の並びも保つ
+    const link: ShareLinkRecord = {
+      id: plan.id,
+      sharedMapId: plan.sharedMapId,
+      tokenHash: plan.tokenHash,
+      permission: plan.permission,
+      createdAt,
+      revokedAt: null,
+      expiresAt: plan.expiresAt,
+    };
+    return { link, token };
+  }
 
   async function cleanup(mapId: string) {
     for (const revision of await store.listRetiredRevisions(mapId)) {
@@ -164,18 +208,14 @@ export function createShareService(deps: ShareServiceDeps) {
 
       const sharedMapId = createId();
       const revisionId = createId();
-      const linkId = createId();
-      const token = createToken();
-      const createdAt = nowIso();
-      const r2Key = revisionR2Key(sharedMapId, revisionId);
-      const body = new TextEncoder().encode(doc.value);
-      const contentSha256 = createHash("sha256").update(body).digest("hex");
-      const linkPlan = planShareLinkCreate({
-        id: linkId,
+      const permission = "view";
+      const { link, token } = issueLink(sharedMapId, permission);
+      const { createdAt } = link;
+      const { revision, body } = buildRevision({
+        id: revisionId,
         sharedMapId,
-        token,
-        secret: tokenSecret,
-        permission: "view",
+        documentJson: doc.value,
+        publishedAt: createdAt,
       });
 
       return guardStorage(async () => {
@@ -193,23 +233,8 @@ export function createShareService(deps: ShareServiceDeps) {
               createdAt,
               updatedAt: createdAt,
             },
-            revision: {
-              id: revisionId,
-              sharedMapId,
-              r2Key,
-              byteSize: body.byteLength,
-              contentSha256,
-              publishedAt: createdAt,
-            },
-            link: {
-              id: linkId,
-              sharedMapId,
-              tokenHash: linkPlan.tokenHash,
-              permission: linkPlan.permission,
-              createdAt,
-              revokedAt: null,
-              expiresAt: null,
-            },
+            revision,
+            link,
           },
           body,
         );
@@ -219,7 +244,7 @@ export function createShareService(deps: ShareServiceDeps) {
           ok: true,
           value: {
             sharedMapId,
-            link: toIssued(linkId, token, publicOrigin, linkPlan.permission),
+            link: toIssued(link.id, token, publicOrigin, permission),
           },
         };
       });
@@ -236,23 +261,18 @@ export function createShareService(deps: ShareServiceDeps) {
       if (!doc.ok) return doc;
 
       const revisionId = createId();
-      const publishedAt = nowIso();
-      const r2Key = revisionR2Key(mapId, revisionId);
-      const body = new TextEncoder().encode(doc.value);
-      const contentSha256 = createHash("sha256").update(body).digest("hex");
+      const { revision, body } = buildRevision({
+        id: revisionId,
+        sharedMapId: mapId,
+        documentJson: doc.value,
+        publishedAt: nowIso(),
+      });
       return guardStorage(async () => {
         const outcome = await publishDocument(
           {
             owner: owned.value.ownerUserId,
             mapId,
-            revision: {
-              id: revisionId,
-              sharedMapId: mapId,
-              r2Key,
-              byteSize: body.byteLength,
-              contentSha256,
-              publishedAt,
-            },
+            revision,
           },
           body,
         );
@@ -274,33 +294,16 @@ export function createShareService(deps: ShareServiceDeps) {
       const permitted = assertIssuableLinkPermission(input.permission ?? "view");
       if (!permitted.ok) return permitted;
 
-      const linkId = createId();
-      const token = createToken();
-      const createdAt = nowIso();
-      const plan = planShareLinkCreate({
-        id: linkId,
-        sharedMapId: mapId,
-        token,
-        secret: tokenSecret,
-        permission: permitted.value,
-      });
+      const { link, token } = issueLink(mapId, permitted.value);
 
       return guardStorage(async () => {
         const outcome = await store.commitShare({
           owner: owned.value.ownerUserId,
           mapId,
-          link: {
-            id: plan.id,
-            sharedMapId: plan.sharedMapId,
-            tokenHash: plan.tokenHash,
-            permission: plan.permission,
-            createdAt,
-            revokedAt: null,
-            expiresAt: plan.expiresAt,
-          },
+          link,
         });
         if (outcome !== "ok") return { ok: false, reason: outcome };
-        return { ok: true, value: toIssued(linkId, token, publicOrigin, plan.permission) };
+        return { ok: true, value: toIssued(link.id, token, publicOrigin, permitted.value) };
       });
     },
 
@@ -331,31 +334,14 @@ export function createShareService(deps: ShareServiceDeps) {
         return { ok: false, reason: "not-found" };
       }
 
-      const newLinkId = createId();
-      const token = createToken();
-      const createdAt = nowIso();
-      const plan = planShareLinkCreate({
-        id: newLinkId,
-        sharedMapId: owned.value.map.id,
-        token,
-        secret: tokenSecret,
-        permission,
-      });
+      const { link, token } = issueLink(owned.value.map.id, permission);
 
       const committed = await guardStorage<null>(async () => {
         const outcome = await store.commitShare({
           owner: owned.value.map.ownerUserId,
           mapId: owned.value.map.id,
           replaces: linkId,
-          link: {
-            id: plan.id,
-            sharedMapId: plan.sharedMapId,
-            tokenHash: plan.tokenHash,
-            permission: plan.permission,
-            createdAt,
-            revokedAt: null,
-            expiresAt: plan.expiresAt,
-          },
+          link,
         });
         if (outcome !== "ok") return { ok: false, reason: outcome };
         return { ok: true, value: null };
@@ -369,14 +355,14 @@ export function createShareService(deps: ShareServiceDeps) {
       } catch {
         // 編集リンクの切断失敗時は新リンクを削除して補償
         try {
-          await store.deleteLink(newLinkId);
+          await store.deleteLink(link.id);
         } catch {
           // 補償失敗時も storage-error（新が残る可能性は残リスク）
         }
         return STORAGE_ERROR;
       }
 
-      return { ok: true, value: toIssued(newLinkId, token, publicOrigin, plan.permission) };
+      return { ok: true, value: toIssued(link.id, token, publicOrigin, permission) };
     },
 
     async deleteShare(
