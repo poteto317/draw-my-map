@@ -12,7 +12,7 @@ flowchart LR
     Search["crossMapSearch<br/>(CrossMapSearchDialog)"]
     Graph["mapLinkGraph<br/>(NodeMapLinksSection /<br/>NodeBacklinksSection /<br/>BrokenMapLinksDialog)"]
     MetaStorage["mapLibraryMetaStorage<br/>(draw-my-map.library-meta.v1)"]
-    MetaActions["mapLibraryMetaActions<br/>(useMapLibrary)"]
+    MetaActions["mapLibraryMetaActions /<br/>mapLibraryMetaPersistence<br/>(useMapLibrary)"]
     ListUI["MapLibraryListScreen /<br/>MapFolderManagerScreen"]
     Shell["Home (page.tsx)<br/>pendingNavigation"]
     Editor["MapEditor<br/>navigateToLocalNode"]
@@ -33,7 +33,7 @@ flowchart LR
 2. **他マップ・特定ノードへのジャンプ（`pendingMapNavigation.ts`・`page.tsx`・`MapEditor.tsx`）**:
    - 同一マップ内への移動は `MapEditor` の `navigateToLocalNode` が即座に実行します（アウトライン表示中も `returnToCanvas()` を通さず直接マップ表示と初期ズーム基準の解像度判定へ切り替え、必要な祖先展開と中央フォーカスを行う）。
    - 他マップへの移動は `Home` の `onSwitchToMapTarget` が保護モード拒否 → `library.switchMap(targetMapId)`（`flushCurrentSession()` による保存確定・競合拒否）を行い、成功かつノード指定ありのときのみ `PendingMapNodeNavigation`（`mapId`, `sessionNumber`, `nodeId`, `token`）を発行します。切替先 `MapEditor` は `useMapPersistence.hydrated` 完了後に 1 回限り消費して `navigateToLocalNode` を実行し、別の遷移・削除・保護モード移行が起きれば未消費要求を破棄します。
-3. **独立メタデータ永続化（`mapLibraryMeta.ts`・`mapLibraryMetaStorage.ts`・`mapLibraryMetaActions.ts`）**:
+3. **独立メタデータ永続化（`mapLibraryMeta.ts`・`mapLibraryMetaStorage.ts`・`mapLibraryMetaActions.ts`・`mapLibraryMetaPersistence.ts`）**:
    - お気に入り・最終閲覧日時・フォルダー情報は `draw-my-map.library-meta.v1` に独立保存し、`useMapLibrary` の `PersistentLibraryState` に統合して `commitLibrary` 経由で `revisionRef` と同期します。
    - 破損時（`corrupt`）はマップ本体を保護モードへ落とさず明示操作「メタデータを初期化」で回復させ、読込不能時（`unavailable`）は初期化ボタンを出さずデータを保護します。
    - 一括バックアップ（`libraryBackupCodec.ts` / `libraryBackupExport.ts`）は `libraryMetaStatus === "ready"` 時に任意項目 `folders` / `mapMeta` を同梱し、追加復元（`libraryRestoreTransaction.ts`）は全マップ新 ID 採番後に `remapNodeMapLinks` でバックアップ内マップ同士の `mapLinks.targetMapId` を自動リマップし、本体確定後に `mergeLibraryMetaForRestore` でフォルダーを合流・上限超過分を未分類化してメタデータを保存します。

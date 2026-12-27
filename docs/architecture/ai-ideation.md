@@ -12,5 +12,5 @@ Phase 32 のダイアログと差分プレビューを **6 種の `AiAssistKind`
 - `app/api/ai-assist/{child-candidates,classify-reorder,duplicates,missing-perspectives}/route.ts`
 - `services/aiAssist/aiAssistClient.ts`: `requestChildCandidates` など 4 関数を追加。
 - `hooks/useAiAssistDialog.ts`: kind に応じた POST 分岐。構造 kind は `applyAiStructureProposals`、属性 kind は既存の `applyAiProposals`。
-- `hooks/useNodes.ts`: `applyAiStructureProposals` を公開（`applyStateChange` 1 回・ブロック時 `rejected`）。
+- `hooks/useNodes.ts`: `applyAiStructureProposals` を公開（実装は `useAiProposalActions.ts`。`applyStateChange` 1 回・ブロック時 `rejected`）。
 - `MapEditor` / `AiAssistSection`: 右パネル 4 ボタンと `childEntry`・`classifyEntry`・`duplicatesEntry`・`perspectivesEntry`。コマンドパレット 4 件（`COMMAND_CATALOG`）。関連線／グループ選択中は `nodeOpsBlockedByCanvasSelection` と入口可否で AI 節を抑止。
