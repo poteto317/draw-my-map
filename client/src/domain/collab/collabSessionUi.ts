@@ -1,6 +1,6 @@
 /**
- * 共同編集 UI 状態（計画 Task 4 Interfaces）。
- * 接続層 CollabConnectionState との対応は inventory §1 / connectionToSessionUi。
+ * 共同編集の画面の状態。
+ * 接続の状態 CollabConnectionState との対応は connectionToSessionUi が決める。
  */
 export type CollabParticipant = {
   userId: string;

@@ -33,7 +33,7 @@ export function createPartId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-// 選択根の部分木を部品化する。上限検証はここだけ（Task 4 では再実装しない）
+// 選択根の部分木を部品化する。登録するときのノード数の上限はここで確かめ、呼び出し側では確かめない
 export function buildPartFromSubtree(
   nodes: readonly Node[],
   rootId: number,
