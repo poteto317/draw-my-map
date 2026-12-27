@@ -18,8 +18,8 @@ export type CollabEnvConfig = {
   /** wsUrl の origin 正本（x-forwarded-* は使わない） */
   wsOrigin: string;
   /**
-   * Next → collab-worker 管理 API（seed/export/connections）用。
-   * 無ければ room client は未実装のまま（Task 3 前と同様）。
+   * Next → collab-worker の管理 API の認証と、Worker からの呼び出しの照合に使う。
+   * null（未設定か短すぎる）なら、ルームの操作はすべて失敗を返し、Worker からの呼び出しは 503 にする。
    */
   serviceSecret: string | null;
 };

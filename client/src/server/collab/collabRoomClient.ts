@@ -7,7 +7,7 @@ export type CollabConnectionCountResult =
   | { ok: false; reason: "connection-count-failed" };
 
 /**
- * Durable Object ルームへの境界。Task 3 で実接続。Task 2 はモック注入。
+ * Durable Object のルームを操作する境界。本番は Worker の管理 API を呼び、テストはメモリの実装を渡す。
  * ticket / token 平文をログに出さないこと。
  */
 export type CollabRoomClient = {

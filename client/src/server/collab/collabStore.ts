@@ -84,7 +84,7 @@ function sessionFromRow(row: SessionRow): CollabSessionRow {
   };
 }
 
-/** D1 + R2。DDL は docs/setup で別途（Task 7） */
+/** D1 + R2 の実装。テーブルの DDL は docs/setup/share-setup.md の 4.3 節にある */
 export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabStore {
   return {
     admission: () => createD1Admission(d1),

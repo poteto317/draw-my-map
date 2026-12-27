@@ -1,4 +1,4 @@
-/** 接続層の状態（設計 § inventory / Task 3 Interfaces） */
+/** WebSocket の接続の状態。画面の状態へは connectionToSessionUi で変換する */
 export type CollabConnectionState =
   | "connecting"
   | "active"
