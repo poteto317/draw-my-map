@@ -3,7 +3,6 @@ import { act, renderHook } from "@testing-library/react";
 import { AUTO_SAVE_FAILURE_MESSAGE } from "@/domain/mapLibrary/mapLibraryMessages";
 import {
   MAP_AUTOSAVE_DEBOUNCE_MS,
-  observeForcedSave,
   useMapStorageAutoSave,
   type MapSaveTarget,
 } from "@/hooks/useMapStorageAutoSave";
@@ -177,6 +176,35 @@ describe("useMapStorageAutoSave", () => {
       startConflict();
       advanceToDeadline();
       expect(writeBody).not.toHaveBeenCalled();
+    });
+
+    it("confirmContentRevision の後は、待っていた予約で書かない", () => {
+      const { writeBody, result } = reserveSave();
+      act(() => { result.current.confirmContentRevision(2); });
+      advanceToDeadline();
+      expect(writeBody).not.toHaveBeenCalled();
+    });
+
+    it("confirmContentRevision の後の flush は unchanged を返して書かない", () => {
+      const { writeBody, result } = reserveSave();
+      act(() => { result.current.confirmContentRevision(2); });
+      expect(flushInAct(result.current.flushPendingSave)).toEqual({ status: "unchanged" });
+      expect(writeBody).not.toHaveBeenCalled();
+    });
+
+    it("明示要求の後に confirmContentRevision を呼ぶと、要求の文字列を flush で書かない", () => {
+      const { writeBody, result } = reserveSave();
+      act(() => { result.current.requestSnapshotSave("forced"); });
+      act(() => { result.current.confirmContentRevision(2); });
+      expect(flushInAct(result.current.flushPendingSave)).toEqual({ status: "unchanged" });
+      expect(writeBody).not.toHaveBeenCalled();
+    });
+
+    it("保存禁止と競合が重なったときの flush は、保存禁止を先に見て unchanged を返す", () => {
+      const { getLocalSaveEnabled, result, startConflict } = reserveSave();
+      startConflict();
+      getLocalSaveEnabled.mockReturnValue(false);
+      expect(flushInAct(result.current.flushPendingSave)).toEqual({ status: "unchanged" });
     });
   });
 
@@ -795,6 +823,17 @@ describe("useMapStorageAutoSave", () => {
       expect(storage.writes).toEqual([]);
     });
 
+    it("復元前に競合しているときの flush は、競合を先に見て conflict を返す", () => {
+      const { result } = renderHook(() => useHarness({
+        snapshot: emptyMapJson,
+        revision: 1,
+        hydrated: false,
+        conflictState: "conflict",
+        writeBody: createTestStorageSession().session.writeBody,
+      }));
+      expect(flushInAct(result.current.flushPendingSave)).toEqual({ status: "conflict" });
+    });
+
     it("書き込みの失敗は failed を返し、通知し、保存待ちのタイマーも取り消す", () => {
       const storage = createTestStorageSession();
       const { result, rerender, publishNotice, clearSaveFailureNotice } = renderAutoSave(storage);
@@ -1123,67 +1162,5 @@ describe("useMapStorageAutoSave", () => {
       expect(result.current.hasPendingEdits).toBe(false);
       expect(result.current.saveStatus).toBe("saved");
     });
-  });
-});
-
-describe("observeForcedSave", () => {
-  const force = { snapshot: "forced-json", baseRevision: 2, anchored: false };
-
-  function watch(revision: number, current = force) {
-    return { force: current, seenRevision: revision };
-  }
-
-  it("入力の印と見た世代を書き換えない", () => {
-    const input = watch(1);
-    observeForcedSave(input, 2, "see");
-    expect(input).toEqual(watch(1));
-  });
-
-  it("要求世代を見たら文字列を残して印を付ける", () => {
-    expect(observeForcedSave(watch(1), 2, "see").force).toEqual({
-      snapshot: "forced-json",
-      baseRevision: 2,
-      anchored: true,
-    });
-  });
-
-  it("要求世代を見たあとの別の世代では文字列を捨てる", () => {
-    const seen = observeForcedSave(watch(1), 2, "see");
-    expect(observeForcedSave(seen, 3, "see").force).toBeNull();
-  });
-
-  it("印が付く前の +1 だけは付け替えて残し、その次の世代では捨てる", () => {
-    const advanced = observeForcedSave(watch(1), 3, "see");
-    expect(advanced.force).toEqual({ snapshot: "forced-json", baseRevision: 3, anchored: true });
-    expect(observeForcedSave(advanced, 4, "see").force).toBeNull();
-  });
-
-  it("1世代を超える飛びは要求文字列を捨てる", () => {
-    expect(observeForcedSave(watch(1), 4, "see").force).toBeNull();
-  });
-
-  it("印が無ければ null", () => {
-    expect(observeForcedSave({ force: null, seenRevision: 0 }, 1, "see").force).toBeNull();
-  });
-
-  it("書かないあいだは同じ世代を見ても印を付けず、続く +1 だけ文字列を残す", () => {
-    const held = observeForcedSave(watch(2), 2, "skip");
-    expect(held.force).toEqual(force);
-    expect(held.seenRevision).toBe(2);
-    expect(observeForcedSave(held, 3, "skip").force).toEqual({
-      snapshot: "forced-json",
-      baseRevision: 3,
-      anchored: true,
-    });
-  });
-
-  it("書くときは同じ世代で印を付け、続く別の世代では捨てる", () => {
-    const seen = observeForcedSave(watch(2), 2, "see");
-    expect(seen.force).toEqual({
-      snapshot: "forced-json",
-      baseRevision: 2,
-      anchored: true,
-    });
-    expect(observeForcedSave(seen, 3, "see").force).toBeNull();
   });
 });
