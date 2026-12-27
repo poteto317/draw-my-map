@@ -19,16 +19,13 @@ import {
   protectedModeFailure,
   succeededOperation,
   type MapLibraryOperationResult,
-  type PersistentLibraryState,
 } from "@/hooks/mapLibraryState";
 import { pickNewMapId } from "@/services/persistence/mapLibraryStorage";
 import { hasStoredMapViewBookmarks } from "@/services/persistence/mapViewBookmarkStorage";
 import { prepareBranchMutation, resolveBranchStorageFailure } from "@/hooks/mapLibraryBranchMutation";
 import { extractStoredBranch } from "@/services/persistence/mapBranchExtract";
 import { transferStoredBranch } from "@/services/persistence/mapBranchTransfer";
-import { createProtectedStorageSession } from "@/services/persistence/protectedStorageSession";
 import type { MapStorageSession } from "@/types/mapStorageSession";
-import type { OperationNotice } from "@/types/operationNotice";
 import type { MapLibraryActionContext } from "./mapLibraryActionContext";
 
 export type MapLibraryBranchActions = {
@@ -37,24 +34,9 @@ export type MapLibraryBranchActions = {
 };
 
 export function useMapLibraryBranchActions({
-  depsRef, libraryRef, advanceSessionNumber, commitLibrary, flushCurrentSession,
+  depsRef, libraryRef, enterProtectedMode, flushCurrentSession,
   commitNewSession, requirePersistent,
 }: MapLibraryActionContext): MapLibraryBranchActions {
-  const protectAfterBranchMove = useCallback((
-    current: PersistentLibraryState,
-    sourceJson: string | null,
-    notice: OperationNotice,
-  ) => {
-    const entry = findMapEntry(current.index, current.index.currentMapId)!;
-    advanceSessionNumber();
-    commitLibrary({
-      mode: "protected",
-      entry,
-      session: createProtectedStorageSession(entry.id, sourceJson),
-      startupNotice: notice,
-    });
-  }, [advanceSessionNumber, commitLibrary]);
-
   const moveBranchToMap = useCallback((
     sourceSession: MapStorageSession,
     targetId: string,
@@ -91,7 +73,7 @@ export function useMapLibraryBranchActions({
       );
       if (!moved.ok) {
         return resolveBranchStorageFailure(moved, (sourceJson, notice) => {
-          protectAfterBranchMove(current, sourceJson, notice);
+          enterProtectedMode(current, sourceJson, notice);
           return protectedModeFailure(notice);
         });
       }
@@ -105,7 +87,7 @@ export function useMapLibraryBranchActions({
       commitNewSession(current, moved.index, libraryMeta);
       return succeededOperation(notice, true);
     });
-  }, [commitNewSession, depsRef, flushCurrentSession, libraryRef, protectAfterBranchMove, requirePersistent]);
+  }, [commitNewSession, depsRef, enterProtectedMode, flushCurrentSession, libraryRef, requirePersistent]);
 
   const extractBranchToNewMap = useCallback((
     sourceSession: MapStorageSession,
@@ -148,7 +130,7 @@ export function useMapLibraryBranchActions({
       );
       if (!extracted.ok) {
         return resolveBranchStorageFailure(extracted, (sourceJson, notice) => {
-          protectAfterBranchMove(current, sourceJson, notice);
+          enterProtectedMode(current, sourceJson, notice);
           return protectedModeFailure(notice);
         });
       }
@@ -162,7 +144,7 @@ export function useMapLibraryBranchActions({
       commitNewSession(current, extracted.index, libraryMeta);
       return succeededOperation(notice, true);
     });
-  }, [commitNewSession, depsRef, flushCurrentSession, libraryRef, protectAfterBranchMove, requirePersistent]);
+  }, [commitNewSession, depsRef, enterProtectedMode, flushCurrentSession, libraryRef, requirePersistent]);
 
   return {
     moveBranchToMap,

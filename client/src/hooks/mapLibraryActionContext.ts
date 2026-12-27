@@ -26,6 +26,7 @@ export type MapLibraryActionContext = {
   commitLibrary: (next: LibraryState) => void;
   createPersistentSession: (storage: MapLibraryStorage, mapId: string, session: number) => MapStorageSession;
   commitNewSession: (current: PersistentLibraryState, index: MapIndexV1, libraryMeta?: MapLibraryMetaV1) => number;
+  enterProtectedMode: (current: PersistentLibraryState, json: string | null, notice: OperationNotice) => void;
   flushCurrentSession: () => MapFlushResult;
   requirePersistent: (
     fallbackNotice: OperationNotice,
