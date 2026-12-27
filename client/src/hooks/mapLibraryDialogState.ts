@@ -19,6 +19,8 @@ import type { OperationNotice, ShellNotice } from "@/types/operationNotice";
 // "export" は保護モードの戻し先。「マップ一覧」「新しいマップ」が無効になり、案内する書き出しの入口へ移す
 export type HeaderFocusRequest = "list" | "create" | "export";
 
+type SucceededOperation = Extract<MapLibraryOperationResult, { ok: true }>;
+
 export type DialogState = {
   screen: MapLibraryDialogScreen;
   notices: MapLibraryDialogNotices;
@@ -182,6 +184,23 @@ export function showFailure(state: DialogState, notice: OperationNotice): Dialog
   return { ...state, notices: nextNotices(state, "", notice.message) };
 }
 
+// status 以外の通知と保存の再試行の失敗は alert に出す
+function noticesForResult(
+  state: DialogState,
+  result: SucceededOperation,
+): MapLibraryDialogNotices {
+  const { notice, saveRetryNotice } = result;
+  const alerts = [
+    notice !== null && notice.kind !== "status" ? notice.message : null,
+    saveRetryNotice?.message ?? null,
+  ].filter((message): message is string => message !== null);
+  return nextNotices(
+    state,
+    notice?.kind === "status" ? notice.message : "",
+    alerts.join(" "),
+  );
+}
+
 // 画面とフォーカス先を維持したまま、結果の通知だけを更新する（お気に入り・フォルダー割当・初期化など）
 export function stayWithResult(
   state: DialogState,
@@ -190,28 +209,16 @@ export function stayWithResult(
   if (!result.ok) {
     return showFailure(state, result.notice);
   }
-  const { notice, saveRetryNotice } = result;
-  if (notice === null && saveRetryNotice === null) {
+  if (result.notice === null && result.saveRetryNotice === null) {
     return state;
   }
-  const alerts = [
-    notice !== null && notice.kind !== "status" ? notice.message : null,
-    saveRetryNotice?.message ?? null,
-  ].filter((message): message is string => message !== null);
-  return {
-    ...state,
-    notices: nextNotices(
-      state,
-      notice?.kind === "status" ? notice.message : "",
-      alerts.join(" "),
-    ),
-  };
+  return { ...state, notices: noticesForResult(state, result) };
 }
 
 // 再マウントを伴う成功はシェルの通知に出し、ダイアログ内には重ねない（L-249）
 export function closeAfterSuccess(
   state: DialogState,
-  result: Extract<MapLibraryOperationResult, { ok: true }>,
+  result: SucceededOperation,
 ): DialogState {
   const closed = closeDialog(state, "list");
   if (!result.remounted || result.notice === null) return closed;
@@ -242,68 +249,40 @@ export function nextStateAfterBranchMapOperation(
     : state;
 }
 
-// 指定した画面に戻る成功。status 以外の通知と保存の再試行の失敗は alert に出す
-function returnToScreen(
+// 戻る前の画面の通知は残さず、alertMessage だけを出す
+export function backToScreen(
   state: DialogState,
   screen: OpenMapLibraryDialogScreen,
-  result: Extract<MapLibraryOperationResult, { ok: true }>,
   focusTarget: MapLibraryDialogFocusTarget,
+  alertMessage = "",
 ): DialogState {
-  const { notice, saveRetryNotice } = result;
-  const alerts = [
-    notice !== null && notice.kind !== "status" ? notice.message : null,
-    saveRetryNotice?.message ?? null,
-  ].filter((message): message is string => message !== null);
   return {
     ...state,
     screen,
-    notices: nextNotices(
-      state,
-      notice?.kind === "status" ? notice.message : "",
-      alerts.join(" "),
-    ),
+    notices: nextNotices(state, "", alertMessage),
     focusTarget,
   };
 }
 
+// 成功でも失敗でも指定した画面へ戻す。失敗で今の画面に残すときは showFailure を使う
+export function returnToScreenAfterAction(
+  state: DialogState,
+  screen: OpenMapLibraryDialogScreen,
+  result: MapLibraryOperationResult,
+  focusTarget: MapLibraryDialogFocusTarget,
+): DialogState {
+  if (!result.ok) {
+    return backToScreen(state, screen, focusTarget, result.notice.message);
+  }
+  return { ...state, screen, notices: noticesForResult(state, result), focusTarget };
+}
+
 export function returnToList(
   state: DialogState,
-  result: Extract<MapLibraryOperationResult, { ok: true }>,
+  result: SucceededOperation,
   focusTarget: MapLibraryDialogFocusTarget,
 ): DialogState {
-  return returnToScreen(state, { kind: "list" }, result, focusTarget);
-}
-
-export function returnToTrashAfterAction(
-  state: DialogState,
-  result: MapLibraryOperationResult,
-  focusTarget: MapLibraryDialogFocusTarget,
-): DialogState {
-  if (!result.ok) {
-    return {
-      ...state,
-      screen: { kind: "trash" },
-      notices: nextNotices(state, "", result.notice.message),
-      focusTarget,
-    };
-  }
-  return returnToScreen(state, { kind: "trash" }, result, focusTarget);
-}
-
-export function returnToFoldersAfterAction(
-  state: DialogState,
-  result: MapLibraryOperationResult,
-  focusTarget: MapLibraryDialogFocusTarget,
-): DialogState {
-  if (!result.ok) {
-    return {
-      ...state,
-      screen: { kind: "folders" },
-      notices: nextNotices(state, "", result.notice.message),
-      focusTarget,
-    };
-  }
-  return returnToScreen(state, { kind: "folders" }, result, focusTarget);
+  return returnToScreenAfterAction(state, { kind: "list" }, result, focusTarget);
 }
 
 /** アクティブマップ削除結果に応じた次の遷移先画面を返す（画面変更なしの場合は null）。 */
@@ -346,34 +325,6 @@ export function returnAfterActiveDeletion(
     : returnToList(state, result, focusTarget);
 }
 
-// 一覧・ゴミ箱へ戻るときは、戻った後の通知だけを残す
-export function backToList(
-  state: DialogState,
-  focusTarget: MapLibraryDialogFocusTarget,
-  alertMessage = "",
-): DialogState {
-  return {
-    ...state,
-    screen: { kind: "list" },
-    notices: nextNotices(state, "", alertMessage),
-    focusTarget,
-  };
-}
-
-function backToTrash(
-  state: DialogState,
-  focusTarget: MapLibraryDialogFocusTarget,
-): DialogState {
-  return { ...state, screen: { kind: "trash" }, notices: nextNotices(state, "", ""), focusTarget };
-}
-
-function backToFolders(
-  state: DialogState,
-  focusTarget: MapLibraryDialogFocusTarget,
-): DialogState {
-  return { ...state, screen: { kind: "folders" }, notices: nextNotices(state, "", ""), focusTarget };
-}
-
 export function nextScreenOnBack(screen: MapLibraryDialogScreen): MapLibraryDialogScreen {
   switch (screen.kind) {
     case "closed":
@@ -408,38 +359,42 @@ export function backFrom(state: DialogState): DialogState {
     case "create":
       return screen.origin === "header"
         ? closeDialog(state, "create")
-        : backToList(state, { kind: "listCreateButton" });
+        : backToScreen(state, { kind: "list" }, { kind: "listCreateButton" });
     case "rename":
     case "delete":
-      return backToList(state, { kind: "row", mapId: screen.mapId, action: screen.kind });
+      return backToScreen(state, { kind: "list" }, {
+        kind: "row",
+        mapId: screen.mapId,
+        action: screen.kind,
+      });
     case "trash":
-      return backToList(state, { kind: "trashButton" });
+      return backToScreen(state, { kind: "list" }, { kind: "trashButton" });
     case "trashPermanentDelete":
-      return backToTrash(state, {
+      return backToScreen(state, { kind: "trash" }, {
         kind: "trashRow",
         trashId: screen.trashId,
         action: "permanentDelete",
       });
     case "trashEmptyConfirm":
-      return backToTrash(state, { kind: "emptyTrashButton" });
+      return backToScreen(state, { kind: "trash" }, { kind: "emptyTrashButton" });
     case "folders":
-      return backToList(state, { kind: "folderButton" });
+      return backToScreen(state, { kind: "list" }, { kind: "folderButton" });
     case "folderRename":
-      return backToFolders(state, {
+      return backToScreen(state, { kind: "folders" }, {
         kind: "folderRow",
         folderId: screen.folderId,
         action: "rename",
       });
     case "folderDeleteConfirm":
-      return backToFolders(state, {
+      return backToScreen(state, { kind: "folders" }, {
         kind: "folderRow",
         folderId: screen.folderId,
         action: "delete",
       });
     case "backupConfirm":
-      return backToList(state, { kind: "backupButton" });
+      return backToScreen(state, { kind: "list" }, { kind: "backupButton" });
     case "restoreReading":
     case "restoreConfirm":
-      return backToList(state, { kind: "restoreButton" });
+      return backToScreen(state, { kind: "list" }, { kind: "restoreButton" });
   }
 }

@@ -1586,6 +1586,7 @@ describe("useMapLibraryDialogState のお気に入り・フォルダー管理・
       created = result.current.submitCreateFolder("企画");
     });
     expect(created).toBe(true);
+    expect(result.current.screen).toEqual({ kind: "folders" });
     expect(result.current.notices.status).toBe("フォルダー「企画」を作成しました。");
     expect(result.current.focusTarget).toEqual({ kind: "folderCreateInput" });
 

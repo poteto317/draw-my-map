@@ -7,7 +7,7 @@ import {
 import type { MapTrashEntry } from "@/domain/mapLibrary/mapTrash";
 import {
   backFrom,
-  backToList,
+  backToScreen,
   closeAfterEnteringProtectedMode,
   closeAfterSuccess,
   closeDialogSilently,
@@ -20,9 +20,8 @@ import {
   openScreen,
   publishShellNoticeState,
   returnAfterActiveDeletion,
-  returnToFoldersAfterAction,
   returnToList,
-  returnToTrashAfterAction,
+  returnToScreenAfterAction,
   selectFocusAfterArchiveToggle,
   selectFocusAfterFavoriteToggle,
   selectFocusAfterFolderAssign,
@@ -30,6 +29,7 @@ import {
   selectFocusAfterRemoval,
   selectFocusAfterTrashRemoval,
   showFailure,
+  stayWithResult,
   type DialogState,
 } from "@/hooks/mapLibraryDialogState";
 import type { MapLibraryDialogScreen } from "@/types/mapLibraryDialog";
@@ -245,6 +245,7 @@ describe("mapLibraryDialogState", () => {
       [{ kind: "folderDeleteConfirm", folderId: "f1" }, { kind: "folders" }],
     ])("画面 %o の戻り先は %o", (screen, expected) => {
       expect(nextScreenOnBack(screen)).toEqual(expected);
+      expect(backFrom({ ...INITIAL_STATE, screen }).screen).toEqual(expected);
     });
   });
 
@@ -317,12 +318,49 @@ describe("mapLibraryDialogState", () => {
     });
   });
 
-  describe("returnToTrashAfterAction", () => {
+  describe("stayWithResult", () => {
+    const failedList = showFailure(openScreen(INITIAL_STATE, { kind: "list" }), {
+      kind: "error",
+      message: "前回の失敗",
+    });
+
+    it("stayWithResult は、通知も再試行の失敗も無ければ同じ状態を返す", () => {
+      expect(
+        stayWithResult(failedList, {
+          ok: true,
+          remounted: false,
+          notice: null,
+          saveRetryNotice: null,
+        }),
+      ).toBe(failedList);
+    });
+
+    it("stayWithResult は、警告と再試行の失敗を alert に並べ、画面とフォーカス先を変えない", () => {
+      expect(
+        stayWithResult(failedList, {
+          ok: true,
+          remounted: false,
+          notice: { kind: "warning", message: "後始末に失敗しました" },
+          saveRetryNotice: { kind: "error", message: "保存も失敗" },
+        }),
+      ).toEqual({
+        ...failedList,
+        notices: {
+          status: "",
+          alert: "後始末に失敗しました 保存も失敗",
+          sequence: failedList.notices.sequence + 1,
+        },
+      });
+    });
+  });
+
+  describe("returnToScreenAfterAction", () => {
     const baseState: DialogState = openScreen(INITIAL_STATE, { kind: "trashEmptyConfirm" });
 
     it("失敗時はゴミ箱画面に戻し、alert と focusTarget を設定する", () => {
-      const next = returnToTrashAfterAction(
+      const next = returnToScreenAfterAction(
         baseState,
+        { kind: "trash" },
         { ok: false, notice: { kind: "error", message: "失敗しました" } },
         { kind: "emptyTrashButton" },
       );
@@ -336,8 +374,9 @@ describe("mapLibraryDialogState", () => {
     });
 
     it("status 成功時は status に、warning 成功や saveRetryNotice は alert に出す", () => {
-      const statusNext = returnToTrashAfterAction(
+      const statusNext = returnToScreenAfterAction(
         baseState,
+        { kind: "trash" },
         {
           ok: true,
           remounted: false,
@@ -350,8 +389,9 @@ describe("mapLibraryDialogState", () => {
       expect(statusNext.notices.status).toBe("復元しました");
       expect(statusNext.notices.alert).toBe("");
 
-      const warningNext = returnToTrashAfterAction(
+      const warningNext = returnToScreenAfterAction(
         baseState,
+        { kind: "trash" },
         {
           ok: true,
           remounted: false,
@@ -436,7 +476,7 @@ describe("mapLibraryDialogState", () => {
     });
   });
 
-  describe("nextNotices / returnToList / backToList", () => {
+  describe("nextNotices / returnToList / backToScreen", () => {
     it("呼び出すたびに sequence を進め、returnToList は list へ戻る", () => {
       const first = nextNotices(INITIAL_STATE, "", "同じエラー");
       const second = nextNotices({ ...INITIAL_STATE, notices: first }, "", "同じエラー");
@@ -457,13 +497,30 @@ describe("mapLibraryDialogState", () => {
       expect(listState.focusTarget).toEqual({ kind: "row", mapId: "a", action: "rename" });
     });
 
-    it("backToList は既定で通知を消し、alertMessage 指定時は1回の遷移で alert を設定する", () => {
+    it("returnToList は、通知が無くても sequence を 1 進め、前の alert を空にする", () => {
+      const failed = showFailure(openScreen(INITIAL_STATE, { kind: "rename", mapId: "a" }), {
+        kind: "error",
+        message: "前回の失敗",
+      });
+      const next = returnToList(
+        failed,
+        { ok: true, remounted: false, notice: null, saveRetryNotice: null },
+        { kind: "row", mapId: "a", action: "rename" },
+      );
+      expect(next.notices).toEqual({
+        status: "",
+        alert: "",
+        sequence: failed.notices.sequence + 1,
+      });
+    });
+
+    it("backToScreen は既定で通知を消し、alertMessage 指定時は1回の遷移で alert を設定する", () => {
       const failed = showFailure(
         openScreen(INITIAL_STATE, { kind: "backupConfirm", preview: dummyBackupPreview }),
         { kind: "error", message: "前回の失敗" },
       );
 
-      const cleared = backToList(failed, { kind: "backupButton" });
+      const cleared = backToScreen(failed, { kind: "list" }, { kind: "backupButton" });
       expect(cleared.screen).toEqual({ kind: "list" });
       expect(cleared.notices).toEqual({
         status: "",
@@ -472,7 +529,12 @@ describe("mapLibraryDialogState", () => {
       });
       expect(cleared.focusTarget).toEqual({ kind: "backupButton" });
 
-      const withAlert = backToList(failed, { kind: "restoreButton" }, "読み込み失敗");
+      const withAlert = backToScreen(
+        failed,
+        { kind: "list" },
+        { kind: "restoreButton" },
+        "読み込み失敗",
+      );
       expect(withAlert.screen).toEqual({ kind: "list" });
       expect(withAlert.notices).toEqual({
         status: "",
@@ -663,10 +725,11 @@ describe("mapLibraryDialogState", () => {
       });
     });
 
-    it("returnToFoldersAfterAction はフォルダー管理画面へ戻し通知とフォーカス先を設定する", () => {
+    it("returnToScreenAfterAction はフォルダー管理画面へ戻し通知とフォーカス先を設定する", () => {
       const state = openScreen(INITIAL_STATE, { kind: "folderRename", folderId: "f1" });
-      const next = returnToFoldersAfterAction(
+      const next = returnToScreenAfterAction(
         state,
+        { kind: "folders" },
         {
           ok: true,
           remounted: false,
@@ -677,6 +740,23 @@ describe("mapLibraryDialogState", () => {
       );
       expect(next.screen).toEqual({ kind: "folders" });
       expect(next.notices.status).toBe("変更しました。");
+      expect(next.focusTarget).toEqual({ kind: "folderRow", folderId: "f1", action: "rename" });
+    });
+
+    it("フォルダーの操作の失敗は、フォルダー管理の画面へ戻して alert に出す", () => {
+      const state = openScreen(INITIAL_STATE, { kind: "folderRename", folderId: "f1" });
+      const next = returnToScreenAfterAction(
+        state,
+        { kind: "folders" },
+        { ok: false, notice: { kind: "error", message: "変更できませんでした。" } },
+        { kind: "folderRow", folderId: "f1", action: "rename" },
+      );
+      expect(next.screen).toEqual({ kind: "folders" });
+      expect(next.notices).toEqual({
+        status: "",
+        alert: "変更できませんでした。",
+        sequence: state.notices.sequence + 1,
+      });
       expect(next.focusTarget).toEqual({ kind: "folderRow", folderId: "f1", action: "rename" });
     });
 

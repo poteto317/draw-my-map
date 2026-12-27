@@ -11,7 +11,7 @@ import {
 import type { MapTrashEntry } from "@/domain/mapLibrary/mapTrash";
 import {
   backFrom,
-  backToList,
+  backToScreen,
   closeAfterEnteringProtectedMode,
   closeAfterSuccess,
   closeDialog,
@@ -25,9 +25,8 @@ import {
   openScreen,
   publishShellNoticeState,
   returnAfterActiveDeletion,
-  returnToFoldersAfterAction,
   returnToList,
-  returnToTrashAfterAction,
+  returnToScreenAfterAction,
   selectFocusAfterArchiveToggle,
   selectFocusAfterFavoriteToggle,
   selectFocusAfterFolderAssign,
@@ -330,7 +329,7 @@ export function useMapLibraryDialogState(options: {
     setState((prev) =>
       result.ok
         ? returnToList(prev, result, { kind: "backupButton" })
-        : backToList(prev, { kind: "backupButton" }, result.notice.message),
+        : backToScreen(prev, { kind: "list" }, { kind: "backupButton" }, result.notice.message),
     );
   }, [transition]);
 
@@ -349,7 +348,7 @@ export function useMapLibraryDialogState(options: {
     readingRef.current = false;
     if (!prepared.ok) {
       transition({ kind: "list" });
-      setState((prev) => backToList(prev, { kind: "restoreButton" }, prepared.error));
+      setState((prev) => backToScreen(prev, { kind: "list" }, { kind: "restoreButton" }, prepared.error));
       return;
     }
     openDialogScreen({ kind: "restoreConfirm", preview: prepared.value });
@@ -367,7 +366,7 @@ export function useMapLibraryDialogState(options: {
         return closeAfterEnteringProtectedMode(prev, result.notice);
       }
       if (!result.ok) {
-        return backToList(prev, { kind: "restoreButton" }, result.notice.message);
+        return backToScreen(prev, { kind: "list" }, { kind: "restoreButton" }, result.notice.message);
       }
       return returnToList(prev, result, { kind: "restoreButton" });
     });
@@ -426,7 +425,7 @@ export function useMapLibraryDialogState(options: {
         return;
       }
       transition({ kind: "trash" });
-      setState((prev) => returnToTrashAfterAction(prev, result, nextFocusTarget));
+      setState((prev) => returnToScreenAfterAction(prev, { kind: "trash" }, result, nextFocusTarget));
     },
     [transition],
   );
@@ -518,7 +517,7 @@ export function useMapLibraryDialogState(options: {
       return false;
     }
     transition({ kind: "folders" });
-    setState((prev) => returnToFoldersAfterAction(prev, result, { kind: "folderCreateInput" }));
+    setState((prev) => returnToScreenAfterAction(prev, { kind: "folders" }, result, { kind: "folderCreateInput" }));
     return true;
   }, [transition]);
 
@@ -527,7 +526,7 @@ export function useMapLibraryDialogState(options: {
     if (result.ok) transition({ kind: "folders" });
     setState((prev) =>
       result.ok
-        ? returnToFoldersAfterAction(prev, result, {
+        ? returnToScreenAfterAction(prev, { kind: "folders" }, result, {
           kind: "folderRow",
           folderId,
           action: "rename",
@@ -555,7 +554,7 @@ export function useMapLibraryDialogState(options: {
       setFolderFilterState(ALL_FOLDERS_FILTER);
     }
     transition({ kind: "folders" });
-    setState((prev) => returnToFoldersAfterAction(prev, result, focusAfterRemoval));
+    setState((prev) => returnToScreenAfterAction(prev, { kind: "folders" }, result, focusAfterRemoval));
   }, [transition]);
 
   const resetLibraryMeta = useCallback(() => {
