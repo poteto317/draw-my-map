@@ -1,15 +1,13 @@
-import { remapClosedForNodeIdMap } from "@/domain/map/relationGroupLifecycle";
+import { type RelatedEntities, selectClosedEntities } from "@/domain/map/nodeMapStateLifecycle";
 import { collectSubtreeIds } from "@/domain/nodes/nodeTree";
 import { validateMapDocumentGraph } from "@/domain/persistence/mapDocumentGraph";
 import { normalizeMapDocumentNode } from "@/domain/persistence/mapDocumentNode";
 import { normalizeMapDocumentRelatedEntities } from "@/domain/persistence/mapDocumentRelatedEntities";
 import { isRecord } from "@/domain/shared/unknownRecord";
-import { remapClosedBranchLayouts } from "@/domain/map/branchLayoutLifecycle";
 import { projectBranchLayouts, type BranchLayout } from "@/types/branchLayout";
 import type { MapGroup } from "@/types/mapGroup";
 import type { MapRelation } from "@/types/mapRelation";
 import type { Node } from "@/types/node";
-import type { NodeMapState } from "@/types/nodeMapState";
 
 // 正規化済みの単一の部分木。rootIdは唯一の根から求めた値で、クリップボードの形式には含めない
 export type SubtreeClipboardData = {
@@ -92,7 +90,7 @@ export function validateSubtreeClipboardNodes(
 export function encodeSubtreeClipboard(
   nodes: readonly Node[],
   sourceId: number,
-  slice?: Pick<NodeMapState, "relations" | "groups" | "branchLayouts">,
+  slice?: RelatedEntities,
 ): SubtreeClipboardResult<string> {
   const subtreeIds = collectSubtreeIds(nodes, sourceId);
   if (subtreeIds.size > MAX_SUBTREE_CLIPBOARD_NODES) return TOO_LARGE;
@@ -106,15 +104,12 @@ export function encodeSubtreeClipboard(
   // 貼り付けで受理できないデータはクリップボードへ出さない
   const normalized = normalizeNodes(snapshot);
   if (!normalized) return INVALID;
-  const identityMap = new Map<number, number>();
-  for (const id of subtreeIds) identityMap.set(id, id);
-  const closed = remapClosedForNodeIdMap(slice?.relations, slice?.groups, identityMap);
-  const closedBranchLayouts = remapClosedBranchLayouts(slice?.branchLayouts, identityMap);
+  const closed = selectClosedEntities(slice ?? {}, subtreeIds);
   const validated = validateSubtreeClipboardNodes(
     normalized,
     closed.relations,
     closed.groups,
-    closedBranchLayouts,
+    closed.branchLayouts,
   );
   if (!validated.ok) return validated;
 

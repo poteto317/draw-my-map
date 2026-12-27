@@ -9,8 +9,8 @@ import { useNodeSubtreeActions } from "@/hooks/useNodeSubtreeActions";
 import { createTestNode } from "@/testing/createTestNode";
 import type { NodeMapState } from "@/types/nodeMapState";
 
-function setup() {
-  let state: NodeMapState = { nodes: [createTestNode({ label: "A" })], layoutMode: "manual" };
+function setup(initial: NodeMapState = { nodes: [createTestNode({ label: "A" })], layoutMode: "manual" }) {
+  let state = initial;
   const nodeIdAllocator = createNodeIdAllocator();
   const allocateEntityIds: AllocateNodeIds = (nodes, count) =>
     nodeIdAllocator.nextAvailableEntityIds({ nodes: [...nodes] }, count);
@@ -54,6 +54,31 @@ describe("useNodeSubtreeActions", () => {
     expect(getCurrentState().nodes.map(node => node.id)).toEqual([1, id, pasted]);
     rerender();
     expect(result.current).toEqual(actions);
+  });
+
+  it("コピーの文字列は、閉じた関連線・グループ・枝の配置だけを決まった並びで持ち、マップのほかの設定を含まない", () => {
+    const { result } = setup({
+      learn: { version: 1, revealedNodeIds: [1] },
+      branchLayouts: [{ nodeId: 2, direction: "tb" }, { nodeId: 3, direction: "rl" }],
+      groups: [{ id: 20, nodeIds: [1, 2], label: "g" }],
+      relations: [
+        { id: 10, fromId: 1, toId: 2, kind: "related", directed: false },
+        { id: 11, fromId: 2, toId: 3, kind: "related", directed: false },
+      ],
+      layoutStyle: "radial",
+      treeDirection: "tb",
+      nodes: [
+        createTestNode({ id: 1, label: "a" }),
+        createTestNode({ id: 2, parentId: 1, label: "b", x: 200 }),
+        createTestNode({ id: 3, label: "c", y: 400 }),
+      ],
+      layoutMode: "manual",
+    });
+
+    expect(result.current.copySubtree(1)).toEqual({
+      ok: true,
+      value: '{"type":"draw-my-map/subtree","version":1,"nodes":[{"id":1,"parentId":null,"x":0,"y":0,"width":100,"height":60,"label":"a","importance":"medium"},{"id":2,"parentId":1,"x":200,"y":0,"width":100,"height":60,"label":"b","importance":"medium"}],"relations":[{"id":10,"fromId":1,"toId":2,"kind":"related","directed":false}],"groups":[{"id":20,"nodeIds":[1,2],"label":"g"}],"branchLayouts":[{"nodeId":2,"direction":"tb"}]}',
+    });
   });
 
   it("部分木の挿入直後にその下へ森を追加し、先頭を選択する", () => {

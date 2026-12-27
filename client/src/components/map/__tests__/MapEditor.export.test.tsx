@@ -10,10 +10,12 @@ import {
   addNodeAt,
   renderViewNavigationEditor,
   navigateBySearch,
+  viewNavigationJson,
 } from "@/components/map/testing/mapEditorSetup";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { mockNodePointerHandlers, mockStage, mockStageHandlers, pointer } from "@/components/map/testing/mapStageTestRuntime";
+import { createTestStorageSession } from "@/testing/createTestStorageSession";
 import type { MapPrintOptions, MapPrintResult } from "@/types/mapPrintExport";
 
 describe("MapEditor", () => {
@@ -259,6 +261,101 @@ describe("書き出し対象スコープの配線", () => {
     ]);
     expect(exported.nodes.find((node) => node.label === "集中する枝")?.parentId).toBeNull();
     expect(exported.nodes.find((node) => node.label === "内部ノード")?.parentId).not.toBeNull();
+  });
+
+  it("選択スコープの JSON は、閉じた関連線・グループ・枝の配置だけを決まった並びで書き出す", async () => {
+    const user = userEvent.setup();
+    const initialJson = JSON.stringify({
+      ...JSON.parse(viewNavigationJson) as object,
+      relations: [
+        { id: 10, fromId: 2, toId: 3, kind: "related", directed: false },
+        { id: 11, fromId: 2, toId: 5, kind: "related", directed: false },
+      ],
+      groups: [
+        { id: 20, nodeIds: [2, 3], label: "閉じた" },
+        { id: 21, nodeIds: [3, 4, 5], label: "またぐ" },
+      ],
+      branchLayouts: [
+        { nodeId: 3, direction: "tb" },
+        { nodeId: 5, direction: "rl" },
+      ],
+    });
+    await renderEditor({ storage: createTestStorageSession({ initialJson }) });
+    await navigateBySearch(user, "集中する枝");
+    await selectExportScope(user, "選択");
+
+    fireEvent.click(screen.getByRole("button", { name: /JSON書き出し/ }));
+
+    expect(mockDownloadMapJson.mock.lastCall![0]).toBe(
+      `{
+  "version": 3,
+  "layoutMode": "manual",
+  "nodes": [
+    {
+      "id": 2,
+      "parentId": null,
+      "x": 220,
+      "y": 150,
+      "width": 100,
+      "height": 60,
+      "label": "集中する枝",
+      "importance": "low",
+      "mapLinks": [
+        {
+          "targetMapId": "test-map",
+          "targetNodeId": 5
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "parentId": 2,
+      "x": 340,
+      "y": 200,
+      "width": 100,
+      "height": 60,
+      "label": "内部ノード",
+      "importance": "low"
+    },
+    {
+      "id": 4,
+      "parentId": 3,
+      "x": 460,
+      "y": 250,
+      "width": 100,
+      "height": 60,
+      "label": "末端ノード",
+      "importance": "low"
+    }
+  ],
+  "branchLayouts": [
+    {
+      "nodeId": 3,
+      "direction": "tb"
+    }
+  ],
+  "relations": [
+    {
+      "id": 10,
+      "fromId": 2,
+      "toId": 3,
+      "kind": "related",
+      "directed": false
+    }
+  ],
+  "groups": [
+    {
+      "id": 20,
+      "nodeIds": [
+        2,
+        3
+      ],
+      "label": "閉じた"
+    }
+  ]
+}
+`,
+    );
   });
 
 });

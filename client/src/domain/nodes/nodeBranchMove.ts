@@ -1,9 +1,5 @@
-import {
-  type AllocateEntityIds,
-  copyClosedRelationGroups,
-  mergeRelationGroupSlices,
-  pruneSourceAfterBranchMove,
-} from "@/domain/map/relationGroupLifecycle";
+import { appendCopiedSubtree } from "@/domain/map/nodeMapStateLifecycle";
+import { type AllocateEntityIds, pruneSourceAfterBranchMove } from "@/domain/map/relationGroupLifecycle";
 import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
 import {
   DEFAULT_LAYOUT_NODE_FOREST_OPTIONS,
@@ -17,11 +13,7 @@ import { insertNodeSubtree } from "@/domain/nodes/nodeSubtreeInsertion";
 import { collectSubtreeIds } from "@/domain/nodes/nodeTree";
 import { resolveLayoutNodeForestOptions, resolveLayoutSpacing } from "@/domain/nodes/nodeMapLayoutContext";
 import { DEFAULT_LAYOUT_SPACING } from "@/domain/persistence/mapDocumentLayoutSpacing";
-import {
-  appendBranchLayouts,
-  pruneBranchLayoutsAfterRemovedNodeIds,
-  remapClosedBranchLayouts,
-} from "@/domain/map/branchLayoutLifecycle";
+import { pruneBranchLayoutsAfterRemovedNodeIds } from "@/domain/map/branchLayoutLifecycle";
 import type { LayoutSpacing } from "@/types/layoutSpacing";
 import type { Node } from "@/types/node";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
@@ -244,15 +236,6 @@ export function transferNodeBranch(
 
   const pruned = pruneSourceAfterBranchMove(source.relations, source.groups, branchIds);
   const prunedBranchLayouts = pruneBranchLayoutsAfterRemovedNodeIds(source.branchLayouts, [...branchIds]);
-  const closedCopied = copyClosedRelationGroups(
-    source.relations,
-    source.groups,
-    inserted.nodeIdMapping,
-    { nodes: nextTargetNodes, relations: target.relations, groups: target.groups },
-    allocateIds,
-  );
-  const merged = mergeRelationGroupSlices(target, closedCopied);
-  const remappedBranchLayouts = remapClosedBranchLayouts(source.branchLayouts, inserted.nodeIdMapping);
 
   return {
     ok: true,
@@ -263,13 +246,7 @@ export function transferNodeBranch(
       groups: pruned.groups,
       branchLayouts: prunedBranchLayouts,
     },
-    target: {
-      ...target,
-      nodes: nextTargetNodes,
-      relations: merged.relations,
-      groups: merged.groups,
-      branchLayouts: appendBranchLayouts(target.branchLayouts, remappedBranchLayouts),
-    },
+    target: appendCopiedSubtree(target, source, nextTargetNodes, inserted.nodeIdMapping, allocateIds),
     rootId: inserted.rootId,
   };
 }

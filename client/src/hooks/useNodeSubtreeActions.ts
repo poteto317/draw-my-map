@@ -19,14 +19,7 @@ import {
   type SubtreeClipboardData,
   type SubtreeClipboardResult,
 } from "@/domain/clipboard/subtreeClipboardCodec";
-import {
-  copyClosedRelationGroups,
-  mergeRelationGroupSlices,
-} from "@/domain/map/relationGroupLifecycle";
-import {
-  appendBranchLayouts,
-  remapClosedBranchLayouts,
-} from "@/domain/map/branchLayoutLifecycle";
+import { appendCopiedSubtree, type RelatedEntities } from "@/domain/map/nodeMapStateLifecycle";
 import {
   resolveLayoutNodeForestOptions,
   resolveLayoutSpacing,
@@ -109,103 +102,76 @@ export function useNodeSubtreeActions({
     return insertedRootId;
   }, [allocateEntityIds, applyTreeChange, setSelection]);
 
-  // 閉じた relation/group も新 entity ID で写す（pasteSubtree と同型）
-  const duplicateSubtree = useCallback((sourceId: number) => {
+  // 枝を写す1回の変更を適用し、成功時は新しい根を選択してそのIDを返す。閉じた関連線・グループ・枝の配置も新しいIDで写す。
+  // 写す元は、同じイベントの直前の変更が漏れないよう、確定の時点の状態から決める
+  const applySubtreeCopy = useCallback((
+    insert: (
+      current: NodeMapState,
+      spacing: ReturnType<typeof resolveLayoutSpacing>,
+      allocateIds: AllocateNodeIds,
+    ) => SubtreeInsertionResult | null,
+    resolveSource: (current: NodeMapState) => RelatedEntities,
+  ) => {
     let insertedRootId: number | null = null;
     const applied = applyStateChange((current, layout) => {
-      const spacing = resolveLayoutSpacing(layout);
-      const inserted = duplicateNodeSubtree(
-        current.nodes,
-        sourceId,
-        current.layoutMode,
+      const inserted = insert(
+        current,
+        resolveLayoutSpacing(layout),
         (occupied, count) => nodeIdAllocator.nextAvailableEntityIds(
           { nodes: [...occupied], relations: current.relations, groups: current.groups },
           count,
         ),
-        spacing,
       );
       if (!inserted) return null;
       insertedRootId = inserted.rootId;
 
-      const remapped = copyClosedRelationGroups(
-        current.relations,
-        current.groups,
+      return appendCopiedSubtree(
+        current,
+        resolveSource(current),
+        inserted.nodes,
         inserted.nodeIdMapping,
-        { nodes: [...inserted.nodes], relations: current.relations, groups: current.groups },
         (state, count) => nodeIdAllocator.nextAvailableEntityIds(state, count),
       );
-      const merged = mergeRelationGroupSlices(current, remapped);
-      const remappedBranchLayouts = remapClosedBranchLayouts(
-        current.branchLayouts,
-        inserted.nodeIdMapping,
-      );
-      return {
-        ...current,
-        nodes: inserted.nodes,
-        relations: merged.relations,
-        groups: merged.groups,
-        branchLayouts: appendBranchLayouts(current.branchLayouts, remappedBranchLayouts),
-      };
     });
     if (!applied || insertedRootId === null) return null;
     setSelection(selectOnly(insertedRootId));
     return insertedRootId;
   }, [applyStateChange, nodeIdAllocator, setSelection]);
 
+  const duplicateSubtree = useCallback((sourceId: number) => (
+    applySubtreeCopy(
+      (current, spacing, allocateIds) => duplicateNodeSubtree(
+        current.nodes,
+        sourceId,
+        current.layoutMode,
+        allocateIds,
+        spacing,
+      ),
+      (current) => current,
+    )
+  ), [applySubtreeCopy]);
+
   const copySubtree = useCallback((sourceId: number) => {
     if (isNodeOpBlocked()) return { ok: false, reason: "invalid" } as const;
     const state = getCurrentState();
-    return encodeSubtreeClipboard(state.nodes, sourceId, {
-      relations: state.relations,
-      groups: state.groups,
-      branchLayouts: state.branchLayouts,
-    });
+    return encodeSubtreeClipboard(state.nodes, sourceId, state);
   }, [getCurrentState, isNodeOpBlocked]);
 
-  const pasteSubtree = useCallback((data: SubtreeClipboardData) => {
-    let insertedRootId: number | null = null;
-    const applied = applyStateChange((current, layout) => {
-      const spacing = resolveLayoutSpacing(layout);
-      const inserted = insertNodeSubtree(
+  const pasteSubtree = useCallback((data: SubtreeClipboardData) => (
+    applySubtreeCopy(
+      (current, spacing, allocateIds) => insertNodeSubtree(
         current.nodes,
         data.nodes,
         data.rootId,
         null,
         current.layoutMode,
-        (occupied, count) => nodeIdAllocator.nextAvailableEntityIds(
-          { nodes: [...occupied], relations: current.relations, groups: current.groups },
-          count,
-        ),
+        allocateIds,
         "paste",
         spacing,
-      );
-      if (!inserted) return null;
-      insertedRootId = inserted.rootId;
-
-      const remapped = copyClosedRelationGroups(
-        data.relations,
-        data.groups,
-        inserted.nodeIdMapping,
-        { nodes: [...inserted.nodes], relations: current.relations, groups: current.groups },
-        (state, count) => nodeIdAllocator.nextAvailableEntityIds(state, count),
-      );
-      const merged = mergeRelationGroupSlices(current, remapped);
-      const remappedBranchLayouts = remapClosedBranchLayouts(
-        data.branchLayouts,
-        inserted.nodeIdMapping,
-      );
-      return {
-        ...current,
-        nodes: inserted.nodes,
-        relations: merged.relations,
-        groups: merged.groups,
-        branchLayouts: appendBranchLayouts(current.branchLayouts, remappedBranchLayouts),
-      };
-    });
-    if (!applied || insertedRootId === null) return null;
-    setSelection(selectOnly(insertedRootId));
-    return insertedRootId;
-  }, [applyStateChange, nodeIdAllocator, setSelection]);
+      ),
+      () => data,
+    )
+  ), [applySubtreeCopy]);
 
   // 部品挿入など、任意の部分木を targetParentId（null なら新ルート）へ挿入する
   const insertSubtree = useCallback((
