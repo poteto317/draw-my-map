@@ -265,6 +265,18 @@ describe("createPersistentMapSession", () => {
     expect(flushSlot.current).toBeNull();
   });
 
+  it("同じ関数を 2 回登録し、1 回目を解除しても flush が呼ばれる", () => {
+    const { session, flushSlot } = setup({ sessionNumber: 3 });
+    const flush = jest.fn(() => ({ status: "saved" as const }));
+
+    const unregisterFirst = session.registerFlush(flush);
+    session.registerFlush(flush);
+    unregisterFirst();
+
+    expect(flushRegisteredSession(flushSlot.current, 3)).toEqual({ status: "saved" });
+    expect(flush).toHaveBeenCalledTimes(1);
+  });
+
   it("古いセッションの registerFlush は現在の登録を上書きせず、解除しても外さない", () => {
     const { session, state, flushSlot } = setup({ sessionNumber: 1 });
     state.activeSessionNumber = 2;

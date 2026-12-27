@@ -95,14 +95,7 @@ export function createPersistentMapSession(
       if (sessionNumber !== context.getActiveSessionNumber()) {
         return () => {};
       }
-      const guardedFlush = (): MapFlushResult => {
-        const outcome = flush();
-        if (outcome.status === "unchanged") {
-          return { status: "unchanged" };
-        }
-        return outcome;
-      };
-      const registration: FlushRegistration = { session: sessionNumber, flush: guardedFlush };
+      const registration: FlushRegistration = { session: sessionNumber, flush };
       flushSlot.current = registration;
       return () => {
         if (flushSlot.current === registration) flushSlot.current = null;
