@@ -1,3 +1,5 @@
+import { COLLAB_QUOTA_EXCEEDED } from "@/domain/collab/collabLimits";
+import { createEmptyShareNotice, type ShareNoticeState } from "@/domain/share/shareNotice";
 import { createCollabSessionRuntime } from "../collabSessionRuntime";
 
 function setup(participantAdded = true) {
@@ -12,6 +14,10 @@ function setup(participantAdded = true) {
   };
   const load = jest.fn().mockRejectedValue(new Error("import failed"));
   const setCollabSession = jest.fn();
+  let noticeState: ShareNoticeState = createEmptyShareNotice();
+  const setNoticeState = jest.fn((next: ShareNoticeState | ((prev: ShareNoticeState) => ShareNoticeState)) => {
+    noticeState = typeof next === "function" ? next(noticeState) : next;
+  });
   const runtime = createCollabSessionRuntime({
     resolveApi: () => api,
     load,
@@ -23,7 +29,7 @@ function setup(participantAdded = true) {
     onYjsDocument: jest.fn(),
     setSeedFromArtifact: jest.fn(),
     setCollabSession,
-    setNoticeState: jest.fn(),
+    setNoticeState,
     setReconnectFailures: jest.fn(),
     setParticipants: jest.fn(),
     setParticipantsState: jest.fn(),
@@ -31,7 +37,7 @@ function setup(participantAdded = true) {
     refreshAwarenessUi: jest.fn(),
     syncYjsHistoryFlags: jest.fn(),
   });
-  return { runtime, api, load, setCollabSession };
+  return { runtime, api, load, setCollabSession, getNoticeState: () => noticeState };
 }
 
 const owner = { mapId: "m", recover: false, retry: false };
@@ -152,4 +158,16 @@ test.each([
   finishLeave();
   await Promise.all([leaving, next]);
   expect(api.joinSession).toHaveBeenCalledTimes(1);
+});
+
+test("startSession が quota-exceeded を返したとき画面通知に専用文言を表示する", async () => {
+  const { runtime, api, getNoticeState } = setup();
+  api.startSession.mockResolvedValueOnce({ ok: false, reason: COLLAB_QUOTA_EXCEEDED });
+
+  expect(await runtime.start(owner)).toEqual({ ok: false, reason: COLLAB_QUOTA_EXCEEDED });
+  expect(getNoticeState().notice).toEqual({
+    kind: "error",
+    message:
+      "共同編集セッションの上限（同時進行数・24時間の開始数・保持成果物数のいずれか）に達したため開始できません。進行中のセッションの終了や時間をおいた再試行で解消しない場合は、管理者に連絡してください。",
+  });
 });

@@ -5,6 +5,7 @@ import {
   createMapDocument,
   serializeMapDocument,
 } from "@/domain/persistence/mapDocumentCodec";
+import { COLLAB_LIMITS, COLLAB_QUOTA_EXCEEDED } from "@/domain/collab/collabLimits";
 import type { ShareSession } from "@/domain/share/shareSession";
 import { tokenHash } from "@/domain/share/tokenHash";
 import {
@@ -1485,5 +1486,51 @@ describe("Collab API 契約", () => {
       { ...d, serviceSecret: "svc-secret" },
     );
     expect(unauth.status).toBe(401);
+  });
+
+  it("上限超過の開始は HTTP 409 と Cache-Control: private, no-store を返す", async () => {
+    const store = createMemoryCollabStore();
+    for (let i = 0; i < COLLAB_LIMITS.openSessionsPerOwner; i += 1) {
+      await store.insertSession({
+        id: `open-${i}`,
+        ownerUserId: OWNER!.userId,
+        localMapId: `open-local-${i}`,
+        sharedMapId: null,
+        status: "active",
+        artifactR2Key: null,
+        createdAt: "2026-11-27T11:00:00.000Z",
+        endedAt: null,
+      });
+    }
+
+    const response = await handleCreateCollabSession(
+      jsonRequest("http://localhost/api/collab/sessions", "POST", {
+        localMapId: "local-over-quota",
+        documentJson: validDocumentJson(),
+      }),
+      deps({ store }),
+    );
+    expect(response.status).toBe(409);
+    expect(response.headers.get("Cache-Control")).toBe(COLLAB_PRIVATE_NO_STORE);
+    expect(await response.json()).toEqual({ ok: false, reason: COLLAB_QUOTA_EXCEEDED });
+  });
+
+  it("localMapId が 129 文字の開始は HTTP 400 と Cache-Control: private, no-store を返す", async () => {
+    const store = createMemoryCollabStore();
+    const checkQuota = jest.spyOn(store, "checkStartQuota");
+    const insert = jest.spyOn(store, "insertSession");
+
+    const response = await handleCreateCollabSession(
+      jsonRequest("http://localhost/api/collab/sessions", "POST", {
+        localMapId: "a".repeat(COLLAB_LIMITS.localMapId + 1),
+        documentJson: validDocumentJson(),
+      }),
+      deps({ store }),
+    );
+    expect(response.status).toBe(400);
+    expect(response.headers.get("Cache-Control")).toBe(COLLAB_PRIVATE_NO_STORE);
+    expect(await response.json()).toEqual({ ok: false, reason: "invalid-request" });
+    expect(checkQuota).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
   });
 });

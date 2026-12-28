@@ -1,5 +1,7 @@
 import { closeSession } from "@/server/collab/collabClosure";
 import { isCollabJoinAtCapacity } from "@/domain/collab/collabJoinAdmission";
+import { COLLAB_LIMITS, COLLAB_QUOTA_EXCEEDED } from "@/domain/collab/collabLimits";
+import { computeWindowStartIso } from "@/domain/collab/collabSessionWindow";
 import type { ShareResult } from "@/domain/share/shareResult";
 import { requireOwner, type ShareSession } from "@/domain/share/shareSession";
 import { tokenHash } from "@/domain/share/tokenHash";
@@ -92,7 +94,11 @@ export function createCollabService(deps: CollabServiceDeps) {
       const owner = requireOwner(session);
       if (!owner.ok) return owner;
 
-      if (typeof input.localMapId !== "string" || input.localMapId.length === 0) {
+      if (
+        typeof input.localMapId !== "string" ||
+        input.localMapId.length === 0 ||
+        [...input.localMapId].length > COLLAB_LIMITS.localMapId
+      ) {
         return { ok: false, reason: "invalid-request" };
       }
 
@@ -121,6 +127,13 @@ export function createCollabService(deps: CollabServiceDeps) {
           sharedMapId = map.id;
         }
 
+        // 不要な R2 読込・Yjs 変換を避ける予備チェック（同時実行のすり抜けは insertSession で防ぐ）
+        const createdAt = nowIso();
+        const windowStartIso = computeWindowStartIso(createdAt, nowMs());
+        if (!(await store.checkStartQuota(owner.value.userId, windowStartIso))) {
+          return { ok: false, reason: COLLAB_QUOTA_EXCEEDED };
+        }
+
         const document = await resolveSeedUpdate(store, {
           ownerUserId: owner.value.userId,
           localMapId: input.localMapId,
@@ -132,17 +145,33 @@ export function createCollabService(deps: CollabServiceDeps) {
 
         // L-003: creating → DO seed → active。失敗時は failed（active にしない）
         const sessionId = createId();
-        const createdAt = nowIso();
-        await store.insertSession({
-          id: sessionId,
-          ownerUserId: owner.value.userId,
-          localMapId: input.localMapId,
-          sharedMapId,
-          status: "creating",
-          artifactR2Key: null,
-          createdAt,
-          endedAt: null,
-        });
+        const inserted = await store.insertSession(
+          {
+            id: sessionId,
+            ownerUserId: owner.value.userId,
+            localMapId: input.localMapId,
+            sharedMapId,
+            status: "creating",
+            artifactR2Key: null,
+            createdAt,
+            endedAt: null,
+          },
+          windowStartIso,
+        );
+        switch (inserted) {
+          case "inserted":
+            break;
+          case "already-exists":
+            return { ok: false, reason: "already-exists" };
+          case "quota-exceeded":
+            return { ok: false, reason: COLLAB_QUOTA_EXCEEDED };
+          case "blocked":
+            return { ok: false, reason: "storage-error" };
+          default: {
+            const unreachable: never = inserted;
+            return unreachable;
+          }
+        }
 
         const seeded = await room.seed(sessionId, update);
         if (!seeded.ok) {
