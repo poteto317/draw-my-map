@@ -8,6 +8,8 @@ client/.env*.local
 collab-worker/node_modules/
 collab-worker/.wrangler/
 collab-worker/dist/
+collab-worker/.dev.vars*
+!collab-worker/.dev.vars.example
 
 # Env files at repo root (package-local rules are in client/.gitignore)
 .env
