@@ -1,3 +1,4 @@
+import { COLLAB_QUOTA_EXCEEDED } from "@/domain/collab/collabLimits";
 import { collabOperationFailureMessage } from "@/domain/collab/collabOperationMessages";
 import {
   COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
@@ -31,5 +32,11 @@ describe("collabOperationFailureMessage", () => {
     const reason = knownTerminalCloseReason(closeReason);
     expect(reason).not.toBeNull();
     expect(collabOperationFailureMessage(reason!)).toBe(message);
+  });
+
+  it("quota-exceeded は上限到達の専用文言を返す", () => {
+    expect(collabOperationFailureMessage(COLLAB_QUOTA_EXCEEDED)).toBe(
+      "共同編集セッションの上限（同時進行数・24時間の開始数・保持成果物数のいずれか）に達したため開始できません。進行中のセッションの終了や時間をおいた再試行で解消しない場合は、管理者に連絡してください。",
+    );
   });
 });

@@ -1,3 +1,4 @@
+import { COLLAB_QUOTA_EXCEEDED } from "@/domain/collab/collabLimits";
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
 import {
   COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
@@ -17,6 +18,8 @@ export function collabOperationFailureMessage(reason: string): string {
       return "操作が多すぎます。しばらくしてから再試行してください。";
     case "too-many-connections":
       return "同時接続の上限に達しています。";
+    case COLLAB_QUOTA_EXCEEDED:
+      return "共同編集セッションの上限（同時進行数・24時間の開始数・保持成果物数のいずれか）に達したため開始できません。進行中のセッションの終了や時間をおいた再試行で解消しない場合は、管理者に連絡してください。";
     case "id-collision":
       return "ローカルのノード ID が衝突しています。整理してから開始してください。";
     case "invalid-document":
