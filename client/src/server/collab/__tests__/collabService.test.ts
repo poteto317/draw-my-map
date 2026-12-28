@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import type { CollabSessionStatus } from "@/server/collab/collabTypes";
+import { COLLAB_LIMITS, COLLAB_QUOTA_EXCEEDED } from "@/domain/collab/collabLimits";
 import * as Y from "yjs";
 import { tokenHash } from "@/domain/share/tokenHash";
 import { verifyCollabTicket } from "@/server/collab/collabTicket";
@@ -7,6 +8,7 @@ import { createMapDocument, serializeMapDocument } from "@/domain/persistence/ma
 import type { ShareSession } from "@/domain/share/shareSession";
 import { decodeYjsUpdate, encodeDocumentJson } from "@/server/collab/collabDocumentCodec";
 import { createCollabService } from "@/server/collab/collabService";
+import { computeWindowStartIso } from "@/domain/collab/collabSessionWindow";
 import { createFullRewriteYjsUpdate } from "@/server/collab/testing/fullRewriteYjsUpdate";
 import { createMemoryCollabRoomClient } from "@/server/collab/testing/memoryCollabRoomClient";
 import { createMemoryCollabStore } from "@/server/collab/testing/memoryCollabStore";
@@ -658,4 +660,173 @@ it("退避確定時に failed に変わったら再取得し、自分の一時�
   expect(await snapshot()).toEqual({
     ...before, session: { ...before.session, status: "failed", artifactR2Key: "existing" },
   });
+});
+
+it.each([
+  ["ASCII 128 文字", "a".repeat(COLLAB_LIMITS.localMapId)],
+  ["絵文字 128 コードポイント", "😀".repeat(COLLAB_LIMITS.localMapId)],
+])("localMapId が %s のときは開始できる", async (_, localMapId) => {
+  const { service, store } = setup();
+  const started = await service.startSession(OWNER, { localMapId, documentJson });
+  if (!started.ok) throw new Error("セッションを開始できなかった");
+
+  await expect(store.getSession(started.value.sessionId)).resolves.toMatchObject({
+    localMapId,
+    status: "active",
+  });
+});
+
+it.each([
+  ["ASCII 129 文字", "a".repeat(COLLAB_LIMITS.localMapId + 1)],
+  ["絵文字 129 コードポイント", "😀".repeat(COLLAB_LIMITS.localMapId + 1)],
+])("localMapId が %s のときは D1・R2 を参照せずに invalid-request を返す", async (_, localMapId) => {
+  const { service, store, shareStore, room } = setup();
+  const findOpen = jest.spyOn(store, "findOpenByOwnerAndLocalMapId");
+  const checkQuota = jest.spyOn(store, "checkStartQuota");
+  const findEnded = jest.spyOn(store, "findLatestEndedWithArtifact");
+  const getArtifact = jest.spyOn(store, "getArtifact");
+  const insert = jest.spyOn(store, "insertSession");
+  const getMap = jest.spyOn(shareStore, "getMap");
+  const seed = jest.spyOn(room, "seed");
+
+  await expect(
+    service.startSession(OWNER, { localMapId, sharedMapId: "map-1", seedFromArtifact: true }),
+  ).resolves.toEqual({ ok: false, reason: "invalid-request" });
+
+  expect(findOpen).not.toHaveBeenCalled();
+  expect(checkQuota).not.toHaveBeenCalled();
+  expect(findEnded).not.toHaveBeenCalled();
+  expect(getArtifact).not.toHaveBeenCalled();
+  expect(insert).not.toHaveBeenCalled();
+  expect(getMap).not.toHaveBeenCalled();
+  expect(seed).not.toHaveBeenCalled();
+});
+
+it("checkStartQuota が false のときは R2 読込や seed を行わずに quota-exceeded を返す", async () => {
+  const { service, store, room } = setup();
+  await insertEndedSessionWithArtifact(store, encodeArtifact("前回"));
+  const checkQuota = jest.spyOn(store, "checkStartQuota").mockResolvedValueOnce(false);
+  const findEnded = jest.spyOn(store, "findLatestEndedWithArtifact");
+  const getArtifact = jest.spyOn(store, "getArtifact");
+  const insert = jest.spyOn(store, "insertSession");
+  const seed = jest.spyOn(room, "seed");
+
+  await expect(
+    service.startSession(OWNER, { localMapId: "local-1", seedFromArtifact: true }),
+  ).resolves.toEqual({ ok: false, reason: COLLAB_QUOTA_EXCEEDED });
+
+  expect(checkQuota).toHaveBeenCalledTimes(1);
+  expect(findEnded).not.toHaveBeenCalled();
+  expect(getArtifact).not.toHaveBeenCalled();
+  expect(insert).not.toHaveBeenCalled();
+  expect(seed).not.toHaveBeenCalled();
+});
+
+it.each<[string, { existing?: boolean }, StartInput, string]>([
+  ["already-exists", { existing: true }, { localMapId: "local-1", documentJson }, "already-exists"],
+  ["不正 sharedMapId（空文字）", {}, { localMapId: "local-1", sharedMapId: "", documentJson }, "invalid-request"],
+  ["不在 sharedMapId", {}, { localMapId: "local-1", sharedMapId: "unknown", documentJson }, "not-found"],
+  ["他者 sharedMapId", {}, { localMapId: "local-1", sharedMapId: "foreign", documentJson }, "not-found"],
+  ["localMapId 不一致 sharedMapId", {}, { localMapId: "other-local", sharedMapId: "own-share", documentJson }, "invalid-request"],
+])("満枠時も %s は checkStartQuota より先に返す", async (_, { existing }, input, reason) => {
+  const { service, store, shareStore } = setup();
+  for (const [id, ownerUserId] of [["foreign", "participant"], ["own-share", "owner"]] as const) {
+    await shareStore.insertMap({
+      id, ownerUserId, localMapId: "local-1", title: "共有マップ",
+      createdAt: NOW, updatedAt: NOW, currentRevisionId: null,
+    });
+  }
+  if (existing) {
+    await store.insertSession({
+      id: SESSION_ID, ownerUserId: "owner", localMapId: "local-1", sharedMapId: null,
+      status: "active", createdAt: NOW, endedAt: null, artifactR2Key: null,
+    });
+  }
+  const checkQuota = jest.spyOn(store, "checkStartQuota").mockResolvedValue(false);
+
+  await expect(service.startSession(OWNER, input)).resolves.toEqual({ ok: false, reason });
+  expect(checkQuota).not.toHaveBeenCalled();
+});
+
+it("nowIso は 1 回だけ呼ばれ、同じ createdAt・windowStartIso を各処理へ渡す", async () => {
+  const { store, shareStore, room } = setup();
+  const createdAt = "2026-12-28T12:00:00.000Z";
+  const nowMsValue = Date.parse("2026-12-28T12:05:00.000Z");
+  const expectedWindowStartIso = computeWindowStartIso(createdAt, nowMsValue);
+  const nowIso = jest.fn(() => createdAt);
+  const nowMs = jest.fn(() => nowMsValue);
+  const checkQuota = jest.spyOn(store, "checkStartQuota");
+  const insert = jest.spyOn(store, "insertSession");
+  const addParticipant = jest.spyOn(store, "addParticipant");
+  const service = createCollabService({
+    store,
+    shareStore: { getMap: shareStore.getMap, findLinkByTokenHash: shareStore.findLinkByTokenHash },
+    room,
+    tokenSecret: "token-secret",
+    ticketSecret: "ticket-secret",
+    wsOrigin: "wss://example.com/",
+    nowIso,
+    nowMs,
+  });
+
+  const started = await service.startSession(OWNER, { localMapId: "local-1", documentJson });
+  expect(started.ok).toBe(true);
+  expect(nowIso).toHaveBeenCalledTimes(1);
+  expect(checkQuota).toHaveBeenCalledWith("owner", expectedWindowStartIso);
+  expect(insert).toHaveBeenCalledWith(
+    expect.objectContaining({ createdAt }),
+    expectedWindowStartIso,
+  );
+  expect(addParticipant).toHaveBeenCalledWith(
+    expect.objectContaining({ joinedAt: createdAt }),
+  );
+});
+
+it("nowIso が非有限文字列を返す場合は nowMs 基準で windowStartIso を算出する", async () => {
+  const { store, shareStore, room } = setup();
+  const fallbackMs = Date.parse("2026-12-28T15:00:00.000Z");
+  const expectedWindowStartIso = new Date(fallbackMs - COLLAB_LIMITS.sessionWindowMs).toISOString();
+  const checkQuota = jest.spyOn(store, "checkStartQuota");
+  const insert = jest.spyOn(store, "insertSession");
+  const service = createCollabService({
+    store,
+    shareStore: { getMap: shareStore.getMap, findLinkByTokenHash: shareStore.findLinkByTokenHash },
+    room,
+    tokenSecret: "token-secret",
+    ticketSecret: "ticket-secret",
+    wsOrigin: "wss://example.com/",
+    nowIso: () => "invalid",
+    nowMs: () => fallbackMs,
+  });
+
+  const started = await service.startSession(OWNER, { localMapId: "local-1", documentJson });
+  expect(started.ok).toBe(true);
+  expect(checkQuota).toHaveBeenCalledWith("owner", expectedWindowStartIso);
+  expect(insert).toHaveBeenCalledWith(
+    expect.objectContaining({ createdAt: "invalid" }),
+    expectedWindowStartIso,
+  );
+});
+
+it.each([
+  ["already-exists", "already-exists"],
+  ["quota-exceeded", COLLAB_QUOTA_EXCEEDED],
+  ["blocked", "storage-error"],
+] as const)("insertSession が %j を返したときは %j を返し、room.seed を呼ばない", async (insertResult, expectedReason) => {
+  const { service, store, room } = setup();
+  jest.spyOn(store, "insertSession").mockResolvedValueOnce(insertResult);
+  const seed = jest.spyOn(room, "seed");
+
+  await expect(service.startSession(OWNER, { localMapId: "local-1", documentJson }))
+    .resolves.toEqual({ ok: false, reason: expectedReason });
+  expect(seed).not.toHaveBeenCalled();
+});
+
+it("未認証要求は unauthenticated を返し、checkStartQuota を呼ばない", async () => {
+  const { service, store } = setup();
+  const checkQuota = jest.spyOn(store, "checkStartQuota");
+
+  await expect(service.startSession(null, { localMapId: "local-1", documentJson }))
+    .resolves.toEqual({ ok: false, reason: "unauthenticated" });
+  expect(checkQuota).not.toHaveBeenCalled();
 });
