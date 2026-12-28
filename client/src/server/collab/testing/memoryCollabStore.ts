@@ -1,3 +1,5 @@
+import { COLLAB_LIMITS } from "@/domain/collab/collabLimits";
+import { computeWindowStartIso } from "@/domain/collab/collabSessionWindow";
 import type { CollabStore } from "@/server/collab/collabStore";
 import type {
   CollabParticipantRow,
@@ -25,6 +27,31 @@ export function createMemoryCollabStore(): MemoryCollabStore {
 
   function participantKey(sessionId: string, userId: string): string {
     return `${sessionId}:${userId}`;
+  }
+
+  function isOpenSession(row: CollabSessionRow): boolean {
+    return (
+      row.status === "creating" ||
+      row.status === "active" ||
+      row.disconnectPending === true
+    );
+  }
+
+  function isWithinStartQuota(ownerUserId: string, windowStartIso: string): boolean {
+    let openCount = 0;
+    let windowCount = 0;
+    let artifactCount = 0;
+    for (const s of sessions.values()) {
+      if (s.ownerUserId !== ownerUserId) continue;
+      if (isOpenSession(s)) openCount += 1;
+      if (s.createdAt >= windowStartIso) windowCount += 1;
+      if (s.artifactR2Key !== null) artifactCount += 1;
+    }
+    return (
+      openCount < COLLAB_LIMITS.openSessionsPerOwner &&
+      windowCount < COLLAB_LIMITS.sessionsPerDayPerOwner &&
+      artifactCount < COLLAB_LIMITS.retainedArtifactsPerOwner
+    );
   }
 
   const store: MemoryCollabStore = {
@@ -64,8 +91,9 @@ export function createMemoryCollabStore(): MemoryCollabStore {
       };
     },
     async listUnclosed(mapId) {
-      return [...sessions.values()].filter((s) => s.sharedMapId === mapId &&
-        (s.status === "creating" || s.status === "active" || s.disconnectPending));
+      return [...sessions.values()].filter(
+        (s) => s.sharedMapId === mapId && isOpenSession(s),
+      );
     },
     async blockStarts(mapId) {
       if ([...sessions.values()].some((s) => s.sharedMapId === mapId && s.status === "creating")) return false;
@@ -78,9 +106,27 @@ export function createMemoryCollabStore(): MemoryCollabStore {
       sessions.set(id, { ...row, disconnectPending: false });
       return true;
     },
-    async insertSession(row) {
-      if (row.sharedMapId && closing.has(row.sharedMapId)) throw new Error("collab-start-blocked");
+    async checkStartQuota(ownerUserId, windowStartIso) {
+      return isWithinStartQuota(ownerUserId, windowStartIso);
+    },
+    async insertSession(row, windowStartIso = computeWindowStartIso(row.createdAt, Date.now())) {
+      if (row.sharedMapId !== null && closing.has(row.sharedMapId)) {
+        return "blocked";
+      }
+      for (const existing of sessions.values()) {
+        if (
+          existing.ownerUserId === row.ownerUserId &&
+          existing.localMapId === row.localMapId &&
+          isOpenSession(existing)
+        ) {
+          return "already-exists";
+        }
+      }
+      if (!isWithinStartQuota(row.ownerUserId, windowStartIso)) {
+        return "quota-exceeded";
+      }
       sessions.set(row.id, { ...row });
+      return "inserted";
     },
     async getSession(id) {
       const row = sessions.get(id);
@@ -98,7 +144,7 @@ export function createMemoryCollabStore(): MemoryCollabStore {
           (s) =>
             s.ownerUserId === ownerUserId &&
             s.localMapId === localMapId &&
-            (s.status === "creating" || s.status === "active" || s.disconnectPending),
+            isOpenSession(s),
         )
         .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
       return matches[0] ? { ...matches[0] } : null;
