@@ -1,3 +1,5 @@
+import { COLLAB_LIMITS } from "@/domain/collab/collabLimits";
+import { computeWindowStartIso } from "@/domain/collab/collabSessionWindow";
 import { createD1Admission, type CollabAdmission } from "./collabAdmission";
 import type { ShareStore } from "../share/shareStore";
 import type {
@@ -10,14 +12,24 @@ import type { R2Client } from "@/server/common/r2Client";
 
 export type CollabShareReader = Pick<ShareStore, "getMap" | "findLinkByTokenHash">;
 
+export type CollabInsertSessionResult =
+  | "inserted"
+  | "already-exists"
+  | "quota-exceeded"
+  | "blocked";
+
 export type CollabStore = {
   admission(share: CollabShareReader): CollabAdmission;
   listUnclosed(mapId: string): Promise<CollabSessionRow[]>;
   blockStarts(mapId: string, ownerId: string): Promise<boolean>;
   confirmDisconnect(id: string, key: string): Promise<boolean>;
-  insertSession(row: CollabSessionRow): Promise<void>;
+  checkStartQuota(ownerUserId: string, windowStartIso: string): Promise<boolean>;
+  insertSession(
+    row: CollabSessionRow,
+    windowStartIso?: string,
+  ): Promise<CollabInsertSessionResult>;
   getSession(id: string): Promise<CollabSessionRow | null>;
-  /** creating / active を二重 start 排他の対象にする */
+  /** creating / active / disconnect_pending = 1 を二重 start 排他の対象にする */
   findOpenByOwnerAndLocalMapId(
     ownerUserId: string,
     localMapId: string,
@@ -58,6 +70,73 @@ type SessionRow = {
 const SESSION_COLUMNS =
   "disconnect_pending, id, owner_user_id, local_map_id, shared_map_id, status, artifact_r2_key, created_at, ended_at";
 
+const OPEN_SESSION_SQL =
+  "(status IN ('creating', 'active') OR disconnect_pending = 1)";
+
+const VALID_SHARED_MAP_SQL = `EXISTS (SELECT 1 FROM shared_maps
+             WHERE id = ? AND owner_user_id = ? AND local_map_id = ? AND collab_closing = 0)`;
+
+const DUPLICATE_OPEN_SQL = `EXISTS (SELECT 1 FROM collab_sessions
+             WHERE owner_user_id = ? AND local_map_id = ?
+               AND ${OPEN_SESSION_SQL})`;
+
+const OPEN_COUNT_SQL = `(SELECT COUNT(*) FROM collab_sessions
+             WHERE owner_user_id = ?
+               AND ${OPEN_SESSION_SQL})`;
+
+const DAILY_COUNT_SQL = `(SELECT COUNT(*) FROM collab_sessions
+             WHERE owner_user_id = ? AND created_at >= ?)`;
+
+const ARTIFACT_COUNT_SQL = `(SELECT COUNT(*) FROM collab_sessions
+             WHERE owner_user_id = ? AND artifact_r2_key IS NOT NULL)`;
+
+function quotaParams(ownerUserId: string, windowStartIso: string): (string | number)[] {
+  return [
+    ownerUserId,
+    COLLAB_LIMITS.openSessionsPerOwner,
+    ownerUserId,
+    windowStartIso,
+    COLLAB_LIMITS.sessionsPerDayPerOwner,
+    ownerUserId,
+    COLLAB_LIMITS.retainedArtifactsPerOwner,
+  ];
+}
+
+async function diagnoseInsertFailure(
+  d1: D1Client,
+  row: CollabSessionRow,
+  windowStartIso: string,
+): Promise<Exclude<CollabInsertSessionResult, "inserted">> {
+  // INSERT と本クエリの間に他要求で状態が変わった場合は 'blocked'（502）へ倒れる（上限すり抜けは起きない fail-closed）
+  const diagnosis = await d1.exec(
+    `SELECT CASE
+       WHEN ? IS NOT NULL AND NOT ${VALID_SHARED_MAP_SQL}
+         THEN 'blocked'
+       WHEN ${DUPLICATE_OPEN_SQL}
+         THEN 'already-exists'
+       WHEN ${OPEN_COUNT_SQL} >= ?
+         OR ${DAILY_COUNT_SQL} >= ?
+         OR ${ARTIFACT_COUNT_SQL} >= ?
+         THEN 'quota-exceeded'
+       ELSE 'blocked'
+     END AS reason`,
+    [
+      row.sharedMapId,
+      row.sharedMapId,
+      row.ownerUserId,
+      row.localMapId,
+      row.ownerUserId,
+      row.localMapId,
+      ...quotaParams(row.ownerUserId, windowStartIso),
+    ],
+  );
+  const reason = (diagnosis.results[0] as { reason?: string } | undefined)?.reason;
+  if (reason === "already-exists" || reason === "quota-exceeded" || reason === "blocked") {
+    return reason;
+  }
+  return "blocked";
+}
+
 function isStatus(value: string): value is CollabSessionRow["status"] {
   return (
     value === "creating" ||
@@ -91,7 +170,7 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
     async listUnclosed(mapId) {
       const result = await d1.exec(
         `SELECT * FROM collab_sessions WHERE shared_map_id = ?
-         AND (status IN ('creating','active') OR disconnect_pending = 1)`,
+         AND ${OPEN_SESSION_SQL}`,
         [mapId],
       );
       return (result.results as SessionRow[]).map(sessionFromRow);
@@ -117,13 +196,27 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
       return result.results.length > 0;
     },
 
-    async insertSession(row) {
+    async checkStartQuota(ownerUserId, windowStartIso) {
+      const result = await d1.exec(
+        `SELECT 1 AS ok
+         WHERE ${OPEN_COUNT_SQL} < ?
+           AND ${DAILY_COUNT_SQL} < ?
+           AND ${ARTIFACT_COUNT_SQL} < ?`,
+        quotaParams(ownerUserId, windowStartIso),
+      );
+      return result.results.length > 0;
+    },
+
+    async insertSession(row, windowStartIso = computeWindowStartIso(row.createdAt, Date.now())) {
       const result = await d1.exec(
         `INSERT INTO collab_sessions
           (id, owner_user_id, local_map_id, shared_map_id, status, artifact_r2_key, created_at, ended_at)
          SELECT ?, ?, ?, ?, ?, ?, ?, ?
-         WHERE ? IS NULL OR EXISTS (SELECT 1 FROM shared_maps
-           WHERE id = ? AND owner_user_id = ? AND local_map_id = ? AND collab_closing = 0)
+         WHERE (? IS NULL OR ${VALID_SHARED_MAP_SQL})
+           AND NOT ${DUPLICATE_OPEN_SQL}
+           AND ${OPEN_COUNT_SQL} < ?
+           AND ${DAILY_COUNT_SQL} < ?
+           AND ${ARTIFACT_COUNT_SQL} < ?
          RETURNING id`,
         [
           row.id,
@@ -138,9 +231,14 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
           row.sharedMapId,
           row.ownerUserId,
           row.localMapId,
+          row.ownerUserId,
+          row.localMapId,
+          ...quotaParams(row.ownerUserId, windowStartIso),
         ],
       );
-      if (!result.results.length) throw new Error("collab-start-blocked");
+      if (result.results.length > 0) return "inserted";
+
+      return diagnoseInsertFailure(d1, row, windowStartIso);
     },
 
     async getSession(id) {
@@ -158,7 +256,7 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
         `SELECT ${SESSION_COLUMNS}
          FROM collab_sessions
          WHERE owner_user_id = ? AND local_map_id = ?
-           AND (status IN ('creating', 'active') OR disconnect_pending = 1)
+           AND ${OPEN_SESSION_SQL}
          ORDER BY created_at DESC LIMIT 1`,
         [ownerUserId, localMapId],
       );

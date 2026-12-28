@@ -1641,11 +1641,12 @@ async function sharedRooms() {
   const update = encodeDocumentJson(validDocumentJson());
   if (!update.ok) throw new Error("encode");
   for (const id of ["a", "b", "other"]) {
-    await store.insertSession({
-      id, ownerUserId: "user-1", localMapId: "local-1",
+    const inserted = await store.insertSession({
+      id, ownerUserId: "user-1", localMapId: `local-${id}`,
       sharedMapId: id === "other" ? "other" : sharedMapId,
-      status: "active", artifactR2Key: null, createdAt: "now", endedAt: null,
+      status: "active", artifactR2Key: null, createdAt: "2026-11-26T00:00:00.000Z", endedAt: null,
     });
+    expect(inserted).toBe("inserted");
     await room.seed(id, update.value);
   }
   const remove = () => handleDeleteShareMap(jsonRequest("http://localhost/", "DELETE"), sharedMapId, d);

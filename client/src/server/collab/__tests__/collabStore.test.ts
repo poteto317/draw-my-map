@@ -1,12 +1,20 @@
 /** @jest-environment node */
 
-import { createCloudflareCollabStore, type CollabStore } from "@/server/collab/collabStore";
+import { COLLAB_LIMITS } from "@/domain/collab/collabLimits";
+import { computeWindowStartIso } from "@/domain/collab/collabSessionWindow";
+import {
+  createCloudflareCollabStore,
+  type CollabStore,
+} from "@/server/collab/collabStore";
 import type { CollabSessionRow, CollabSessionStatus } from "@/server/collab/collabTypes";
 import type { D1Client } from "@/server/common/d1Client";
 import type { R2Client } from "@/server/common/r2Client";
 
 const createdAt = "2026-12-03T01:00:00.000Z";
 const endedAt = "2026-12-03T02:00:00.000Z";
+const windowStartIso = new Date(
+  Date.parse(createdAt) - COLLAB_LIMITS.sessionWindowMs,
+).toISOString();
 const row = {
   id: "session", owner_user_id: "owner", local_map_id: "local", shared_map_id: "shared",
   status: "ended", artifact_r2_key: "artifact", created_at: createdAt, ended_at: endedAt,
@@ -28,13 +36,118 @@ function setup() {
 }
 
 describe("Cloudflare CollabStore", () => {
-  it("セッション作成時は所有者・ローカルマップ・共有先と未確定フィールドを保存する", async () => {
+  it("セッション作成時は 5 条件付き単一 SQL で保存し、成功時は原因判別クエリを呼ばない", async () => {
     const { store, exec } = setup();
     exec.mockResolvedValueOnce({ results: [{ id: "session" }], meta: {} });
-    await store.insertSession({ ...session, status: "creating", artifactR2Key: null, endedAt: null });
+    await expect(
+      store.insertSession(
+        { ...session, status: "creating", artifactR2Key: null, endedAt: null },
+        windowStartIso,
+      ),
+    ).resolves.toBe("inserted");
+    expect(exec).toHaveBeenCalledTimes(1);
     expect(exec).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO collab_sessions"),
-      ["session", "owner", "local", "shared", "creating", null, createdAt, null, "shared", "shared", "owner", "local"],
+      [
+        "session",
+        "owner",
+        "local",
+        "shared",
+        "creating",
+        null,
+        createdAt,
+        null,
+        "shared",
+        "shared",
+        "owner",
+        "local",
+        "owner",
+        "local",
+        "owner",
+        COLLAB_LIMITS.openSessionsPerOwner,
+        "owner",
+        windowStartIso,
+        COLLAB_LIMITS.sessionsPerDayPerOwner,
+        "owner",
+        COLLAB_LIMITS.retainedArtifactsPerOwner,
+      ],
+    );
+    const sql = exec.mock.calls[0][0];
+    expect(sql).toContain("collab_closing = 0");
+    expect(sql).toContain("NOT EXISTS (SELECT 1 FROM collab_sessions");
+    expect(sql).toContain("artifact_r2_key IS NOT NULL");
+    expect(sql).toContain("created_at >= ?");
+  });
+
+  it("windowStartIso 省略時は createdAt から 24 時間前を算出してバインドする", async () => {
+    const { store, exec } = setup();
+    exec.mockResolvedValueOnce({ results: [{ id: "session" }], meta: {} });
+    await expect(
+      store.insertSession({ ...session, status: "creating", artifactR2Key: null, endedAt: null }),
+    ).resolves.toBe("inserted");
+    expect(exec.mock.calls[0][1]).toContain(computeWindowStartIso(createdAt, 0));
+  });
+
+  it.each(["already-exists", "quota-exceeded", "blocked"] as const)(
+    "INSERT が 0 行のときだけ原因判別 SELECT CASE を実行し %s を返す（throw しない）",
+    async (reason) => {
+      const { store, exec } = setup();
+      exec
+        .mockResolvedValueOnce({ results: [], meta: {} })
+        .mockResolvedValueOnce({ results: [{ reason }], meta: {} });
+      await expect(
+        store.insertSession({ ...session, status: "creating" }, windowStartIso),
+      ).resolves.toBe(reason);
+      expect(exec).toHaveBeenCalledTimes(2);
+      expect(exec.mock.calls[1][0]).toContain("SELECT CASE");
+      expect(exec.mock.calls[1][1]).toEqual([
+        "shared",
+        "shared",
+        "owner",
+        "local",
+        "owner",
+        "local",
+        "owner",
+        COLLAB_LIMITS.openSessionsPerOwner,
+        "owner",
+        windowStartIso,
+        COLLAB_LIMITS.sessionsPerDayPerOwner,
+        "owner",
+        COLLAB_LIMITS.retainedArtifactsPerOwner,
+      ]);
+    },
+  );
+
+  it("原因判別クエリの結果が想定外または空なら blocked を返す", async () => {
+    const { store, exec } = setup();
+    exec
+      .mockResolvedValueOnce({ results: [], meta: {} })
+      .mockResolvedValueOnce({ results: [], meta: {} });
+    await expect(
+      store.insertSession({ ...session, status: "creating" }, windowStartIso),
+    ).resolves.toBe("blocked");
+  });
+
+  it("checkStartQuota は 3 上限すべて未満のときだけ true を返し、正しいバインドを使う", async () => {
+    const { store, exec } = setup();
+    exec
+      .mockResolvedValueOnce({ results: [{ ok: 1 }], meta: {} })
+      .mockResolvedValueOnce({ results: [], meta: {} });
+
+    await expect(store.checkStartQuota("owner", windowStartIso)).resolves.toBe(true);
+    await expect(store.checkStartQuota("owner", windowStartIso)).resolves.toBe(false);
+    expect(exec).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("SELECT 1 AS ok"),
+      [
+        "owner",
+        COLLAB_LIMITS.openSessionsPerOwner,
+        "owner",
+        windowStartIso,
+        COLLAB_LIMITS.sessionsPerDayPerOwner,
+        "owner",
+        COLLAB_LIMITS.retainedArtifactsPerOwner,
+      ],
     );
   });
 
@@ -140,8 +253,11 @@ it("D1 で作成中の解除と解除中の作成を排除し、未確認の終�
     expect.stringContaining("NOT EXISTS (SELECT 1 FROM collab_sessions WHERE shared_map_id = ? AND status = 'creating')"),
     ["shared", "owner", "shared"],
   );
-  await expect(store.insertSession({ ...session, status: "creating" })).rejects.toThrow("collab-start-blocked");
+  exec.mockResolvedValueOnce({ results: [], meta: {} });
+  exec.mockResolvedValueOnce({ results: [{ reason: "blocked" }], meta: {} });
+  await expect(store.insertSession({ ...session, status: "creating" })).resolves.toBe("blocked");
   expect(exec.mock.calls[1][0]).toContain("collab_closing = 0");
+  expect(exec.mock.calls[2][0]).toContain("SELECT CASE");
   exec.mockResolvedValueOnce({ results: [{ ...row, disconnect_pending: 1 }], meta: {} });
   expect(await store.listUnclosed("shared")).toEqual([{ ...session, disconnectPending: true }]);
   expect(await store.confirmDisconnect("session", "other")).toBe(false);
