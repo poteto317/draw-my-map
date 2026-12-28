@@ -35,6 +35,8 @@ npx wrangler secret put TICKET_SECRET
 npx wrangler secret put SERVICE_SECRET
 ```
 
+ローカルの `wrangler dev` で使う秘密は `collab-worker/.dev.vars`（環境別なら `collab-worker/.dev.vars.<環境名>`）に置く。ルートの `.gitignore` で除外しているが、本番とは必ず別の値を使う（除外範囲や見本ファイルの扱いは [手順書の 4.4 節](../docs/setup/share-setup.md#44-phase-39-durable-objectcollab-workerと鍵の共有)）。
+
 ## 制約
 
 - 認証待ちはルームごとに8接続まで（超過は HTTP 429、5秒でタイムアウト）
