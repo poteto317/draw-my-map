@@ -302,7 +302,28 @@ describe.each([
     ).resolves.toBe("already-exists");
   });
 
-  it("所有者分離: 所有者 A が満枠でも所有者 B は inserted", async () => {
+  it("未終了上限: 24 時間窓外の未終了行（creating / active / disconnect_pending = 1）も上限 5 件に計上される", async () => {
+    const { store } = harness;
+    const rows = [
+      makeSession({ id: "old-1", localMapId: "old-m1", status: "creating", createdAt: OUTSIDE_WINDOW_ISO }),
+      makeSession({ id: "old-2", localMapId: "old-m2", status: "active", createdAt: OUTSIDE_WINDOW_ISO }),
+      makeSession({ id: "old-3", localMapId: "old-m3", status: "active", createdAt: OUTSIDE_WINDOW_ISO }),
+      makeSession({ id: "old-4", localMapId: "old-m4", status: "creating", createdAt: OUTSIDE_WINDOW_ISO }),
+      makeSession({ id: "old-5", localMapId: "old-m5", status: "active", createdAt: OUTSIDE_WINDOW_ISO }),
+    ];
+    for (const row of rows) {
+      await expect(store.insertSession(row, WINDOW_START_ISO)).resolves.toBe("inserted");
+    }
+    expect(
+      await store.completeSession("old-3", OUTSIDE_WINDOW_ISO, "collab/old-3/end.ydoc"),
+    ).toBe(true);
+    await expect(store.checkStartQuota("owner-a", WINDOW_START_ISO)).resolves.toBe(false);
+    await expect(
+      store.insertSession(makeSession({ id: "old-6", localMapId: "old-m6" }), WINDOW_START_ISO),
+    ).resolves.toBe("quota-exceeded");
+  });
+
+  it("所有者分離: 所有者 A が未終了上限満枠でも所有者 B は inserted", async () => {
     const { store } = harness;
     for (let i = 1; i <= COLLAB_LIMITS.openSessionsPerOwner; i++) {
       await store.insertSession(
@@ -315,6 +336,56 @@ describe.each([
     await expect(
       store.insertSession(
         makeSession({ id: "b-1", ownerUserId: "owner-b", localMapId: "map-1" }),
+        WINDOW_START_ISO,
+      ),
+    ).resolves.toBe("inserted");
+  });
+
+  it("所有者分離: 所有者 A が直近 24 時間上限満枠でも所有者 B は inserted", async () => {
+    const { store } = harness;
+    for (let i = 1; i <= COLLAB_LIMITS.sessionsPerDayPerOwner; i++) {
+      await store.insertSession(
+        makeSession({
+          id: `ad-${i}`,
+          ownerUserId: "owner-a",
+          localMapId: `map-d-${i}`,
+          status: "failed",
+          createdAt: INSIDE_WINDOW_ISO,
+        }),
+        WINDOW_START_ISO,
+      );
+    }
+    await expect(store.checkStartQuota("owner-a", WINDOW_START_ISO)).resolves.toBe(false);
+    await expect(store.checkStartQuota("owner-b", WINDOW_START_ISO)).resolves.toBe(true);
+    await expect(
+      store.insertSession(
+        makeSession({ id: "bd-1", ownerUserId: "owner-b", localMapId: "map-d-1" }),
+        WINDOW_START_ISO,
+      ),
+    ).resolves.toBe("inserted");
+  });
+
+  it("所有者分離: 所有者 A が保持成果物上限満枠でも所有者 B は inserted", async () => {
+    const { store } = harness;
+    for (let i = 1; i <= COLLAB_LIMITS.retainedArtifactsPerOwner; i++) {
+      await store.insertSession(
+        makeSession({
+          id: `aa-${i}`,
+          ownerUserId: "owner-a",
+          localMapId: `map-a-${i}`,
+          status: "ended",
+          artifactR2Key: `collab/aa-${i}/end.ydoc`,
+          createdAt: OUTSIDE_WINDOW_ISO,
+          endedAt: OUTSIDE_WINDOW_ISO,
+        }),
+        WINDOW_START_ISO,
+      );
+    }
+    await expect(store.checkStartQuota("owner-a", WINDOW_START_ISO)).resolves.toBe(false);
+    await expect(store.checkStartQuota("owner-b", WINDOW_START_ISO)).resolves.toBe(true);
+    await expect(
+      store.insertSession(
+        makeSession({ id: "ba-1", ownerUserId: "owner-b", localMapId: "map-a-1" }),
         WINDOW_START_ISO,
       ),
     ).resolves.toBe("inserted");
