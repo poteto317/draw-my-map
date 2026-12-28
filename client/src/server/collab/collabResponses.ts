@@ -1,3 +1,4 @@
+import { COLLAB_QUOTA_EXCEEDED } from "@/domain/collab/collabLimits";
 import type { ShareResult } from "@/domain/share/shareResult";
 
 /** reason → HTTP。他者・不明・view トークンは 404（存在非漏洩） */
@@ -12,6 +13,7 @@ const STATUS_BY_REASON: Readonly<Record<string, number>> = {
   "decode-error": 502,
   "disconnect-pending": 409,
   "already-exists": 409,
+  [COLLAB_QUOTA_EXCEEDED]: 409,
   "too-large": 413,
   "rate-limited": 429,
   "connection-limit": 429,
