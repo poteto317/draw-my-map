@@ -2,6 +2,12 @@ name = "draw-my-map-collab"
 main = "src/index.ts"
 compatibility_date = "2025-11-01"
 
+# ゾーン外の workers.dev やプレビュー URL が WAF レート制限の迂回路になるのを防ぐ。
+# routes が空だと wrangler は既定で workers.dev を有効化するため、明示的に無効化する。
+# 本番の経路（routes または Custom Domain）は公開先と本番構築（かんばん #204・#206）の確定後に設定する。
+workers_dev = false
+preview_urls = false
+
 # 必須。配備先ごとに画面の実際の Origin に置き換えて有効にする。
 # [vars]
 # COLLAB_ALLOWED_ORIGINS = "https://app.example.com,https://editor.example.com"
