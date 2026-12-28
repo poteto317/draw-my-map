@@ -6,6 +6,7 @@
 
 ## 改善と検証の記録
 
+- かんばん #208（GitHub PR #237）で、共同編集セッションの開始上限（未終了・直近 24 時間・保持成果物）と `localMapId` 長の上限を追加した。上限の値と理由、超過時の扱いは [share-setup.md の 4.4](setup/share-setup.md#44-phase-39-durable-objectcollab-workerと鍵の共有) を参照。
 - かんばん #210（GitHub PR #236）で、main に force push と削除を禁止するブランチ保護（ruleset）を設定した。方針の詳細は [開発者向けガイドの 1.4](development/developer-guide.md#14-github-actions-とローカル検証) を参照。
 - #229 で、`client/src/components` の規則の写し（右クリックメニューの項目、書き出しの対象、ドックの開閉、フォーカス先など）を 1 か所にまとめ、使われていない props と型の再 export を消した。画面の見た目、文言、操作の結果、保存する内容は変えていない。
 - #228 で、`client/src/hooks` の処理の重複（枝を写す手順、保護モードへの移行、ダイアログの画面の遷移など）を 1 か所にまとめ、変わる理由の違う処理をファイルごとに分けた。画面の動作、保存する値、通信の内容、Undo の単位は変えていない。

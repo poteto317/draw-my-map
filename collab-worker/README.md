@@ -72,7 +72,7 @@ npx wrangler secret put SERVICE_SECRET
 
 ## 配備の順序
 
-#130 では `COLLAB_ALLOWED_ORIGINS` が必須。画面の Origin をカンマ区切りで指定する（`wrangler.toml` の例を参照）。[接続前認証の切替手順](../docs/setup/share-setup.md#接続前認証の切替130)に従い、メンテナンス中に許可リスト、Worker、Next.js をまとめて切り替える。旧画面は再読み込みが必要。初回・再接続とも `Sec-WebSocket-Protocol` に `dmm-v1` と `ticket.<短命チケット>` を提示するため、ヘッダーをログに残さない。
+#130 では `COLLAB_ALLOWED_ORIGINS` が必須。画面の Origin をカンマ区切りで指定する（`wrangler.toml` の例を参照）。`wrangler.toml` では `workers_dev = false`・`preview_urls = false` を明示し、ゾーン外の `workers.dev` やプレビュー URL が迂回路にならないようにしている。[接続前認証の切替手順](../docs/setup/share-setup.md#接続前認証の切替130)に従い、メンテナンス中に許可リスト、Worker、Next.js をまとめて切り替える。旧画面は再読み込みが必要。初回・再接続とも `Sec-WebSocket-Protocol` に `dmm-v1` と `ticket.<短命チケット>` を提示するため、ヘッダーをログに残さない。
 
 ### 旧版の配備順序
 

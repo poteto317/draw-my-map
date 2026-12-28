@@ -1,10 +1,10 @@
 # Draw My Map — ロードマップ
 
-最終更新: 2026-12-28
+最終更新: 2026-12-29
 
 ## 現在地
 
-- 共同編集セッションの開始上限（未終了・直近 24 時間・保持成果物）と `localMapId` 長の上限を追加した。上限の値と理由、超過時の扱いは [share-setup.md の 4.4](docs/setup/share-setup.md#44-phase-39-durable-objectcollab-workerと鍵の共有) を参照（かんばん #208）。
+- 共同編集 Worker の `wrangler.toml` で `workers_dev = false`・`preview_urls = false` を明示し、ゾーン外の `workers.dev` やプレビュー URL が意図せず有効化されないようにした。設定と試験デプロイ時の分離手順は [share-setup.md の接続前認証の切替（#130）](docs/setup/share-setup.md#接続前認証の切替130) を参照（かんばん #211）。
 - 進行中の各 Phase で次に取り組む項目は、Phase 26「ファイル添付」（候補074）、Phase 27「既存マップの取り込み・統合」（候補059）、Phase 33「文章・議事録からの構造化」（候補082）。
 - 全体の次の未完了項目は Phase 20「名前付きスナップショット」（候補014）。
 - リファクタリングの続きとして、全体の再調査が残っている。
