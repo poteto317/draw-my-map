@@ -6,7 +6,7 @@ import {
 import { RoomConnectionCore } from "../src/roomCore";
 
 describe("RoomConnectionCore", () => {
-  it("同時接続 8 超は 429", () => {
+  it("8 人が参加中でも各自の 4 本目まで接続でき、9 人目は 429 になる", () => {
     const now = { t: 1_000 };
     const core = new RoomConnectionCore(() => now.t);
     for (let i = 0; i < COLLAB_MAX_CONNECTIONS; i++) {
@@ -17,6 +17,40 @@ describe("RoomConnectionCore", () => {
       reason: "too-many-connections",
       status: 429,
     });
+
+    for (let i = 0; i < COLLAB_MAX_CONNECTIONS; i++) {
+      for (let tab = 2; tab <= 4; tab++) {
+        expect(core.connect(`u${i}`).ok).toBe(true);
+      }
+    }
+    expect(core.activeCount()).toBe(8);
+    expect(core.occupiedSlots()).toBe(8);
+  });
+
+  it("同じ利用者の 5 本目を拒否し、切断した分だけ再利用できる", () => {
+    let now = 1_000;
+    const core = new RoomConnectionCore(() => now);
+    const connected = { ok: true, userId: "u1", reconnecting: false };
+    const rejected = { ok: false, reason: "too-many-connections", status: 429 };
+    for (let i = 0; i < 4; i++) {
+      expect(core.connect("u1")).toEqual(connected);
+    }
+    expect(core.connect("u1")).toEqual(rejected);
+    expect(core.occupiedSlots()).toBe(1);
+
+    expect(core.disconnect("u1")).toBe(false);
+    expect(core.activeCount()).toBe(1);
+    expect(core.connect("u1")).toEqual(connected);
+    expect(core.connect("u1")).toEqual(rejected);
+
+    for (let i = 0; i < 3; i++) {
+      expect(core.disconnect("u1")).toBe(false);
+    }
+    expect(core.disconnect("u1")).toBe(true);
+    expect(core.activeCount()).toBe(0);
+    now += COLLAB_RECONNECT_GRACE_MS - 1;
+    expect(core.occupiedSlots()).toBe(1);
+    expect(core.connect("u1")).toEqual({ ...connected, reconnecting: true });
   });
 
   it("所有者切断後も他者は残る", () => {
