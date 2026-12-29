@@ -120,21 +120,24 @@ describe.each([
 });
 
 describe("createMemoryShareUserEmailStore", () => {
-  it("同じ userId の upsert は 行を増やさず updatedAt も上書きする", async () => {
+  it("同じ利用者の email が完全一致するときだけ updatedAt を維持する", async () => {
     const store = createMemoryShareUserEmailStore();
-    await store.upsert({
+    const initial = {
       userId: "u1",
-      email: "old@example.com",
+      email: "user@example.com",
       updatedAt: "2026-12-01T00:00:00.000Z",
-    });
-    await store.upsert({
-      userId: "u1",
-      email: "new@example.com",
-      updatedAt: "2026-12-01T01:00:00.000Z",
-    });
+    };
+    await store.upsert(initial);
+    await store.upsert({ ...initial, updatedAt: "2026-12-01T01:00:00.000Z" });
+    expect(store.rows).toEqual([initial]);
 
-    expect(store.rows).toHaveLength(1);
-    expect(store.rows[0]?.updatedAt).toBe("2026-12-01T01:00:00.000Z");
+    const changed = {
+      userId: "u1",
+      email: "User@example.com",
+      updatedAt: "2026-12-01T02:00:00.000Z",
+    };
+    await store.upsert(changed);
+    expect(store.rows).toEqual([changed]);
   });
 
   it("failOnce は指定メソッドの次の 1 回だけ failed を投げる", async () => {
@@ -186,7 +189,7 @@ describe("createMemoryShareUserEmailStore", () => {
 });
 
 describe("createCloudflareShareUserEmailStore", () => {
-  it("upsert は ON CONFLICT で email / updated_at を更新する SQL を発行する", async () => {
+  it("upsert は email が異なるときだけ更新する SQL を 1 文発行する", async () => {
     const { d1, calls } = createMockD1([{ results: [], meta: { changes: 1 } }]);
     const store = createCloudflareShareUserEmailStore(d1);
 
@@ -196,14 +199,60 @@ describe("createCloudflareShareUserEmailStore", () => {
       updatedAt: "2026-12-01T00:00:00.000Z",
     });
 
+    expect(calls).toHaveLength(1);
     expect(normalizeSql(calls[0].sql)).toBe(
-      "INSERT INTO share_user_emails (user_id, email, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET email = excluded.email, updated_at = excluded.updated_at",
+      "INSERT INTO share_user_emails (user_id, email, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET email = excluded.email, updated_at = excluded.updated_at WHERE share_user_emails.email <> excluded.email",
     );
     expect(calls[0].params).toEqual([
       "u1",
       "u1@example.com",
       "2026-12-01T00:00:00.000Z",
     ]);
+  });
+
+  it("SQLite で初回と email 変更時だけ行を書き込み、同値なら更新日時を維持する", async () => {
+    const { d1, db } = createSqliteShareD1(["share_user_emails"]);
+    const store = createCloudflareShareUserEmailStore(d1);
+    try {
+      const saved = db.prepare(
+        "SELECT changes() AS changes, email, updated_at FROM share_user_emails WHERE user_id = ?",
+      );
+      const initial = {
+        userId: "u1",
+        email: "user@example.com",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      };
+      await store.upsert(initial);
+      expect(saved.get("u1")).toEqual({
+        changes: 1,
+        email: initial.email,
+        updated_at: initial.updatedAt,
+      });
+
+      await store.upsert({ ...initial, updatedAt: "2026-12-01T01:00:00.000Z" });
+      expect(saved.get("u1")).toEqual({
+        changes: 0,
+        email: initial.email,
+        updated_at: initial.updatedAt,
+      });
+
+      const changed = {
+        userId: "u1",
+        email: "User@example.com",
+        updatedAt: "2026-12-01T02:00:00.000Z",
+      };
+      await store.upsert(changed);
+      expect(saved.get("u1")).toEqual({
+        changes: 1,
+        email: changed.email,
+        updated_at: changed.updatedAt,
+      });
+      await expect(store.getEmails(["u1"])).resolves.toEqual(
+        new Map([["u1", "User@example.com"]]),
+      );
+    } finally {
+      db.close();
+    }
   });
 
   it("getEmails は 101 人分を D1 の 1 回の呼び出しで返し、文字列でない宛先だけを除く", async () => {

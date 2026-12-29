@@ -10,6 +10,7 @@ export type ShareUserEmailUpsert = {
 export type ShareUserEmailRecord = ShareUserEmailUpsert;
 
 export type ShareUserEmailStore = {
+  /** 同じ利用者のメールアドレスが完全一致する場合は更新日時も変えない */
   upsert(row: ShareUserEmailUpsert): Promise<void>;
   /** 行が無い・値が壊れている利用者は含めない */
   getEmails(userIds: readonly string[]): Promise<Map<string, string>>;
@@ -27,7 +28,10 @@ export function createCloudflareShareUserEmailStore(
   return {
     async upsert(row) {
       await d1.exec(
-        "INSERT INTO share_user_emails (user_id, email, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET email = excluded.email, updated_at = excluded.updated_at",
+        `INSERT INTO share_user_emails (user_id, email, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET
+           email = excluded.email, updated_at = excluded.updated_at
+         WHERE share_user_emails.email <> excluded.email`,
         [row.userId, row.email, row.updatedAt],
       );
     },
