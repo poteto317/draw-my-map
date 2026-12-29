@@ -20,7 +20,7 @@
 - PR #227 で、client の `npm run verify` は、ESLint の警告が 1 件でもあれば後続の工程に進まず失敗するようにした。`npm run lint` 単独の動作は変更していない。
 - PR #226 で、client の未使用の宣言と不要な警告抑制を削除し、React Hooks の依存関係と共有コメント欄の ARIA 属性を修正して、ESLint の警告 40 件を解消した。
 - PR #225 で、本番ビルドでアウトラインを初めて開くとエラーになる不具合と、Windows の改行コードやパス区切りの違いで共有機能のテストが失敗する問題を修正した。
-- #201 で、共同編集 Worker の `CollabRoom` を SQLite 方式の Durable Object として新規作成する設定に変えた。保存処理のコードは変えず、ローカルの workerd で保存・復元・退避を確認した。実際の Cloudflare へのデプロイは未実施で、本番環境の構築（#175）で行う。
+- #201 で、共同編集 Worker の `CollabRoom` を SQLite 方式の Durable Object として新規作成する設定に変えた。保存処理のコードは変えず、ローカルの workerd で保存・復元・退避を確認した。Cloudflare への初回デプロイは未実施で、本番環境の構築（#175）から分けた [#206](https://scrum-board-ajs5phscdq-an.a.run.app/items/206?project=5) で行う。
 - #200 で、`ts-jest` が対応していない TypeScript 7 以降の更新 PR が `/collab-worker` に届かないように Dependabot の `ignore` を設定し、外す条件と手順を `collab-worker/README.md` に書いた。実際に 7 系が止まるかは、Dependabot の次の週次の実行まで未確認である。
 - #199 で、ドラッグ中の MapEditor の不要な再描画（10 コマ 40 → 10 回）・保存用 JSON の二重変換（3,000 件中央値 -25%）・初期ロード JS（生 -66.39 KB）の 3 項目すべてで採用基準を満たしたため改善を適用した。
 - #198 で、本体から使われていない関数・定数・型を削除し、関連テストを使われている入口や直接の検証へ整理した。あわせて設計文書の記述を更新した。
@@ -530,7 +530,7 @@
   client の Jest と `npm run verify` で確認済み。
 - #118（共同編集の共有秘密の最小長）の実装とテストが完了。Worker と Next は前後の空白を除いて32文字未満のチケット秘密・サービス秘密を未設定として扱う。
 
-  本番用の秘密2組の設定と照合は #175 に引き継いだ。デプロイ前に docs/setup/share-setup.md §4.4 を確認する。
+  本番用の秘密 2 組の設定と照合は、当初 #175 に引き継ぎ、分割後は [#206](https://scrum-board-ajs5phscdq-an.a.run.app/items/206?project=5) で行う。デプロイ前に [手順書の 4.4 節](setup/share-setup.md#44-phase-39-durable-objectcollab-workerと鍵の共有) を確認する。
 - かんばん #119（CSP を Report-Only で導入する）は、実装と一部の確認まで終えた段階で、完了にしていない（ロードマップ外）。画面の応答に `Content-Security-Policy-Report-Only` を `client/src/proxy.ts` で付け、違反は `POST /api/csp-report` で受けて許可した項目だけをログに出す。
 
   `pixi.js/unsafe-eval` を読み込む。強制の `frame-ancestors 'none'` は変えていない。自動テストと `npm run verify` は通過した。

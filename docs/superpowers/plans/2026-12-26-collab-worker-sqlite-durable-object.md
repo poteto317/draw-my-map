@@ -8,7 +8,7 @@
 
 **Tech Stack:** Wrangler 4、Cloudflare Durable Objects、Jest
 
-かんばん: https://scrum-board-ajs5phscdq-an.a.run.app/items/201?project=5 （#175 の前提。#175 は完了にしない）
+[かんばん #201](https://scrum-board-ajs5phscdq-an.a.run.app/items/201?project=5) は、本番環境の構築（#175）の前提となる設定変更。#175 はその後、残作業を分割して終了した。共同編集 Worker の初回デプロイは [#206](https://scrum-board-ajs5phscdq-an.a.run.app/items/206?project=5) で行う。
 
 ## 確かめた事実（2026-12-26）
 
@@ -37,7 +37,7 @@
 - `exports` への移行はしない。`migrations` は引き続き使え、今回の目的に要らない。
 - 断片の 64 KiB と世代の仕組みは変えない。両方式で動き、変える利点が無い。
 - 終了したルームの文書を消す処理は足さない。`ended`・`revoked:*`・退避先が無いときの文書は残す必要があり、消す条件の設計が要るので別の対応にする。手順書には、保存量が増え続けることを書く。
-- 初回の配備の順序は、実際に配備して確かめる #175 で手順書に書く。`COLLAB_ALLOWED_ORIGINS` が無くても配備は成功し、接続だけが 403 になることと、`wrangler secret put` が Worker の新規作成を確認してくることを含める。
+- #206 で初回の配備の順序を実際に確かめ、手順書に書く。`COLLAB_ALLOWED_ORIGINS` が無くても配備は成功し、接続だけが 403 になることと、`wrangler secret put` が Worker の新規作成を確認してくることを含める。
 
 ## Global Constraints
 
@@ -123,6 +123,6 @@ new_sqlite_classes = ["CollabRoom"]
 **Files:** Modify `ROADMAP.md`、`docs/roadmap-history.md`
 
 - [x] 親セッションが、最終の `wrangler.toml` を `--config` に指定した `wrangler dev` で実際の `src/` を動かし、確認をもう一度行う。検証用のスクリプト・変数・保存先は、作業用の一時フォルダだけに置く。合格条件は、seed と export の一致、差分 300 通の後と強制終了・再起動の後の復元、再起動後も同じ参加チケットを拒否すること、`room-write-failed` が出ないこと、TTL を短縮した写しで alarm の退避と破棄が動くこと。
-- [x] `ROADMAP.md` の「現在地」の #200 の項目を `docs/roadmap-history.md` の「改善と検証の記録」の先頭へ移し、先頭を #201 の完了内容にする。実際の Cloudflare へのデプロイは未実施で #175 で行うことも書く。「最終更新」は 2026-12-26 のまま。Phase のチェックボックスと次の未完了項目は変えない。
+- [x] `ROADMAP.md` の「現在地」の #200 の項目を `docs/roadmap-history.md` の「改善と検証の記録」の先頭へ移し、先頭を #201 の完了内容にする。Cloudflare へのデプロイは未実施で、後続の作業（当時は #175、分割後は #206）に含めることも書く。「最終更新」は 2026-12-26 のまま。Phase のチェックボックスと次の未完了項目は変えない。
 - [x] `client` で `npm run verify`、`collab-worker` で `npm run typecheck` と `npm test`、ルートで `git diff --check` を実行し、成功を確かめる。
   - 結果: `npm run verify` の通しの実行は、別の作業で負荷の高いマシンで、`client` の 7 ファイル・11 件が失敗した（多くは 5 秒の時間切れ）。`client/` は変えていない。失敗した 7 ファイルを含む再実行は全件成功し、通しの実行で到達しなかった `npm run build` も成功した。`collab-worker` の全テストも 1 回だけ 1 件失敗し（テスト名は記録できなかった）、その後の 3 回は全件成功した。
