@@ -15,9 +15,11 @@ import {
   handleListCommentParticipants,
   handleListShareNotifications,
 } from "@/server/share/handleShareNotificationsApi";
+import { handleGetShareNotificationPrefs } from "@/server/share/handleShareNotificationPrefsApi";
 import { handleDeleteShareMap, handleListShareMaps } from "@/server/share/handleShareApi";
 import { wrapShareProvidersWithEmailUpsert } from "@/server/share/shareEmailUpsertProviders";
 import { createFixedWindowRateLimiter } from "@/server/common/fixedWindowRateLimit";
+import { createShareClientsFromConfig } from "@/server/common/shareConfig";
 import {
   SHARE_COMMENT_WRITE_RATE_LIMIT,
   SHARE_OWNER_RATE_LIMIT,
@@ -32,11 +34,13 @@ import {
 } from "@/server/share/testing/memoryShareStore";
 import { createMemoryShareUserEmailStore } from "@/server/share/testing/memoryShareUserEmailStore";
 import { createMemoryShareNotificationPrefsStore } from "@/server/share/testing/memoryShareNotificationPrefsStore";
+import { createSqliteShareD1 } from "@/server/share/testing/sqliteShareD1";
 import {
   createMapDocument,
   serializeMapDocument,
 } from "@/domain/persistence/mapDocumentCodec";
 import { createTestNode } from "@/testing/createTestNode";
+import { deferred } from "@/testing/deferred";
 
 const SECRET = "test-token-secret";
 const OWNER_ID = "sub-owner-0001";
@@ -170,11 +174,11 @@ describe("createShareApiDeps wiring（email）", () => {
   async function seedOwnerParticipant(
     f: Awaited<ReturnType<typeof setup>>,
   ): Promise<void> {
-    await f.emailStore.upsert({
-      userId: OWNER_ID,
-      email: OWNER_EMAIL,
-      updatedAt: "2026-12-01T00:00:00.000Z",
-    });
+    const response = await handleListShareMaps(
+      new Request("http://localhost/api/share/maps"),
+      f.deps(OWNER_SESSION, OWNER_COMMENTER),
+    );
+    expect(response.status).toBe(200);
     await f.commentStore.insertThreadWithinLimits({
       id: "t-owner",
       sharedMapId: f.sharedMapId,
@@ -199,16 +203,108 @@ describe("createShareApiDeps wiring（email）", () => {
     });
   }
 
-  it("upsert 失敗でも API Result は ok のまま", async () => {
+  describe.each([
+    { kind: "owner", session: OWNER_SESSION, commenter: OWNER_COMMENTER },
+    { kind: "token", session: ALICE_SESSION, commenter: ALICE },
+  ] as const)("$kind 経路の通知先", ({ kind, session, commenter }) => {
+    function scope(f: Awaited<ReturnType<typeof setup>>) {
+      return kind === "owner"
+        ? { kind, sharedMapId: f.sharedMapId }
+        : { kind, token: f.commentToken };
+    }
+
+    it.each([
+      ["コメント", handleListCommentThreads],
+      ["通知", handleListShareNotifications],
+      ["通知設定", handleGetShareNotificationPrefs],
+    ] as const)("%sの読み取りで許可時だけ保存する", async (_, handle) => {
+      const f = await setup();
+      const upsert = jest.spyOn(f.emailStore, "upsert");
+      const limiter = createFixedWindowRateLimiter({ limit: 1, windowMs: 60_000 });
+      const read = (ip: string) => handle(
+        new Request("http://localhost/api/share", { headers: { "x-real-ip": ip } }),
+        scope(f),
+        f.deps(session, commenter, {
+          ownerRateLimiter: limiter,
+          viewRateLimiter: limiter,
+          trustedClientIp: { kind: "single", header: "x-real-ip" },
+        }),
+      );
+      expect((await read("192.0.2.1")).status).toBe(200);
+      expect(upsert).toHaveBeenCalledTimes(1);
+      expect(f.emailStore.rows).toMatchObject([{ userId: session.userId, email: session.email }]);
+      upsert.mockClear();
+      expect((await read("192.0.2.1")).status).toBe(429);
+      if (kind === "token") {
+        // 別の IP なら最初の枠を通り、同じトークンの枠で拒否される。
+        expect((await read("192.0.2.2")).status).toBe(429);
+      }
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    const userKey = `comment-write:user:${session.userId}`;
+    const ipKey = "comment-write:ip:unknown";
+    it.each([
+      { denied: userKey, keys: [userKey], status: 429 },
+      { denied: ipKey, keys: [userKey, ipKey], status: 429 },
+      { denied: null, keys: [userKey, ipKey], status: 200 },
+    ])("コメント作成は両枠通過時だけ保存する（拒否 $denied）", async ({ denied, keys, status }) => {
+      const f = await setup();
+      const upsert = jest.spyOn(f.emailStore, "upsert");
+      const limiter = createFixedWindowRateLimiter({ limit: 1, windowMs: 60_000 });
+      if (denied !== null) limiter.take(denied);
+      const take = jest.spyOn(limiter, "take");
+      const response = await handleCreateCommentThread(
+        new Request("http://localhost/api/share/comments", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ nodeId: 1, body: "こんにちは" }),
+        }),
+        scope(f),
+        f.deps(session, commenter, { commentWriteRateLimiter: limiter }),
+      );
+      expect(response.status).toBe(status);
+      expect(take.mock.calls.flat()).toEqual(keys);
+      expect(upsert).toHaveBeenCalledTimes(denied === null ? 1 : 0);
+    });
+  });
+
+  it.each([
+    ["コメント", handleListCommentThreads],
+    ["通知", handleListShareNotifications],
+  ] as const)("%sのアクセス確認で拒否したら保存しない", async (_, handle) => {
     const f = await setup();
-    const failing = createMemoryShareUserEmailStore({ failOnce: ["upsert"] });
-    const response = await handleListShareMaps(
-      new Request("http://localhost/api/share/maps"),
-      f.deps(OWNER_SESSION, OWNER_COMMENTER, { emailStore: failing }),
+    const upsert = jest.spyOn(f.emailStore, "upsert");
+    const response = await handle(
+      new Request("http://localhost/api/share"),
+      { kind: "owner", sharedMapId: f.sharedMapId },
+      f.deps(ALICE_SESSION, ALICE),
     );
+    expect(response.status).toBe(404);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("通知先の保存を待ってから一覧を取得し、保存失敗でも一覧を返す", async () => {
+    const f = await setup();
+    const started = deferred<void>();
+    const save = deferred<void>();
+    const upsert = jest.spyOn(f.emailStore, "upsert").mockImplementation(() => {
+      started.resolve();
+      return save.promise;
+    });
+    const list = jest.spyOn(f.store, "listMapsByOwner");
+    const pending = handleListShareMaps(
+      new Request("http://localhost/api/share/maps"),
+      f.deps(OWNER_SESSION, OWNER_COMMENTER),
+    );
+    await Promise.race([started.promise, pending]);
+    expect(upsert).toHaveBeenCalledTimes(1);
+    expect(list).not.toHaveBeenCalled();
+    save.reject(new Error("保存失敗"));
+    const response = await pending;
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true });
-    expect(failing.rows).toEqual([]);
+    expect(list).toHaveBeenCalledTimes(1);
   });
 
   it("リクエスト本文の email は受理せず upsert にも使わない", async () => {
@@ -231,9 +327,7 @@ describe("createShareApiDeps wiring（email）", () => {
       ok: false,
       reason: "invalid-request",
     });
-    expect(
-      f.emailStore.rows.map((r) => r.email),
-    ).not.toContain("injected@evil.com");
+    expect(f.emailStore.rows).toMatchObject([{ userId: ALICE_ID, email: ALICE_EMAIL }]);
   });
 
   it("一覧・participants・コメント・通知応答に email / sub が無い", async () => {
@@ -317,51 +411,28 @@ describe("createShareApiDeps wiring（email）", () => {
     }
   });
 
-  it("notification service に directory・sender が注入される", async () => {
+  it("メンション通知は所有者 API で初回登録・変更した宛先に届く", async () => {
     const f = await setup();
-    await f.emailStore.upsert({
-      userId: OWNER_ID,
-      email: OWNER_EMAIL,
-      updatedAt: "2026-12-01T00:00:00.000Z",
-    });
-    // Alice がメンションで所有者へ通知 → send が呼ばれる
-    const deps = f.deps(ALICE_SESSION, ALICE);
-    const service = createShareNotificationServiceFromApiDeps(deps);
-    // スレッド＋コメントを用意
-    await f.commentStore.insertThreadWithinLimits({
-      id: "t1",
+    await seedOwnerParticipant(f);
+    const service = createShareNotificationServiceFromApiDeps(f.deps(ALICE_SESSION, ALICE));
+    const mention = (commentId: string) => service.notifyForMentions({
       sharedMapId: f.sharedMapId,
-      nodeId: 1,
-      nodeLabelSnapshot: "根",
-      status: "open",
-      createdByUserId: OWNER_ID,
-      createdAt: "2026-12-01T00:00:00.000Z",
-      updatedAt: "2026-12-01T00:00:00.000Z",
-      resolvedByUserId: null,
-      resolvedByName: null,
-      resolvedAt: null,
-    });
-    await f.commentStore.insertCommentWithinLimits({
-      id: "c1",
-      threadId: "t1",
-      sharedMapId: f.sharedMapId,
-      authorUserId: OWNER_ID,
-      authorName: "所有者",
-      body: "先",
-      createdAt: "2026-12-01T00:00:00.000Z",
-    });
-    const result = await service.notifyForMentions({
-      sharedMapId: f.sharedMapId,
-      threadId: "t1",
-      commentId: "c2",
+      threadId: "t-owner",
+      commentId,
       actorUserId: ALICE_ID,
       actorName: "Alice",
       body: "@所有者 見て",
     });
-    expect(result.ok).toBe(true);
-    expect(f.sends.length).toBeGreaterThanOrEqual(1);
-    expect(f.sends[0]?.to).toBe(OWNER_EMAIL);
+    expect((await mention("c2")).ok).toBe(true);
     expect(f.sends[0]?.text).toBe("メンション\nアプリで確認");
+    const changed = { ...OWNER_SESSION, email: "changed@example.com" };
+    const response = await handleListShareMaps(
+      new Request("http://localhost/api/share/maps"),
+      f.deps(changed, OWNER_COMMENTER),
+    );
+    expect(response.status).toBe(200);
+    expect((await mention("c3")).ok).toBe(true);
+    expect(f.sends.map((send) => send.to)).toEqual([OWNER_EMAIL, changed.email]);
   });
 
   it("共有解除は share_notifications を消すが share_user_emails と share_notification_prefs は消さない", async () => {
@@ -496,11 +567,47 @@ const mockSessionFromAuth = jest.fn();
 jest.mock("@/server/common/sessionFromAuth", () => ({
   sessionFromAuth: () => mockSessionFromAuth(),
 }));
+jest.mock("@/server/common/shareConfig", () => ({
+  ...jest.requireActual("@/server/common/shareConfig"),
+  createShareClientsFromConfig: jest.fn(() => unusedClients()),
+}));
 
 it("getSession は sessionFromAuth を 1 回だけ経由する", async () => {
-  // 未ログインならメールアドレスを保存しないので、外部への通信も起きない
-  mockSessionFromAuth.mockResolvedValue(null);
+  mockSessionFromAuth.mockClear().mockResolvedValueOnce(null);
   const deps = createShareApiDepsFromEnv(configuredEnv);
   await expect(deps?.getSession()).resolves.toBeNull();
   expect(mockSessionFromAuth).toHaveBeenCalledTimes(1);
+});
+
+it("本番の所有者 API は許可時に初回・変更後の宛先を保存し、429 では SQL を発行しない", async () => {
+  // プロセス共有の枠を使い切るため、このテスト専用の利用者にする。
+  const userId = "sub-owner-email-rate-limit";
+  const { d1, db, calls } = createSqliteShareD1(["shared_maps", "share_user_emails"]);
+  const clients = jest.mocked(createShareClientsFromConfig);
+  mockSessionFromAuth.mockClear();
+  async function listMaps(email: string) {
+    mockSessionFromAuth.mockResolvedValueOnce({ ...OWNER_SESSION, userId, email });
+    clients.mockReturnValueOnce({ d1, r2: unusedClients().r2 });
+    const deps = createShareApiDepsFromEnv(configuredEnv);
+    if (!deps) throw new Error("共有 API の設定不足");
+    return handleListShareMaps(new Request("http://localhost/api/share/maps"), deps);
+  }
+  try {
+    const saved = db.prepare("SELECT email FROM share_user_emails WHERE user_id = ?");
+    expect((await listMaps(OWNER_EMAIL)).status).toBe(200);
+    expect(saved.get(userId)).toEqual({ email: OWNER_EMAIL });
+    const changed = "changed@example.com";
+    for (let i = 1; i < SHARE_OWNER_RATE_LIMIT.limit; i++) {
+      expect((await listMaps(changed)).status).toBe(200);
+    }
+    expect(saved.get(userId)).toEqual({ email: changed });
+    expect(calls.filter(({ sql }) => sql.includes("share_user_emails")))
+      .toHaveLength(SHARE_OWNER_RATE_LIMIT.limit);
+    calls.length = 0;
+    expect((await listMaps("blocked@example.com")).status).toBe(429);
+    expect(calls).toEqual([]);
+    expect(mockSessionFromAuth).toHaveBeenCalledTimes(SHARE_OWNER_RATE_LIMIT.limit + 1);
+  } finally {
+    db.close();
+  }
 });

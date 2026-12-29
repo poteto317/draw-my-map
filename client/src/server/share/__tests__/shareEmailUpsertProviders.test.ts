@@ -25,15 +25,17 @@ const OWNER_COMMENTER: ShareCommenter = {
 const ALICE: ShareCommenter = { userId: ALICE_ID, displayName: "Alice" };
 
 describe("wrapShareProvidersWithEmailUpsert", () => {
-  it("getSession 成功時に email を upsert する", async () => {
+  it("セッションの取得だけでは保存せず、明示した時点で保存する", async () => {
     const emailStore = createMemoryShareUserEmailStore();
-    const { getSession } = wrapShareProvidersWithEmailUpsert({
+    const { getSession, saveSessionEmail } = wrapShareProvidersWithEmailUpsert({
       getSession: async () => OWNER_SESSION,
       getCommenter: async () => OWNER_COMMENTER,
       emailStore,
       nowIso: () => "2026-12-01T00:00:00.000Z",
     });
     expect(await getSession()).toEqual(OWNER_SESSION);
+    expect(emailStore.rows).toEqual([]);
+    await saveSessionEmail();
     expect(emailStore.rows).toEqual([
       {
         userId: OWNER_ID,
@@ -43,9 +45,9 @@ describe("wrapShareProvidersWithEmailUpsert", () => {
     ]);
   });
 
-  it("getCommenter 成功時にセッション email を upsert し、commenter に email を載せない", async () => {
+  it("投稿者の取得時に email を返さず、保存も後から行う", async () => {
     const emailStore = createMemoryShareUserEmailStore();
-    const { getCommenter } = wrapShareProvidersWithEmailUpsert({
+    const { getCommenter, saveSessionEmail } = wrapShareProvidersWithEmailUpsert({
       getSession: async () => ALICE_SESSION,
       getCommenter: async () => ALICE,
       emailStore,
@@ -54,6 +56,8 @@ describe("wrapShareProvidersWithEmailUpsert", () => {
     const commenter = await getCommenter();
     expect(commenter).toEqual(ALICE);
     expect(commenter).not.toHaveProperty("email");
+    expect(emailStore.rows).toEqual([]);
+    await saveSessionEmail();
     expect(emailStore.rows).toEqual([
       {
         userId: ALICE_ID,
@@ -63,60 +67,64 @@ describe("wrapShareProvidersWithEmailUpsert", () => {
     ]);
   });
 
-  it("upsert 失敗でも getSession / getCommenter の結果は変えない", async () => {
+  it("保存に失敗しても認証結果を保ち、次のリクエストまで再試行しない", async () => {
     const emailStore = createMemoryShareUserEmailStore({ failOnce: ["upsert"] });
-    const { getSession } = wrapShareProvidersWithEmailUpsert({
+    const upsert = jest.spyOn(emailStore, "upsert");
+    const request = () => wrapShareProvidersWithEmailUpsert({
       getSession: async () => OWNER_SESSION,
       getCommenter: async () => OWNER_COMMENTER,
       emailStore,
-      nowIso: () => "2026-12-01T02:00:00.000Z",
     });
-    await expect(getSession()).resolves.toEqual(OWNER_SESSION);
-    const failingAgain = createMemoryShareUserEmailStore({
-      failOnce: ["upsert"],
-    });
-    const wrapped = wrapShareProvidersWithEmailUpsert({
-      getSession: async () => ALICE_SESSION,
-      getCommenter: async () => ALICE,
-      emailStore: failingAgain,
-      nowIso: () => "2026-12-01T02:00:00.000Z",
-    });
-    await expect(wrapped.getCommenter()).resolves.toEqual(ALICE);
-    expect(failingAgain.rows).toEqual([]);
+    const first = request();
+    await first.getSession();
+    await expect(first.saveSessionEmail()).resolves.toBeUndefined();
+    await first.saveSessionEmail();
+    expect(upsert).toHaveBeenCalledTimes(1);
+    expect(emailStore.rows).toEqual([]);
+    expect(await first.getSession()).toEqual(OWNER_SESSION);
+    expect(await first.getCommenter()).toEqual(OWNER_COMMENTER);
+
+    const next = request();
+    await next.getCommenter();
+    await next.saveSessionEmail();
+    expect(emailStore.rows).toMatchObject([{ userId: OWNER_ID, email: OWNER_EMAIL }]);
   });
 
-  it("未ログインは upsert しない", async () => {
+  it.each([
+    ["未ログイン", null],
+    ["メールのない投稿者", ALICE],
+  ] as const)("%sでは従来どおり投稿者を解決し、保存しない", async (_, commenter) => {
     const emailStore = createMemoryShareUserEmailStore();
-    const { getSession, getCommenter } = wrapShareProvidersWithEmailUpsert({
+    const fallback = jest.fn(async () => commenter);
+    const { getSession, getCommenter, saveSessionEmail } = wrapShareProvidersWithEmailUpsert({
       getSession: async () => null,
-      getCommenter: async () => null,
+      getCommenter: fallback,
       emailStore,
     });
     expect(await getSession()).toBeNull();
-    expect(await getCommenter()).toBeNull();
+    expect(await getCommenter()).toEqual(commenter);
+    expect(fallback).toHaveBeenCalledTimes(1);
+    await saveSessionEmail();
     expect(emailStore.rows).toEqual([]);
   });
 
-  it("同一ラップ内では getSession を1回だけ呼び、upsert も1回", async () => {
+  it("保存のために認証を始めず、同じリクエストの認証も保存も 1 回に抑える", async () => {
     const emailStore = createMemoryShareUserEmailStore();
-    let sessionCalls = 0;
-    let commenterCalls = 0;
-    const { getSession, getCommenter } = wrapShareProvidersWithEmailUpsert({
-      getSession: async () => {
-        sessionCalls += 1;
-        return OWNER_SESSION;
-      },
-      getCommenter: async () => {
-        commenterCalls += 1;
-        return OWNER_COMMENTER;
-      },
+    const upsert = jest.spyOn(emailStore, "upsert");
+    const session = jest.fn(async () => OWNER_SESSION);
+    const fallback = jest.fn(async () => OWNER_COMMENTER);
+    const { getSession, getCommenter, saveSessionEmail } = wrapShareProvidersWithEmailUpsert({
+      getSession: session,
+      getCommenter: fallback,
       emailStore,
-      nowIso: () => "2026-12-01T03:00:00.000Z",
     });
-    await expect(getSession()).resolves.toEqual(OWNER_SESSION);
-    await expect(getCommenter()).resolves.toEqual(OWNER_COMMENTER);
-    expect(sessionCalls).toBe(1);
-    expect(commenterCalls).toBe(0);
-    expect(emailStore.rows).toHaveLength(1);
+    await saveSessionEmail();
+    expect(session).not.toHaveBeenCalled();
+    expect(upsert).not.toHaveBeenCalled();
+    await Promise.all([getSession(), getCommenter()]);
+    await Promise.all([saveSessionEmail(), saveSessionEmail()]);
+    expect(session).toHaveBeenCalledTimes(1);
+    expect(fallback).not.toHaveBeenCalled();
+    expect(upsert).toHaveBeenCalledTimes(1);
   });
 });

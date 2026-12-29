@@ -71,6 +71,7 @@ async function handleCommentRequest<T>(
     if (!takeWriteRateLimit(request, actor.userId, deps))
       return respond(scope, RATE_LIMITED);
   }
+  await deps.saveSessionEmail?.();
   const outcome = await run(service, access.value);
   return outcome instanceof Response
     ? withScopeHeaders(scope, outcome)
