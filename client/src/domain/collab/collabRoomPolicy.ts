@@ -59,6 +59,9 @@ export const COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE = "document-too-large";
 /** `4413` の理由: 1 通（またはその中の数）が Worker の上限を超えた */
 export const COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE = "message-too-large";
 
+/** 利用者数または接続本数の上限で拒否されたときの WS close コード。再接続の猶予中は再試行する */
+export const COLLAB_CLOSE_TOO_MANY_CONNECTIONS = 4429;
+
 /** client が専用の文言を出す、再接続しない close の理由 */
 export type KnownTerminalCloseReason =
   | "link-revoked"

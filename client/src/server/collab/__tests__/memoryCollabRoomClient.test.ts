@@ -92,7 +92,7 @@ describe("memoryCollabRoomClient（Task 3 契約）", () => {
     });
   });
 
-  it("同時接続 8 を超えると 429", async () => {
+  it("8 人が参加中でも別タブを開けて、9 人目は 429 になる", async () => {
     const nowMs = Date.parse("2026-11-27T12:00:00.000Z");
     const room = createMemoryCollabRoomClient({
       ticketSecret: SECRET,
@@ -104,10 +104,42 @@ describe("memoryCollabRoomClient（Task 3 契約）", () => {
       const r = await room.connect(SESSION, ticketFor(`u${i}`, nowMs));
       expect(r.ok).toBe(true);
     }
-    expect(await room.getConnectionCount(SESSION)).toEqual({ ok: true, value: COLLAB_MAX_CONNECTIONS });
-
     const over = await room.connect(SESSION, ticketFor("u-over", nowMs));
     expect(over).toEqual({ ok: false, reason: "too-many-connections", status: 429 });
+
+    for (let tab = 2; tab <= 4; tab++) {
+      expect((await room.connect(SESSION, ticketFor("u0", nowMs))).ok).toBe(true);
+    }
+    expect((await room.connect(SESSION, ticketFor("u1", nowMs))).ok).toBe(true);
+    expect(await room.getConnectionCount(SESSION)).toEqual({ ok: true, value: 8 });
+  });
+
+  it("リンクをまたいで同じ利用者の 5 本目を拒否し、ルームごとに空いた分だけ再利用できる", async () => {
+    let now = Date.parse("2026-11-27T12:00:00.000Z");
+    const room = createMemoryCollabRoomClient({ ticketSecret: SECRET, nowMs: () => now });
+    const connect = (linkId: string | null) => room.connect(
+      SESSION,
+      issueCollabTicket({ sessionId: SESSION, userId: "u1", linkId }, SECRET, now, 60),
+    );
+    const connected = { ok: true, userId: "u1" };
+    const rejected = { ok: false, reason: "too-many-connections", status: 429 };
+    for (const linkId of [null, "a", "b", "c"]) {
+      expect(await connect(linkId)).toEqual(connected);
+    }
+    expect(await connect("d")).toEqual(rejected);
+    expect(await room.getConnectionCount(SESSION)).toEqual({ ok: true, value: 1 });
+    expect(await room.connect("other", ticketFor("u1", now, "other"))).toEqual(connected);
+
+    room.disconnect(SESSION, "u1");
+    expect(room.isActiveParticipant(SESSION, "u1")).toBe(true);
+    expect(await connect("d")).toEqual(connected);
+    expect(await connect(null)).toEqual(rejected);
+
+    for (let i = 0; i < 4; i++) room.disconnect(SESSION, "u1");
+    expect(room.isActiveParticipant(SESSION, "u1")).toBe(false);
+    now += COLLAB_RECONNECT_GRACE_MS - 1;
+    expect(await room.getConnectionCount(SESSION)).toEqual({ ok: true, value: 1 });
+    expect(await connect(null)).toEqual(connected);
   });
 
   it("所有者切断後も他者は継続できる", async () => {
