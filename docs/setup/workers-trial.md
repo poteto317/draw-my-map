@@ -79,7 +79,9 @@ CPU 時間の単位は ms。初回は各経路の最初の 1 件で、コール�
 
 [事前の判定基準](../superpowers/specs/2026-12-29-workers-trial-design.md) では、必須経路の初回と反復を通じて最大 10 ms 以下を採用条件とした。画面 4 経路すべてで反復時の中央値が 10 ms を超え、最大値は `/help` の 486 ms だった。このため、Next.js の公開先には Vercel を選んだ。
 
-[Vercel Hobby](https://vercel.com/pricing) は個人・非商用での利用が前提。Vercel 上の動作は未検証で、本番 URL は未確定。[#205](https://scrum-board-ajs5phscdq-an.a.run.app/items/205?project=5) の OAuth 設定前に URL を確定する。同カードで D1・R2・索引も扱い、秘密設定、本番配備とその記録は [#206](https://scrum-board-ajs5phscdq-an.a.run.app/items/206?project=5)、本番の動作確認は [#207](https://scrum-board-ajs5phscdq-an.a.run.app/items/207?project=5) で行う。
+[Vercel Hobby](https://vercel.com/pricing) は個人・非商用での利用が前提。2026-12-29 に [#205](https://scrum-board-ajs5phscdq-an.a.run.app/items/205?project=5) で本番 URL `https://draw-my-map.vercel.app` の割り当てを確認した。Google OAuth に登録するリダイレクト URI は `https://draw-my-map.vercel.app/api/auth/callback/google`。
+
+本番配備は未実施。秘密設定、本番配備とその記録は [#206](https://scrum-board-ajs5phscdq-an.a.run.app/items/206?project=5)、本番の動作確認は [#207](https://scrum-board-ajs5phscdq-an.a.run.app/items/207?project=5) で行う。
 
 ## 後片付け
 

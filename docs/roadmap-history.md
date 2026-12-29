@@ -6,6 +6,8 @@
 
 ## 改善と検証の記録
 
+- 2026-12-29 の [Workers Free での試験（かんばん #204）](setup/workers-trial.md) では、必須 6 経路で CPU 時間を取得できた 87 件のうち 61 件が採用条件の 10 ms を超えた。このため Next.js の公開先を Vercel に決めた。
+- 同日、かんばん #205 で Vercel Hobby の本番 URL の割り当てを確認し、Google Cloud に専用プロジェクトを用意した。共有専用の本番 D1 を新設し、アプリ接続前に基本 3 表と #116 の索引を作成した。コメント・通知・メール制限・共同編集の表や列を追加し、バックアップの復元を確認してから #129 の共有件数制限を適用した。本番 D1 でアプリ用の 12 表、`retired` 列、トリガー 3 件の存在を確認した。`share_writes` は空だった。
 - ルートの `.gitignore` に `collab-worker/.dev.vars*` と `!collab-worker/.dev.vars.example` を追加し、ローカルの秘密の置き場所と本番と別の値を使う注意を [share-setup.md の 4.4](setup/share-setup.md#44-phase-39-durable-objectcollab-workerと鍵の共有) に記載した（かんばん #212）。
 - かんばん #211（GitHub PR #238）で、`collab-worker/wrangler.toml` に `workers_dev = false` と `preview_urls = false` を明示し、テストで固定した。本番経路と試験デプロイ時の分離手順は [share-setup.md の接続前認証の切替（#130）](setup/share-setup.md#接続前認証の切替130) を参照。
 - かんばん #208（GitHub PR #237）で、共同編集セッションの開始上限（未終了・直近 24 時間・保持成果物）と `localMapId` 長の上限を追加した。上限の値と理由、超過時の扱いは [share-setup.md の 4.4](setup/share-setup.md#44-phase-39-durable-objectcollab-workerと鍵の共有) を参照。
@@ -511,7 +513,7 @@
   本番の実測（時間切れ率・レイテンシ）は未実施。
 - かんばん #116（share_links・share_revisions の索引定義）は、設計書と手順書（`docs/setup/share-setup.md` §4.5）まで完了した。
 
-  共有用の本番 D1 への適用は運用者の作業で、未実施のため完了にしていない。
+  当時は本番への適用が残っていた。2026-12-29 にかんばん #205 で共有専用の本番 D1 に適用した。失効済みを含む重複が 0 行であることを確認してから索引を 1 本ずつ作成し、共有件数制限の適用後にも [手順書 §4.5.4](setup/share-setup.md#454-適用後の確認) と PRAGMA で定義を照合した。`share_links(token_hash)` は一意、`share_links(shared_map_id)` と `share_revisions(shared_map_id)` は非一意で、いずれも単一列を対象とし、部分索引ではない。
 - #117（イラストのテクスチャ読み込み完了を束ねる）が完了（ロードマップ外・かんばん #117）。`useIllustrationTextures` は、読み込みの完了ごとに `setLoaded` を呼ぶのをやめ、1 フレームに束ねて 1 回だけ呼ぶようにした。
 
   完了のたびに `session.textures` へ書き込み、`session.pendingFrame` が `null` のときだけ、既存の `createBrowserFrameScheduler`（`requestAnimationFrame`、無ければ `setTimeout(16)`）でフレームを 1 つ要求する。
