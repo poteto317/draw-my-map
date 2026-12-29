@@ -6,6 +6,7 @@
 
 ## 改善と検証の記録
 
+- 2026-12-29 に [かんばん #213](https://scrum-board-ajs5phscdq-an.a.run.app/items/213?project=5) で、共同編集ルームの認証済み WebSocket を [1 人あたり同時に 4 本まで](superpowers/specs/2026-12-29-collab-socket-limit-design.md) に制限した。リンクやチケットが異なっても同じ利用者の接続を合算する。5 本目以降は新しい接続だけをコード 4429 で閉じ、既存の接続への配信を続ける。1 本閉じれば 1 本追加でき、最後の 1 本が切れたときだけ 2 分間の再接続猶予に入る。参加者の上限は猶予中の利用者を含めて従来どおり 8 人。
 - 2026-12-29 の [Workers Free での試験（かんばん #204）](setup/workers-trial.md) では、必須 6 経路で CPU 時間を取得できた 87 件のうち 61 件が採用条件の 10 ms を超えた。このため Next.js の公開先を Vercel に決めた。
 - 同日、かんばん #205 で Vercel Hobby の本番 URL の割り当てを確認し、Google Cloud に専用プロジェクトを用意した。共有専用の本番 D1 を新設し、アプリ接続前に基本 3 表と #116 の索引を作成した。コメント・通知・メール制限・共同編集の表や列を追加し、バックアップの復元を確認してから #129 の共有件数制限を適用した。本番 D1 でアプリ用の 12 表、`retired` 列、トリガー 3 件の存在を確認した。`share_writes` は空だった。
 - ルートの `.gitignore` に `collab-worker/.dev.vars*` と `!collab-worker/.dev.vars.example` を追加し、ローカルの秘密の置き場所と本番と別の値を使う注意を [share-setup.md の 4.4](setup/share-setup.md#44-phase-39-durable-objectcollab-workerと鍵の共有) に記載した（かんばん #212）。
