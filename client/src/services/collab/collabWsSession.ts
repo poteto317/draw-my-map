@@ -23,7 +23,8 @@ export type CollabWsSessionOptions = {
   wsUrl: string;
   ticket: string;
   transport: CollabWsTransport;
-  onStateChange?: (state: CollabConnectionState) => void;
+  /** close による再接続ではコードだけを渡す。 */
+  onStateChange?: (state: CollabConnectionState, closeCode?: number) => void;
   /** 受信バイナリ（Yjs sync / awareness）。ticket 平文は渡さない */
   onMessage?: (data: Uint8Array) => void;
   /** 再接続しない close コード（`isTerminalCollabCloseCode`）で閉じられたとき。error にする前に呼ぶ。配線漏れを型で検出するため必須（L-060） */
@@ -63,9 +64,9 @@ export function createCollabWsSession(options: CollabWsSessionOptions): CollabWs
   let everAccepted = false;
   let ticket = options.ticket;
 
-  function setState(next: CollabConnectionState): void {
+  function setState(next: CollabConnectionState, closeCode?: number): void {
     state = next;
-    options.onStateChange?.(next);
+    options.onStateChange?.(next, closeCode);
   }
 
   return {
@@ -114,7 +115,7 @@ export function createCollabWsSession(options: CollabWsSessionOptions): CollabWs
             setState("error");
             return;
           }
-          setState("reconnecting");
+          setState("reconnecting", event?.code);
         },
         onError: () => {
           if (current !== generation) return;

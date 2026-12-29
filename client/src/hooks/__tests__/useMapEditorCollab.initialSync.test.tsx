@@ -339,6 +339,91 @@ describe("useMapEditorCollab の初回同期", () => {
     expect(t.api.reissueTicket).toHaveBeenCalledWith("s1", "invite");
   });
 
+  const atLimit = { code: 4429, reason: "too-many-connections" };
+
+  it("初回のチケットが 4429 で拒否されたら再接続も退出もしない", async () => {
+    const t = await setup({ joinToken: "invite", nowMs: Date.now });
+    act(() => {
+      t.transport.handlers.onOpen?.();
+      t.transport.handlers.onClose?.(atLimit);
+    });
+    t.advance(COLLAB_RECONNECT_GRACE_MS);
+    expect(t.result.current.collabSession).toEqual({ status: "error", error: "connection-error" });
+    expect(t.api.reissueTicket).not.toHaveBeenCalled();
+    expect(t.api.leaveSession).not.toHaveBeenCalled();
+  });
+
+  async function rejectReconnectAtLimit() {
+    const t = await setup({ joinToken: "invite", nowMs: Date.now });
+    mockSyncStatus.mockReturnValue("ready");
+    t.open();
+    t.close();
+    await flush();
+    expect(t.api.reissueTicket).toHaveBeenCalledWith("s1", "invite");
+    jest.spyOn(Math, "random").mockReturnValue(0);
+    act(() => {
+      t.transport.handlers.onOpen?.();
+      t.transport.handlers.onClose?.(atLimit);
+    });
+    expect(t.result.current.collabSession.status).toBe("reconnecting");
+    return t;
+  }
+
+  it("4429 で再接続できないまま猶予が切れたら、このタブだけを終了する", async () => {
+    const t = await rejectReconnectAtLimit();
+    t.advance(COLLAB_RECONNECT_GRACE_MS);
+    expect(t.result.current.collabSession).toEqual({ status: "error", error: "dropped-grace" });
+    expect(t.api.leaveSession).not.toHaveBeenCalled();
+  });
+
+  it("4429 の後も再試行し、同期前にまた切れて猶予が切れても別タブの参加者行を消さない", async () => {
+    const t = await rejectReconnectAtLimit();
+    t.advance(999);
+    expect(t.api.reissueTicket).toHaveBeenCalledTimes(1);
+    t.advance(1);
+    await flush();
+    expect(t.api.reissueTicket).toHaveBeenCalledTimes(2);
+    mockSyncStatus.mockReturnValue("pending");
+    t.open();
+    act(() => t.transport.handlers.onError?.("failed"));
+    t.close();
+    t.advance(COLLAB_RECONNECT_GRACE_MS - 1_000);
+    expect(t.result.current.collabSession).toEqual({ status: "error", error: "dropped-grace" });
+    expect(t.result.current.notice?.kind).toBe("error");
+    expect(t.api.leaveSession).not.toHaveBeenCalled();
+  });
+
+  it("4429 の後に同期が回復したら、次の通常の猶予切れでは退出する", async () => {
+    const t = await rejectReconnectAtLimit();
+    t.advance(1_000);
+    await flush();
+    t.open();
+    expect(t.result.current.collabSession.status).toBe("active");
+    t.close();
+    await flush();
+    t.advance(COLLAB_RECONNECT_GRACE_MS);
+    expect(t.api.leaveSession).toHaveBeenCalledWith("s1");
+  });
+
+  it("4429 の後でも利用者が退出を選んだら参加者行を消す", async () => {
+    const t = await rejectReconnectAtLimit();
+    await act(async () => t.result.current.onLeaveCollab());
+    expect(t.api.leaveSession).toHaveBeenCalledWith("s1");
+    expect(t.result.current.collabSession.status).toBe("idle");
+  });
+
+  it("古い接続から遅れて届く 4429 は現在の猶予切れによる退出を妨げない", async () => {
+    const t = await setup({ joinToken: "invite", nowMs: Date.now });
+    mockSyncStatus.mockReturnValue("ready");
+    t.open();
+    const { onError, onClose } = t.transport.handlers;
+    act(() => onError?.("failed"));
+    await flush();
+    act(() => onClose?.(atLimit));
+    t.advance(COLLAB_RECONNECT_GRACE_MS);
+    expect(t.api.leaveSession).toHaveBeenCalledWith("s1");
+  });
+
   it("error の後に close が来ても失敗は 1 回と数え、接続の失敗では再試行する", async () => {
     const t = await setup();
     mockSyncStatus.mockReturnValue("ready");

@@ -1,7 +1,10 @@
 import { isSameCollabDocument } from "@/domain/collab/isSameCollabDocument";
 import { collabOperationFailureMessage } from "@/domain/collab/collabOperationMessages";
 import { COLLAB_MESSAGES } from "@/domain/collab/collabMessages";
-import { knownTerminalCloseReason } from "@/domain/collab/collabRoomPolicy";
+import {
+  COLLAB_CLOSE_TOO_MANY_CONNECTIONS,
+  knownTerminalCloseReason,
+} from "@/domain/collab/collabRoomPolicy";
 import type {
   CollabParticipant,
   CollabParticipantsState,
@@ -73,6 +76,8 @@ type SessionRuntime = {
   document: CollabDocumentSession;
   nowMs: () => number;
   reconnectingSince: number | null;
+  /** 現在の猶予中に接続上限で拒否されたら、同期完了まで保持する。 */
+  reconnectRejectedAtLimit: boolean;
 };
 
 /**
@@ -273,6 +278,7 @@ export function createCollabSessionRuntime(options: RuntimeOptions) {
       reconnectingSince = plan.nextReconnectingSince;
       if (current) {
         current.reconnectingSince = plan.nextReconnectingSince;
+        if (plan.enterActive) current.reconnectRejectedAtLimit = false;
       }
       if (plan.tearDownRuntime) {
         tearDownRuntime(current);
@@ -325,7 +331,7 @@ export function createCollabSessionRuntime(options: RuntimeOptions) {
     // 破棄した socket は後から error / close / message を通知しうる。今の runtime の接続以外は無視する
     const isStale = () => current?.ws !== ws;
 
-    const applyConnection = (state: CollabConnectionState) => {
+    const applyConnection = (state: CollabConnectionState, closeCode?: number) => {
       if (isStale()) return;
       const previous = previousWsState;
       previousWsState = state;
@@ -349,6 +355,9 @@ export function createCollabSessionRuntime(options: RuntimeOptions) {
         return;
       }
       if (state === "error") syncGate.cancelTimeout();
+      if (state === "reconnecting" && closeCode === COLLAB_CLOSE_TOO_MANY_CONNECTIONS && current) {
+        current.reconnectRejectedAtLimit = true;
+      }
       // error → close の順の通知でも、1 回の試行の失敗は 1 回と数える
       if (state === "reconnecting" && previous !== "reconnecting" && reconnectingSince !== null) {
         setReconnectFailures((count) => count + 1);
@@ -387,7 +396,10 @@ export function createCollabSessionRuntime(options: RuntimeOptions) {
     }
     // current は status を active にするより先に代入する。詳細は useCollabAwarenessThrottle のコメント。
     setReconnectFailures(0);
-    current = { sessionId, role, token, ws, document, nowMs, reconnectingSince: null };
+    current = {
+      sessionId, role, token, ws, document, nowMs,
+      reconnectingSince: null, reconnectRejectedAtLimit: false,
+    };
     setCollabSession({ status: "connecting" });
     setParticipants([]);
     setParticipantsState("loading");
