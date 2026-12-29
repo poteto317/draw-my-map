@@ -35,10 +35,10 @@ export function createMemoryShareUserEmailStore(
     async upsert(row: ShareUserEmailUpsert) {
       guard("upsert");
       const index = rows.findIndex((r) => r.userId === row.userId);
-      if (index >= 0) {
-        rows[index] = { ...row };
-      } else {
+      if (index === -1) {
         rows.push({ ...row });
+      } else if (rows[index].email !== row.email) {
+        rows[index] = { ...row };
       }
     },
 
