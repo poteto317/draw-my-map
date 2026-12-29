@@ -6,6 +6,7 @@ import {
   COLLAB_CLOSE_REASON_DOCUMENT_TOO_LARGE,
   COLLAB_CLOSE_REASON_MESSAGE_TOO_LARGE,
   COLLAB_CLOSE_TOO_LARGE,
+  COLLAB_CLOSE_TOO_MANY_CONNECTIONS,
   COLLAB_DOC_UPDATE_LIMIT,
   COLLAB_MAX_DOC_BYTES,
   COLLAB_MAX_DOC_NESTED_VALUES,
@@ -489,7 +490,12 @@ export class CollabRoom implements DurableObject {
     const connected = this.connections.connect(claims.userId);
     if (!connected.ok) {
       if (connected.reason === "too-many-connections") {
-        this.closeRejected(session, 4429, "too-many-connections", "too-many-connections");
+        this.closeRejected(
+          session,
+          COLLAB_CLOSE_TOO_MANY_CONNECTIONS,
+          "too-many-connections",
+          "too-many-connections",
+        );
         return;
       }
       this.closeRejected(session, 4410, "room-gone", null);

@@ -1,6 +1,7 @@
 import {
   COLLAB_EMPTY_ROOM_TTL_MS,
   COLLAB_MAX_CONNECTIONS,
+  COLLAB_MAX_SOCKETS_PER_USER,
   COLLAB_RECONNECT_GRACE_MS,
 } from "./constants.js";
 
@@ -68,9 +69,13 @@ export class RoomConnectionCore {
 
   connect(userId: string): RoomConnectResult {
     if (this.destroyed) return { ok: false, reason: "room-gone" };
+    let participant = this.participants.get(userId);
+    // 拒否時は脱落通知を送らないため、他の利用者の猶予期限を alarm に残す。
+    if (participant && participant.liveSockets >= COLLAB_MAX_SOCKETS_PER_USER) {
+      return { ok: false, reason: "too-many-connections", status: 429 };
+    }
     this.dropExpiredGrace();
     const now = this.nowMs();
-    let participant = this.participants.get(userId);
 
     if (participant && participant.liveSockets > 0) {
       participant.liveSockets += 1;

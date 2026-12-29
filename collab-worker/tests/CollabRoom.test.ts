@@ -385,6 +385,40 @@ describe("CollabRoom の WebSocket", () => {
     await expect((await admin("connections")).json()).resolves.toEqual({ count: COLLAB_MAX_CONNECTIONS });
   });
 
+  it("別のチケットでも同じ利用者の 5 本目だけを 4429 で閉じ、既存の 4 本は配信を続ける", async () => {
+    const { open, admin } = createRoom();
+    async function connect(linkId?: string) {
+      const socket = await open("editor", { linkId });
+      await socket.authenticate("editor");
+      return socket;
+    }
+
+    const active = [await connect(), await connect("a"), await connect("b"), await connect("c")];
+    for (const socket of active) {
+      expect(socket.send).toHaveBeenCalledTimes(1);
+      socket.send.mockClear();
+    }
+    const extra = await connect("d");
+    expect(extra.close).toHaveBeenCalledWith(4429, "too-many-connections");
+    extra.dispatchEvent(new Event("close"));
+    extra.dispatchEvent(new Event("error"));
+    const retry = await connect();
+    expect(retry.close).toHaveBeenCalledWith(4429, "too-many-connections");
+    await expect((await admin("connections")).json()).resolves.toEqual({ count: 1 });
+
+    active[0].message(encodeSyncUpdate(makeUpdate("continued")));
+    for (const socket of active) expect(socket.close).not.toHaveBeenCalled();
+    for (const receiver of active.slice(1)) expect(receiver.send).toHaveBeenCalledTimes(1);
+    expect(extra.send).not.toHaveBeenCalled();
+    expect(retry.send).not.toHaveBeenCalled();
+
+    active[0].dispatchEvent(new Event("close"));
+    const replacement = await connect("d");
+    expect(replacement.send).toHaveBeenCalledTimes(1);
+    expect(replacement.close).not.toHaveBeenCalled();
+    expect((await connect()).close).toHaveBeenCalledWith(4429, "too-many-connections");
+  });
+
   it("文書と awareness を配信し、未認証ソケットと seed を配信対象から外す", async () => {
     const { open, admin } = createRoom();
     const sender = await open("sender");
@@ -545,6 +579,33 @@ describe("CollabRoom の alarm", () => {
     await expect((await admin("connections")).json()).resolves.toEqual({ count: 1 });
     await room.alarm();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("5 本目の拒否が他の利用者の猶予期限と重なっても alarm を残し、脱落を一度だけ通知する", async () => {
+    const post = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    const { room, open, storage } = createRoom({ PARTICIPANT_DROP_URL: DROP_URL });
+    for (let i = 0; i < 4; i++) {
+      expect((await openAs(open, "a")).close).not.toHaveBeenCalled();
+    }
+    const leaving = await openAs(open, "b");
+    leaving.dispatchEvent(new Event("close"));
+    const deadline = NOW + COLLAB_RECONNECT_GRACE_MS;
+    expect(storage.setAlarm).toHaveBeenLastCalledWith(deadline);
+    storage.deleteAlarm.mockClear();
+
+    jest.setSystemTime(deadline);
+    const extra = await openAs(open, "a");
+    expect(extra.close).toHaveBeenCalledWith(4429, "too-many-connections");
+    expect(storage.deleteAlarm).not.toHaveBeenCalled();
+    expect(storage.setAlarm).toHaveBeenLastCalledWith(deadline);
+    expect(post).not.toHaveBeenCalled();
+
+    await room.alarm();
+    expect(post).toHaveBeenCalledWith(DROP_URL, expect.objectContaining({
+      headers: expect.objectContaining({ "x-collab-user-id": "b" }),
+    }));
+    await room.alarm();
+    expect(post).toHaveBeenCalledTimes(1);
   });
 
   it.each(["ok", "http-failure", "network-failure", "local", "local-failure"])(

@@ -8,7 +8,7 @@ Phase 39 共同編集用 Cloudflare Worker + Durable Object。
 - `POST /rooms/:sessionId/seed` — 管理 API（`Authorization: Bearer <SERVICE_SECRET>`）
 - `GET /rooms/:sessionId/export` — 従来の本文なし終了向けに文書を書き出す
 - `POST /rooms/:sessionId/export` — 終了時のバイナリ Yjs update を検証・適用してから文書を書き出す
-- `GET /rooms/:sessionId/connections` — 接続数（再接続の猶予中の枠を含む）
+- `GET /rooms/:sessionId/connections` — 利用者数（再接続の猶予中を含み、同じ利用者の複数タブは 1 人と数える）
 - `POST /rooms/:sessionId/revoke-link` — リンクを失効させ、そのリンクで参加した接続を切る
 - `POST /rooms/:sessionId/destroy-if-unchanged` — 文書が、送られた保存済みの文書と同じときだけ、全員を切断してルームを破棄する
 - `POST /rooms/:sessionId/destroy` — 文書を比べずに破棄する。今の Next は呼ばず、版の違う Next のために残している
@@ -40,8 +40,9 @@ npx wrangler secret put SERVICE_SECRET
 ## 制約
 
 - 認証待ちはルームごとに8接続まで（超過は HTTP 429、5秒でタイムアウト）
-- 認証済みの同時接続 8（超過は WS close 4429 / 管理側は接続数で判定）
-- 切断後 2 分以内は再接続猶予、超過で脱落
+- ルームごとに最大 8 人。各利用者の最後の接続が切れてから 2 分間は再接続用にその人の枠を確保する
+- 認証済み WebSocket は 1 ルームで 1 人につき同時に 4 本まで（ルーム全体で最大 32 本）。リンクやチケットが異なっても同じ `userId` の接続を合算する
+- 人数または 1 人あたりの本数を超えると、新しい接続だけを `4429`（`too-many-connections`）で閉じる。既存の接続は維持し、本人が 1 本閉じれば新たに 1 本開ける
 - 全員切断後 5 分で成果物を退避し、ルームを終了する（文書は storage に残る）
 - 所有者不在でも他参加者は継続
 - 文書の update と awareness は送信元を除く全員に送る。依存待ち（pending）の update がある間だけ、文書の update を送信元にも送る
