@@ -4,7 +4,7 @@
 
 ## 現在地
 
-- ルートの `.gitignore` に `collab-worker/.dev.vars*` と `!collab-worker/.dev.vars.example` を追加し、ローカルの秘密の置き場所と本番と別の値を使う注意を [share-setup.md の 4.4](docs/setup/share-setup.md#44-phase-39-durable-objectcollab-workerと鍵の共有) に記載した（かんばん #212）。
+- [Workers Free での試験（かんばん #204）](docs/setup/workers-trial.md) で 1 リクエストあたりの CPU 時間が 10 ms を超えたため、Next.js の公開先を Vercel に決めた。本番にはまだデプロイしていない。
 - 進行中の各 Phase で次に取り組む項目は、Phase 26「ファイル添付」（候補074）、Phase 27「既存マップの取り込み・統合」（候補059）、Phase 33「文章・議事録からの構造化」（候補082）。
 - 全体の次の未完了項目は Phase 20「名前付きスナップショット」（候補014）。
 - リファクタリングの続きとして、全体の再調査が残っている。
