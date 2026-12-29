@@ -16,7 +16,7 @@ export type CollabRoomClient = {
   >;
   exportYjsUpdate(sessionId: string, update?: Uint8Array): Promise<CollabRoomExportResult>;
   /**
-   * 同時接続数（接続中 + reconnect grace。上限 8）。
+   * ルームの利用者数（接続中と再接続の猶予中の合計。同じ利用者の複数タブは 1 人分）。
    * Worker／ネットワーク失敗は ok:false（fail-closed。0 に倒さない）。
    */
   getConnectionCount(sessionId: string): Promise<CollabConnectionCountResult>;
@@ -28,8 +28,11 @@ export type CollabRoomClient = {
   >;
 };
 
-/** 同時接続上限（設計 §15。超過は 429） */
+/** ルームごとの利用者数の上限（再接続の猶予中も 1 人と数える） */
 export const COLLAB_MAX_CONNECTIONS = 8;
+
+/** 1 人が同じルームで同時に開ける認証済み WebSocket の上限 */
+export const COLLAB_MAX_SOCKETS_PER_USER = 4;
 
 /**
  * 設定不足時のプレースホルダ。

@@ -1,5 +1,6 @@
 import {
   COLLAB_MAX_CONNECTIONS,
+  COLLAB_MAX_SOCKETS_PER_USER,
   type CollabRoomClient,
   type CollabRoomExportResult,
 } from "@/server/collab/collabRoomClient";
@@ -263,6 +264,10 @@ export function createMemoryCollabRoomClient(
       }
       let participant = room.participants.get(claims.userId);
       if (participant && participant.links.length > 0) {
+        if (participant.links.length >= COLLAB_MAX_SOCKETS_PER_USER) {
+          log?.("connect-rejected reason=too-many-connections");
+          return { ok: false, reason: "too-many-connections", status: 429 };
+        }
         participant.links.push(claims.linkId);
         log?.(`connect-ok user=${claims.userId} ref=${participant.links.length}`);
         return { ok: true, userId: claims.userId };
