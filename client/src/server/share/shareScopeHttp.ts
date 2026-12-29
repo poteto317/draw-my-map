@@ -118,6 +118,7 @@ export async function handleNotificationScopeRequest<T>(
     options,
   );
   if (!access.ok) return respond(scope, access);
+  await deps.saveSessionEmail?.();
   const outcome = await run(notificationService, access.value);
   return outcome instanceof Response
     ? withScopeHeaders(scope, outcome)

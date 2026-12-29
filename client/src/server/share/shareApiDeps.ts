@@ -28,6 +28,8 @@ export type ShareApiDeps = {
   getSession: () => Promise<ShareSession>;
   /** コメント投稿者（Google sub と名前）。表示名はクライアントから受け取らない */
   getCommenter: () => Promise<ShareCommenter | null>;
+  /** 必要なレート制限の通過後に、取得済みセッションの通知先を保存する。 */
+  saveSessionEmail?: () => Promise<void>;
   d1: D1Client;
   r2: R2Client;
   tokenSecret: string;

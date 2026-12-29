@@ -47,6 +47,7 @@ async function withOwnerRateLimit(
   if (!ownerLimiter(deps).take(shareOwnerRateKey(session))) {
     return shareResultResponse({ ok: false, reason: "rate-limited" });
   }
+  await deps.saveSessionEmail?.();
   return run();
 }
 
