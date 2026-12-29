@@ -6,6 +6,7 @@
 
 ## 改善と検証の記録
 
+- ルートの `.gitignore` に `collab-worker/.dev.vars*` と `!collab-worker/.dev.vars.example` を追加し、ローカルの秘密の置き場所と本番と別の値を使う注意を [share-setup.md の 4.4](setup/share-setup.md#44-phase-39-durable-objectcollab-workerと鍵の共有) に記載した（かんばん #212）。
 - かんばん #211（GitHub PR #238）で、`collab-worker/wrangler.toml` に `workers_dev = false` と `preview_urls = false` を明示し、テストで固定した。本番経路と試験デプロイ時の分離手順は [share-setup.md の接続前認証の切替（#130）](setup/share-setup.md#接続前認証の切替130) を参照。
 - かんばん #208（GitHub PR #237）で、共同編集セッションの開始上限（未終了・直近 24 時間・保持成果物）と `localMapId` 長の上限を追加した。上限の値と理由、超過時の扱いは [share-setup.md の 4.4](setup/share-setup.md#44-phase-39-durable-objectcollab-workerと鍵の共有) を参照。
 - かんばん #210（GitHub PR #236）で、main に force push と削除を禁止するブランチ保護（ruleset）を設定した。方針の詳細は [開発者向けガイドの 1.4](development/developer-guide.md#14-github-actions-とローカル検証) を参照。
