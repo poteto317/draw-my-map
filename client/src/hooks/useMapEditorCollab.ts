@@ -241,11 +241,13 @@ export function useMapEditorCollab(
   useEffect(() => {
     if (collabSession.status !== "reconnecting") return;
     const since = collabSession.since;
-    const sessionId = collabSession.sessionId;
+    const runtime = getCurrent();
+    if (!runtime || runtime.sessionId !== collabSession.sessionId) return;
     const tick = () => {
+      if (getCurrent() !== runtime || runtime.reconnectingSince !== since) return;
       if (nowMs() - since < COLLAB_RECONNECT_GRACE_MS) return;
-      // 脱落: D1 参加者行を消し枠を解放（再参加は edit join）
-      void controller.leaveSession(sessionId);
+      // 接続上限に達したときは別タブも使う参加者行の削除を Worker に任せる。
+      if (!runtime.reconnectRejectedAtLimit) void controller.leaveSession(runtime.sessionId);
       applyUiReset(planCollabUiResetDroppedGrace());
       setNoticeState((prev) =>
         publishShareError(prev, collabOperationFailureMessage("dropped-grace")),
@@ -254,7 +256,7 @@ export function useMapEditorCollab(
     const id = window.setInterval(tick, 1000);
     tick();
     return () => window.clearInterval(id);
-  }, [applyUiReset, collabSession, nowMs, controller]);
+  }, [applyUiReset, collabSession, nowMs, controller, getCurrent]);
 
   // reconnecting 中は ticket 再発行 API で短命 ticket を取り直してから WS 再接続。
   // 依存はセッション id と失敗回数。connecting への遷移では再発行しない
