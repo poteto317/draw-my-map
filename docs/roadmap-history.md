@@ -6,6 +6,7 @@
 
 ## 改善と検証の記録
 
+- 2026-12-29 に [かんばん #215](https://scrum-board-ajs5phscdq-an.a.run.app/items/215?project=5) で、[Jest 環境の `parse5` の脆弱性](superpowers/specs/2026-12-29-jsdom-parse5-design.md)（GHSA-wp8c-jm64-5g84）に対応した。`client` の `jest-environment-jsdom` 配下で `parse5` を 8.1.1、`entities` を 9.0.0 に更新し、本番依存は変更していない。`npm ci` 後に `jsdom` と `@types/jsdom` がともに修正版を参照することを確認した。HTML の文字参照の解析とシリアライズ、関連する Jest テストが成功し、`npm audit` と `npm audit --omit=dev` の報告はともに 0 件だった。
 - 2026-12-29 に [かんばん #214](https://scrum-board-ajs5phscdq-an.a.run.app/items/214?project=5) で、共有 API の認証と[通知先の保存](superpowers/specs/2026-12-29-share-email-after-rate-limit-design.md)を分けた。レート制限で HTTP 429 を返すときは、通知先を保存する SQL を発行しない。保存時は D1 の UPSERT で初回とアドレス変更時だけ行を書き込み、同じ宛先なら更新日時を維持する。
 - 2026-12-29 に [かんばん #213](https://scrum-board-ajs5phscdq-an.a.run.app/items/213?project=5) で、共同編集ルームの認証済み WebSocket を [1 人あたり同時に 4 本まで](superpowers/specs/2026-12-29-collab-socket-limit-design.md) に制限した。リンクやチケットが異なっても同じ利用者の接続を合算する。5 本目以降は新しい接続だけをコード 4429 で閉じ、既存の接続への配信を続ける。1 本閉じれば 1 本追加でき、最後の 1 本が切れたときだけ 2 分間の再接続猶予に入る。参加者の上限は猶予中の利用者を含めて従来どおり 8 人。
 - 2026-12-29 の [Workers Free での試験（かんばん #204）](setup/workers-trial.md) では、必須 6 経路で CPU 時間を取得できた 87 件のうち 61 件が採用条件の 10 ms を超えた。このため Next.js の公開先を Vercel に決めた。
