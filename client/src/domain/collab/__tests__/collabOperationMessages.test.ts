@@ -7,6 +7,18 @@ import {
 } from "@/domain/collab/collabRoomPolicy";
 
 describe("collabOperationFailureMessage", () => {
+  it.each([
+    ["id-collision", "ローカルのノード ID が衝突しています。整理してから開始してください。"],
+    ["too-many-connections", "同時接続の上限に達しています。"],
+  ])("文言変換に直接 %s を渡すと専用の案内を返す", (reason, message) => {
+    expect(collabOperationFailureMessage(reason)).toBe(message);
+  });
+
+  it("未知の理由に含まれるチケットやトークンを通知に出さない", () => {
+    const reason = "unknown?ticket=test-ticket-42&token=test-token-23";
+    expect(collabOperationFailureMessage(reason)).toBe("共同編集の操作に失敗しました。");
+  });
+
   it("document-too-large は文書が大きくなりすぎた旨の文言を返す", () => {
     expect(collabOperationFailureMessage("document-too-large")).toBe(
       "共同編集の文書が大きくなりすぎたため、接続を終了しました。",

@@ -11,6 +11,7 @@ import {
 import { createEmptyMapLibraryMeta } from "@/domain/mapLibrary/mapLibraryMeta";
 import { encodeMapDocumentJson } from "@/domain/persistence/mapDocumentCodec";
 import type { MapDocumentV3 } from "@/types/mapDocument";
+import { createTestNode } from "@/testing/createTestNode";
 import { createTestStorageSession } from "@/testing/createTestStorageSession";
 
 jest.mock("pixi.js", () => {
@@ -46,6 +47,7 @@ jest.mock("@/services/persistence/mapJsonDownload", () => ({
 
 const mockPushLocalDocumentJson = jest.fn<boolean, [string]>(() => true);
 let capturedOnYjsDocument: ((document: MapDocumentV3) => void) | undefined;
+let capturedOnApplyEndedDocument: ((json: string) => void) | undefined;
 
 jest.mock("@/hooks/useMapEditorCollab", () => {
   const { createCollabPresenceStore } = jest.requireActual<
@@ -55,8 +57,10 @@ jest.mock("@/hooks/useMapEditorCollab", () => {
   return {
     useMapEditorCollab: (options: {
       onYjsDocument?: (document: MapDocumentV3) => void;
+      onApplyEndedDocument?: (json: string) => void;
     }) => {
       capturedOnYjsDocument = options.onYjsDocument;
+      capturedOnApplyEndedDocument = options.onApplyEndedDocument;
       return {
         collabSession: { status: "active" as const, sessionId: "s1", role: "owner" as const },
         participants: [],
@@ -131,12 +135,16 @@ function editorProps(
   };
 }
 
+const originalFetch = globalThis.fetch;
+
 beforeEach(() => {
   resetMapStageTestRuntime();
+  jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   mockPushLocalDocumentJson.mockClear();
   mockDownloadMapJson.mockClear();
   (encodeMapDocumentJson as jest.Mock).mockClear();
   capturedOnYjsDocument = undefined;
+  capturedOnApplyEndedDocument = undefined;
   globalThis.fetch = jest.fn(async () => ({
     ok: true,
     status: 200,
@@ -145,7 +153,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete (globalThis as { fetch?: typeof fetch }).fetch;
+  jest.restoreAllMocks();
+  if (originalFetch) globalThis.fetch = originalFetch;
+  else delete (globalThis as { fetch?: typeof fetch }).fetch;
 });
 
 describe("MapEditor Yjs 投影 → local push 抑止", () => {
@@ -165,6 +175,55 @@ describe("MapEditor Yjs 投影 → local push 抑止", () => {
       },
     ],
   };
+
+  async function renderForEnd() {
+    const props = editorProps();
+    await renderReady(<MapEditor {...props} />);
+    expect(mockPushLocalDocumentJson).toHaveBeenCalledTimes(1);
+    const readDocument = () => JSON.parse(props.storageSession.readBackupSnapshot()!.json);
+    expect(readDocument()).toEqual(JSON.parse(baseNodesJson));
+    mockPushLocalDocumentJson.mockClear();
+    return { readDocument, rebase: props.storageSession.rebaseSnapshot };
+  }
+
+  function applyEnded(json: string) {
+    if (!capturedOnApplyEndedDocument) throw new Error("終了文書の受け取りが未登録");
+    capturedOnApplyEndedDocument(json);
+  }
+
+  it("終了文書に切り替え、受け取った JSON を一度だけ保存の基準にして送り返さない", async () => {
+    const { readDocument, rebase } = await renderForEnd();
+    const ended = {
+      version: 3,
+      layoutMode: "manual",
+      nodes: [createTestNode({ id: 27, label: "終了時のマップ" })],
+    };
+    const json = JSON.stringify(ended);
+
+    act(() => applyEnded(json));
+
+    expect(readDocument()).toEqual(ended);
+    expect(rebase).toHaveBeenCalledTimes(1);
+    expect(rebase).toHaveBeenCalledWith(json);
+    expect(mockPushLocalDocumentJson).not.toHaveBeenCalled();
+  });
+
+  it("途中の投影では保存の基準を変えず、不正な終了文書が届いても投影内容を保つ", async () => {
+    const { readDocument, rebase } = await renderForEnd();
+    act(() => capturedOnYjsDocument?.(projected));
+    expect(readDocument()).toEqual(projected);
+    expect(rebase).not.toHaveBeenCalled();
+
+    const invalid = JSON.stringify({
+      ...projected,
+      nodes: [createTestNode({ id: 14, label: "重複元" }), createTestNode({ id: 14, label: "重複先" })],
+    });
+    act(() => applyEnded(invalid));
+
+    expect(readDocument()).toEqual(projected);
+    expect(rebase).not.toHaveBeenCalled();
+    expect(mockPushLocalDocumentJson).not.toHaveBeenCalled();
+  });
 
   it("リモート／Undo 投影では pushLocalDocumentJson しない（COLLAB_LOCAL_ORIGIN 再書込防止）", async () => {
     await renderReady(<MapEditor {...editorProps()} />);
