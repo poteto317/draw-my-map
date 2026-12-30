@@ -2,8 +2,17 @@ jest.mock("@/components/collab/CollabEditorPage", () => ({
   CollabEditorPage: () => null,
 }));
 
-import { metadata } from "@/app/collab/[token]/page";
+import CollabTokenPage, { metadata } from "@/app/collab/[token]/page";
+import { CollabEditorPage } from "@/components/collab/CollabEditorPage";
 import nextConfig from "../../../../../next.config";
+
+it("編集リンクのトークンを解決して共同編集画面にそのまま渡す", async () => {
+  for (const token of ["Edit_A-1", "Edit_b-2"]) {
+    const page = await CollabTokenPage({ params: Promise.resolve({ token }) });
+    expect(page.type).toBe(CollabEditorPage);
+    expect(page.props).toEqual({ token });
+  }
+});
 
 describe("collab/[token] page metadata（L-1233）", () => {
   it("robots は noindex / nofollow（トークン URL を索引させない）", () => {
