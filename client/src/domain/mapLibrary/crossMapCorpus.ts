@@ -42,7 +42,7 @@ export type ComposeCrossMapCorpusInput = {
 };
 
 // 呼び出しごとに新しいオブジェクトと配列参照を返す（L-461）
-export function createEmptyOtherMapsCorpus(): OtherMapsCorpus {
+export function createEmptyCrossMapCorpus(): CrossMapCorpus {
   return {
     readableMaps: [],
     unreadableMaps: [],
@@ -57,19 +57,24 @@ export function otherMapsCorpusKey(maps: readonly MapIndexEntry[], currentMapId:
   return JSON.stringify([currentMapId, others.map((entry) => [entry.id, entry.name, entry.updatedAt])]);
 }
 
-// 現在マップを先頭に置き、後ろに他マップを連結した横断コーパスを組み立てる
-export function composeCrossMapCorpus(
-  input: ComposeCrossMapCorpusInput,
-): CrossMapCorpus {
-  const { otherMapsCorpus, currentMapId, currentMapName, currentNodes, libraryMeta } = input;
-  const currentSnapshot: ReadableMapSnapshot = {
+export function createCurrentMapSnapshot(
+  input: Omit<ComposeCrossMapCorpusInput, "otherMapsCorpus">,
+): ReadableMapSnapshot {
+  const { currentMapId, currentMapName, currentNodes, libraryMeta } = input;
+  return {
     mapId: currentMapId,
     mapName: currentMapName,
     isCurrent: true,
     isArchived: isMapArchived(getMapUserMeta(libraryMeta, currentMapId)),
     nodes: currentNodes,
   };
+}
 
+// 現在マップを先頭に置き、後ろに他マップを連結した横断コーパスを組み立てる
+export function composeCrossMapCorpus(
+  input: ComposeCrossMapCorpusInput,
+): CrossMapCorpus {
+  const { otherMapsCorpus, currentMapId, libraryMeta } = input;
   const otherReadable = otherMapsCorpus.readableMaps
     .filter((snapshot) => snapshot.mapId !== currentMapId)
     .map((snapshot) => ({
@@ -79,7 +84,7 @@ export function composeCrossMapCorpus(
 
   return {
     readableMaps: [
-      currentSnapshot,
+      createCurrentMapSnapshot(input),
       ...otherReadable,
     ],
     unreadableMaps: otherMapsCorpus.unreadableMaps.filter(
