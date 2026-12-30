@@ -1,5 +1,4 @@
 import { act, renderHook } from "@testing-library/react";
-import { encodeCsv } from "@/domain/exchange/csvTsvCodec";
 import * as codec from "@/domain/persistence/mapDocumentCodec";
 import { useMapEditorExport } from "@/hooks/useMapEditorExport";
 import { downloadExchangeText } from "@/services/exchange/exchangeTextDownload";
@@ -79,14 +78,25 @@ describe("useMapEditorExport", () => {
     expect(codec.encodeMapDocumentJson).toHaveBeenCalledTimes(1);
   });
 
-  it("交換形式には祖先まで足したノードを、箇条書きには対象のノードだけを渡す", () => {
-    const { result } = renderExport({ visibleNodeIds: new Set([2]) });
+  it("読み込み中に対象と名前が変わっても、交換形式だけ祖先を加え、操作時の内容を保存する", async () => {
+    const tags = ["a;b", "c"];
+    const nodes = [parent, { ...child, tags }];
+    const { result, rerender, input } = renderExport({ nodes, visibleNodeIds: new Set([2]) });
     act(() => result.current.setExportScope("visible"));
 
-    act(() => result.current.exchangeExport.exportCsv());
-    act(() => result.current.outlineExport.exportPlainText());
+    await act(async () => {
+      expect(result.current.exchangeExport.exportCsv()).toBeUndefined();
+      expect(result.current.outlineExport.exportPlainText()).toBeUndefined();
+      expect(downloadExchangeText).not.toHaveBeenCalled();
+      expect(downloadOutlineText).not.toHaveBeenCalled();
+      nodes[1].label = "編集後";
+      tags[0] = "別タグ";
+      rerender({ ...input, visibleNodeIds: new Set([1]), mapName: "別名" });
+    });
 
-    expect(downloadExchangeText).toHaveBeenCalledWith(encodeCsv([parent, child], ","), "旅行", "csv");
+    expect(downloadExchangeText).toHaveBeenCalledWith(
+      "id,parentId,label,importance,note,tags\n1,,親,medium,,\n2,1,子,medium,,a\\;b;c", "旅行", "csv",
+    );
     expect(downloadOutlineText).toHaveBeenCalledWith("・子\n", "旅行", "txt");
   });
 });

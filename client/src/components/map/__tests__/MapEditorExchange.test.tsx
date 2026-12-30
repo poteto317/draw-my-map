@@ -24,7 +24,8 @@ import {
 import { createEmptyMapLibraryMeta } from "@/domain/mapLibrary/mapLibraryMeta";
 import type { MapLibraryOperationResult } from "@/hooks/useMapLibrary";
 import { zipSync, strToU8 } from "fflate";
-import { decodeCsv, encodeCsv } from "@/domain/exchange/csvTsvCodec";
+import { decodeCsv } from "@/domain/exchange/csvTsvCodec";
+import { encodeCsv } from "@/domain/exchange/csvTsvEncoder";
 import {
   EXCHANGE_FREEMIND_LOSSY_NOTICE,
   EXCHANGE_XMIND_LOSSY_NOTICE,
@@ -334,13 +335,19 @@ describe("Exchange 書き出し（書き出し対象スコープ）", () => {
     return within(exportScopeGroup()).getByRole("button", { name: /^選択/ });
   }
 
+  async function exportAndWait(user: ReturnType<typeof userEvent.setup>, button: HTMLElement) {
+    const count = mockDownloadExchangeText.mock.calls.length;
+    await user.click(button);
+    await waitFor(() => expect(mockDownloadExchangeText).toHaveBeenCalledTimes(count + 1));
+  }
+
   it("全件スコープの OPML はマップ全ノードを書き出す", async () => {
     const user = await renderViewNavigationEditor();
     expect(within(exportScopeGroup()).getByRole("button", { name: "全件" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await user.click(screen.getByRole("button", { name: /OPML書き出し/ }));
+    await exportAndWait(user, screen.getByRole("button", { name: /OPML書き出し/ }));
     expect(mockDownloadExchangeText).toHaveBeenLastCalledWith(
       expect.stringContaining("<opml"),
       "テストのマップ",
@@ -348,7 +355,7 @@ describe("Exchange 書き出し（書き出し対象スコープ）", () => {
     );
 
     mockDownloadExchangeText.mockClear();
-    await user.click(screen.getByRole("button", { name: /CSV書き出し/ }));
+    await exportAndWait(user, screen.getByRole("button", { name: /CSV書き出し/ }));
     expect(mockDownloadExchangeText).toHaveBeenLastCalledWith(
       expect.stringMatching(/^id,parentId/),
       "テストのマップ",
@@ -365,13 +372,13 @@ describe("Exchange 書き出し（書き出し対象スコープ）", () => {
     await user.click(screen.getByRole("button", { name: "枝に集中" }));
     await selectExportScope(user, "表示中");
 
-    await user.click(screen.getByRole("button", { name: /OPML書き出し/ }));
+    await exportAndWait(user, screen.getByRole("button", { name: /OPML書き出し/ }));
     const opmlDecoded = decodeOpml(mockDownloadExchangeText.mock.lastCall![0] as string);
     expect(opmlDecoded).toEqual({ ok: true, items: expect.any(Array) });
     if (!opmlDecoded.ok) return;
     expect(opmlDecoded.items.map((item) => item.label).sort()).toEqual(focusedBranchLabels());
 
-    await user.click(screen.getByRole("button", { name: /CSV書き出し/ }));
+    await exportAndWait(user, screen.getByRole("button", { name: /CSV書き出し/ }));
     expect(csvRowLabels(mockDownloadExchangeText.mock.lastCall![0] as string)).toEqual(
       sortedLabels(focusedBranchLabels()),
     );
@@ -382,7 +389,7 @@ describe("Exchange 書き出し（書き出し対象スコープ）", () => {
     await navigateBySearch(user, "集中する枝");
     await selectExportScope(user, "選択");
 
-    await user.click(screen.getByRole("button", { name: /OPML書き出し/ }));
+    await exportAndWait(user, screen.getByRole("button", { name: /OPML書き出し/ }));
     const xml = mockDownloadExchangeText.mock.lastCall![0] as string;
     const decoded = decodeOpml(xml);
     expect(decoded).toEqual({ ok: true, items: expect.any(Array) });
@@ -405,7 +412,7 @@ describe("Exchange 書き出し（書き出し対象スコープ）", () => {
 
     const opml = screen.getByRole("button", { name: "OPML書き出し" });
     expect(opml).toBeEnabled();
-    await user.click(opml);
+    await exportAndWait(user, opml);
     expect(mockDownloadExchangeText).toHaveBeenLastCalledWith(
       expect.stringContaining("<opml"),
       "テストのマップ",
@@ -414,7 +421,7 @@ describe("Exchange 書き出し（書き出し対象スコープ）", () => {
 
     const csv = screen.getByRole("button", { name: "CSV書き出し" });
     expect(csv).toBeEnabled();
-    await user.click(csv);
+    await exportAndWait(user, csv);
     expect(mockDownloadExchangeText).toHaveBeenLastCalledWith(
       expect.stringMatching(/^id,parentId/),
       "テストのマップ",
@@ -423,7 +430,7 @@ describe("Exchange 書き出し（書き出し対象スコープ）", () => {
 
     const tsv = screen.getByRole("button", { name: "TSV書き出し" });
     expect(tsv).toBeEnabled();
-    await user.click(tsv);
+    await exportAndWait(user, tsv);
     expect(mockDownloadExchangeText).toHaveBeenLastCalledWith(
       expect.stringMatching(/^id\tparentId/),
       "テストのマップ",
@@ -443,7 +450,7 @@ describe("Exchange 書き出し（書き出し対象スコープ）", () => {
     ] as const) {
       const button = screen.getByRole("button", { name });
       expect(button).toBeEnabled();
-      await user.click(button);
+      await exportAndWait(user, button);
       expect(mockDownloadExchangeText).toHaveBeenLastCalledWith(
         expect.any(String),
         "テストのマップ",
@@ -464,13 +471,13 @@ describe("Exchange 書き出し（書き出し対象スコープ）", () => {
       fireEvent.click(within(confirmDialog).getByRole("button", { name: RELOAD_CONFIRM_ACTION_LABEL }));
       expect(screen.getAllByText(EXTERNALLY_DELETED_NOTICE_MESSAGE).length).toBeGreaterThan(0);
 
-      await user.click(screen.getByRole("button", { name: "OPML書き出し" }));
+      await exportAndWait(user, screen.getByRole("button", { name: "OPML書き出し" }));
       expect(mockDownloadExchangeText).toHaveBeenLastCalledWith(
         expect.stringContaining("<opml"),
         "テストのマップ",
         "opml",
       );
-      await user.click(screen.getByRole("button", { name: "CSV書き出し" }));
+      await exportAndWait(user, screen.getByRole("button", { name: "CSV書き出し" }));
       expect(mockDownloadExchangeText).toHaveBeenLastCalledWith(
         expect.stringMatching(/^id,parentId/),
         "テストのマップ",
@@ -499,14 +506,14 @@ describe("Exchange 書き出し（書き出し対象スコープ）", () => {
       "true",
     );
 
-    await user.click(screen.getByRole("button", { name: /OPML書き出し/ }));
+    await exportAndWait(user, screen.getByRole("button", { name: /OPML書き出し/ }));
     expect(mockDownloadExchangeText).toHaveBeenLastCalledWith(
       expect.stringContaining("<opml"),
       "テストのマップ",
       "opml",
     );
     mockDownloadExchangeText.mockClear();
-    await user.click(screen.getByRole("button", { name: /CSV書き出し/ }));
+    await exportAndWait(user, screen.getByRole("button", { name: /CSV書き出し/ }));
     expect(csvRowLabels(mockDownloadExchangeText.mock.lastCall![0] as string)).toEqual(
       sortedLabels(allViewNavigationLabels()),
     );
@@ -530,14 +537,14 @@ describe("Exchange 書き出し（書き出し対象スコープ）", () => {
       "true",
     );
 
-    await user.click(screen.getByRole("button", { name: /OPML書き出し/ }));
+    await exportAndWait(user, screen.getByRole("button", { name: /OPML書き出し/ }));
     expect(mockDownloadExchangeText).toHaveBeenLastCalledWith(
       expect.stringContaining("<opml"),
       "テストのマップ",
       "opml",
     );
     mockDownloadExchangeText.mockClear();
-    await user.click(screen.getByRole("button", { name: /CSV書き出し/ }));
+    await exportAndWait(user, screen.getByRole("button", { name: /CSV書き出し/ }));
     expect(csvRowLabels(mockDownloadExchangeText.mock.lastCall![0] as string)).toEqual(
       sortedLabels(allViewNavigationLabels()),
     );

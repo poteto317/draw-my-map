@@ -1,4 +1,5 @@
-import { encodeCsv, decodeCsv } from "@/domain/exchange/csvTsvCodec";
+import { decodeCsv } from "@/domain/exchange/csvTsvCodec";
+import { encodeCsv } from "@/domain/exchange/csvTsvEncoder";
 import { createTestNode } from "@/testing/createTestNode";
 import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
 import type { Node } from "@/types/node";
@@ -27,11 +28,11 @@ describe("encodeCsv / decodeCsv", () => {
     });
   });
 
-  it("tags はセミコロン区切りでエンコードする", () => {
-    const text = encodeCsv([node(1, null, { label: "T", tags: ["a;b", "c"] })], ",");
-    expect(text).toContain("a\\;b");
-    const decoded = decodeCsv(text, ",");
-    expect(decoded.ok && decoded.items[0]?.tags).toEqual(["a;b", "c"]);
+  it.each([",", "\t"] as const)("区切り %j でタグ内のセミコロンとバックスラッシュを往復する", (delimiter) => {
+    const text = encodeCsv([node(1, null, { label: "T", tags: ["a;b", "c\\d"] })], delimiter);
+    expect(text).toContain("a\\;b;c\\\\d");
+    const decoded = decodeCsv(text, delimiter);
+    expect(decoded.ok && decoded.items[0]?.tags).toEqual(["a;b", "c\\d"]);
   });
 
   it("クォートとカンマを含むフィールドを RFC4180 風に扱う", () => {
@@ -96,19 +97,35 @@ describe("encodeCsv / decodeCsv", () => {
     expect(decodeCsv(csv, ",")).toEqual({ ok: false, reason: "unclosed-quote" });
   });
 
-  it("encode は式インジェクションになりうる先頭文字にタブを付ける", () => {
+  it.each([
+    [
+      ",",
+      [
+        "id,parentId,label,importance,note,tags",
+        "1,,\t=1+1,medium,\t-cmd,",
+        "2,1,\t@evil,medium,\t+cmd,",
+      ].join("\n"),
+    ],
+    [
+      "\t",
+      [
+        "id\tparentId\tlabel\timportance\tnote\ttags",
+        '1\t\t"\t=1+1"\tmedium\t"\t-cmd"\t',
+        '2\t1\t"\t@evil"\tmedium\t"\t+cmd"\t',
+      ].join("\n"),
+    ],
+  ] as const)("区切り %j で式インジェクションを防ぐタブをセルの先頭に付ける", (delimiter, expected) => {
     const nodes = [
       node(1, null, { label: "=1+1", note: "-cmd", importance: "medium" }),
-      node(2, 1, { label: "@evil", importance: "medium" }),
+      node(2, 1, { label: "@evil", note: "+cmd", importance: "medium" }),
     ];
-    const text = encodeCsv(nodes, ",");
-    expect(text).toContain('\t=1+1');
-    expect(text).toContain('\t-cmd');
-    expect(text).toContain('\t@evil');
-    const decoded = decodeCsv(text, ",");
+    const text = encodeCsv(nodes, delimiter);
+    expect(text).toBe(expected);
+    const decoded = decodeCsv(text, delimiter);
     expect(decoded.ok && decoded.items[0]?.label).toBe("=1+1");
     expect(decoded.ok && decoded.items[0]?.note).toBe("-cmd");
     expect(decoded.ok && decoded.items[1]?.label).toBe("@evil");
+    expect(decoded.ok && decoded.items[1]?.note).toBe("+cmd");
   });
 
   it("同一 id の重複行は拒否する", () => {
