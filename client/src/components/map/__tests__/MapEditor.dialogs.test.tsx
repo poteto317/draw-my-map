@@ -1,11 +1,12 @@
 import {
   renderEditor,
   addNodeAt,
+  savedJson,
   selectLastNode,
 } from "@/components/map/testing/mapEditorSetup";
 import fs from "node:fs";
 import path from "node:path";
-import { fireEvent, render as renderFragment, screen, within } from "@testing-library/react";
+import { act, fireEvent, render as renderFragment, screen, within } from "@testing-library/react";
 import { MapEditor } from "@/components/map/MapEditor";
 import { nextDynamicLoaderCalls, nextDynamicLoaderEntry, resetNextDynamicLoaderCalls } from "@/testing/mockNextDynamicSync";
 import { SHARE_COMMENT_MESSAGES } from "@/domain/share/shareCommentMessages";
@@ -39,6 +40,66 @@ describe("必須 Dialog の dynamic", () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+  });
+
+  it.each([
+    "../MapEditor.tsx",
+    "../MapEditorCrossMapDialogs.tsx",
+    "../LazyEditorDialogs.tsx",
+    "../../layout/preloadDialogs.ts",
+    "../../layout/CrossMapSearchDialog.tsx",
+  ])("%s は全マップ検索本体・結果を値として静的に読み込まない", (file) => {
+    const source = fs.readFileSync(path.join(__dirname, file), "utf8");
+    for (const prefix of ["@/components/layout", "../layout", "."]) {
+      expect(hasRuntimeImport(source, `${prefix}/CrossMapSearchDialog`)).toBe(false);
+      expect(hasRuntimeImport(source, `${prefix}/CrossMapSearchResults`)).toBe(false);
+    }
+  });
+
+  it("全マップ検索のポインター進入とフォーカスで本体・結果を先読みし、失敗しても表示しない", async () => {
+    const loadDialog = jest.fn(() => { throw new Error("dialog unavailable"); });
+    const loadResults = jest.fn(() => { throw new Error("results unavailable"); });
+    jest.doMock("../../layout/CrossMapSearchDialog", loadDialog);
+    jest.doMock("../../layout/CrossMapSearchResults", loadResults);
+    try {
+      await renderEditor();
+      const trigger = screen.getByRole("button", { name: "全マップ検索" });
+      expect(loadDialog).not.toHaveBeenCalled();
+      expect(loadResults).not.toHaveBeenCalled();
+      await act(async () => { fireEvent.pointerEnter(trigger); });
+      expect(loadDialog).toHaveBeenCalledTimes(1);
+      expect(loadResults).toHaveBeenCalledTimes(1);
+      await act(async () => { trigger.focus(); });
+      expect(loadDialog).toHaveBeenCalledTimes(2);
+      expect(loadResults).toHaveBeenCalledTimes(2);
+      expect(trigger).toHaveFocus();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    } finally {
+      jest.dontMock("../../layout/CrossMapSearchDialog");
+      jest.dontMock("../../layout/CrossMapSearchResults");
+    }
+  });
+
+  it("全マップ検索は開くと本体だけを読み込み、一致したときに結果を読み込む", async () => {
+    resetNextDynamicLoaderCalls();
+    await renderEditor({ storage: createTestStorageSession({ initialJson: savedJson }) });
+    const trigger = screen.getByRole("button", { name: "全マップ検索" });
+    expect(trigger).toBeEnabled();
+    expect(nextDynamicLoaderCalls("CrossMapSearchDialog")).toBe(0);
+    expect(nextDynamicLoaderCalls("CrossMapSearchResults")).toBe(0);
+
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true, shiftKey: true });
+    expect(nextDynamicLoaderCalls("CrossMapSearchDialog")).toBeGreaterThan(0);
+    expect(nextDynamicLoaderEntry("CrossMapSearchDialog")?.options?.ssr).toBe(false);
+    const input = screen.getByRole("combobox", { name: "全マップを検索" });
+    expect(input).toHaveFocus();
+    expect(nextDynamicLoaderCalls("CrossMapSearchResults")).toBe(0);
+    fireEvent.change(input, { target: { value: "保存済み" } });
+    expect(nextDynamicLoaderCalls("CrossMapSearchResults")).toBeGreaterThan(0);
+    expect(screen.getByRole("option", { name: /保存済みのノード/ })).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).not.toHaveFocus();
   });
 
   it("値の静的 import は無く、競合・publish・印刷入口と開閉条件は静的のまま", () => {

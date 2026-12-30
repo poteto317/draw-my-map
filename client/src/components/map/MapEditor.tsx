@@ -1,7 +1,6 @@
 "use client";
 
-import { preloadCrossMapSearchResults } from "@/components/layout/CrossMapSearchDialog";
-import { preloadAppSettings } from "@/components/layout/preloadDialogs";
+import { preloadAppSettings, preloadCrossMapSearch } from "@/components/layout/preloadDialogs";
 import { useNodeProjection, collectNodeIds, sameId, sameLabel, sameTaskInput } from "@/hooks/useNodeProjection";
 import { buildCommentNodeLabels } from "@/domain/nodes/commentNodeLabels";
 import { collectTaskProgress } from "@/domain/nodes/nodeTaskProgress";
@@ -1430,7 +1429,10 @@ export function MapEditor({
   const editorShortcutsEnabled = editorUnobstructed
     && collabInputBlocked === null
     && !collabPublishConfirmVisible;
-  const learnDialogOpen = learnMode.resetDialogOpen || learnMode.reviewCardsPanelOpen;
+  // 学習中はヘッダーから全マップ検索を開ける。読み込み待ち・失敗時も背面の開示を止める。
+  const dialogBlocksLearning = learnMode.resetDialogOpen
+    || learnMode.reviewCardsPanelOpen
+    || (learningActive && crossMapDialogs.crossMapSearchOpen);
   const storageBlocked = isDocumentBlocked({
     isProtectedMode,
     hasConflict: hasMapConflict,
@@ -1579,7 +1581,7 @@ export function MapEditor({
   useLearnRevealKeyboard({
     enabled: learningActive
       && commandPalette.screen === "closed"
-      && !learnDialogOpen,
+      && !dialogBlocksLearning,
     onReveal: () => {
       if (selectedNodeId !== null) attemptRevealLearnNode(selectedNodeId);
     },
@@ -1726,7 +1728,7 @@ export function MapEditor({
       <div
         className="flex min-h-0 flex-1 flex-col"
         data-map-id={mapId}
-        inert={learnDialogOpen
+        inert={dialogBlocksLearning
           || (!editorShortcutsEnabled && !playingPresentation && !learningActive && !listening)}
       >
         <AppHeader
@@ -1762,8 +1764,9 @@ export function MapEditor({
                 />
               )}
               <button
-                onPointerEnter={preloadCrossMapSearchResults}
-                onFocus={preloadCrossMapSearchResults}
+                onPointerEnter={preloadCrossMapSearch}
+                onFocus={preloadCrossMapSearch}
+                onKeyDown={preventRepeatedActivationClick}
                 ref={crossMapSearchButtonRef}
                 type="button"
                 aria-haspopup="dialog"

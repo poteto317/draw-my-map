@@ -1,8 +1,7 @@
-import { CrossMapSearchDialog } from "@/components/layout/CrossMapSearchDialog";
 import type { useCrossMapCorpus } from "@/hooks/useCrossMapCorpus";
 import type { useCrossMapDialogs } from "@/hooks/useCrossMapDialogs";
 import type { useNodes } from "@/hooks/useNodes";
-import { BrokenMapLinksDialog } from "./LazyEditorDialogs";
+import { BrokenMapLinksDialog, CrossMapSearchDialog } from "./LazyEditorDialogs";
 
 type MapEditorCrossMapDialogsProps = {
   crossMapDialogs: ReturnType<typeof useCrossMapDialogs>;

@@ -37,6 +37,7 @@ const KNOWN_MODULES: readonly DialogModule[] = [
   { modulePath: "@/components/layout/MapCommentsDialog", exportName: "MapCommentsDialog" },
   { modulePath: "@/components/layout/ExchangeImportDialog", exportName: "ExchangeImportDialog" },
   { modulePath: "@/components/layout/CommandPaletteResults", exportName: "CommandPaletteResults" },
+  { modulePath: "@/components/layout/CrossMapSearchDialog", exportName: "CrossMapSearchDialog" },
   { modulePath: "@/components/layout/CrossMapSearchResults", exportName: "CrossMapSearchResults" },
   { modulePath: "@/components/layout/NodeNoteMarkdown", exportName: "NodeNoteMarkdown" },
   { modulePath: "@/components/layout/MapLibraryDialog", exportName: "MapLibraryDialog" },

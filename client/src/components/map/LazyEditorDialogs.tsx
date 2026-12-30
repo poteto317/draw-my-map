@@ -1,8 +1,43 @@
 import dynamic from "next/dynamic";
-import { useLayoutEffect, useRef, type ComponentProps, type RefObject } from "react";
-import { DynamicFailedDialog } from "../layout/DynamicFailedDialog";
+import { createContext, useContext, useLayoutEffect, useRef, type ComponentProps, type RefObject } from "react";
+import type { CrossMapSearchDialogProps } from "../layout/CrossMapSearchDialog";
+import { DynamicDialogFallback, DynamicFailedDialog } from "../layout/DynamicFailedDialog";
 import { dynamicChunkLoading } from "../layout/dynamicChunkLoading";
+import { loadCrossMapSearchDialog } from "../layout/preloadDialogs";
 import { retryableDynamic } from "../layout/retryableDynamic";
+
+// next/dynamic の loading には本体の props が渡らないため、待機中も閉じられるようにする。
+type SearchActions = Pick<CrossMapSearchDialogProps, "onClose" | "onMouseClick">;
+const CrossMapSearchActions = createContext<SearchActions | null>(null);
+
+function CrossMapSearchLoading() {
+  const actions = useContext(CrossMapSearchActions);
+  if (!actions) return null;
+  return (
+    <DynamicDialogFallback label="全マップ検索" {...actions}>
+      <p role="status">全マップ検索を読み込み中…</p>
+    </DynamicDialogFallback>
+  );
+}
+
+const LazyCrossMapSearchDialog = retryableDynamic<CrossMapSearchDialogProps>(
+  (fail) => dynamic(
+    () => loadCrossMapSearchDialog().then((m) => m.CrossMapSearchDialog).catch(fail),
+    { ssr: false, loading: CrossMapSearchLoading },
+  ),
+  ({ onClose, onMouseClick }) => (
+    <DynamicFailedDialog onClose={onClose} onDialogMouseClick={onMouseClick} />
+  ),
+);
+
+export function CrossMapSearchDialog(props: CrossMapSearchDialogProps) {
+  const { onClose, onMouseClick } = props;
+  return (
+    <CrossMapSearchActions value={{ onClose, onMouseClick }}>
+      <LazyCrossMapSearchDialog {...props} />
+    </CrossMapSearchActions>
+  );
+}
 
 export const BrokenMapLinksDialog = retryableDynamic<
   ComponentProps<typeof import("../layout/BrokenMapLinksDialog").BrokenMapLinksDialog>

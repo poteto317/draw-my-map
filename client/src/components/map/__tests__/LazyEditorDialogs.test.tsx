@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { AppSettingsDialog } from "../LazyEditorDialogs";
+import { AppSettingsDialog, CrossMapSearchDialog } from "../LazyEditorDialogs";
 
 import { preloadAppSettings } from "../../layout/preloadDialogs";
 
@@ -30,4 +30,35 @@ it("設定は閉じている間は読み込まず、先読み失敗後も閉じ�
   rerender(<AppSettingsDialog {...props} open={false} />);
   expect(trigger).toHaveFocus();
   trigger.remove();
+});
+
+it("全マップ検索の読込失敗時もクリックと長押しを保護し、閉じて再マウントすると本体を読み直す", async () => {
+  const load = jest.fn(() => { throw new Error("chunk unavailable"); });
+  jest.doMock("../../layout/CrossMapSearchDialog", load);
+  const props = {
+    corpus: { readableMaps: [], unreadableMaps: [] },
+    storageMode: "persistent" as const,
+    onClose: jest.fn(), onMouseClick: jest.fn(), onSelectMatch: jest.fn(),
+  };
+  const view = render(<CrossMapSearchDialog {...props} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("読み込みに失敗しました。");
+  const close = screen.getByRole("button", { name: "閉じる" });
+  expect(close).toHaveFocus();
+  for (const key of ["Enter", " "]) {
+    expect(fireEvent.keyDown(close, { key, repeat: true })).toBe(false);
+  }
+  fireEvent.click(close, { detail: 2 });
+  expect(props.onMouseClick).toHaveBeenCalledTimes(1);
+  expect(props.onClose).not.toHaveBeenCalled();
+  view.rerender(<CrossMapSearchDialog {...props} />);
+  expect(load).toHaveBeenCalledTimes(1);
+  fireEvent.click(close, { detail: 1 });
+  expect(props.onMouseClick).toHaveBeenCalledTimes(2);
+  expect(props.onClose).toHaveBeenCalledTimes(1);
+  view.unmount();
+
+  jest.dontMock("../../layout/CrossMapSearchDialog");
+  render(<CrossMapSearchDialog {...props} />);
+  expect(await screen.findByRole("combobox", { name: "全マップを検索" })).toHaveFocus();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
