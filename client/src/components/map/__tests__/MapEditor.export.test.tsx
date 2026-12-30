@@ -12,7 +12,7 @@ import {
   navigateBySearch,
   viewNavigationJson,
 } from "@/components/map/testing/mapEditorSetup";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { mockNodePointerHandlers, mockStage, mockStageHandlers, pointer } from "@/components/map/testing/mapStageTestRuntime";
 import { createTestStorageSession } from "@/testing/createTestStorageSession";
@@ -76,11 +76,11 @@ describe("書き出し対象スコープの配線", () => {
     expect(exportedIds).toEqual(["内部ノード", "末端ノード", "集中する枝"]);
 
     await user.click(screen.getByRole("button", { name: /Markdown書き出し/ }));
-    expect(mockDownloadOutlineText).toHaveBeenLastCalledWith(
+    await waitFor(() => expect(mockDownloadOutlineText).toHaveBeenLastCalledWith(
       expect.stringContaining("集中する枝"),
       "テストのマップ",
       "md",
-    );
+    ));
     expect(mockDownloadOutlineText.mock.lastCall![0]).not.toContain("親ルート");
     expect(mockDownloadOutlineText.mock.lastCall![0]).not.toContain("別のルート");
   });
@@ -368,7 +368,7 @@ describe("書き出し対象スコープの配線", () => {
 
     await user.click(screen.getByRole("button", { name: buttonName }));
 
-    expect(screen.getByTestId("operation-notices")).toHaveTextContent(message);
+    await waitFor(() => expect(screen.getByTestId("operation-notices")).toHaveTextContent(message));
   });
 
   it("選択スコープの JSON に、文書の配置の設定と現在のマップ名を渡す", async () => {

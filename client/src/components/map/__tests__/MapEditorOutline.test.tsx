@@ -387,12 +387,12 @@ it("exportsFullModelInBothModes: 非表示の子も正本順で出し、選択�
   await userEvent.click(screen.getByRole("button", { name: "枝を折りたたむ" }));
   await userEvent.click(screen.getByRole("button", { name: "表示 高のみ" }));
   await userEvent.click(screen.getByRole("button", { name: "Markdown書き出し" }));
+  expect(await screen.findByText("Markdownファイルを書き出しました。", { selector: "p" })).toBeInTheDocument();
   expect(mockDownloadOutlineText).toHaveBeenLastCalledWith("- 親A\n  - 子B\n", "テストのマップ", "md");
-  expect(screen.getByText("Markdownファイルを書き出しました。", { selector: "p" })).toBeInTheDocument();
   await switchTo("アウトライン");
   await userEvent.click(screen.getByRole("button", { name: "階層2・子B" }));
   await userEvent.click(screen.getByRole("button", { name: "箇条書き書き出し" }));
-  expect(mockDownloadOutlineText).toHaveBeenLastCalledWith("・親A\n  ・子B\n", "テストのマップ", "txt");
+  await waitFor(() => expect(mockDownloadOutlineText).toHaveBeenLastCalledWith("・親A\n  ・子B\n", "テストのマップ", "txt"));
   expect(exportedMap()).toEqual(before);
   expect(screen.getByRole("button", { name: "階層2・子B" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("button", { name: "元に戻す" })).toBeDisabled();
@@ -410,14 +410,14 @@ it("保存失敗中にも出力し、出力失敗は保存通知と独立して�
   await waitFor(() => expect(within(screen.getByRole("banner")).getByRole("alert")).toHaveTextContent("ブラウザへ自動保存できませんでした。"));
   mockDownloadOutlineText.mockImplementationOnce(() => { throw new Error("救出という秘密のラベル"); });
   await userEvent.click(screen.getByRole("button", { name: "Markdown書き出し" }));
-  expect(within(screen.getByRole("banner")).getAllByRole("alert").map(node => node.textContent)).toEqual([
+  await waitFor(() => expect(within(screen.getByRole("banner")).getAllByRole("alert").map(node => node.textContent)).toEqual([
     "ブラウザへ自動保存できませんでした。不要なマップを削除するか、JSONで書き出してください。", "Markdownファイルを書き出せませんでした。",
-  ]);
+  ]));
   expect(screen.queryByText(/救出という秘密のラベル/)).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "箇条書き書き出し" }));
+  expect(await screen.findByText("箇条書きファイルを書き出しました。", { selector: "p" })).toBeInTheDocument();
   expect(mockDownloadOutlineText).toHaveBeenLastCalledWith("・親A\n  ・救出\n", "テストのマップ", "txt");
   expect(within(screen.getByRole("banner")).getByRole("alert")).toHaveTextContent("ブラウザへ自動保存できませんでした。");
-  expect(screen.getByText("箇条書きファイルを書き出しました。", { selector: "p" })).toBeInTheDocument();
 });
 
 it("アウトライン表示でも OPML・CSV・TSV 書き出しボタンが見える", async () => {
@@ -462,8 +462,8 @@ it("マップの更新中は行を作らず、書き出し時に最新の表示�
   await userEvent.click(screen.getByRole("button", { name: "表示中" }));
   expect(buildOutlineRows).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button", { name: "Markdown書き出し" }));
+  await waitFor(() => expect(mockDownloadOutlineText).toHaveBeenCalledWith("- 親A\n", "テストのマップ", "md"));
   expect(buildOutlineRows).toHaveBeenCalledTimes(1);
-  expect(mockDownloadOutlineText).toHaveBeenCalledWith("- 親A\n", "テストのマップ", "md");
 });
 
 jest.mock("@/hooks/useNodes", () => {

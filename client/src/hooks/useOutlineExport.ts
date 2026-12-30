@@ -1,11 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { formatOutlineRows, type OutlineExportFormat } from "@/domain/outline/outlineExport";
-import type { Node } from "@/types/node";
+import type { OutlineExportFormat, OutlineExportResult } from "@/domain/outline/outlineExport";
 import { buildOutlineRows } from "@/domain/outline/outlineRows";
+import { useExportMountedRef } from "@/hooks/useExportMountedRef";
 import { downloadOutlineText } from "@/services/outlineExport/outlineTextDownload";
+import type { Node } from "@/types/node";
 import type { OperationNotice } from "@/types/operationNotice";
+
+export const outlineExportImporter = {
+  load: () => import("@/domain/outline/outlineExport"),
+};
 
 type UseOutlineExportOptions = {
   nodes: readonly Node[];
@@ -21,11 +26,18 @@ type UseOutlineExportResult = {
 
 export function useOutlineExport({ nodes, mapName, downloadText = downloadOutlineText }: UseOutlineExportOptions): UseOutlineExportResult {
   const [notice, setNotice] = useState<OperationNotice | null>(null);
+  const mountedRef = useExportMountedRef();
 
-  function exportFormat(format: OutlineExportFormat) {
+  async function exportFormat(format: OutlineExportFormat) {
     const fileKind = format === "md" ? "Markdown" : "箇条書き";
     try {
-      const result = formatOutlineRows(buildOutlineRows(nodes), format);
+      let result: OutlineExportResult = { ok: false, reason: "empty" };
+      if (nodes.length > 0) {
+        const snapshot = nodes.map((node) => ({ ...node }));
+        const { formatOutlineRows } = await outlineExportImporter.load();
+        if (!mountedRef.current) return;
+        result = formatOutlineRows(buildOutlineRows(snapshot), format);
+      }
       if (!result.ok) {
         switch (result.reason) {
           case "empty":
@@ -42,13 +54,14 @@ export function useOutlineExport({ nodes, mapName, downloadText = downloadOutlin
       downloadText(result.text, mapName, format);
       setNotice({ kind: "status", message: `${fileKind}ファイルを書き出しました。` });
     } catch {
+      if (!mountedRef.current) return;
       setNotice({ kind: "error", message: `${fileKind}ファイルを書き出せませんでした。` });
     }
   }
 
   return {
-    exportMarkdown: () => exportFormat("md"),
-    exportPlainText: () => exportFormat("txt"),
+    exportMarkdown: () => { void exportFormat("md"); },
+    exportPlainText: () => { void exportFormat("txt"); },
     notice,
   };
 }
