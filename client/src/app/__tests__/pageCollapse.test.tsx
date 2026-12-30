@@ -174,18 +174,24 @@ it("検索で閉祖先を展開した最新座標へfocusし編集位置も追�
 });
 
 it("折畳前後でJSON・localStorage・SVG・PNG全件と座標を維持する", async () => {
+  async function downloadImage(format: "SVG" | "PNG") {
+    mockDownloadImage.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: `${format}書き出し` }));
+    await waitFor(() => expect(mockDownloadImage).toHaveBeenCalledTimes(1));
+    return mockDownloadImage.mock.lastCall![0] as Blob;
+  }
+
   await start("auto"); const before = exported();
   await waitFor(() => expect(JSON.parse(readActiveMapJson(window.localStorage)!)).toEqual(JSON.parse(before)));
-  fireEvent.click(screen.getByRole("button", { name: "SVG書き出し" }));
-  const svgBefore = await readBlobText(mockDownloadImage.mock.lastCall![0]);
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "PNG書き出し" })));
+  const svgBefore = await readBlobText(await downloadImage("SVG"));
+  await downloadImage("PNG");
   const pngBefore = mockRasterizePng.mock.lastCall!.slice();
   select(1); toggle(); expect(exported()).toBe(before);
   expect(JSON.parse(readActiveMapJson(window.localStorage)!)).toEqual(JSON.parse(before));
-  fireEvent.click(screen.getByRole("button", { name: "SVG書き出し" }));
-  expect(await readBlobText(mockDownloadImage.mock.lastCall![0])).toBe(svgBefore);
+  expect(await readBlobText(await downloadImage("SVG"))).toBe(svgBefore);
   expect(svgBefore).toContain(">C</tspan>");
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "PNG書き出し" })));
+  await downloadImage("PNG");
+  expect(mockRasterizePng).toHaveBeenCalledTimes(2);
   expect(mockRasterizePng.mock.lastCall).toEqual(pngBefore);
   expect(screen.getByRole("button", { name: "元に戻す" })).toBeDisabled();
 });

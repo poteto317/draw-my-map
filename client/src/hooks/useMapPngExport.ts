@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { createMapSvgExport } from "@/services/imageExport/createMapSvgExport";
+import { useCallback, useRef, useState } from "react";
+import { mapImageExportImporters } from "@/hooks/mapImageExportImporters";
+import { useExportMountedRef } from "@/hooks/useExportMountedRef";
 import { createMapImageFileName } from "@/services/imageExport/mapImageFileName";
 import { downloadBlob } from "@/services/download/downloadBlob";
-import { PngSizeLimitError } from "@/services/imageExport/mapPngDimensions";
-import { rasterizeMapSvgToPng } from "@/services/imageExport/mapPngRasterizer";
+import { PngSizeLimitError } from "@/services/imageExport/pngSizeLimitError";
 import type {
   CreateSvgExport,
   DownloadImage,
@@ -13,8 +13,6 @@ import type {
 } from "@/types/mapImageExport";
 import type { Node } from "@/types/node";
 import type { OperationNotice } from "@/types/operationNotice";
-
-const createSvgForPng: CreateSvgExport = (nodes) => createMapSvgExport(nodes, "png");
 
 type UseMapPngExportOptions = {
   nodes: readonly Node[];
@@ -29,8 +27,8 @@ export function useMapPngExport({
   nodes,
   mapName,
   publishNotice,
-  createSvgExport = createSvgForPng,
-  rasterizePng = rasterizeMapSvgToPng,
+  createSvgExport,
+  rasterizePng,
   downloadPng = downloadBlob,
 }: UseMapPngExportOptions): {
   exportPng: () => Promise<void>;
@@ -38,15 +36,7 @@ export function useMapPngExport({
 } {
   const [isExportingPng, setIsExportingPng] = useState(false);
   const exportingPngRef = useRef(false);
-  const mountedRef = useRef(false);
-
-  // StrictModeの二重実行でも、再セットアップで true に戻す
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+  const mountedRef = useExportMountedRef();
 
   const exportPng = useCallback(async () => {
     if (exportingPngRef.current) return;
@@ -56,7 +46,15 @@ export function useMapPngExport({
     exportingPngRef.current = true;
     setIsExportingPng(true);
     try {
-      const svgExport = createSvgExport(nodes);
+      let svgExport = null;
+      if (createSvgExport) {
+        svgExport = createSvgExport(nodes);
+      } else if (nodes.length > 0) {
+        const snapshot = nodes.map((node) => ({ ...node }));
+        const { createMapSvgExport } = await mapImageExportImporters.svg();
+        if (!mountedRef.current) return;
+        svgExport = createMapSvgExport(snapshot, "png");
+      }
       if (!svgExport) {
         publishNotice({
           kind: "warning",
@@ -65,7 +63,9 @@ export function useMapPngExport({
         return;
       }
 
-      const pngBlob = await rasterizePng(
+      const rasterize = rasterizePng ?? (await mapImageExportImporters.png()).rasterizeMapSvgToPng;
+      if (!mountedRef.current) return;
+      const pngBlob = await rasterize(
         svgExport.svg,
         svgExport.width,
         svgExport.height,
@@ -88,7 +88,7 @@ export function useMapPngExport({
       exportingPngRef.current = false;
       if (mountedRef.current) setIsExportingPng(false);
     }
-  }, [createSvgExport, downloadPng, mapName, nodes, publishNotice, rasterizePng]);
+  }, [createSvgExport, downloadPng, mapName, mountedRef, nodes, publishNotice, rasterizePng]);
 
   return { exportPng, isExportingPng };
 }

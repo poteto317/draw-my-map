@@ -194,6 +194,7 @@ describe("MapEditor", () => {
       fireEvent.click(moveDownButton());
       fireEvent.click(screen.getByRole("button", { name: "枝を複製" }));
       fireEvent.click(screen.getByRole("button", { name: "SVG書き出し" }));
+      await screen.findByText("SVGファイルを書き出しました。");
       fireEvent.click(screen.getByRole("button", { name: "JSON書き出し" }));
 
       const paragraphs = Array.from(screen.getByTestId("operation-notices").querySelectorAll("p"));
