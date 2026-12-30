@@ -141,10 +141,10 @@ it("Home の共通ヘッダーは両モードで全件テキストを出し、�
   await user.click(headerButton("枝を折りたたむ"));
   await user.click(button("表示 高のみ"));
   await user.click(headerButton("Markdown書き出し"));
-  expect(mockDownloadOutlineText).toHaveBeenLastCalledWith("- 根\n  - 低い子\n", "マップ 1", "md");
+  await waitFor(() => expect(mockDownloadOutlineText).toHaveBeenLastCalledWith("- 根\n  - 低い子\n", "マップ 1", "md"));
   await user.click(button("アウトライン"));
   await user.click(headerButton("箇条書き書き出し"));
-  expect(mockDownloadOutlineText).toHaveBeenLastCalledWith("・根\n  ・低い子\n", "マップ 1", "txt");
+  await waitFor(() => expect(mockDownloadOutlineText).toHaveBeenLastCalledWith("・根\n  ・低い子\n", "マップ 1", "txt"));
   expect(storedMap()).toEqual(before);
   expect(exported()).toEqual(before);
   expect(undoButton()).toBeDisabled();
@@ -171,16 +171,16 @@ it("保護モードの Home でも正本テキストを書き出せる", async (
   await renderPage();
   expect(headerButton("マップ一覧")).toBeDisabled();
   await userEvent.click(headerButton("Markdown書き出し"));
+  expect(await screen.findByText("Markdownファイルを書き出しました。", { selector: "p" })).toBeInTheDocument();
   expect(mockDownloadOutlineText).toHaveBeenLastCalledWith("- 救出\n", "無題のマップ", "md");
-  expect(screen.getByText("Markdownファイルを書き出しました。", { selector: "p" })).toBeInTheDocument();
 });
 
 it("Home で上限を越えた正本は書き出さず専用警告を出す", async () => {
   seedMapLibrary(window.localStorage, [{ json: v3Json([{ id: 1, label: "長".repeat(999_999) }]) }]);
   await renderPage();
   await userEvent.click(headerButton("Markdown書き出し"));
-  expect(mockDownloadOutlineText).not.toHaveBeenCalled();
-  expect(within(screen.getByRole("banner")).getByRole("alert")).toHaveTextContent(
+  expect(await within(screen.getByRole("banner")).findByRole("alert")).toHaveTextContent(
     "書き出すテキストが大きすぎます。JSONで書き出してください。",
   );
+  expect(mockDownloadOutlineText).not.toHaveBeenCalled();
 });
