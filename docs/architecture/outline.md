@@ -20,6 +20,6 @@ canvasフォーカスは`MapEditor`内の1つの`useRevisionScopedNodeRequest(do
 
 ## アウトライン書き出し（Phase 15・候補005）
 
-`useOutlineExport` は `useMapEditorExport` が呼び、map / outline 共通の `OutlineExportControls` のボタンから書き出します。渡すのは、書き出しの対象で絞り、対象に無い親を外したノード（`exportDocumentNodes`）と現在のマップ名です。行のモデルは、書き出すときに `useOutlineExport` が `buildOutlineRows` で作ります。保存失敗・保護モードでも書き出せます。
+`useOutlineExport` は `useMapEditorExport` が呼び、map / outline 共通の `OutlineExportControls` のボタンから書き出します。渡すのは、書き出しの対象で絞り、対象に無い親を外したノード（`exportDocumentNodes`）と現在のマップ名です。対象が空なら警告を出します。対象があれば書き出し用の整形処理を `import()` し、表示と共通の `buildOutlineRows` で操作時のノードから行を作ります。保存失敗・保護モードでも書き出せます。
 
 `formatOutlineRows` は構造異常と空を判定し、ラベル正規化後に全行の UTF-16 長を安全整数・100万の上限で検査します。合格後だけ2スペース字下げの `.md` / `.txt` 文字列を組み立てます。`downloadOutlineText` が UTF-8 Blob、既存の安全なマップ名とローカル日時を使ったファイル名を決め、object URL・クリック・`finally` での URL 解放は共通の `downloadBlob`（`services/download/`）が受け持ちます。フックは書き出し専用通知を既存の保存・JSON・画像通知と独立して保持します。成功はダウンロード関数の正常復帰後だけで、ディスク保存完了ではありません。正本・履歴・選択・保存形式は変更しません。
