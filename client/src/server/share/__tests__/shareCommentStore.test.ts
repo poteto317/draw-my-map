@@ -507,7 +507,7 @@ describe("createCloudflareShareCommentStore", () => {
 
   it("すべての SQL が shared_map_id = ? を条件に持つ", async () => {
     const { d1, calls } = createMockD1(
-      Array.from({ length: 16 }, () => ({ results: [], meta: { changes: 0 } })),
+      Array.from({ length: 17 }, () => ({ results: [], meta: { changes: 0 } })),
     );
     const store = createCloudflareShareCommentStore(d1);
 
@@ -527,8 +527,9 @@ describe("createCloudflareShareCommentStore", () => {
     await store.deleteCommentsByMap("m1");
     await store.deleteThreadsByMap("m1");
     await store.listParticipants("m1");
+    await store.listReplyParticipants("m1", "t1");
 
-    expect(calls).toHaveLength(16);
+    expect(calls).toHaveLength(17);
     for (const call of calls) {
       expect(call.sql).toMatch(/WHERE (.* )?shared_map_id = \?/);
     }

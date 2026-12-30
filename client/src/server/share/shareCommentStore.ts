@@ -3,6 +3,7 @@ import {
   SHARE_COMMENT_MAX_COMMENTS_PER_THREAD,
   SHARE_COMMENT_MAX_THREADS_PER_MAP,
 } from "@/domain/share/shareCommentLimits";
+import type { ShareMentionParticipant } from "@/domain/share/shareNotification";
 import { type D1Client } from "@/server/common/d1Client";
 import { readD1Changes } from "@/server/share/shareD1Meta";
 
@@ -79,9 +80,18 @@ export type ShareCommentStore = {
    * 各 userId の最新コメント行（created_at 最大、同刻は id 最大）の author_name を displayName とする。
    * 表示名昇順。同一名の別 userId は重複のまま返す。
    */
-  listParticipants(
+  listParticipants(sharedMapId: string): Promise<ShareMentionParticipant[]>;
+  /**
+   * 返信通知用。マップの参加者（最新名、順不同）と、スレッド内の著者 ID
+   * （最初のコメントの created_at, id 昇順、重複なし）を返す。投稿者は除外しない。
+   */
+  listReplyParticipants(
     sharedMapId: string,
-  ): Promise<{ userId: string; displayName: string }[]>;
+    threadId: string,
+  ): Promise<{
+    participants: ShareMentionParticipant[];
+    threadAuthorIds: string[];
+  }>;
 };
 
 type ThreadRow = {
@@ -106,6 +116,12 @@ type CommentRow = {
   author_name: string;
   body: string;
   created_at: string;
+};
+
+type ParticipantRow = {
+  user_id: string;
+  display_name: string;
+  in_thread?: number;
 };
 
 const THREAD_COLUMNS =
@@ -148,6 +164,44 @@ export function createCloudflareShareCommentStore(
   async function execChanges(sql: string, params: unknown[]): Promise<number> {
     const result = await d1.exec(sql, params);
     return readD1Changes(result.meta);
+  }
+
+  async function readParticipants(sharedMapId: string, threadId?: string) {
+    // 最新名はマップ全体で決め、初回発言だけを指定スレッドに絞る。
+    const withThread = threadId !== undefined;
+    const firstInThread = withThread
+      ? ", MIN(created_at || '|' || id) FILTER (WHERE thread_id = ?) AS first_key"
+      : "";
+    const threadFlag = withThread
+      ? ", latest.first_key IS NOT NULL AS in_thread"
+      : "";
+    const orderBy = withThread
+      ? "latest.first_key ASC"
+      : "c.author_name ASC, c.author_user_id ASC";
+    const result = await d1.exec(
+      `SELECT c.author_user_id AS user_id, c.author_name AS display_name${threadFlag}
+       FROM share_comments c
+       INNER JOIN (
+         SELECT author_user_id, MAX(created_at || '|' || id) AS max_key${firstInThread}
+         FROM share_comments
+         WHERE shared_map_id = ?
+         GROUP BY author_user_id
+       ) latest
+         ON c.author_user_id = latest.author_user_id
+        AND (c.created_at || '|' || c.id) = latest.max_key
+       WHERE c.shared_map_id = ?
+       ORDER BY ${orderBy}`,
+      withThread
+        ? [threadId, sharedMapId, sharedMapId]
+        : [sharedMapId, sharedMapId],
+    );
+    const participants: ShareMentionParticipant[] = [];
+    const threadAuthorIds: string[] = [];
+    for (const row of result.results as ParticipantRow[]) {
+      participants.push({ userId: row.user_id, displayName: row.display_name });
+      if (row.in_thread) threadAuthorIds.push(row.user_id);
+    }
+    return { participants, threadAuthorIds };
   }
 
   return {
@@ -303,28 +357,9 @@ export function createCloudflareShareCommentStore(
     },
 
     async listParticipants(sharedMapId) {
-      // 各 author_user_id について created_at 最大（同刻は id 最大）の行の author_name を取る
-      const result = await d1.exec(
-        `SELECT c.author_user_id AS user_id, c.author_name AS display_name
-         FROM share_comments c
-         INNER JOIN (
-           SELECT author_user_id, MAX(created_at || '|' || id) AS max_key
-           FROM share_comments
-           WHERE shared_map_id = ?
-           GROUP BY author_user_id
-         ) latest
-           ON c.author_user_id = latest.author_user_id
-          AND (c.created_at || '|' || c.id) = latest.max_key
-         WHERE c.shared_map_id = ?
-         ORDER BY c.author_name ASC, c.author_user_id ASC`,
-        [sharedMapId, sharedMapId],
-      );
-      return (
-        result.results as Array<{ user_id: string; display_name: string }>
-      ).map((row) => ({
-        userId: row.user_id,
-        displayName: row.display_name,
-      }));
+      return (await readParticipants(sharedMapId)).participants;
     },
+
+    listReplyParticipants: readParticipants,
   };
 }
