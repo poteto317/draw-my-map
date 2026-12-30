@@ -1,11 +1,7 @@
+import { PngSizeLimitError } from "@/services/imageExport/pngSizeLimitError";
+
 const MAX_SIDE = 16_384;
 const MAX_PIXELS = 16_777_216;
-
-export class PngSizeLimitError extends RangeError {
-  constructor(message = "PNG canvas dimensions are unsupported") {
-    super(message);
-  }
-}
 
 export function getMapPngDimensions(width: number, height: number) {
   if (!Number.isFinite(width) || !Number.isFinite(height)) {

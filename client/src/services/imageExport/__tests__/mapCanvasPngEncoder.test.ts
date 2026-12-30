@@ -1,4 +1,4 @@
-import { PngSizeLimitError } from "@/services/imageExport/mapPngDimensions";
+import { PngSizeLimitError } from "@/services/imageExport/pngSizeLimitError";
 import { createMapPngEncoder } from "@/services/imageExport/mapCanvasPngEncoder";
 
 describe("createMapPngEncoder", () => {

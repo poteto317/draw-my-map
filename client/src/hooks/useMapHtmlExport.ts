@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback } from "react";
-import { createStandaloneHtmlExport } from "@/services/imageExport/createStandaloneHtmlExport";
+import { mapImageExportImporters } from "@/hooks/mapImageExportImporters";
+import { useExportMountedRef } from "@/hooks/useExportMountedRef";
 import { createMapHtmlBlob } from "@/services/imageExport/mapHtmlArtifact";
 import { createMapImageFileName } from "@/services/imageExport/mapImageFileName";
 import { downloadBlob } from "@/services/download/downloadBlob";
@@ -21,12 +22,21 @@ export function useMapHtmlExport({
   nodes,
   mapName,
   publishNotice,
-  createHtmlExport = createStandaloneHtmlExport,
+  createHtmlExport,
   downloadHtml = downloadBlob,
 }: UseMapHtmlExportOptions): () => void {
-  return useCallback(() => {
+  const mountedRef = useExportMountedRef();
+  const exportHtml = useCallback(async () => {
     try {
-      const htmlExport = createHtmlExport(nodes, mapName);
+      let htmlExport = null;
+      if (createHtmlExport) {
+        htmlExport = createHtmlExport(nodes, mapName);
+      } else if (nodes.length > 0) {
+        const snapshot = nodes.map((node) => ({ ...node }));
+        const { createStandaloneHtmlExport } = await mapImageExportImporters.html();
+        if (!mountedRef.current) return;
+        htmlExport = createStandaloneHtmlExport(snapshot, mapName);
+      }
       if (!htmlExport) {
         publishNotice({
           kind: "warning",
@@ -44,10 +54,13 @@ export function useMapHtmlExport({
         message: "HTMLファイルを書き出しました。",
       });
     } catch {
+      if (!mountedRef.current) return;
       publishNotice({
         kind: "error",
         message: "HTMLファイルを書き出せませんでした。",
       });
     }
-  }, [createHtmlExport, downloadHtml, mapName, nodes, publishNotice]);
+  }, [createHtmlExport, downloadHtml, mapName, mountedRef, nodes, publishNotice]);
+
+  return useCallback(() => { void exportHtml(); }, [exportHtml]);
 }
