@@ -4,11 +4,12 @@ import { handleIllustrationRequest } from "@/server/illustration/handleIllustrat
 
 const env = { CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_API_TOKEN: "token" };
 
-function post(body: unknown, raw = false): Request {
+function post(body: unknown, raw = false, signal?: AbortSignal): Request {
   return new Request("http://localhost/api/illustrations", {
     method: "POST",
     headers: { host: "localhost:3000", "Content-Type": "application/json" },
     body: raw ? (body as string) : JSON.stringify(body),
+    signal,
   });
 }
 
@@ -83,11 +84,12 @@ describe("handleIllustrationRequest", () => {
 
   it("日本語のラベルは、翻訳を1回だけ呼び、プロンプトには英語だけを入れる", async () => {
     const { deps: d, generate, translate } = deps();
+    const request = post({ label: "  企画の背景 " });
 
-    await handleIllustrationRequest(post({ label: "  企画の背景 " }), d);
+    await handleIllustrationRequest(request, d);
 
     expect(translate).toHaveBeenCalledTimes(1);
-    expect(translate).toHaveBeenCalledWith("企画の背景");
+    expect(translate).toHaveBeenCalledWith("企画の背景", request.signal);
     expect(generate.mock.calls[0][0]).toContain("The translated concept");
     expect(generate.mock.calls[0][0]).not.toContain("企画の背景");
   });
@@ -302,6 +304,106 @@ describe("handleIllustrationRequest", () => {
     expect(JSON.stringify(await response.json())).not.toContain("secret internal detail");
   });
 
+  describe("リクエストの切断", () => {
+    async function expectCancelled(response: Response) {
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({ error: "upstream-error" });
+    }
+
+    it.each([
+      { body: " ".repeat(16 * 1024 + 1), origin: "https://other.test", status: 403, error: "forbidden" },
+      { body: " ".repeat(16 * 1024 + 1), status: 413, error: "too-large" },
+      { body: "not json", status: 400, error: "invalid-request" },
+      { body: JSON.stringify({ label: "" }), status: 400, error: "invalid-label" },
+      { body: JSON.stringify({ label: "目標" }), status: 503, error: "not-configured" },
+    ])("切断済みでも検証を優先し $status $error を返す", async ({ body, origin, status, error }) => {
+      const request = post(body, true, AbortSignal.abort(new Error("private-reason")));
+      if (origin) request.headers.set("origin", origin);
+      const { deps: d } = deps();
+
+      const response = await handleIllustrationRequest(request, { ...d, env: {} });
+
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual({ error });
+      if (origin) expect(request.bodyUsed).toBe(false);
+      expect(d.createTranslator).not.toHaveBeenCalled();
+      expect(d.createGenerator).not.toHaveBeenCalled();
+    });
+
+    it.each(["目標", "Goal"])("切断済みの「%s」は翻訳も生成もせず、次の要求は処理する", async (label) => {
+      const { deps: d, generate, translate } = deps();
+      const request = post({ label }, false, AbortSignal.abort(new Error("private-reason")));
+
+      await expectCancelled(await handleIllustrationRequest(request, d));
+      expect(d.createTranslator).not.toHaveBeenCalled();
+      expect(d.createGenerator).not.toHaveBeenCalled();
+
+      const next = post({ label: "目標" });
+      const response = await handleIllustrationRequest(next, d);
+      expect(response.status).toBe(200);
+      expect(translate.mock.calls[0][1]).toBe(next.signal);
+      expect(generate.mock.calls[0][1]).toBe(next.signal);
+    });
+
+    it("翻訳成功と同時に切断されたら、画像生成に進まない", async () => {
+      const controller = new AbortController();
+      const { deps: d, translate, generate } = deps();
+      translate.mockImplementationOnce(async () => {
+        controller.abort(new Error("private-reason"));
+        return "Goal";
+      });
+
+      const response = await handleIllustrationRequest(post({ label: "目標" }, false, controller.signal), d);
+
+      await expectCancelled(response);
+      expect(translate).toHaveBeenCalledTimes(1);
+      expect(d.createGenerator).not.toHaveBeenCalled();
+      expect(generate).not.toHaveBeenCalled();
+    });
+
+    it("生成の準備中に切断されたら、最初の試行を開始しない", async () => {
+      const controller = new AbortController();
+      const { deps: d, generate } = deps();
+      d.createGenerator.mockImplementationOnce(() => {
+        controller.abort();
+        return generate;
+      });
+
+      const response = await handleIllustrationRequest(post({ label: "Goal" }, false, controller.signal), d);
+
+      await expectCancelled(response);
+      expect(generate).not.toHaveBeenCalled();
+    });
+
+    it.each([1, 3])("%i 回目の生成拒否と切断が重なったら、再試行も 422 応答もしない", async (attempt) => {
+      const controller = new AbortController();
+      const { deps: d, generate } = deps();
+      generate.mockImplementation(async () => {
+        if (generate.mock.calls.length === attempt) controller.abort(new Error("private-reason"));
+        throw new ImageGenerationError("content-rejected", "r");
+      });
+
+      const response = await handleIllustrationRequest(post({ label: "Goal" }, false, controller.signal), d);
+
+      await expectCancelled(response);
+      expect(generate).toHaveBeenCalledTimes(attempt);
+    });
+
+    it("生成成功と同時に切断されたら、画像を返さない", async () => {
+      const controller = new AbortController();
+      const { deps: d, generate } = deps();
+      generate.mockImplementationOnce(async () => {
+        controller.abort(new Error("private-reason"));
+        return { base64: "IMG", mimeType: "image/jpeg" };
+      });
+
+      const response = await handleIllustrationRequest(post({ label: "Goal" }, false, controller.signal), d);
+
+      await expectCancelled(response);
+      expect(generate).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("NSFW の誤判定への再試行", () => {
     const rejected = () => new ImageGenerationError("content-rejected", "r");
     const ok = { base64: "IMG", mimeType: "image/jpeg" };
@@ -345,12 +447,19 @@ describe("handleIllustrationRequest", () => {
       expect(generate).toHaveBeenCalledTimes(1);
     });
 
-    it("生成を3回試しても、翻訳は1回だけ", async () => {
-      const { deps: d, translate } = deps(jest.fn().mockRejectedValue(rejected()));
+    it("翻訳は1回だけ行い、翻訳と生成の全3回に同じ要求のシグナルを渡す", async () => {
+      const { deps: d, translate, generate } = deps(jest.fn().mockRejectedValue(rejected()));
+      const request = post({ label: "目標" });
 
-      await handleIllustrationRequest(post({ label: "目標" }), d);
+      await handleIllustrationRequest(request, d);
 
       expect(translate).toHaveBeenCalledTimes(1);
+      expect(translate.mock.calls[0][1]).toBe(request.signal);
+      expect(generate).toHaveBeenCalledTimes(3);
+      for (const [prompt, signal] of generate.mock.calls) {
+        expect(prompt).toContain("The translated concept");
+        expect(signal).toBe(request.signal);
+      }
     });
 
     it("1回目に成功すれば、生成は1回だけ", async () => {

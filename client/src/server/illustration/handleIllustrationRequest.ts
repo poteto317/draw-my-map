@@ -34,8 +34,8 @@ function isImageGenerationError(error: unknown, kind: ImageGenerationErrorKind):
   return error instanceof ImageGenerationError && error.kind === kind;
 }
 
-// 翻訳・生成の失敗の応答。無料枠の超過だけを 429 にし、それ以外（想定外の例外を含む）は内部の情報を返さずに 502 にする
-function upstreamFailureResponse(error: unknown): Response {
+// 無料枠の超過は切断と重なっても 429 を優先し、例外や中断理由は応答に含めない
+function upstreamFailureResponse(error?: unknown): Response {
   if (isImageGenerationError(error, "quota-exceeded")) {
     return errorResponse("quota-exceeded", 429);
   }
@@ -79,25 +79,31 @@ export async function handleIllustrationRequest(
   const config = readCloudflareConfig(env);
   if (config === null) return errorResponse("not-configured", 503);
 
+  const { signal } = request;
+  if (signal.aborted) return upstreamFailureResponse();
+
   // 翻訳は、NSFW の再試行の前に1回だけ行う。失敗しても、日本語のラベルでは描かない
   let concept = validation.label;
   if (needsTranslation(concept)) {
     try {
-      concept = await createTranslator(config)(concept);
+      concept = await createTranslator(config)(concept, signal);
     } catch (error) {
       return upstreamFailureResponse(error);
     }
+    if (signal.aborted) return upstreamFailureResponse();
   }
 
   const generate = createGenerator(config);
   const prompt = buildIllustrationPrompt(concept);
 
   for (let attempt = 1; ; attempt++) {
+    if (signal.aborted) return upstreamFailureResponse();
     try {
-      const image = await generate(prompt);
+      const image = await generate(prompt, signal);
+      if (signal.aborted) return upstreamFailureResponse();
       return Response.json({ image: image.base64, mimeType: image.mimeType });
     } catch (error) {
-      if (isImageGenerationError(error, "content-rejected")) {
+      if (!signal.aborted && isImageGenerationError(error, "content-rejected")) {
         if (attempt < MAX_GENERATION_ATTEMPTS) continue;
         return errorResponse("content-rejected", 422);
       }
