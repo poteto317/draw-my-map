@@ -21,6 +21,10 @@ const NOW = "2026-12-03T00:00:00.000Z";
 const SESSION_ID = "session-1";
 const documentJson = serializeMapDocument(createMapDocument([createTestNode({ id: 1 })], "manual"));
 
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 function setup() {
   const store = createMemoryCollabStore();
   const shareStore = createMemoryShareStore();
@@ -456,6 +460,110 @@ it("参加リンク確認後に失効して新規開始されたルームには�
     .resolves.toEqual({ ok: false, reason: "not-found" });
 });
 
+async function pendingDisconnect() {
+  const { service, store, room } = setup();
+  const id = await startSessionForEnd(service);
+  const saved = encodeArtifact("保存済み");
+  await room.seed(id, saved.slice());
+  const destroy = jest.spyOn(room, "destroyIfUnchanged")
+    .mockResolvedValueOnce({ ok: false, reason: "destroy-failed" });
+  await expect(service.endSession(OWNER, id)).resolves.toEqual({ ok: false, reason: "destroy-failed" });
+  const row = await store.getSession(id);
+  if (!row?.artifactR2Key || !row.disconnectPending) throw new Error("切断確認待ちにならなかった");
+  expect(row.status).toBe("ended");
+  expect(destroy.mock.calls).toEqual([[id, saved]]);
+  const key = row.artifactR2Key;
+  await expect(store.getArtifact(key)).resolves.toEqual(saved);
+
+  const otherKey = `collab/${id}/other.ydoc`;
+  const other = encodeArtifact("別の終了要求が保存した本文");
+  await store.putArtifact(otherKey, other.slice());
+  destroy.mockClear();
+  const put = jest.spyOn(store, "putArtifact");
+  const remove = jest.spyOn(store, "deleteArtifact");
+  const confirm = jest.spyOn(store, "confirmDisconnect");
+  async function expectPending(expectedKey: string) {
+    expect(put).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(destroy).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+    await expect(store.getSession(id)).resolves.toEqual({ ...row, artifactR2Key: expectedKey });
+    await expect(store.getArtifact(key)).resolves.toEqual(saved);
+    await expect(store.getArtifact(otherKey)).resolves.toEqual(other);
+  }
+  return { service, store, room, id, key, otherKey, saved, expectPending };
+}
+
+it("切断確認待ちの成果物を読み出せないときは再保存も切断もせず storage-error を返す", async () => {
+  const { service, store, room, id, key, expectPending } = await pendingDisconnect();
+  const read = jest.spyOn(store, "getArtifact").mockResolvedValueOnce(null);
+  const exportUpdate = jest.spyOn(room, "exportYjsUpdate");
+  const reopen = jest.spyOn(store, "reopenEndedSession");
+
+  await expect(service.endSession(OWNER, id)).resolves.toEqual({ ok: false, reason: "storage-error" });
+  expect(read.mock.calls).toEqual([[key]]);
+  expect(exportUpdate).not.toHaveBeenCalled();
+  expect(reopen).not.toHaveBeenCalled();
+  await expectPending(key);
+});
+
+function editArtifact(saved: Uint8Array) {
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc, saved);
+    const before = Y.encodeStateVector(doc);
+    doc.getMap<Y.Map<string>>("nodes").get("1")!.set("label", "最後の追記");
+    return { update: Y.encodeStateAsUpdate(doc, before), snapshot: Y.encodeStateAsUpdate(doc) };
+  } finally {
+    doc.destroy();
+  }
+}
+
+it("再保存の直前に参照が変わったら両方の成果物を残して disconnect-pending を返す", async () => {
+  const { service, store, room, id, key, otherKey, saved, expectPending } = await pendingDisconnect();
+  const { update, snapshot } = editArtifact(saved);
+  await room.seed(id, snapshot.slice());
+  const read = jest.spyOn(store, "getArtifact");
+  const exportUpdate = jest.spyOn(room, "exportYjsUpdate");
+  const reopen = store.reopenEndedSession;
+  const attempt = jest.spyOn(store, "reopenEndedSession").mockImplementationOnce(async (...args) => {
+    await store.updateStatus(id, "ended", { artifactR2Key: otherKey });
+    return reopen(...args);
+  });
+
+  await expect(service.endSession(OWNER, id, update.slice()))
+    .resolves.toEqual({ ok: false, reason: "disconnect-pending" });
+  expect(read.mock.calls).toEqual([[key]]);
+  expect(exportUpdate.mock.calls).toEqual([[id, update]]);
+  expect(attempt.mock.calls).toEqual([[id, key]]);
+  await expectPending(otherKey);
+  await expect(room.exportYjsUpdate(id)).resolves.toEqual({ ok: true, value: snapshot });
+});
+
+it("Worker が破棄に成功しても切断確認を更新できなければ本文を残して storage-error を返す", async () => {
+  const { service, store, room } = setup();
+  const id = await startSessionForEnd(service);
+  const { update, snapshot } = editArtifact(encodeArtifact("初版"));
+  await room.seed(id, snapshot.slice());
+  const put = jest.spyOn(store, "putArtifact");
+  const remove = jest.spyOn(store, "deleteArtifact");
+  const destroy = jest.spyOn(room, "destroyIfUnchanged");
+  const confirm = jest.spyOn(store, "confirmDisconnect").mockResolvedValueOnce(false);
+
+  await expect(service.endSession(OWNER, id, update)).resolves.toEqual({ ok: false, reason: "storage-error" });
+  const row = await store.getSession(id);
+  if (!row?.artifactR2Key) throw new Error("保存先がない");
+  const key = row.artifactR2Key;
+  expect(row).toMatchObject({ status: "ended", disconnectPending: true });
+  expect(put.mock.calls).toEqual([[key, snapshot]]);
+  expect(destroy.mock.calls).toEqual([[id, snapshot]]);
+  await expect(room.exportYjsUpdate(id)).resolves.toEqual({ ok: false, reason: "export-failed" });
+  expect(confirm.mock.calls).toEqual([[id, key]]);
+  expect(destroy.mock.invocationCallOrder[0]).toBeLessThan(confirm.mock.invocationCallOrder[0]);
+  expect(remove).not.toHaveBeenCalled();
+  await expect(store.getArtifact(key)).resolves.toEqual(snapshot);
+});
+
 it.each(["end", "ttl"])("切断要求が届かず更新が進んだ場合 %s の再試行で再保存する", async (mode) => {
   const { service, store, room } = setup();
   const id = await startSessionForEnd(service);
@@ -602,6 +710,32 @@ async function rejectionFixture(status: CollabSessionStatus = "active") {
 
 const outsider = { ...PARTICIPANT, userId: "outsider", email: "outsider@example.com" };
 
+it.each(["leaveSession", "getSession"] as const)("未ログインの %s は保存先や参加者を参照せずに拒否する", async (method) => {
+  const { service, store, id, expectUnchanged } = await rejectionFixture();
+  const read = jest.spyOn(store, "getSession");
+  const hasParticipant = jest.spyOn(store, "hasParticipant");
+  const remove = jest.spyOn(store, "removeParticipant");
+
+  await expect(service[method](null, id)).resolves.toEqual({ ok: false, reason: "unauthenticated" });
+  expect(read).not.toHaveBeenCalled();
+  expect(hasParticipant).not.toHaveBeenCalled();
+  expect(remove).not.toHaveBeenCalled();
+  await expectUnchanged();
+});
+
+it("所有者の再発行はトークンの省略を許可し、空文字は照会前に拒否する", async () => {
+  const { service, store } = setup();
+  const id = await startSessionForEnd(service);
+  const read = jest.spyOn(store, "getSession");
+
+  await expect(service.reissueTicket(OWNER, id, "")).resolves.toEqual({ ok: false, reason: "not-found" });
+  expect(read).not.toHaveBeenCalled();
+  const issued = await service.reissueTicket(OWNER, id);
+  if (!issued.ok) throw new Error("所有者のチケットを再発行できなかった");
+  expect(verifyCollabTicket(issued.value.ticket, "ticket-secret"))
+    .toMatchObject({ sessionId: id, userId: "owner", linkId: null });
+});
+
 it("未参加の第三者が退出しても参加者を変更しない", async () => {
   const { service, id, expectUnchanged } = await rejectionFixture();
   await expect(service.leaveSession(outsider, id)).resolves.toEqual({ ok: false, reason: "not-found" });
@@ -635,6 +769,37 @@ it.each(["", "missing", "creating", "failed"] as const)("対象 %j への退避�
   await expect(service.ingestEvacuate(missing ? target : id, encodeArtifact("退避")))
     .resolves.toEqual({ ok: false, reason: target === "" ? "invalid-request" : "not-found" });
   await expectUnchanged();
+});
+
+it("TTL 退避の確定前に所有者の終了が切断待ちになったら、その成果物を残して disconnect-pending を返す", async () => {
+  const { service, store, room, id, put, remove, destroy } = await rejectionFixture();
+  const evacuated = encodeArtifact("退避時点");
+  const latest = encodeArtifact("所有者の最後の編集");
+  await room.seed(id, latest.slice());
+  destroy.mockResolvedValueOnce({ ok: false, reason: "destroy-failed" });
+  const confirm = jest.spyOn(store, "confirmDisconnect");
+  const complete = store.completeSession;
+  let ownerResult: Awaited<ReturnType<typeof service.endSession>> | undefined;
+  jest.spyOn(store, "completeSession").mockImplementationOnce(async (...args) => {
+    ownerResult = await service.endSession(OWNER, id);
+    return complete(...args);
+  });
+
+  await expect(service.ingestEvacuate(id, evacuated.slice()))
+    .resolves.toEqual({ ok: false, reason: "disconnect-pending" });
+  expect(ownerResult).toEqual({ ok: false, reason: "destroy-failed" });
+  expect(put).toHaveBeenCalledTimes(2);
+  const [[ttlKey], [ownerKey]] = put.mock.calls;
+  expect(ttlKey).not.toBe(ownerKey);
+  expect(put.mock.calls).toEqual([[ttlKey, evacuated], [ownerKey, latest]]);
+  expect(remove.mock.calls).toEqual([[ttlKey]]);
+  expect(destroy.mock.calls).toEqual([[id, latest]]);
+  expect(confirm).not.toHaveBeenCalled();
+  await expect(store.getArtifact(ttlKey)).resolves.toBeNull();
+  await expect(store.getArtifact(ownerKey)).resolves.toEqual(latest);
+  await expect(store.getSession(id)).resolves.toMatchObject({
+    status: "ended", artifactR2Key: ownerKey, disconnectPending: true,
+  });
 });
 
 it("退避確定時に failed に変わったら再取得し、自分の一時成果物だけを削除する", async () => {
