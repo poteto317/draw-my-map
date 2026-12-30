@@ -13,7 +13,10 @@ type HarnessProps = {
 
 function Harness({ focusRequest, viewMode = "map", summaryDisabled = false, onConsume }: HarnessProps) {
   const canvasRef = useRef<HTMLDivElement>(null);
-  const { summaryButtonRef, importanceButtonRef } = useAiAssistFocusReturn({
+  const {
+    summaryButtonRef, importanceButtonRef, childCandidatesButtonRef,
+    classifyReorderButtonRef, duplicatesButtonRef, missingPerspectivesButtonRef,
+  } = useAiAssistFocusReturn({
     focusRequest,
     consumeFocusRequest: onConsume,
     viewMode,
@@ -29,6 +32,10 @@ function Harness({ focusRequest, viewMode = "map", summaryDisabled = false, onCo
       </div>
       <button ref={summaryButtonRef} disabled={summaryDisabled}>枝を要約</button>
       <button ref={importanceButtonRef}>重要度を提案</button>
+      <button ref={childCandidatesButtonRef}>子の候補を提案</button>
+      <button ref={classifyReorderButtonRef}>分類・並べ替えを提案</button>
+      <button ref={duplicatesButtonRef}>重複・類似を検出</button>
+      <button ref={missingPerspectivesButtonRef}>不足観点を提案</button>
     </>
   );
 }
@@ -55,6 +62,18 @@ describe("useAiAssistFocusReturn", () => {
   it("右パネルから開いた重要度の提案を閉じると、重要度のボタンへ戻す", () => {
     render(<Harness focusRequest={{ target: "panel", kind: "importance" }} onConsume={jest.fn()} />);
     expect(screen.getByRole("button", { name: "重要度を提案" })).toHaveFocus();
+  });
+
+  it.each([
+    ["子の候補を提案", "child-candidates"],
+    ["分類・並べ替えを提案", "classify-reorder"],
+    ["重複・類似を検出", "duplicates"],
+    ["不足観点を提案", "missing-perspectives"],
+  ] as const)("右パネルの「%s」を閉じると、起動元へフォーカスを戻して要求を消費する", (name, kind) => {
+    const onConsume = jest.fn();
+    render(<Harness focusRequest={{ target: "panel", kind }} onConsume={onConsume} />);
+    expect(screen.getByRole("button", { name })).toHaveFocus();
+    expect(onConsume).toHaveBeenCalledTimes(1);
   });
 
   it("右パネルのボタンが無効なら、マップ表示ではキャンバスへ戻す", () => {
