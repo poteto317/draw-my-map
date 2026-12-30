@@ -177,6 +177,26 @@ describe("差分の追記と圧縮", () => {
 });
 
 describe("復元", () => {
+  it.each(["欠落", "1 バイト不足", "1 バイト超過"])("分割保存した末尾の断片が%sなら復元を拒否する", async (damage) => {
+    const room = live();
+    const chunkBytes = 64 * 1024;
+    room.set("label", "a".repeat(chunkBytes));
+    await room.persistence.flush();
+    const key = `doc:${chunkBytes}`;
+    const tail = Y.encodeStateAsUpdate(room.doc).slice(chunkBytes);
+    expect(room.data.get("doc:0")).toHaveLength(chunkBytes);
+    expect(tail.length).toBeGreaterThan(1);
+    expect(room.data.get(key)).toEqual(tail);
+
+    if (damage === "欠落") room.data.delete(key);
+    else if (damage === "1 バイト不足") room.data.set(key, tail.slice(0, -1));
+    else room.data.set(key, Uint8Array.of(...tail, 0));
+
+    const next = createRaw(room.data);
+    await expect(next.persistence.restore()).rejects.toThrow(/^missing-room-chunk$/);
+    expect(next.puts).toEqual([]);
+  });
+
   it("続きの番号から追記を再開する", async () => {
     const room = live();
     for (let i = 0; i < 4; i++) {
