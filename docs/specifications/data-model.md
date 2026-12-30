@@ -511,7 +511,7 @@ export type RasterizePng = (
 ```
 - `CreateSvgExport`: ノード配列から SVG XML 文字列と寸法（`MapSvgDocument: { svg: string; width: number; height: number }`）を生成する関数型（ノードが空の場合は `null`）。
 - `DownloadImage`: 生成された画像 `Blob` を指定ファイル名でブラウザダウンロードさせる関数型。
-- `RasterizePng`: SVG XML 文字列と論理幅・高さを受け取り、2倍スケールの PNG `Blob` へ非同期ラスタライズする関数型。
+- `RasterizePng`: SVG XML 文字列と論理幅・高さを受け取り、PNG `Blob`（原則 2 倍、寸法の上限に応じて等倍）へ非同期ラスタライズする関数型。
 
 ### 2.6 箇条書きからの追加の型
 

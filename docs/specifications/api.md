@@ -670,7 +670,7 @@ type OutlineRows = {
 
 `downloadOutlineText(text, mapName, format, now?)` は `.md` を `text/markdown;charset=utf-8`、`.txt` を `text/plain;charset=utf-8` の Blob にし、既存 `createMapFileName` の無効文字・予約名・ローカル日時の規則で `<mapName>-YYYYMMDD-HHMMSS.md|txt` を作り、共通の `downloadBlob(blob, fileName)`（`services/download/downloadBlob.ts`）に渡します。`downloadBlob` は `URL.createObjectURL` 後のアンカー `click()` と `finally` の `URL.revokeObjectURL` を担当し、失敗例外は呼出し元へ渡します。
 
-`useOutlineExport({ nodes, mapName, downloadText? })` は `{ exportMarkdown, exportPlainText, notice }` を返します。空と上限は警告、不正構造・生成・ダウンロード例外は形式別のエラーを専用通知枠へ出します。正常復帰時だけ形式別の成功通知を出します。成功はブラウザへのダウンロード開始を指し、ディスクへの保存完了を示しません。`OutlineExportControls` は共通ヘッダーの2ボタンだけを持ち、map / outline のどちらでも使え、ダイアログ中は editor 根の `inert` に従います。保存・JSON・画像の通知、履歴、選択、V3保存形式は変更しません。
+`useOutlineExport({ nodes, mapName, downloadText? })` は `{ exportMarkdown, exportPlainText, notice }` を返します。書き出し操作は `void` を返し、対象があれば非同期で整形処理を読み込みます。空と上限は警告、不正構造・読み込み・生成・ダウンロードの失敗は形式別のエラーを専用通知枠へ出します。ダウンロード関数の正常復帰時だけ形式別の成功通知を出します。成功はブラウザへのダウンロード開始を指し、ディスクへの保存完了を示しません。`OutlineExportControls` の 2 ボタンは、マップ表示とアウトライン表示で共通の編集ドックに配置できます。ダイアログ中はエディターのルートの `inert` に従います。保存・JSON・画像の通知、履歴、選択、V3保存形式は変更しません。
 
 ## 12. 保存状態表示のクライアントAPI
 
@@ -973,13 +973,16 @@ Phase 30（候補068・069）。HTTP エンドポイントと MapDocument V3 の
 export function encodeOpml(closedNodes: readonly Node[]): string;
 export function decodeOpml(xml: string): OpmlDecodeResult;
 
+// csvTsvEncoder.ts
+export function encodeCsv(closedNodes: readonly Node[], delimiter: "," | "\t"): string;
+
 // csvTsvCodec.ts
-export function encodeCsv(nodes: readonly Node[], delimiter: "," | "\t"): string;
-export function decodeCsv(text: string, delimiter: string): CsvDecodeResult;
+export function defaultDelimiterFromFileName(fileName: string): "," | "\t";
+export function decodeCsv(text: string, delimiter: "," | "\t"): CsvDecodeResult;
 ```
 
 - `decodeOpml` / `decodeCsv` の成功時は `ForestItem[]`（`parentIndex` のみ。ファイル内 id は載せない）を返し、失敗時はマップを変えません。
-- `parseExchangeContent` がファイル名から既定区切りを決め、プレビュー用に `buildExchangePreview`（`outlinePreview` 再利用）を呼びます。
+- 取り込みでは `useExchangeImport` が `defaultDelimiterFromFileName` で既定の区切り文字を決めます。プレビュー時に `parseExchangeContent` を読み込み、選択中の区切り文字を渡して解析し、結果から `buildExchangePreview` でプレビューを作ります。
 
 ### 18.2 書き出し対象（`domain/exportScope/`）
 
@@ -998,7 +1001,7 @@ export function resolveExchangeExportNodes(
 ```
 
 - `resolveExportFormatControls`（`exportFormatAvailability.ts`）で `opml` / `csv` / `tsv` は全 `ExportScope` で有効です。
-- `useMapEditorExport` が `resolveExchangeExportNodes` の結果を `useExchangeExport` に渡し、`useExchangeExport` が `downloadExchangeText`（`services/exchange/exchangeTextDownload.ts`）でダウンロードします。
+- `useMapEditorExport` が `resolveExchangeExportNodes` の結果を `useExchangeExport` に渡します。書き出し操作は `void` を返します。`useExchangeExport` は操作時のマップ名と対象ノードを保持し、`encodeExchangeExport` を非同期で読み込みます。`downloadExchangeText` が正常に戻った後に成功を通知します。
 
 ### 18.3 `useExchangeImport` / `useExchangeExport`
 
@@ -1016,12 +1019,12 @@ exportTsv(): void;
 ```
 
 - `insertForest` は箇条書き取り込みと同じ `useNodes` 経路です。`ForestItem` の任意項目 `importance`・`note`・`tags` は Phase 30 で `insertNodeForest` が新規ノードへ載せます（[data-model.md](./data-model.md) の `ForestItem`）。
-- `MapEditor` は `exchangeImport.screen === "closed"` を `editorShortcutsEnabled` に積み、ダイアログ中は根 `inert` とショートカット停止を OutlineImport と同型にします。
+- `MapEditor` は `exchangeImport.screen !== "closed"` をほかのダイアログとともに判定し、取り込み中はエディターのルートを `inert` にして編集ショートカットを停止します。
 
 ### 18.4 UI 連携
 
-- 取込: `ExchangeImportControl.tsx` → `ExchangeImportDialog.tsx`（`ExchangeImportInputScreen` / `ExchangeImportPreviewScreen`）。プレビューの画面の構造は、箇条書きの取り込みと共通の `ForestImportPreviewScreen.tsx` にあります。
-- 書出: `ExchangeExportControls.tsx`（`ExportScopeControl` と同列。`resolveExportFormatControls` に従う disabled）。
+- 編集ドックの `ExchangeImportControl` から取り込みを開くと、`MapEditorImportDialogs` が `ExchangeImportDialog` を表示します。入力は `ExchangeImportInputScreen`、プレビューは `ExchangeImportPreviewScreen` が担当します。プレビューは箇条書きの取り込みと共通の `ForestImportPreviewScreen` を使います。
+- 編集ドックの `ExchangeExportControls` と `ExportScopeControl` は独立したスロットです。各形式のボタンには、対象範囲による可否に共同編集の制限を反映した `effectiveExportFormatControls` を使います。
 
 ## 19. プレゼンテーションと案内のクライアントAPI
 

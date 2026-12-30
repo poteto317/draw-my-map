@@ -46,7 +46,7 @@
     - `downloadBlob.ts`: `Blob` を指定した名前でダウンロードさせる共通の処理（`downloadBlob(blob, fileName)`）。一時 Object URL は、例外が起きても `finally` で解放する。書き出しと一括バックアップが使う。印刷と画像の読み込みは、URL を解放する時機が違うので使わない。
   - `services/imageExport/`:
     - `createMapSvgExport.ts`, `mapSvgArtifact.ts`, `mapImageFileName.ts`: テキスト計測とバウンディングボックス算出に基づく SVG ドキュメント生成、SVG XML の `Blob` 変換（`createMapSvgBlob`）、ファイル名生成（`createMapImageFileName(extension, mapName, now?)`。`<マップ名>-YYYYMMDD-HHmmss.png` / `.svg`）。ダウンロードは `services/download/downloadBlob.ts` を使う。
-    - `mapPngRasterizer.ts`, `loadMapSvgImage.ts`, `mapCanvasPngEncoder.ts`: `createMapPngEncoder` によるオフスクリーン Canvas 寸法の上限検証（`MAX_CANVAS_ATTRIBUTE_DIMENSION`）と 2倍スケール PNG エンコード、`withLoadedMapSvgImage` による SVG `Blob` Object URL の `HTMLImageElement` 読み込みと完了/失敗時の確実な `URL.revokeObjectURL` 解放。
+    - `getMapPngDimensions` で PNG 用の SVG 生成前と Canvas 作成時に寸法を検査し、上限に収まる倍率を 2 倍、等倍の順に選ぶ。上限超過をフック側で判別できるよう、`PngSizeLimitError` は寸法計算から独立させる。`rasterizeMapSvgToPng` は `createMapPngEncoder` で Canvas を用意し、`withLoadedMapSvgImage` で SVG を画像として読み込んで変換する。成功時も失敗時も Object URL を解放する。
     - `mapTextMeasurement.ts`: Canvas 2D コンテキストを用いたテキスト幅計測（`createMapTextMeasurer`。2D コンテキストが取得できない場合は `throw new Error("Canvas 2D context is unavailable")` を送出）。
   - `services/outlineExport/`:
     - `outlineTextDownload.ts`: アウトラインテキスト（Markdown・インデント付きテキスト）の `Blob` を作り、`downloadBlob` に渡す処理（`downloadOutlineText`）。

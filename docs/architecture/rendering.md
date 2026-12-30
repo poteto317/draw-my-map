@@ -18,7 +18,11 @@ Draw My Map のキャンバス描画とユーザーインタラクションは�
 
 ## 3.2 Pixi Application のライフサイクル管理
 
-Pixi.js の初期化と破棄は、`src/components/map/pixi/usePixiApplication.ts` カスタムフックによって React 19 のライフサイクルと完全に同期して管理されます。エディターの初期チャンク（route `/`）からは、共同編集セッション（`createCollabDocumentSession`）、詳細メモの Markdown プレビュー（`NodeNoteMarkdown`）、交換形式の取り込みパーサ（`parseExchangeContent`）、AI・共有・コメント・取り込みの Dialog、印刷の `printMapSvg` を `import()` または `next/dynamic` で外す（入口の hook・ボタンと、競合確認・公開確認・競合通知は静的のまま。交換形式の書き出しは静的のまま）。`pixi.js` は `preloadPixi` を `useLayoutEffect` で初期化より前に始め、初期化の `useEffect` は同じ Promise を待つ（レンダー中には呼ばない）。`preloadPixi` は `pixi.js/unsafe-eval` の読み込みも待つ（Pixi の eval を使う処理をポリフィルに置き換え、CSP で `'unsafe-eval'` を許さずに済むようにする。#119）。
+Pixi.js の初期化と破棄は、`src/components/map/pixi/usePixiApplication.ts` カスタムフックによって React 19 のライフサイクルと完全に同期して管理されます。
+
+エディターの初期チャンク（route `/`）からは、共同編集セッション（`createCollabDocumentSession`）、詳細メモの Markdown プレビュー（`NodeNoteMarkdown`）、交換形式の取り込みパーサ（`parseExchangeContent`）、AI・共有・コメント・取り込みの Dialog、印刷の `printMapSvg` を `import()` または `next/dynamic` で外します。書き出しのボタンとフック、対象範囲の計算、競合確認・公開確認・競合通知は静的に読み込みます。[書き出しのフック](hooks.md)はボタンを押したときに、画像と単体 HTML の生成、交換形式のエンコード、アウトラインの整形に必要な処理を `import()` します。
+
+`pixi.js` は `preloadPixi` を `useLayoutEffect` で初期化より前に始め、初期化の `useEffect` は同じ Promise を待つ（レンダー中には呼ばない）。`preloadPixi` は `pixi.js/unsafe-eval` の読み込みも待つ（Pixi の eval を使う処理をポリフィルに置き換え、CSP で `'unsafe-eval'` を許さずに済むようにする。#119）。
 
 1. **非同期初期化**:
    - 初期化の `useEffect` は `preloadPixi()` を待ち、SSR 時に `window` へ触れない。
