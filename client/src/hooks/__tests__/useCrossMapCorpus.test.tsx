@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import type { MapIndexEntry } from "@/domain/mapLibrary/mapIndex";
 import { archiveMapMeta, createEmptyMapLibraryMeta } from "@/domain/mapLibrary/mapLibraryMeta";
-import { useCrossMapCorpus } from "@/hooks/useCrossMapCorpus";
+import { useCrossMapCorpus, type UseCrossMapCorpusOptions } from "@/hooks/useCrossMapCorpus";
 import { searchCrossMapCorpus } from "@/domain/search/crossMapSearch";
 import { mapBodyKey, type MapLibraryStorage } from "@/services/persistence/mapLibraryStorage";
 import type { Node } from "@/types/node";
@@ -59,9 +59,159 @@ const maps: readonly MapIndexEntry[] = [
   },
 ];
 
+function createOptions(): UseCrossMapCorpusOptions {
+  return {
+    enabled: true,
+    corpusRefreshKey: 0,
+    maps,
+    currentMapId: "map-a",
+    currentMapName: "マップA",
+    currentNodes: [makeNode(1, "初期A")],
+    storage: createMemoryStorage(),
+    storageMode: "persistent",
+    libraryMeta: createEmptyMapLibraryMeta(),
+  };
+}
+
 describe("useCrossMapCorpus", () => {
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it("無効時はフックごとに空の結果を持ち、編集や保存モードの変更でも再利用する", () => {
+    const initialProps = { ...createOptions(), enabled: false };
+    const { result, rerender } = renderHook(useCrossMapCorpus, { initialProps });
+    const empty = result.current.corpus;
+    expect(empty).toEqual({ readableMaps: [], unreadableMaps: [] });
+    const second = renderHook(useCrossMapCorpus, { initialProps }).result.current.corpus;
+    expect(second.readableMaps).not.toBe(empty.readableMaps);
+    expect(second.unreadableMaps).not.toBe(empty.unreadableMaps);
+
+    rerender({
+      ...initialProps,
+      storageMode: "protected",
+      maps: [...maps].reverse(),
+      currentNodes: [makeNode(1, "編集後")],
+      libraryMeta: archiveMapMeta(initialProps.libraryMeta, "map-a", maps[0].updatedAt),
+    });
+    expect(result.current.corpus).toBe(empty);
+  });
+
+  it("保護モードで開くと編集後の現在マップだけを返し、アーカイブの切替も反映する", () => {
+    const initialProps: UseCrossMapCorpusOptions = { ...createOptions(), storageMode: "protected", enabled: false };
+    const { result, rerender } = renderHook(useCrossMapCorpus, { initialProps });
+    const edited = {
+      ...initialProps,
+      maps: [maps[1]],
+      currentMapId: "map-b",
+      currentMapName: "改名B",
+      currentNodes: [makeNode(2, "編集後B")],
+    };
+    rerender(edited);
+    expect(result.current.corpus).toEqual({ readableMaps: [], unreadableMaps: [] });
+    rerender({ ...edited, enabled: true });
+    expect(result.current.corpus).toEqual({
+      readableMaps: [{
+        mapId: "map-b", mapName: "改名B", nodes: edited.currentNodes, isCurrent: true, isArchived: false,
+      }],
+      unreadableMaps: [],
+    });
+    rerender({
+      ...edited,
+      enabled: true,
+      libraryMeta: archiveMapMeta(edited.libraryMeta, "map-b", maps[1].updatedAt),
+    });
+    expect(result.current.corpus.readableMaps[0].isArchived).toBe(true);
+  });
+
+  it("保護モードでは一覧と空のメタデータを作り直しても、お気に入りを変更しても結果を再利用する", () => {
+    const initialProps: UseCrossMapCorpusOptions = {
+      ...createOptions(), storageMode: "protected", maps: [maps[0]],
+    };
+    const { result, rerender } = renderHook(useCrossMapCorpus, { initialProps });
+    const first = result.current.corpus;
+    rerender({ ...initialProps, maps: [maps[0]], libraryMeta: createEmptyMapLibraryMeta() });
+    expect(result.current.corpus).toBe(first);
+    rerender({
+      ...initialProps,
+      libraryMeta: { ...initialProps.libraryMeta, mapMeta: { "map-a": { favorite: true } } },
+    });
+    expect(result.current.corpus).toBe(first);
+  });
+
+  it("保護モードで現在 ID が変わると、以前のメタデータに残っていたアーカイブ印を使わない", () => {
+    const initialProps: UseCrossMapCorpusOptions = {
+      ...createOptions(),
+      storageMode: "protected",
+      libraryMeta: archiveMapMeta(createEmptyMapLibraryMeta(), "map-b", maps[1].updatedAt),
+    };
+    const { result, rerender } = renderHook(useCrossMapCorpus, { initialProps });
+    expect(result.current.corpus.readableMaps[0]).toMatchObject({ mapId: "map-a", isArchived: false });
+    rerender({ ...initialProps, currentMapId: "map-b", libraryMeta: createEmptyMapLibraryMeta() });
+    expect(result.current.corpus.readableMaps[0]).toMatchObject({ mapId: "map-b", isArchived: false });
+  });
+
+  it("再有効化と保護モードからの復帰で同じ一覧の最新の本文・アーカイブ状態を使う", () => {
+    const initialProps = createOptions();
+    const { storage } = initialProps;
+    storage.setItem(mapBodyKey("map-b"), "破損");
+    const getItem = jest.spyOn(storage, "getItem");
+    const { result, rerender } = renderHook(useCrossMapCorpus, { initialProps });
+    expect(result.current.corpus.unreadableMaps).toEqual([
+      { mapId: "map-b", mapName: "マップB", reason: "corrupt" },
+    ]);
+    getItem.mockClear();
+    rerender({ ...initialProps, enabled: false });
+    expect(result.current.corpus).toEqual({ readableMaps: [], unreadableMaps: [] });
+    storage.setItem(mapBodyKey("map-b"), makeMapJson([makeNode(10, "復旧B")]));
+    const archived = {
+      ...initialProps,
+      libraryMeta: archiveMapMeta(initialProps.libraryMeta, "map-b", maps[1].updatedAt),
+    };
+    rerender({ ...archived, enabled: false });
+    expect(getItem).not.toHaveBeenCalled();
+    rerender(archived);
+    expect(getItem.mock.calls).toEqual([[mapBodyKey("map-b")]]);
+    expect(result.current.corpus.unreadableMaps).toEqual([]);
+    expect(result.current.corpus.readableMaps[1]).toMatchObject({
+      mapId: "map-b", isArchived: true, nodes: [{ label: "復旧B" }],
+    });
+
+    getItem.mockClear();
+    rerender({ ...archived, storageMode: "protected" });
+    expect(result.current.corpus.readableMaps.map((map) => map.mapId)).toEqual(["map-a"]);
+    storage.setItem(mapBodyKey("map-b"), makeMapJson([makeNode(10, "再更新B")]));
+    expect(getItem).not.toHaveBeenCalled();
+    rerender(initialProps);
+    expect(getItem.mock.calls).toEqual([[mapBodyKey("map-b")]]);
+    expect(result.current.corpus.readableMaps[1]).toMatchObject({
+      mapId: "map-b", isArchived: false, nodes: [{ label: "再更新B" }],
+    });
+  });
+
+  it("同じ内容の別参照では再利用し、他マップの更新日時や現在 ID が変わると該当の本文を読み直す", () => {
+    const initialProps = createOptions();
+    const { storage } = initialProps;
+    storage.setItem(mapBodyKey("map-a"), makeMapJson([makeNode(1, "保存済みA")]));
+    storage.setItem(mapBodyKey("map-b"), makeMapJson([makeNode(10, "初期B")]));
+    const getItem = jest.spyOn(storage, "getItem");
+    const { result, rerender } = renderHook(useCrossMapCorpus, { initialProps });
+    const first = result.current.corpus;
+    getItem.mockClear();
+    storage.setItem(mapBodyKey("map-b"), makeMapJson([makeNode(10, "更新B")]));
+    const copied = { ...initialProps, maps: maps.map((entry) => ({ ...entry })), libraryMeta: createEmptyMapLibraryMeta() };
+    rerender(copied);
+    expect(result.current.corpus).toBe(first);
+    expect(getItem).not.toHaveBeenCalled();
+
+    const updated = { ...copied, maps: [maps[0], { ...maps[1], updatedAt: "2026-12-01T00:00:00.000Z" }] };
+    rerender(updated);
+    expect(getItem.mock.calls).toEqual([[mapBodyKey("map-b")]]);
+    expect(result.current.corpus.readableMaps[1].nodes[0].label).toBe("更新B");
+    getItem.mockClear();
+    rerender({ ...updated, currentMapId: "map-b" });
+    expect(getItem.mock.calls).toEqual([[mapBodyKey("map-a")]]);
+    expect(result.current.corpus.readableMaps[1].nodes[0].label).toBe("保存済みA");
   });
 
   it("現在マップの nodes 変更では他マップを再読込せず、再取得要求時のみ再読込する", () => {

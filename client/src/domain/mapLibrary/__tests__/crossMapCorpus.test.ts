@@ -1,6 +1,6 @@
 import {
   composeCrossMapCorpus,
-  createEmptyOtherMapsCorpus,
+  createEmptyCrossMapCorpus,
   otherMapsCorpusKey,
   type OtherMapsCorpus,
 } from "@/domain/mapLibrary/crossMapCorpus";
@@ -11,10 +11,10 @@ import { createTestNode } from "@/testing/createTestNode";
 const emptyMeta = createEmptyMapLibraryMeta();
 
 describe("crossMapCorpus", () => {
-  describe("createEmptyOtherMapsCorpus", () => {
+  describe("createEmptyCrossMapCorpus", () => {
     it("空の readableMaps と unreadableMaps を持ち、呼び出しごとに新しい参照を返す（L-461）", () => {
-      const a = createEmptyOtherMapsCorpus();
-      const b = createEmptyOtherMapsCorpus();
+      const a = createEmptyCrossMapCorpus();
+      const b = createEmptyCrossMapCorpus();
 
       expect(a).toEqual({ readableMaps: [], unreadableMaps: [] });
       expect(a).not.toBe(b);
