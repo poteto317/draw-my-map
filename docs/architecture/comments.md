@@ -2,15 +2,37 @@
 
 [設計概要と依存関係に戻る](overview.md)
 
-コメントの正本は Cloudflare D1 です（公開スナップショットの R2 とローカルの MapDocument には載せません）。閲覧側は `comment` 権限のリンク（`/share/[token]`）からだけ書け、所有者は編集画面から同じスレッドを読み書き・解決します。投稿者は Auth.js Google で識別し、表示名は Google アカウントの名前をサーバーで確定します（リクエストの表示名は受け取りません）。変更通知・メンション（098）は同じ D1 の `share_notifications` に未読インボックスを持ち、コメント書込み成功後に同じリクエスト内で通知行を書き、失敗時は補償します。アプリ内通知の INSERT 成功直後、宛先メール（`share_user_emails`・Auth セッション由来）へ Resend で best-effort 配信します（#89）。配信ゲートはユーザー単位の `share_notification_prefs`（#90。全部ミュート／種類別 off／メールのみ off）。**操作の成否**（一覧取得・既読・投稿・prefs 保存の成功／失敗）は既存の `ShareNoticeState` に出し、**永続インボックス**（未読行・要約・既読状態）は `ShareNotificationsPanel` 等の一覧 UI だけに載せます。両者は相互にクリアしません。メール失敗・未設定はコメント／アプリ内通知の `ShareResult` を変えません。prefs 読取失敗は配信する側に倒します。
+コメントの正本は Cloudflare D1 です（公開スナップショットの R2 とローカルの MapDocument には載せません）。閲覧側は `comment` 権限のリンク（`/share/[token]`）からだけ書け、所有者は編集画面から同じスレッドを読み書き・解決します。投稿者は Auth.js Google で識別し、表示名は Google アカウントの名前をサーバーで確定します（リクエストの表示名は受け取りません）。
 
-アプリ内通知の D1 呼び出しは受信者の数に比例させません（#179）。配信設定の取得・通知の INSERT・上限 500 件の整理は、それぞれ全受信者分を 1 文で行います。D1 は 1 文のバインド変数が 100 個までなので、可変長の値は JSON 文字列 1 個で渡して `json_each` で展開します。INSERT か整理が失敗したら、用意した通知 id をすべて補償削除します（時間切れでも D1 側で確定していることがあるため）。メールは応答の前に、受信者を 10 人の組に分けて送ります。組ごとに配信設定と宛先を取り直してから、宛先ごとの枠の確保と送信を 2 件ずつ並列に行います。組の設定を取得した後の変更は、その組には効きません。Resend の上限（既定は毎秒 10 件）を超えたメールは再送せず失われ、アプリ内通知だけが残ります。応答の後に送る方式は、ホスティング先で処理が打ち切られないことを確かめるまで採りません。
+変更通知・メンション（098）の未読インボックスも D1 の `share_notifications` に置きます。**操作の成否**（一覧取得・既読・投稿・配信設定の保存）は `ShareNoticeState` に出し、**永続インボックス**（未読行・要約・既読状態）は `ShareNotificationsPanel` 等の一覧 UI だけに載せます。両者は相互にクリアしません。
+
+## 返信とメンションの通知（#179・#220）
+
+返信の件数上限とスレッドの状態を確認する INSERT が成功したら、同じリクエスト内で `notifyForReply` が両種類の通知を処理します。
+
+1. **対象者を読む**　本文に半角の `@` がなければ、対象スレッドに残るコメントだけを読みます。あれば `listReplyParticipants` が、マップ全体での各参加者の最新表示名と、対象スレッドでの初回発言順を 1 文で取得します。コメント本文はこの集計に含めません。作成時刻が同じなら、最新の表示名にはコメント ID が最大の行を、初回発言には最小の行を使います。メンションは投稿者を含めて最長一致と同名の判定をしてから、通知先から投稿者を除きます。返信も投稿者を除き、初回発言順に 1 人 1 回だけ通知します。
+2. **配信設定を読む**　候補者の ID を重複なく集め、ユーザー単位の `share_notification_prefs`（#90）を 1 文で取得します。候補者がいなければ取得しません。全体のミュートと種類別の設定でアプリ内通知の可否を判定します。設定がない場合や取得に失敗した場合は、すべて配信可とする既定値を使います。
+3. **保存して件数を整理する**　配信対象がなければ保存・整理・メールを省きます。対象があれば通知をまとめて 1 文で INSERT し、保存対象の受信者 ID の重複を除いて、マップ別・受信者別に最新 500 件を残す処理を 1 文で行います。同じ人が両種類を受け取る場合は、作成時刻が同じで ID と要約が異なる 2 行を作ります。一覧と上限の整理は作成時刻の降順、同時刻なら通知 ID の降順です。D1 のバインド変数の上限（1 文 100 個）に収めるため、可変長の配列は JSON 文字列 1 個で渡して `json_each` で展開します。
+
+対象者の取得、通知の INSERT、件数の整理のいずれかが失敗したら、メールを送らず `storage-error` を返します。INSERT や整理では応答を失っても D1 側で確定している場合があるため、両種類の通知に割り当てた ID をすべて指定して削除を試みます。通知を削除できなかった場合も、コメント側は今回の返信の削除を試みます。この補償は最善努力で、削除に失敗すると行が残り得ます。整理で削除済みの過去の通知は復元しません。
+
+## メール配信と応答用の読み直し
+
+通知の保存と件数の整理が両方成功してから、返信、メンションの順で Resend によるメール配信（#89）を試みます。保存対象の受信者を種類別に最大 10 人ずつに分け、組ごとに配信設定と宛先（`share_user_emails`）を並列に取り直します。全体のミュート、種類別の設定、メールの有効・無効を再判定します。返信メールの後に配信を停止し、メンションの組で変更後の設定を取得できれば、メンションのメールは送りません。取得済みの組には変更が反映されず、設定の取得失敗時は配信可の既定値を使います。
+
+宛先を取得できた人について、1 通ごとの送信枠の確保と送信を同時に最大 2 件まで行います。メールの未設定や失敗はコメントとアプリ内通知の成否に影響しません。Resend の上限（既定は毎秒 10 件）を超えたメールは再送しません。応答後の処理はホスティング先で打ち切られる可能性があるため、配信処理を終えてから応答を作ります。
+
+`reloadThreadView` は通知中の変更も反映できるように、スレッドとコメントを並列に読み直し、`Promise.allSettled` で両方の完了を待ちます。スレッドが消えていればコメントの取得結果にかかわらず `not-found` を返します。スレッドの取得失敗、またはスレッドが存在してコメントの取得に失敗した場合は `storage-error` を返します。読み直しに失敗しても確定済みの投稿は取り消しません。両方の読み取りが同一時点の結果になる保証はありません。
+
+## 通知先の保存
 
 通知先の保存（#214）は認証から分離しています。`getSession` と `getCommenter` は取得したセッションをリクエスト内で共有し、通知先を書き込みません。`saveSessionEmail` は再認証せず、取得済みのセッションにあるメールアドレスだけを使います。本文から宛先を受け取らず、投稿者の型や API 応答にもアドレスを含めません。
 
 マップやリンクの操作では所有者のレート制限を通過してから保存します。コメント・通知・通知設定では、必要なレート制限とアクセス確認をすべて通過してから保存します。いずれも本文の検証や操作を始める前に保存を待ちます。HTTP 429 を返す場合、コメント・通知・通知設定のアクセス確認に失敗した場合、セッションがない場合は、通知先を保存する SQL を発行しません。保存は 1 リクエストにつき 1 回までです。失敗しても操作を続け、次に条件を満たすリクエストで再試行します。
 
 D1 では `share_user_emails` に対して UPSERT を 1 文実行します。初回とアドレス変更時に `email` と `updated_at` を保存します。既存の宛先と完全に一致する場合も SQL は実行しますが、行を更新せず、日時も維持します。
+
+## 各層の責務と対象範囲
 
 - **ドメイン**（`domain/share/`）: リンク権限 `shareLinkPermission`、コメントの型 `shareComment`・上限 `shareCommentLimits`・本文／表示名の正規化、可否 `shareCommentCapabilities`、公開スナップショットのノードでの振り分け `classifyShareCommentThreads`（未解決／解決済み／削除されたノード）、一覧の差し替え `shareCommentListMutations`、固定文言 `shareCommentMessages`（`SHARE_COMMENT_MESSAGES` が文言の正本）と reason → 文言キーの対応 `shareCommentOperationMessages`、開く可否 `shareCommentsOpenGuards`、書き込みが成功したときだけ後の処理を動かす `wrapShareWriteOnSuccess`。通知は `shareNotification`・`parseShareMentions`・`shareNotificationSummary`・`shareNotificationMessages`・`shareNotificationPrefs`。
 - **サーバー**（`server/share/`）: D1 のスレッド・コメント `shareCommentStore`、通知 `shareNotificationStore`、宛先メール `shareUserEmailStore`、配信 prefs `shareNotificationPrefsStore`、通知メールの配信（組分け・並列・失敗の扱い）`shareNotificationEmailDelivery`、Resend 送信 `resendEmailSender`、アクセス解決と能力の判定 `shareCommentAccess`、応答に載せる形への変換 `shareCommentViews`（`userId` は写さない）、操作 `shareCommentService`／`shareNotificationService`、HTTP 層 `handleShareCommentsApi`／`handleShareNotificationsApi`／`handleShareNotificationPrefsApi`。3 つの HTTP 層に共通の手順（経路の読み取り枠・応答ヘッダー・本文の読み取り）と、通知系の 2 つの前段（読み取り枠 → アクセス解決 → 通知先の保存）は `shareScopeHttp` に置く。通知系の前段は、コメントのサービスを組み立てずに `resolveCommentAccess` を直接呼ぶ。コメントの書き込みは、読み取り枠 → アクセス解決（404／401）→ 書き込み枠（利用者 → IP）→ 通知先の保存 → 本文の検証 → 操作の順に進みます。コメントの一覧、通知、通知設定では書き込み枠を使いません。レート制限は `shareRatePolicy` に置き、トークン経路の枠は `takeShareViewRateLimit`（IP → トークンの順に取り、IP の枠で拒んだらトークンの枠は取らない。トークンのキーは keyed hash）を閲覧 API と、所有者経路のキーは `shareOwnerRateKey` を所有者 API と共用します。トークン経路の応答ヘッダーは `shareResponses` の `withViewResponseHeaders`、JSON 本文の読取は `shareScopeHttp` の `readScopeJson`／`readScopeJsonRecord`（Content-Type → 大きさ → JSON → 許すキー。中で `server/common/jsonBody` の `readJsonBody` を使う）です。依存の型 `ShareApiDeps`（`trustedClientIp` を含む）と、差し込みが無いときの既定のストアの選択は `shareApiDeps` に置き、共有の HTTP 層と依存の組み立てが使います（IP の取り出しは `server/clientIp/trustedClientIp` の `clientIpFromRequest` を使います）。
