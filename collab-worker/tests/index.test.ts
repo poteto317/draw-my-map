@@ -7,11 +7,13 @@ const TICKET_SECRET = "t".repeat(32);
 const SERVICE_SECRET = "s".repeat(32);
 
 function createNamespace() {
-  const id = {} as DurableObjectId;
+  const id = { name: sessionId };
   const fetch = jest.fn<(request: Request) => Promise<Response>>()
     .mockResolvedValue(new Response("room response", { status: 418 }));
-  const idFromName = jest.fn((_name: string) => id);
-  const get = jest.fn((_id: DurableObjectId) => ({ fetch }));
+  const idFromName = jest.fn((name: string) => name === sessionId ? id : { name });
+  const get = jest.fn((roomId: typeof id) => ({
+    fetch: roomId === id ? fetch : async () => new Response(null, { status: 404 }),
+  }));
   const env: CollabEnv = {
     COLLAB_ROOM: { idFromName, get } as unknown as DurableObjectNamespace,
     SERVICE_SECRET,
@@ -28,11 +30,13 @@ const claims = { sessionId, userId: "u", linkId: null };
 
 async function check(options: {
   route?: string; method?: string; source?: string; allowed?: string;
-  protocol?: string; secret?: string; upgrade?: string; ok?: boolean;
+  protocol?: string; secret?: string | null; upgrade?: string; ok?: boolean;
 }) {
   const { env, id, idFromName, get, fetch } = createNamespace();
   env.COLLAB_ALLOWED_ORIGINS = options.allowed ?? `https://other.example, ${origin}`;
-  const headers = new Headers({ Authorization: `Bearer ${options.secret ?? SERVICE_SECRET}` });
+  const headers = new Headers();
+  // ブラウザーの WebSocket 接続では管理用の Authorization を送らない。
+  if (options.secret !== null) headers.set("Authorization", `Bearer ${options.secret ?? SERVICE_SECRET}`);
   if (!options.route?.startsWith("/rooms")) {
     headers.set("Upgrade", options.upgrade ?? "websocket");
     if (options.source !== "") headers.set("Origin", options.source ?? origin);
@@ -42,10 +46,14 @@ async function check(options: {
   const request = new Request(`https://worker.example${options.route ?? path}`, { headers, method: options.method });
   const response = await worker.fetch(request, env);
   if (options.ok) {
-    expect(response.status).toBe(418);
+    expect(idFromName).toHaveBeenCalledTimes(1);
     expect(idFromName).toHaveBeenCalledWith(sessionId);
-    expect(get).toHaveBeenCalledWith(id);
-    expect(fetch).toHaveBeenCalledWith(request);
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get.mock.calls[0][0]).toBe(id);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // 別の Request を直接比較すると、Jest が差分表示で内部の Map を読めず例外になる。
+    expect(Object.is(fetch.mock.calls[0][0], request)).toBe(true);
+    expect(response.status).toBe(418);
   } else {
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(response.status).toBeLessThan(500);
@@ -53,7 +61,19 @@ async function check(options: {
     expect(get).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
   }
+  return response.status;
 }
+
+it("許可した HTTP 開発元はポートまで一致する場合だけ転送する", async () => {
+  const source = "http://localhost:3000";
+  const allowed = `${origin}, ${source}`;
+  await check({ source, allowed, secret: null, ok: true });
+  expect(await check({ source: "http://localhost:3001", allowed, secret: null })).toBe(403);
+});
+
+it("許可リストに FTP が混じれば一致する HTTPS の要求も転送しない", async () => {
+  expect(await check({ allowed: `${origin}, ftp://other.example`, secret: null })).toBe(403);
+});
 
 it.each([
   { source: "" }, { source: "null" }, { source: origin + ".evil" }, { source: origin + "/" },
