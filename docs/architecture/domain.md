@@ -126,7 +126,7 @@
     - `mapLibraryMetaCodec.ts`: メタデータの永続化シリアライズ・厳格デコード（`decodeMapLibraryMeta`, `encodeMapLibraryMeta`）とバックアップ同梱メタデータ検証（`validateBackupLibraryMeta`）。
     - `mapLibraryMetaRestore.ts`: バックアップ追加復元時のフォルダー・マップメタデータマージ（`mergeLibraryMetaForRestore`）。
     - `mapLibraryMetaList.ts`: マップ一覧のフォルダー絞り込みおよびタブ別ソート・件数制限（`filterAndSortMapsForList`）。
-    - `crossMapCorpus.ts`: 全マップ共通スナップショット型（`ReadableMapSnapshot`, `UnreadableMapInfo`, `OtherMapsCorpus`, `CrossMapCorpus`）と空既定値生成（`createEmptyOtherMapsCorpus`）・現在マップ合成（`composeCrossMapCorpus`）。
+    - `crossMapCorpus.ts` は検索とリンクが共有するスナップショットの型（`ReadableMapSnapshot`、`UnreadableMapInfo`、`OtherMapsCorpus`、`CrossMapCorpus`）を定義する。`createEmptyCrossMapCorpus` は呼び出すたびに新しい空の配列を持つ `CrossMapCorpus` を作る。`createCurrentMapSnapshot` は現在のマップの ID、名前、ノード、アーカイブ状態から `isCurrent` が真のスナップショットを作る。検索やリンクの機能を使うとき、保護モードではこの 1 件だけを返し、通常モードでは `composeCrossMapCorpus` がその後ろに他マップの情報を加える。
     - `mapLinkGraph.ts`: マップ間リンク解決（`resolveNodeMapLink`、`valid` / `missing-map` / `missing-node` / `unreadable-map` / `protected-unavailable`）・被リンク収集（`collectBacklinks`、「このノードへ」優先→「このマップ全体へ」、重複除去）・全マップのリンク切れ収集（`collectBrokenMapLinks`）。
     - `mapName.ts`: 名前の正規化（`normalizeMapName`）、コードポイント数での長さ（`countMapNameLength`）と50文字の検証（`validateMapNameInput`）、読み込み時の切り詰め（`normalizeStoredMapName`）、`DEFAULT_MAP_NAME`（「無題のマップ」）。
     - `mapFileName.ts`: ファイル名に使えない文字・予約名を避ける `toSafeFileNameBase` と、JSON・PNG・SVG 共通のファイル名 `createMapFileName(mapName, extension, now)`。
