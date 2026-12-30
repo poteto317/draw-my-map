@@ -3315,7 +3315,7 @@ Phase 30 の候補068（OPML 入出力）・069（CSV/TSV 入出力）・070（�
 | 追加先 | 新しいルート（森）または開いた時点の主選択の子（13.6 節と同型）。控えた親が見つからないときも「子として追加」は選べるままで、「マップに追加」でダイアログ内のエラーになる |
 | 挿入 | `decodeOpml` / `decodeCsv` が `ForestItem[]` を作り、`useNodes.insertForest` → `insertNodeForest` が `importance`・`note`・`tags` を載せる。ファイル内の id は親子解決のみで、マップ上は新規採番 |
 | OPML lossy | `text`→`label`、`_note`→`note`。tags・links・座標・layout 等は読み書きしない。プレビューに案内を表示 |
-| CSV/TSV | `.csv`／`.tsv`。既定区切りは拡張子（タブ／カンマ）、ダイアログで上書き可。`importance` 不明は `medium` にフォールバックし警告（行はスキップしない）。未知列は無視 |
+| CSV/TSV | ファイルを読み込むたびに、名前の末尾が `.tsv`（大文字・小文字を区別しない）ならタブ、それ以外はカンマを選択。ダイアログで変更でき、プレビュー時に選択中の区切り文字で解析。`importance` 不明は `medium` にフォールバックし警告（行はスキップしない）。未知列は無視 |
 | Undo | 成功は 1 Undo。不正／空ファイルはマップ非変更 |
 | 通知 | 成功は操作通知バーの専用枠（箇条書き取り込みの成功枠とは別）。失敗はダイアログ内 `alert` |
 | 閉じたとき | 開いた形式のボタンへフォーカスを戻す。ボタンが無効か、表示されていないときは「JSON書き出し」（ドックに表示されているとき） |
@@ -3342,7 +3342,8 @@ Phase 30 の候補068（OPML 入出力）・069（CSV/TSV 入出力）・070（�
 
 ### 35.5 検証範囲
 
-- **検証範囲**: Jest（jsdom）で `opmlCodec`・`csvTsvCodec`・`csvTsvEncoder`・`xmindCodec`・`freemindCodec`・`parseExchangeContent`／`parseExchangeXmind`・`resolveExchangeExportNodes`・`useExchangeImport`・`useExchangeExport`・編集ドックとの連携・inventory 代表経路を検査。`npm run verify` で lint・typecheck・test・build を通します。[#216 の実ブラウザ検証](../roadmap-history.md#改善と検証の記録)では OPML・CSV・TSV の書き出しを確認しました。取り込みは未確認です。
+- Jest（jsdom）で `opmlCodec`・`csvTsvCodec`・`csvTsvEncoder`・`xmindCodec`・`freemindCodec`・`parseExchangeContent`／`parseExchangeXmind`・`resolveExchangeExportNodes`・`useExchangeImport`・`useExchangeExport`・編集ドックとの連携・inventory 代表経路を検査します。`npm run verify` で lint・typecheck・test・build を通します。
+- [実ブラウザでの検証](../roadmap-history.md#改善と検証の記録)では、#216 で OPML・CSV・TSV の書き出しを確認しました。#221 では CSV・TSV の取り込みについて、拡張子による区切り文字の選択と手動変更、親子のプレビュー、マップへの追加を確認しました。OPML・XMind・FreeMind の取り込みはこの検証の対象外です。
 
 ## 36. プレゼンテーションと案内（Phase 31）
 

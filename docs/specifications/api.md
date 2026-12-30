@@ -976,13 +976,16 @@ export function decodeOpml(xml: string): OpmlDecodeResult;
 // csvTsvEncoder.ts
 export function encodeCsv(closedNodes: readonly Node[], delimiter: "," | "\t"): string;
 
-// csvTsvCodec.ts
+// csvTsvDelimiter.ts
 export function defaultDelimiterFromFileName(fileName: string): "," | "\t";
+
+// csvTsvCodec.ts
 export function decodeCsv(text: string, delimiter: "," | "\t"): CsvDecodeResult;
 ```
 
 - `decodeOpml` / `decodeCsv` の成功時は `ForestItem[]`（`parentIndex` のみ。ファイル内 id は載せない）を返し、失敗時はマップを変えません。
-- 取り込みでは `useExchangeImport` が `defaultDelimiterFromFileName` で既定の区切り文字を決めます。プレビュー時に `parseExchangeContent` を読み込み、選択中の区切り文字を渡して解析し、結果から `buildExchangePreview` でプレビューを作ります。
+- CSV・TSV の取り込みでは、`useExchangeImport` の `setFile` がテキストを受け取るたびに `defaultDelimiterFromFileName` を同期的に呼びます。ファイル名の末尾が大文字・小文字を問わず `.tsv` ならタブ、それ以外はカンマです。末尾の空白は取り除きません。
+- `requestPreview` は入力検証後に `parseExchangeContent` を動的に読み込みます。CSV・TSV では要求時の区切り文字を `decodeCsv` に渡して解析し、結果から `buildExchangePreview` でプレビューを作ります。
 
 ### 18.2 書き出し対象（`domain/exportScope/`）
 
@@ -1010,6 +1013,7 @@ export function resolveExchangeExportNodes(
 open(entry: "opml" | "csv-tsv"): void;
 setFile(fileName: string, text: string): void;
 setDelimiter(delimiter: "," | "\t"): void;
+requestPreview(): Promise<void>;
 submit(): void; // insertForest(items, target)
 
 // useExchangeExport.ts
