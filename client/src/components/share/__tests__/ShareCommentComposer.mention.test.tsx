@@ -48,6 +48,39 @@ describe("ShareCommentComposer mention autocomplete", () => {
     expect(box).not.toHaveAttribute("aria-expanded");
   });
 
+  it("候補のマウス押下時に既定のフォーカス移動を止め、送信せずに押した名前を挿入する", async () => {
+    const user = userEvent.setup();
+    const onSubmit = jest.fn(async () => ({ ok: true as const, value: null }));
+    render(<Harness mentionDisplayNames={["山田", "佐藤"]} onSubmit={onSubmit} />);
+    const box = screen.getByRole("textbox", { name: "本文" });
+    await user.type(box, "確認 @");
+    expect(box).toHaveFocus();
+    const option = screen.getByRole("option", { name: "佐藤", selected: false });
+
+    // click を待たず、ブラウザーが blur を起こす前に挿入を完了する。
+    expect(fireEvent.mouseDown(option)).toBe(false);
+    expect(box).toHaveValue("確認 @佐藤 ");
+    expect(box).toHaveFocus();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("候補の先頭で上矢印を押すと末尾へ移り、Enter でその名前を挿入する", async () => {
+    const user = userEvent.setup();
+    render(<Harness mentionDisplayNames={["山田", "佐藤", "鈴木"]} />);
+    const box = screen.getByRole("textbox", { name: "本文" });
+    await user.type(box, "宛先 @");
+    const list = within(screen.getByRole("listbox"));
+    expect(list.getAllByRole("option").map((option) => option.textContent)).toEqual(["山田", "佐藤", "鈴木"]);
+    expect(list.getByRole("option", { selected: true })).toHaveTextContent(/^山田$/);
+
+    await user.keyboard("{ArrowUp}");
+    expect(list.getByRole("option", { selected: true })).toHaveTextContent(/^鈴木$/);
+    await user.keyboard("{Enter}");
+    expect(box).toHaveValue("宛先 @鈴木 ");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
   it("mentionDisplayNames が無いときは注意文も候補も出さない", async () => {
     const user = userEvent.setup();
     render(<Harness />);
