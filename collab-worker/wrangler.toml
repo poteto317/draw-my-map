@@ -1,6 +1,12 @@
 name = "draw-my-map-collab"
 main = "src/index.ts"
 compatibility_date = "2025-11-01"
+compatibility_flags = [
+  # 通知・退避の POST に redirect: "error" を指定できるようにする。
+  "fetch_redirect_error",
+  # クライアントからの終了要求に応答し、WebSocket が CLOSING に残るのを防ぐ。
+  "web_socket_auto_reply_to_close",
+]
 
 # ゾーン外の workers.dev やプレビュー URL が WAF レート制限の迂回路になるのを防ぐ。
 # routes が空だと wrangler は既定で workers.dev を有効化するため、明示的に無効化する。
