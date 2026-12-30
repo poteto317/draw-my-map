@@ -37,13 +37,24 @@ npx wrangler secret put SERVICE_SECRET
 
 ローカルの `wrangler dev` で使う秘密は `collab-worker/.dev.vars`（環境別なら `collab-worker/.dev.vars.<環境名>`）に置く。ルートの `.gitignore` で除外しているが、本番とは必ず別の値を使う（除外範囲や見本ファイルの扱いは [手順書の 4.4 節](../docs/setup/share-setup.md#44-phase-39-durable-objectcollab-workerと鍵の共有)）。
 
+## 脱落通知と成果物の退避
+
+`wrangler.toml` の互換日 `2025-11-01` では、次の 2 つの互換フラグを有効にして配備する。
+
+- [`fetch_redirect_error`](https://developers.cloudflare.com/workers/configuration/compatibility-flags/#reject-redirects-in-fetch) を使い、両 POST を指定先に送り、リダイレクトを拒否する。無効だと `redirect: "error"` を指定した時点で送信前に失敗する。
+- [`web_socket_auto_reply_to_close`](https://developers.cloudflare.com/workers/configuration/compatibility-flags/#websocket-auto-reply-to-close) でクライアントからの終了要求に自動応答する。通知の完了を待たずに WebSocket を閉じ、`CLOSING` のまま残るのを防ぐ。
+
+応答は本文を読まず、2xx のみを成功とする。通信エラー、時間切れ、2xx 以外の応答は失敗として扱う。期限は Worker が応答を待つ上限で、時間切れでも Next 側の処理が済んでいる場合がある。
+
+- **脱落通知（1 人につき 20 秒）**　再接続の猶予が切れた人の枠を解放し、送信前に再参加して接続中の人を除いて並行して通知する。初回同期と人数照会は通知の完了を待たない。alarm は自分が開始した全件の完了を待ってから空室かどうかを判定する。通知に失敗しても枠は戻さず、再送しない。D1 の参加者行が残る場合がある。通知の送信開始後に再参加すると、新しい参加者行が削除される場合がある。
+- **成果物の退避（1 回につき 45 秒）**　空室が 5 分続くと退避を試み、成功を確認してからルームを終了する。送信後に成功を確認できず、ルームがまだ終了していないときは、Yjs 文書を保持して 60 秒後に再試行する。文書の比較で既に終了していれば再送しない。
+
 ## 制約
 
 - 認証待ちはルームごとに8接続まで（超過は HTTP 429、5秒でタイムアウト）
 - ルームごとに最大 8 人。各利用者の最後の接続が切れてから 2 分間は再接続用にその人の枠を確保する
 - 認証済み WebSocket は 1 ルームで 1 人につき同時に 4 本まで（ルーム全体で最大 32 本）。リンクやチケットが異なっても同じ `userId` の接続を合算する
 - 人数または 1 人あたりの本数を超えると、新しい接続だけを `4429`（`too-many-connections`）で閉じる。既存の接続は維持し、本人が 1 本閉じれば新たに 1 本開ける
-- 全員切断後 5 分で成果物を退避し、ルームを終了する（文書は storage に残る）
 - 所有者不在でも他参加者は継続
 - 文書の update と awareness は送信元を除く全員に送る。依存待ち（pending）の update がある間だけ、文書の update を送信元にも送る
 - ticket 平文はログに出さない
