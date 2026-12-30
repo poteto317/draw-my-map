@@ -1,4 +1,4 @@
-import { encodeCsv } from "@/domain/exchange/csvTsvCodec";
+import { encodeCsv } from "@/domain/exchange/csvTsvEncoder";
 import type { ExchangeExportFormat } from "@/domain/exchange/exchangeExportFormat";
 import { encodeOpml } from "@/domain/exchange/opmlCodec";
 import type { Node } from "@/types/node";

@@ -1,14 +1,11 @@
-import { preOrderClosedForest } from "@/domain/exchange/closedNodeForest";
+import { HEADER_COLUMNS } from "@/domain/exchange/csvTsvColumns";
 import { DEFAULT_NODE_IMPORTANCE } from "@/domain/nodes/nodeImportance";
 import type { ForestItem } from "@/domain/nodes/nodeForestInsertion";
-import type { Node } from "@/types/node";
 import type { NodeImportance } from "@/types/nodeImportance";
 
 export type CsvDecodeResult =
   | { ok: true; items: ForestItem[]; warnings: string[] }
   | { ok: false; reason: string };
-
-const HEADER_COLUMNS = ["id", "parentId", "label", "importance", "note", "tags"] as const;
 
 type HeaderColumn = (typeof HEADER_COLUMNS)[number];
 
@@ -16,37 +13,11 @@ export function defaultDelimiterFromFileName(fileName: string): "," | "\t" {
   return fileName.toLowerCase().endsWith(".tsv") ? "\t" : ",";
 }
 
-// Excel 等が式と解釈しないよう、先頭が = + - @ のセルにはタブを付ける（OWASP CSV 式インジェクション対策）。
-function neutralizeCsvFormulaInjection(value: string): string {
-  return /^[=+\-@]/.test(value) ? `\t${value}` : value;
-}
-
 function restoreCsvFormulaInjection(value: string): string {
   if (value.startsWith("\t") && /^[=+\-@]/.test(value.slice(1))) {
     return value.slice(1);
   }
   return value;
-}
-
-function csvEscapeField(value: string, delimiter: string): string {
-  const safe = neutralizeCsvFormulaInjection(value);
-  if (
-    safe.includes('"') ||
-    safe.includes(delimiter) ||
-    safe.includes("\n") ||
-    safe.includes("\r")
-  ) {
-    return `"${safe.replaceAll('"', '""')}"`;
-  }
-  return safe;
-}
-
-function escapeTagSegment(tag: string): string {
-  return tag.replaceAll("\\", "\\\\").replaceAll(";", "\\;");
-}
-
-function encodeTags(tags: readonly string[] | undefined): string {
-  return tags && tags.length > 0 ? tags.map(escapeTagSegment).join(";") : "";
 }
 
 function splitEncodedTags(raw: string): string[] {
@@ -69,23 +40,6 @@ function splitEncodedTags(raw: string): string[] {
   }
   if (current.length > 0) tags.push(current);
   return tags;
-}
-
-export function encodeCsv(closedNodes: readonly Node[], delimiter: "," | "\t"): string {
-  const ordered = preOrderClosedForest(closedNodes);
-  const lines = [HEADER_COLUMNS.join(delimiter)];
-  for (const node of ordered) {
-    const row = [
-      String(node.id),
-      node.parentId === null ? "" : String(node.parentId),
-      node.label,
-      node.importance,
-      node.note ?? "",
-      encodeTags(node.tags),
-    ].map((cell) => csvEscapeField(cell, delimiter));
-    lines.push(row.join(delimiter));
-  }
-  return lines.join("\n");
 }
 
 export type ParseCsvRowsFailure = "unclosed-quote";

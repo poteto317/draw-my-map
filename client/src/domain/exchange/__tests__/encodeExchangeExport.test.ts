@@ -1,4 +1,4 @@
-import { encodeCsv } from "@/domain/exchange/csvTsvCodec";
+import { encodeCsv } from "@/domain/exchange/csvTsvEncoder";
 import { encodeExchangeExport } from "@/domain/exchange/encodeExchangeExport";
 import { encodeOpml } from "@/domain/exchange/opmlCodec";
 import { createTestNode } from "@/testing/createTestNode";
