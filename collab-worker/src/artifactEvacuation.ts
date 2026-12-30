@@ -24,6 +24,8 @@ export function resolveEvacuateTarget(options: {
   return { ok: true, url, serviceSecret };
 }
 
+const ARTIFACT_EVACUATION_TIMEOUT_MS = 45_000;
+
 /** 成果物を送り、応答が 2xx かを返す。url は resolveEvacuateTarget で検証済みの値を渡す */
 export async function postArtifactEvacuation(options: {
   url: string;
@@ -35,6 +37,7 @@ export async function postArtifactEvacuation(options: {
   const fetchImpl = options.fetchImpl ?? fetch;
   try {
     const response = await fetchImpl(options.url, {
+      signal: AbortSignal.timeout(ARTIFACT_EVACUATION_TIMEOUT_MS),
       redirect: "error",
       method: "POST",
       headers: {
