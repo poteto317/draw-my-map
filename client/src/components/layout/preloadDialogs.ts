@@ -1,3 +1,9 @@
+// 先読みと描画で同じ import を使い、同じモジュールを別のチャンクで二度取得しない。
+export const loadCrossMapSearchDialog = () => import("./CrossMapSearchDialog");
+export const loadCrossMapSearchResults = () => import("./CrossMapSearchResults");
+export const preloadCrossMapSearch = () =>
+  Promise.all([loadCrossMapSearchDialog(), loadCrossMapSearchResults()]).catch(() => undefined);
+
 export const preloadBrokenMapLinks = () => import("./BrokenMapLinksDialog").catch(() => undefined);
 export const preloadRelationPartnerPicker = () => import("./RelationPartnerPickerDialog").catch(() => undefined);
 export const preloadBranchExtract = () => import("./BranchExtractDialog").catch(() => undefined);

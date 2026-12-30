@@ -8,6 +8,7 @@ describe("DynamicFailedDialog", () => {
 
     const dialog = screen.getByRole("dialog", { name: "読み込みエラー" });
     expect(dialog).toHaveAttribute("id", "print-dialog");
+    expect(dialog).not.toHaveAttribute("tabindex");
     expect(screen.getByRole("alert")).toHaveTextContent("読み込みに失敗しました。");
 
     fireEvent.click(screen.getByRole("button", { name: "閉じる" }));

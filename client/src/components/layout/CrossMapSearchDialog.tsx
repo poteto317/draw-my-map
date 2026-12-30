@@ -5,6 +5,7 @@ import type { KeyboardEvent } from "react";
 import { retryableDynamic } from "./retryableDynamic";
 import dynamic from "next/dynamic";
 import { DynamicChunkFailure, dynamicChunkLoading } from "./dynamicChunkLoading";
+import { loadCrossMapSearchResults } from "./preloadDialogs";
 import { handleDialogClickCapture } from "@/components/layout/dialogClickCapture";
 import { isImeKeyEvent } from "@/components/layout/imeKeyboard";
 import { preventRepeatedActivationClick } from "@/components/layout/repeatedEnterClick";
@@ -22,17 +23,13 @@ const CrossMapSearchResults = retryableDynamic<
   (onFailure) =>
     dynamic(
       () =>
-        import("./CrossMapSearchResults")
+        loadCrossMapSearchResults()
           .then((module) => module.CrossMapSearchResults)
           .catch(onFailure),
       { ssr: false, loading: dynamicChunkLoading },
     ),
   DynamicChunkFailure,
 );
-
-export function preloadCrossMapSearchResults() {
-  return import("./CrossMapSearchResults").catch(() => undefined);
-}
 
 export type CrossMapSearchDialogProps = {
   corpus: CrossMapCorpus;
