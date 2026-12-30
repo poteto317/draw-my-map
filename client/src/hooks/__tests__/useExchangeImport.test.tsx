@@ -9,7 +9,7 @@ import { EXCHANGE_MAX_TEXT_LENGTH } from "@/domain/exchange/exchangeLimits";
 import { OUTLINE_TOO_LONG_MESSAGE } from "@/domain/outline/outlineMessages";
 // フィクスチャの ZIP は fflate を直接使う。アプリの parseExchangeContent → xmindCodec 経路とは分ける。
 import { zipSync, strToU8 } from "fflate";
-import { defaultDelimiterFromFileName } from "@/domain/exchange/csvTsvCodec";
+import { defaultDelimiterFromFileName } from "@/domain/exchange/csvTsvDelimiter";
 import type { InsertForestResult } from "@/hooks/useNodes";
 import {
   parseExchangeContentImporter,
@@ -18,9 +18,9 @@ import {
 } from "@/hooks/useExchangeImport";
 import { hasRuntimeImport } from "@/testing/hasRuntimeImport";
 
-jest.mock("@/domain/exchange/csvTsvCodec", () => {
-  const actual = jest.requireActual<typeof import("@/domain/exchange/csvTsvCodec")>(
-    "@/domain/exchange/csvTsvCodec",
+jest.mock("@/domain/exchange/csvTsvDelimiter", () => {
+  const actual = jest.requireActual<typeof import("@/domain/exchange/csvTsvDelimiter")>(
+    "@/domain/exchange/csvTsvDelimiter",
   );
   return {
     ...actual,
@@ -206,28 +206,25 @@ beforeEach(() => {
 });
 
 describe("parseExchangeContent の動的 import", () => {
-  const hookSource = fs.readFileSync(path.join(__dirname, "../useExchangeImport.ts"), "utf8");
-  const stateSource = fs.readFileSync(path.join(__dirname, "../exchangeImportState.ts"), "utf8");
   const testSource = fs.readFileSync(path.join(__dirname, "useExchangeImport.test.tsx"), "utf8");
-  const parserSource = fs.readFileSync(
-    path.join(__dirname, "../../domain/exchange/parseExchangeContent.ts"),
-    "utf8",
-  );
 
-  it("値の静的 import は無く、parseExchangeContent は import() だけ", () => {
-    for (const source of [hookSource, stateSource]) {
-      expect(hasRuntimeImport(source, "@/domain/exchange/parseExchangeContent")).toBe(false);
-      expect(hasRuntimeImport(source, "@/domain/exchange/xmindCodec")).toBe(false);
-      expect(source).not.toMatch(/from\s+["']fflate["']/);
-    }
-    expect(hookSource).toMatch(
-      /import\s*\{[^}]*\bdefaultDelimiterFromFileName\b[^}]*\}\s*from\s*["']@\/domain\/exchange\/csvTsvCodec["']/,
-    );
+  it.each([
+    "../useExchangeImport.ts",
+    "../exchangeImportState.ts",
+    "../../domain/exchange/csvTsvDelimiter.ts",
+  ])("%s はパーサーとデコーダーの値を静的に読み込まない", (file) => {
+    const source = fs.readFileSync(path.join(__dirname, file), "utf8");
+    expect(hasRuntimeImport(source, "@/domain/exchange/csvTsvCodec")).toBe(false);
+    expect(hasRuntimeImport(source, "@/domain/exchange/parseExchangeContent")).toBe(false);
+    expect(hasRuntimeImport(source, "@/domain/exchange/xmindCodec")).toBe(false);
+    expect(source).not.toMatch(/from\s+["']fflate["']/);
+  });
+
+  it("フックは parseExchangeContent を動的に読み込む", () => {
+    const hookSource = fs.readFileSync(path.join(__dirname, "../useExchangeImport.ts"), "utf8");
     expect(hookSource).toMatch(
       /import\s*\(\s*["']@\/domain\/exchange\/parseExchangeContent["']\s*\)/,
     );
-    // 区切り関数の値の再exportが残ると、そこを読むだけで fflate が初期グラフに戻る
-    expect(parserSource).not.toMatch(/\bdefaultDelimiterFromFileName\b/);
   });
 
   it("フィクスチャの fflate はアプリ経路と分かれ、開くだけ・ファイル設定では dynamic import が 0", () => {
@@ -742,26 +739,36 @@ describe("useExchangeImport の画面遷移", () => {
 });
 
 describe("useExchangeImport の CSV 区切り", () => {
-  it("拡張子 .tsv ではタブを既定にする", () => {
+  it.each([
+    ["data.tsv", "\t"],
+    ["data.TSV", "\t"],
+    ["data.csv.TsV", "\t"],
+    ["data.tsv.csv", ","],
+    ["data.tsv ", ","],
+    ["data", ","],
+  ])("%s の末尾の拡張子から既定の区切りを決める", (fileName, delimiter) => {
     const hook = renderExchangeImport();
     act(() => hook.result.current.open("csv-tsv"));
-    act(() => hook.result.current.setFile("data.tsv", CSV_TEXT.replaceAll(",", "\t")));
-    expect(defaultDelimiterMock).toHaveBeenCalledWith("data.tsv");
-    expect(hook.result.current.delimiter).toBe("\t");
+    loadFile(hook, fileName, CSV_TEXT);
+    expect(defaultDelimiterMock).toHaveBeenCalledWith(fileName);
+    expect(hook.result.current.delimiter).toBe(delimiter);
   });
 
-  it("ダイアログで区切りを上書きできる", async () => {
+  it("手動で上書きした区切りでプレビューし、ファイルを選び直すと既定値に戻す", async () => {
     const hook = renderExchangeImport();
     act(() => hook.result.current.open("csv-tsv"));
-    loadFile(hook, "data.csv", CSV_TEXT);
+    const tsv = CSV_TEXT.replaceAll(",", "\t");
+    loadFile(hook, "data.csv", tsv);
+    expect(hook.result.current.delimiter).toBe(",");
     act(() => hook.result.current.setDelimiter("\t"));
     expect(hook.result.current.delimiter).toBe("\t");
     await preview(hook);
-    expect(requireContentMock()).toHaveBeenLastCalledWith(
-      CSV_TEXT,
-      "csv-tsv",
-      "\t",
-    );
+    expect(requireContentMock()).toHaveBeenLastCalledWith(tsv, "csv-tsv", "\t");
+    expect(hook.result.current.screen).toBe("preview");
+
+    act(() => hook.result.current.back());
+    loadFile(hook, "other.csv", CSV_TEXT);
+    expect(hook.result.current.delimiter).toBe(",");
   });
 });
 

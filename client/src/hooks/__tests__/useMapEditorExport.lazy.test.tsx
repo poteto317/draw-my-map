@@ -17,7 +17,6 @@ it("初期表示では書き出し処理を評価せず、操作した形式の�
   await import("@/hooks/useMapEditorExport");
   await import("@/hooks/useExchangeImport");
   const csvTsvCodec = await import("@/domain/exchange/csvTsvCodec");
-  expect(csvTsvCodec.defaultDelimiterFromFileName("旅行.TSV")).toBe("\t");
   expect(csvTsvCodec).not.toHaveProperty("encodeCsv");
 
   const { useExchangeExport } = await import("@/hooks/useExchangeExport");
