@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "src/app/api/illustrations/route.ts": {
+      "supportsCancellation": true
+    }
+  }
+}
