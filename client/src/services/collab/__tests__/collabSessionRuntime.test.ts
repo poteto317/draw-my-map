@@ -1,8 +1,10 @@
 import { COLLAB_QUOTA_EXCEEDED } from "@/domain/collab/collabLimits";
 import { createEmptyShareNotice, type ShareNoticeState } from "@/domain/share/shareNotice";
+import { encodeDocumentJson } from "@/server/collab/collabDocumentCodec";
+import { createTestNode } from "@/testing/createTestNode";
 import { createCollabSessionRuntime } from "../collabSessionRuntime";
 
-function setup(participantAdded = true) {
+function setup(participantAdded = true, documentJson = "{}") {
   const value = { sessionId: "s", ticket: "t", wsUrl: "url", participantAdded };
   const api = {
     startSession: jest.fn().mockResolvedValue({ ok: true, value }),
@@ -13,6 +15,7 @@ function setup(participantAdded = true) {
     reissueTicket: jest.fn(),
   };
   const load = jest.fn().mockRejectedValue(new Error("import failed"));
+  const createTransport = jest.fn();
   const setCollabSession = jest.fn();
   let noticeState: ShareNoticeState = createEmptyShareNotice();
   const setNoticeState = jest.fn((next: ShareNoticeState | ((prev: ShareNoticeState) => ShareNoticeState)) => {
@@ -21,10 +24,10 @@ function setup(participantAdded = true) {
   const runtime = createCollabSessionRuntime({
     resolveApi: () => api,
     load,
-    createTransport: jest.fn(),
+    createTransport,
     createCollabWsSession: jest.fn(),
     nowMs: Date.now,
-    getDocumentJson: () => "{}",
+    getDocumentJson: () => documentJson,
     getSharedMapId: () => null,
     onYjsDocument: jest.fn(),
     setSeedFromArtifact: jest.fn(),
@@ -37,10 +40,48 @@ function setup(participantAdded = true) {
     refreshAwarenessUi: jest.fn(),
     syncYjsHistoryFlags: jest.fn(),
   });
-  return { runtime, api, load, setCollabSession, getNoticeState: () => noticeState };
+  return { runtime, api, load, createTransport, setCollabSession, getNoticeState: () => noticeState };
 }
 
 const owner = { mapId: "m", recover: false, retry: false };
+
+test.each([
+  ["startSession", "unauthenticated", "共同編集を開始するには Google でログインしてください。"],
+  ["startSession", "rate-limited", "操作が多すぎます。しばらくしてから再試行してください。"],
+  ["startSession", "invalid-document", "マップ文書が不正なため共同編集を開始できません。"],
+  ["joinSession", "not-found", "共同編集セッションが見つかりません。"],
+  ["joinSession", "no-active-session", "アクティブな共同編集セッションがありません。"],
+  // 接続数の取得失敗や参加資格の再確認で拒否された場合も同じ理由になるため、上限到達と断定できない。
+  ["joinSession", "connection-limit", "共同編集の操作に失敗しました。"],
+] as const)("%s が %s で拒否したら理由を通知して接続を始めない", async (method, reason, message) => {
+  const nodes = [createTestNode({ id: 31, label: "開始時" })];
+  const document = { version: 3, layoutMode: "manual", nodes };
+  if (reason === "invalid-document") {
+    nodes.push(createTestNode({ id: 32, label: "別のノード" }));
+    expect(encodeDocumentJson(JSON.stringify(document)).ok).toBe(true);
+    nodes[1].id = nodes[0].id;
+  }
+  const json = JSON.stringify(document);
+  const { runtime, api, load, createTransport, setCollabSession, getNoticeState } = setup(true, json);
+  const failure = { ok: false, reason };
+  if (reason === "invalid-document") {
+    // 重複 ID は Yjs に渡る前に開始用 JSON の検証で拒否される。
+    api.startSession.mockImplementationOnce(async ({ documentJson }) => encodeDocumentJson(documentJson));
+  } else {
+    api[method].mockResolvedValueOnce(failure);
+  }
+
+  const invite = { mapId: "invited-map", token: "test-invitation", automatic: true };
+  await expect(runtime.start(method === "startSession" ? owner : invite)).resolves.toEqual(failure);
+
+  const start = { localMapId: owner.mapId, documentJson: json };
+  expect(api.startSession.mock.calls).toEqual(method === "startSession" ? [[start]] : []);
+  expect(api.joinSession.mock.calls).toEqual(method === "joinSession" ? [[{ token: invite.token }]] : []);
+  expect(setCollabSession).toHaveBeenLastCalledWith({ status: "error", error: reason });
+  expect(getNoticeState().notice).toEqual({ kind: "error", message });
+  expect(load).not.toHaveBeenCalled();
+  expect(createTransport).not.toHaveBeenCalled();
+});
 
 test("二重開始を拒み、解放できなかった所有者のセッションを再開始前に閉じる", async () => {
   const { runtime, api } = setup();
