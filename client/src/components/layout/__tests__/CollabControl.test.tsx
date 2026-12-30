@@ -181,6 +181,42 @@ describe("CollabControl", () => {
     expect(onStartCollab).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [{ status: "active", role: "editor", sessionId: "s1" }, COLLAB_MESSAGES.leave, "onLeaveCollab"],
+    [{ status: "active", role: "owner", sessionId: "s2" }, COLLAB_MESSAGES.end, "onEndCollab"],
+    [{ status: "reconnecting", sessionId: "s3", since: 100 }, COLLAB_MESSAGES.leave, "onLeaveCollab"],
+    [{ status: "error", error: "dropped-grace" }, COLLAB_MESSAGES.leave, "onLeaveCollab"],
+    [{ status: "error", error: "dropped-grace" }, COLLAB_MESSAGES.retry, "onRetryCollab"],
+  ] as const)("%p で「%s」を押すと %s だけを呼ぶ", async (collabSession, name, action) => {
+    const user = userEvent.setup();
+    const props = createProps({
+      collabSession,
+      onRetryCollab: jest.fn(async () => ({ ok: true as const, value: { sessionId: "retry" } })),
+    });
+    render(<CollabControl {...props} />);
+
+    await user.click(screen.getByRole("button", { name }));
+
+    expect(props[action]).toHaveBeenCalledTimes(1);
+    expect(props[action]).toHaveBeenCalledWith();
+    for (const other of Object.values(props)) {
+      if (jest.isMockFunction(other) && other !== props[action]) expect(other).not.toHaveBeenCalled();
+    }
+  });
+
+  it("再試行用の関数を省いた場合は「再試行」で通常の開始だけを呼ぶ", async () => {
+    const user = userEvent.setup();
+    const props = createProps({ collabSession: { status: "error", error: "dropped-grace" } });
+    render(<CollabControl {...props} />);
+
+    await user.click(screen.getByRole("button", { name: COLLAB_MESSAGES.retry }));
+
+    expect(props.onStartCollab).toHaveBeenCalledTimes(1);
+    expect(props.onStartCollab).toHaveBeenCalledWith();
+    expect(props.onLeaveCollab).not.toHaveBeenCalled();
+    expect(props.onEndCollab).not.toHaveBeenCalled();
+  });
+
   it("開始できない理由があれば、開始のボタンの名前に出す", () => {
     render(<CollabControl {...createProps({ startDisabledReason: "共有していません" })} />);
 

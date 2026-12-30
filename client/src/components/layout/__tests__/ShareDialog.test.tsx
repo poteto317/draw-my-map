@@ -96,6 +96,12 @@ function sharedListWith(
   ];
 }
 
+function shareActionCalls(props: ShareDialogProps) {
+  return Object.entries(props).flatMap(([name, handler]) =>
+    jest.isMockFunction(handler) ? handler.mock.calls.map((args) => [name, ...args]) : [],
+  );
+}
+
 describe("ShareDialog", () => {
   it("L-060: 必須 props キーが揃っている（未配線 RED 用の正本）", () => {
     const props = createProps();
@@ -218,6 +224,72 @@ describe("ShareDialog", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: SHARE_MESSAGES.loginButton })).toHaveFocus();
     });
+  });
+
+  it.each([
+    [SHARE_MESSAGES.createShare, { status: "missing" }, "onCreateShare"],
+    [SHARE_MESSAGES.publish, SHARED_META, "onPublish"],
+    [SHARE_MESSAGES.createLink, SHARED_META, "onCreateLink"],
+    [SHARE_MESSAGES.deleteShare, SHARED_META, "onDeleteShare"],
+  ] as const)("「%s」を押すと対応する操作だけを実行する", async (name, localMeta, action) => {
+    const user = userEvent.setup();
+    const props = createProps({
+      localMeta,
+      shareList: localMeta.status === "present"
+        ? sharedListWith([{ id: "existing", permission: "view" }])
+        : [],
+    });
+    render(<ShareDialog {...props} />);
+
+    await user.click(screen.getByRole("button", { name }));
+
+    expect(shareActionCalls(props)).toStrictEqual([[action]]);
+    expect(await navigator.clipboard.readText()).toBe("");
+  });
+
+  it.each([
+    [SHARE_MESSAGES.reissueLink, "onReissueLink"],
+    [SHARE_MESSAGES.revokeLink, "onRevokeLink"],
+  ] as const)("「%s」は同じ権限のリンクから指定した行にだけ作用する", async (label, action) => {
+    const user = userEvent.setup();
+    const props = createProps({
+      localMeta: SHARED_META,
+      shareList: sharedListWith([
+        { id: "view-first", permission: "view" },
+        { id: "view-target", permission: "view" },
+        { id: "view-last", permission: "view" },
+      ]),
+    });
+    render(<ShareDialog {...props} />);
+    const name = `${label}（${SHARE_MESSAGES.permissionView} / 2026-11-20T12:00:00.000Z / view-target）`;
+
+    await user.click(screen.getByRole("button", { name }));
+
+    expect(shareActionCalls(props)).toStrictEqual([[action, "view-target"]]);
+    expect(await navigator.clipboard.readText()).toBe("");
+  });
+
+  it("発行直後の URL だけをコピーし、共有やリンクの操作を実行しない", async () => {
+    const user = userEvent.setup();
+    const url = "https://example.com/collab/Edit_A-1";
+    const props = createProps({
+      localMeta: SHARED_META,
+      lastIssuedLink: { linkId: "issued", permission: "edit", token: "Edit_A-1", url },
+    });
+    // userEvent.setup() が用意したテスト用クリップボードだけを使う。
+    const writeText = jest.spyOn(navigator.clipboard, "writeText");
+    try {
+      render(<ShareDialog {...props} />);
+      expect(writeText).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: SHARE_MESSAGES.copyUrl }));
+
+      expect(writeText.mock.calls).toStrictEqual([[url]]);
+      expect(await navigator.clipboard.readText()).toBe(url);
+      expect(shareActionCalls(props)).toEqual([]);
+    } finally {
+      writeText.mockRestore();
+    }
   });
 
   it("リンク操作ボタンに日時と linkId の aria-label を付ける", () => {
