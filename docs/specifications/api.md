@@ -195,9 +195,9 @@ export interface IllustrationSuccessResponse {
 | **`413 Content Too Large`** | `"too-large"` | リクエストボディが 16 KiB を超えている。 |
 | **`400 Bad Request`** | `"invalid-request"` | リクエストボディが不正な JSON、または `label` プロパティが存在しない/文字列型でない。 |
 | **`400 Bad Request`** | `"invalid-label"` | トリム後のラベルが空文字、または最大文字数（200文字）を超過している。 |
-| **`422 Unprocessable Entity`** | `"content-rejected"` | AI モデルの安全フィルター（NSFW フィルター等）により画像生成が拒否された（最大 3 回の試行すべてが失敗）。 |
-| **`429 Too Many Requests`** | `"quota-exceeded"` | Cloudflare Workers AI の無料枠（10,000 Neurons/日）または API のレートリミット上限を超過した。 |
-| **`502 Bad Gateway`** | `"upstream-error"` | Cloudflare API との通信エラー（タイムアウト、ネットワーク断）、5xx サーバーエラー、または不正な JSON レスポンス。 |
+| **`422 Unprocessable Entity`** | `"content-rejected"` | AI モデルの安全フィルター（NSFW フィルター等）が画像生成を 3 回とも拒否し、API に切断通知が届いていない。 |
+| **`429 Too Many Requests`** | `"quota-exceeded"` | Cloudflare Workers AI の無料枠（10,000 Neurons/日）または API のレートリミット上限を超過した。上流の HTTP 429 を受信後、本文の読み取りが中断されてもこの分類を保つ。 |
+| **`502 Bad Gateway`** | `"upstream-error"` | Cloudflare API との通信エラー（タイムアウト、ネットワーク断）、5xx サーバーエラー、不正な JSON レスポンス、または[検証通過後の切断](#43-クライアントの切断と時間切れ)。利用枠超過と判定済みの場合は 429 が優先。 |
 | **`503 Service Unavailable`** | `"not-configured"` | サーバー側環境変数（`CLOUDFLARE_ACCOUNT_ID` または `CLOUDFLARE_API_TOKEN`）が未設定、または不正な形式（無効文字）。 |
 
 ---
@@ -205,6 +205,8 @@ export interface IllustrationSuccessResponse {
 ## 4. 内部処理パイプラインとアーキテクチャ
 
 ### 4.1 シーケンス図
+
+図はクライアントとの接続が続く場合の流れです。切断時の処理は [4.3 節](#43-クライアントの切断と時間切れ)を参照してください。
 
 ```mermaid
 sequenceDiagram
@@ -258,7 +260,7 @@ sequenceDiagram
     end
 
     rect rgb(240, 255, 240)
-        Note over Route,CF_Image: 3. プロンプト生成 & 画像生成（最大3回再試行）
+        Note over Route,CF_Image: 3. プロンプト生成 & 画像生成（初回を含め最大 3 回）
         Route->>Validator: buildIllustrationPrompt(concept)
         
         loop 最大 3 回試行 (attempt = 1..3)
@@ -331,16 +333,28 @@ sequenceDiagram
 - **タイムアウト**: 60 秒（`timeoutMs: 60_000`）
 - **NSFW 誤検知問題への対処**:
   - FLUX.1 schnell は、全く問題のない日常単語（例: 「企画」「会議」「背景」等）であっても、潜在空間の初期ノイズによって偶発的にセーフティフィルター（NSFW 誤検知、Cloudflare エラーコード 8007）に抵触し、画像生成が拒否されるケースが知られています。
-  - システムは `content-rejected` エラーを検知した場合、最大 3 回（初回 + 再試行 2 回）まで同一プロンプトで自動的にリトライします。
+  - 切断の通知を受けておらず、画像生成で `content-rejected` が返った場合だけ、同じプロンプトで最大 2 回再試行します（初回を含め最大 3 回）。
   - **シード制御の注意点**: Cloudflare Workers AI の FLUX API に明示的な `seed` パラメータを送ると `HTTP 400 (code: 5006)` エラーが発生するため、リクエストに `seed` は含めず、サーバー側のランダムシード生成に委ねることで再試行ごとの成功率を回復させます。
-  - 3 回試行してもすべて拒否された場合のみ、`422 Unprocessable Entity`（`"content-rejected"`）を返します。
+  - 切断の通知を受けずに 3 回とも拒否された場合のみ、`422 Unprocessable Entity`（`"content-rejected"`）を返します。
 
 #### エラー応答への変換（`handleIllustrationRequest.ts`）
 - 上流（翻訳・画像生成）の失敗は、`cloudflareRunModel.ts` が `ImageGenerationError`（`kind`: `quota-exceeded` / `content-rejected` / `upstream-error`）に分類し、`handleIllustrationRequest.ts` が HTTP 応答へ変換します。
 - 翻訳と画像生成で共通の変換は `upstreamFailureResponse` にまとめています。`quota-exceeded` だけを `429` にし、それ以外（`ImageGenerationError` でない想定外の例外を含む）は内部のメッセージを返さずに `502`（`"upstream-error"`）にします。
-- 画像生成だけは、その前に `content-rejected` を判定し、2 回目までは再試行し、3 回目も拒否されたら `422` にします。
+- 画像生成の `content-rejected` には、共通の変換に進む前にステップ 5 の規則を適用します。
 - `cloudflareRunModel.ts` は、例外のメッセージに API トークンが含まれ得るため、通信の失敗を固定の文言の `upstream-error` に置き換えます。時間切れのタイマーは、応答本文の読み込みが終わるまで解除しません。
-- 応答の本文は形が保証されないため、`unknown` のまま `domain/shared/unknownRecord.ts` の `readProperty` で読みます。分類に使うのは `errors` の先頭の項目だけで、`code` は数値の `8007` と一致するときだけ、`message` は文字列のときだけ使います。`success` が真偽値の `true` でなければ（文字列の `"true"` や本文が `null`・配列・文字列でも）`upstream-error` です。`result` は形を確かめずに返し、翻訳（`translated_text` が空でない文字列か）と画像生成（`image` が文字列か）の側で検証します。
+- 応答の本文は形が保証されないため、`unknown` のまま `domain/shared/unknownRecord.ts` の `readProperty` で読みます。分類に使うのは `errors` の先頭の項目だけで、`code` は数値の `8007` と一致するときだけ、`message` は文字列のときだけ使います。生成拒否や利用枠超過に該当せず、`success` が真偽値の `true` でなければ（文字列の `"true"` や本文が `null`・配列・文字列でも）`upstream-error` です。`result` は形を確かめずに返し、翻訳（`translated_text` が空でない文字列か）と画像生成（`image` が文字列か）の側で検証します。
+
+### 4.3 クライアントの切断と時間切れ
+
+`POST /api/illustrations` は、送信元、リクエスト本文、ラベル、サーバー設定の順に検証します。すでに切断されていても、検証に失敗した場合はそのエラー（403、413、400、503）を優先します。
+
+検証を通過すると、翻訳と画像生成の全試行で同じ `request.signal` を監視します。切断の通知を受けたら、応答ヘッダーの待機中でも本文の読み取り中でも Workers AI との通信を中断し、以後の呼び出しを止めます。すでに切断通知が届いていれば最初の呼び出しも行いません。切断と翻訳の完了が重なっても画像生成に進まず、画像が完成しても応答に含めません。
+
+- 翻訳は必要なときだけ 1 回、上限は 30 秒です。画像生成の上限は試行ごとに 60 秒です。翻訳と 3 回の画像生成の制限時間を合計すると 210 秒です。時間切れはその呼び出しだけに適用し、再試行しません。
+- 翻訳・画像生成とも、すでに `quota-exceeded` と判定した場合は切断と重なっても `429` を優先します。上流から HTTP 429 を受信後、切断や時間切れで本文を読み取れなかった場合も同じです。
+- それ以外の切断や時間切れは `502 upstream-error` として扱います。最後の生成拒否と切断が重なった場合も `502` です。中断理由は応答やログに含めません。切断後にこの応答がクライアントに届く保証はありません。
+
+`client/` を Vercel のプロジェクトルートとし、[配信設定](../../client/vercel.json)では `src/app/api/illustrations/route.ts` だけを[切断通知（`supportsCancellation`）](https://vercel.com/docs/functions/functions-api-reference#cancel-requests)の対象にしています。プロキシや配信環境が切断を通知しない場合、各呼び出しの時間制限は有効ですが、処理や再試行が続くことがあります。通信を中断しても、Workers AI がすでに受け付けた処理の停止や消費済みの利用枠の返還は保証できません。
 
 ---
 
@@ -539,6 +553,7 @@ npm test -- src/services/illustration
 | `server/illustration/__tests__/cloudflareRunModel.test.ts` | 共通の呼び出しの単体。`result` をそのまま返すこと、`fetchImpl` を省いたときのグローバルの `fetch`、形の違う本文（`null`・配列・文字列、`success` が `true` 以外、`errors` が配列でない・先頭が `null`、`code` が文字列、`message` が文字列でない）をすべて `upstream-error` にすること。 |
 | `services/illustration/__tests__/*.test.ts` | クライアント側の API 呼び出しとエラーの分類、サムネイルの生成（注入した依存と、既定の `Image`・`canvas` 要素の両方）。 |
 
+切断のテストでは、Route Handler から上流の `fetch` に渡るシグナルを調べます。ヘッダー待ちと本文の読み取り中を分け、時計を進めずに切断を通知して、通信が中断されることと、次の呼び出しがないことを確かめます。ハンドラー単体では切断と成功・拒否が重なる場合を、モデル単体では切断とは独立した時間切れを検査します。
 
 ## 9. ノードだけ削除のクライアントAPI
 
