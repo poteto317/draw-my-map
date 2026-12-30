@@ -71,6 +71,7 @@ describe("チケットの入力検証", () => {
     { sessionId: 0, userId: "editor", linkId: null, exp: futureExp },
     { sessionId: "map", userId: 0, linkId: null, exp: futureExp },
     { sessionId: "map", userId: "editor", linkId: null, exp: String(futureExp) },
+    { sessionId: "map", userId: "editor", linkId: "   ", exp: futureExp },
     { sessionId: "", userId: "editor", linkId: null, exp: futureExp },
     { sessionId: "map", userId: "", linkId: null, exp: futureExp },
   ])("正しく署名された不正なクレーム %j を拒否する", async (claims) => {
