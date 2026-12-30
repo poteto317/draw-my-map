@@ -8,7 +8,7 @@
 flowchart LR
     Storage[("localStorage<br/>maps.v1.doc.* / library-meta.v1")]
     Reader["mapLibraryCorpusReader<br/>(readOtherMapsCorpus)"]
-    CorpusHook["useCrossMapCorpus<br/>(composeCrossMapCorpus)"]
+    CorpusHook["useCrossMapCorpus"]
     Search["crossMapSearch<br/>(CrossMapSearchDialog)"]
     Graph["mapLinkGraph<br/>(NodeMapLinksSection /<br/>NodeBacklinksSection /<br/>BrokenMapLinksDialog)"]
     MetaStorage["mapLibraryMetaStorage<br/>(draw-my-map.library-meta.v1)"]
@@ -17,7 +17,8 @@ flowchart LR
     Shell["Home (page.tsx)<br/>pendingNavigation"]
     Editor["MapEditor<br/>navigateToLocalNode"]
 
-    Storage --> Reader --> CorpusHook
+    Storage --> Reader -->|通常モードで有効なとき| CorpusHook
+    Editor -->|開閉状態・現在マップ・再取得要求| CorpusHook
     CorpusHook --> Search
     CorpusHook --> Graph
     Search -->|他マップ遷移| Shell
@@ -26,10 +27,14 @@ flowchart LR
     Storage --> MetaStorage --> MetaActions --> ListUI
 ```
 
-1. **共通横断コーパス（`crossMapCorpus.ts` → `mapLibraryCorpusReader.ts` → `useCrossMapCorpus.ts`）**:
-   - `readOtherMapsCorpus` が現在マップ以外のアクティブマップを表示順で読み込み、`readableMaps`（未保存本体 `null` は空マップ扱い）と `unreadableMaps`（`read-error` / `corrupt`）に分類します。保護モード時はストレージを読まず空の他マップコーパスを返します。
-   - `useCrossMapCorpus` は他マップの読込結果を `otherMapsCorpusKey`（現在マップ以外の `id`・`name`・`updatedAt` の表示順の並び）をキーにメモ化し（自動保存で現在マップの `updatedAt` だけが変わっても読み直さない）、現在マップの編集時は `composeCrossMapCorpus` で現在マップの最新 `nodes` を先頭に合成するだけにとどめます。`CrossMapSearchDialog` や `BrokenMapLinksDialog` を開くたびに `refreshCorpus()` で再読込します。
-   - 構築された `CrossMapCorpus` を `searchCrossMapCorpus`（全マップ横断検索）、`resolveNodeMapLink`（マップ間リンク解決）、`collectBacklinks`（被リンク収集）、`collectBrokenMapLinks`（リンク切れ一括検出）の 4 機能が共有します。
+1. **検索とリンクが共有するデータ（`CrossMapCorpus`）**
+   - `searchCrossMapCorpus`（全マップ検索）、`resolveNodeMapLink`（マップ間リンク解決）、`collectBacklinks`（被リンク収集）、`collectBrokenMapLinks`（リンク切れ検出）が同じデータを使います。
+   - `MapEditor` は全マップ検索かリンク切れ確認のダイアログを開いている間、または詳細パネルの「マップ間リンク」か「被リンク」を展開している間、`useCrossMapCorpus` に `enabled = true` を渡します。
+   - すべて閉じているときは、保存モードにかかわらず `readableMaps` と `unreadableMaps` が両方とも空になります。メタデータも参照しません。
+   - 保護モードで有効なときは、現在のマップだけを `readableMaps` に入れます。現在のマップ内でノードを検索し、被リンクを確認できます。他マップへのリンクは `protected-unavailable` として扱い、リンク切れ確認は開きません。無効時と保護モードでは、一覧の並べ替え、一覧とアーカイブ状態の文字列化、他マップの読み込みと合成を省きます。
+   - 通常モードで有効になると、`readOtherMapsCorpus` が他マップを表示順に読み込みます。本文が未保存（`null`）なら空マップとして扱い、読めないマップは `unreadableMaps` に理由（`read-error` / `corrupt`）を残します。`composeCrossMapCorpus` は現在のマップを `readableMaps` の先頭に置き、各マップのアーカイブ状態を反映します。
+   - 通常モードでは現在の ID と、表示順に並べた他マップの `id`・`name`・`updatedAt` を一覧キー（`otherMapsCorpusKey`）にします。キーとストレージが同じなら、現在のマップの編集や自動保存、お気に入りやアーカイブの変更だけで他マップの本文を読み直しません。
+   - 通常モードですべて閉じてからいずれかを開くと、他マップの本文を読み直します。全マップ検索とリンク切れ確認では、別の機能を開いたままでもダイアログを開くたびに本文を読み直します。これにより、一覧の更新日時に表れない本文の変更を反映できます。
 2. **他マップ・特定ノードへのジャンプ（`pendingMapNavigation.ts`・`page.tsx`・`MapEditor.tsx`）**:
    - 同一マップ内への移動は `MapEditor` の `navigateToLocalNode` が即座に実行します（アウトライン表示中も `returnToCanvas()` を通さず直接マップ表示と初期ズーム基準の解像度判定へ切り替え、必要な祖先展開と中央フォーカスを行う）。
    - 他マップへの移動は `Home` の `onSwitchToMapTarget` が保護モード拒否 → `library.switchMap(targetMapId)`（`flushCurrentSession()` による保存確定・競合拒否）を行い、成功かつノード指定ありのときのみ `PendingMapNodeNavigation`（`mapId`, `sessionNumber`, `nodeId`, `token`）を発行します。切替先 `MapEditor` は `useMapPersistence.hydrated` 完了後に 1 回限り消費して `navigateToLocalNode` を実行し、別の遷移・削除・保護モード移行が起きれば未消費要求を破棄します。
