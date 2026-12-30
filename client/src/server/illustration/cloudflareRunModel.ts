@@ -27,22 +27,29 @@ function isSuccessBody(body: unknown): boolean {
   return readProperty(body, "success") === true;
 }
 
+type RunModelOptions = {
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+};
+
 // Workers AI のモデルを1回呼び、応答の result を返す。失敗は ImageGenerationError に分類する
 export async function runCloudflareModel(
   config: CloudflareConfig,
   model: string,
   input: unknown,
-  { fetchImpl = fetch, timeoutMs = 60_000 }: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
+  { fetchImpl = fetch, timeoutMs = 60_000, signal: requestSignal }: RunModelOptions = {},
 ): Promise<unknown> {
   const url = `https://api.cloudflare.com/client/v4/accounts/${config.accountId}/ai/run/${model}`;
 
-  // 上流が応答しないと、処理中の状態が続いてしまうため、時間切れで中断する
-  // タイマーは、応答ヘッダーの受信後も、本文の読み込みが終わるまで解除しない
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  // リクエスト全体の切断と、今回の呼び出しの時間切れを本文の読み込み完了まで監視する
+  const timeout = new AbortController();
+  const signal = requestSignal ? AbortSignal.any([requestSignal, timeout.signal]) : timeout.signal;
+  const timer = setTimeout(() => timeout.abort(), timeoutMs);
   let response: Response;
   let body: unknown;
   try {
+    signal.throwIfAborted();
     response = await fetchImpl(url, {
       method: "POST",
       headers: {
@@ -50,15 +57,15 @@ export async function runCloudflareModel(
         "Content-Type": "application/json",
       },
       body: JSON.stringify(input),
-      signal: controller.signal,
+      signal,
     });
     body = await response.json().catch((error: unknown) => {
-      // 時間切れによる中断は、JSONの不正とは区別する。ただし 429 は、ステータスだけで判定できるため、本文なしで続ける
-      if (controller.signal.aborted && response.status !== 429) throw error;
+      // 429 は本文の読み込みが中断されてもステータスだけで判定できる
+      if (signal.aborted && response.status !== 429) throw error;
       return null;
     });
   } catch {
-    // 例外のメッセージにトークンが含まれ得るため、固定の文言にする
+    // 例外や中断理由にトークンが含まれ得るため、固定の文言にする
     throw new ImageGenerationError("upstream-error", "AIの呼び出しに失敗しました");
   } finally {
     clearTimeout(timer);
