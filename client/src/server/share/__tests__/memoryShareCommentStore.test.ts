@@ -469,6 +469,7 @@ describe("createMemoryShareCommentStore", () => {
       ["deleteCommentsByMap", (s) => s.deleteCommentsByMap("m1")],
       ["deleteThreadsByMap", (s) => s.deleteThreadsByMap("m1")],
       ["listParticipants", (s) => s.listParticipants("m1")],
+      ["listReplyParticipants", (s) => s.listReplyParticipants("m1", "t1")],
     ];
 
     it.each(calls)(
