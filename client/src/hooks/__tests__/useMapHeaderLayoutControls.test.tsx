@@ -78,6 +78,51 @@ describe("useMapHeaderLayoutControls labelTextStyleVisible", () => {
   });
 });
 
+describe("useMapHeaderLayoutControls のノード操作", () => {
+  it.each([
+    ["onToggleNodeLock", ["toggleNodeEditLock", 37]],
+    ["onLockSubtree", ["lockNodeSubtree", 37]],
+    ["onUnlockSubtree", ["unlockNodeSubtree", 37]],
+    ["onLabelFontSizeChange", ["setLabelFontSize", 37, 24]],
+    ["onToggleLabelBold", ["toggleLabelBold", 37]],
+    ["onToggleLabelUnderline", ["toggleLabelUnderline", 37]],
+  ] as const)("%s は選び直したノードにだけ適用し、選択解除後は変更しない", (operation, expected) => {
+    const actions: [string, ...number[]][] = [];
+    const record = (name: string) => (...args: number[]) => {
+      actions.push([name, ...args]);
+      return true;
+    };
+    const initialProps = baseArgs({
+      nodes: [
+        createTestNode({ id: 1, label: "親" }),
+        createTestNode({ id: 37, parentId: 1, label: "選び直した子" }),
+        createTestNode({ id: 52, parentId: 1, label: "別の子" }),
+      ],
+      toggleNodeEditLock: record("toggleNodeEditLock"),
+      lockNodeSubtree: record("lockNodeSubtree"),
+      unlockNodeSubtree: record("unlockNodeSubtree"),
+      setLabelFontSize: record("setLabelFontSize"),
+      toggleLabelBold: record("toggleLabelBold"),
+      toggleLabelUnderline: record("toggleLabelUnderline"),
+    });
+    const { result, rerender } = renderHook(useMapHeaderLayoutControls, { initialProps });
+    const invoke = () => {
+      const controls = result.current.headerLayoutControls!;
+      if (operation === "onLabelFontSizeChange") controls[operation](24);
+      else controls[operation]();
+    };
+
+    rerender({ ...initialProps, selectedNodeId: 37, selectedNodeIds: [37] });
+    expect(actions).toEqual([]);
+    invoke();
+    expect(actions).toStrictEqual([expected]);
+
+    rerender({ ...initialProps, selectedNodeId: null, selectedNodeIds: [] });
+    invoke();
+    expect(actions).toStrictEqual([expected]);
+  });
+});
+
 describe("useMapHeaderLayoutControls layout style / direction / spacing disabled", () => {
   it("manual では様式・方向・間隔が disabled", () => {
     const { result } = renderHook(() =>

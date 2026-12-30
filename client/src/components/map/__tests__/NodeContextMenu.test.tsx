@@ -88,6 +88,29 @@ describe("NodeContextMenu", () => {
     expect(fireEvent.mouseDown(screen.getByRole("menuitem"))).toBe(false);
   });
 
+  it.each([
+    ["menuitemradio", "下へ（tb）", "tb"],
+    ["menuitemradio", "上へ（bt）", "bt"],
+    ["menuitem", "文書の既定に戻す", null],
+  ] as const)("枝の配置で %s「%s」の押下時は既定動作を止め、クリックで選んだ値だけを渡す", (role, name, value) => {
+    const onSetBranchLayout = jest.fn();
+    render(
+      <NodeContextMenu
+        position={position}
+        branchLayoutVisible
+        branchLayoutCurrent="rl"
+        branchLayoutHasExplicit
+        onSetBranchLayout={onSetBranchLayout}
+      />,
+    );
+    expect(screen.getByRole("menuitemradio", { checked: true })).toHaveAccessibleName("左へ（rl）");
+    const item = screen.getByRole(role, { name });
+    expect(fireEvent.mouseDown(item)).toBe(false);
+    expect(onSetBranchLayout).not.toHaveBeenCalled();
+    fireEvent.click(item);
+    expect(onSetBranchLayout.mock.calls).toStrictEqual([[value]]);
+  });
+
   it("イラストがあるノードでは、項目が「イラストを再生成」になり、クリックで同じコールバックを呼ぶ", async () => {
     const onGenerateIllustration = jest.fn();
     render(<NodeContextMenu position={{ x: 0, y: 0 }} hasIllustration onGenerateIllustration={onGenerateIllustration} />);
