@@ -6,6 +6,12 @@
 
 ## 改善と検証の記録
 
+- 2026-12-30 に [かんばん #219](https://scrum-board-ajs5phscdq-an.a.run.app/items/219?project=5) で、[共同編集の初回同期を脱落通知の完了から切り離した](superpowers/specs/2026-12-30-collab-callback-timeouts-design.md)。検証には端末内の workerd（互換日 `2025-11-01`）と模擬サーバーを使った。
+  - 元の互換設定では `redirect: "error"` により脱落通知と成果物退避の両 POST が送信前に `TypeError` となり、宛先への到達は 0 件だった。`fetch_redirect_error` を有効にした変更後は両方とも 204 を成功、503 を失敗と判定し、301・302・303・307・308 で転送先への到達は 0 件だった。
+  - 初回同期の比較では変更前後とも `fetch_redirect_error` と `web_socket_auto_reply_to_close` を有効にした。SQLite 方式の Durable Object で 8 人の再接続猶予切れを再現し、各通知の応答を 300 ms 遅らせた（先頭は 503、他は 204）。WebSocket でチケットを送ってから初回の `sync step1` を受け取るまでの実測例は、順次通知していた変更前が 2,515 ms、変更後が 6 ms（最初の通知応答は 316 ms）。いずれも参加者数は 1 人で、通知は各 1 回だった。
+  - 猶予切れを検出したときに本人が再参加していれば、本人分の脱落通知を送らないようにした。猶予が切れたのが本人だけなら通知は 0 件、2 人ならもう 1 人の分だけ 1 件だった。
+  - 初回同期直後にクライアントから切断すると、`fetch_redirect_error` だけでは終了応答がなく、サーバー側の WebSocket は `CLOSING` のままだった。`web_socket_auto_reply_to_close` を加えると、最初の通知応答より前に終了コード 1000 が届き、サーバー側も `CLOSED` になった。認証拒否は 4401、同じ利用者の 5 本目の接続は 4429 で閉じ、1 本閉じると空いた枠で再接続できた。
+  - 要求を受け取ってから応答を保留すると、脱落通知は 20,036 ms、退避は 45,020 ms で `TimeoutError` になった。別の空室ルームで退避が時間切れになった後も、終了記録はなく、`export` は 200 で元の Yjs 文書と一致した。約 60 秒後に同じバイト列を再送して 204 を受け取ると、終了が記録され、`export` は 404 を返した。
 - 2026-12-30 に [かんばん #218](https://scrum-board-ajs5phscdq-an.a.run.app/items/218?project=5) で、[全マップ検索の本体を遅延読み込み](superpowers/specs/2026-12-30-lazy-cross-map-search-design.md)にした。入力欄のプレースホルダー、未入力時の案内、検索処理（`matchedMapCount:0`）が初期 JS から外れ、#149 で分けた結果リストも引き続き別に読み込むことを確認した。
   - Windows ARM64、Node.js 24.24.0、Next.js 16.5.3（Turbopack）で `main` の `f7d6a07e` と変更後の本番ビルドを比較した。`/` の HTML の初期 JS（`nomodule` を除く）は前後とも 14 ファイルで、`route-bundle-stats.json` の `firstLoadChunkPaths` と一致した。
   - 初期 JS は非圧縮で 1,491,265 → 1,483,943 バイト（7,322 バイト減）、Python 3.12.7 の gzip（圧縮レベル 9）でファイル別に圧縮した合計は 467,624 → 464,798 バイト（2,826 バイト減）。この比較は初期表示に限り、検索操作で追加取得する分は含まない。
