@@ -122,13 +122,16 @@ describe("createCloudflareImageGenerator のタイムアウト", () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
-  it("正常に完了したら、タイマーを解除する", async () => {
+  it.each([
+    { label: "あり", signal: new AbortController().signal },
+    { label: "なし", signal: undefined },
+  ])("正常に完了したら、タイマーを解除する（外部シグナル$label）", async ({ signal }) => {
     jest.useFakeTimers();
     const fetchImpl = jest.fn().mockResolvedValue(
       jsonResponse({ success: true, result: { image: "B" }, errors: [] }),
     );
 
-    await createCloudflareImageGenerator(config, fetchImpl)("p");
+    await createCloudflareImageGenerator(config, fetchImpl)("p", signal);
 
     expect(fetchImpl.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
     expect(jest.getTimerCount()).toBe(0);
@@ -141,19 +144,21 @@ describe("createCloudflareImageGenerator", () => {
       jsonResponse({ success: true, result: { image: "BASE64DATA" }, errors: [] }),
     );
 
-    const image = await createCloudflareImageGenerator(config, fetchImpl)("a prompt");
+    const { signal } = new AbortController();
+    const image = await createCloudflareImageGenerator(config, fetchImpl)("a prompt", signal);
 
     expect(image).toEqual({ base64: "BASE64DATA", mimeType: "image/jpeg" });
+    expect(signal.aborted).toBe(false);
     const [url, init] = fetchImpl.mock.calls[0];
     expect(url).toBe(
       "https://api.cloudflare.com/client/v4/accounts/acct-123/ai/run/@cf/black-forest-labs/flux-1-schnell",
     );
     expect(init.method).toBe("POST");
-    expect(init.headers).toMatchObject({
+    expect(init.headers).toEqual({
       Authorization: "Bearer secret-token-xyz",
       "Content-Type": "application/json",
     });
-    expect(JSON.parse(init.body)).toMatchObject({ prompt: "a prompt", steps: 4 });
+    expect(JSON.parse(init.body)).toEqual({ prompt: "a prompt", steps: 4 });
   });
 
   it("リクエスト本文は prompt と steps だけを持つ（seed を送らない）", async () => {

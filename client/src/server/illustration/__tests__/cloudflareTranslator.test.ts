@@ -18,16 +18,22 @@ describe("createCloudflareTranslator", () => {
     jest.useRealTimers();
   });
 
-  it("正しいURL・認証ヘッダー・本文でPOSTし、前後の空白を除いた訳を返す", async () => {
+  it.each([
+    { label: "あり", signal: new AbortController().signal },
+    { label: "なし", signal: undefined },
+  ])("正しいURL・認証ヘッダー・本文でPOSTし、前後の空白を除いた訳を返す（外部シグナル$label）", async ({ signal }) => {
+    jest.useFakeTimers();
     const fetchImpl = jest.fn().mockResolvedValue(ok("  The budget \n"));
 
-    const text = await createCloudflareTranslator(config, fetchImpl)("予算");
+    const text = await createCloudflareTranslator(config, fetchImpl)("予算", signal);
 
     expect(text).toBe("The budget");
+    if (signal) expect(signal.aborted).toBe(false);
+    expect(jest.getTimerCount()).toBe(0);
     const [url, init] = fetchImpl.mock.calls[0];
     expect(url).toBe("https://api.cloudflare.com/client/v4/accounts/acct-123/ai/run/@cf/meta/m2m100-1.2b");
     expect(init.method).toBe("POST");
-    expect(init.headers).toMatchObject({
+    expect(init.headers).toEqual({
       Authorization: "Bearer secret-token-xyz",
       "Content-Type": "application/json",
     });

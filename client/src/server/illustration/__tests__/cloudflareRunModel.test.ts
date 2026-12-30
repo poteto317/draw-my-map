@@ -1,5 +1,8 @@
 /** @jest-environment node */
+import { createCloudflareImageGenerator } from "@/server/illustration/cloudflareImageGenerator";
 import { runCloudflareModel } from "@/server/illustration/cloudflareRunModel";
+import { createCloudflareTranslator } from "@/server/illustration/cloudflareTranslator";
+import { stalledFetch } from "@/testing/stalledFetch";
 
 const config = { accountId: "acct-123", apiToken: "secret-token-xyz" };
 
@@ -15,6 +18,81 @@ function run(response: Response) {
   const fetchImpl = jest.fn().mockResolvedValue(response);
   return runCloudflareModel(config, "@cf/test/model", { input: 1 }, { fetchImpl });
 }
+
+const upstreamError = {
+  name: "ImageGenerationError",
+  kind: "upstream-error",
+  message: "AIの呼び出しに失敗しました",
+};
+
+describe.each([
+  { model: "翻訳", create: createCloudflareTranslator, timeoutMs: 30_000 },
+  { model: "画像生成", create: createCloudflareImageGenerator, timeoutMs: 60_000 },
+])("$model の中断処理", ({ create, timeoutMs }) => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.spyOn(globalThis, "fetch").mockRejectedValue(new Error("テスト中の外部通信は禁止"));
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  it("切断済みなら理由を伏せ、送信しない", async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(
+      jsonResponse({ success: true, result: { translated_text: "budget", image: "B" } }),
+    );
+    const signal = AbortSignal.abort(new Error("private-reason"));
+
+    const result = create(config, fetchImpl)("予算", signal);
+    await expect(result).rejects.toMatchObject(upstreamError);
+    await expect(result).rejects.not.toHaveProperty("cause");
+
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  describe.each([
+    { phase: "ヘッダー待ち", status: undefined, expected: upstreamError },
+    { phase: "HTTP 200 の本文読み取り", status: 200, expected: upstreamError },
+    {
+      phase: "HTTP 429 の本文読み取り",
+      status: 429,
+      expected: { name: "ImageGenerationError", kind: "quota-exceeded", message: "AIの無料枠を使い切りました" },
+    },
+  ])("$phase", ({ status, expected }) => {
+    it.each(["切断", "時間切れ"])("%sで直ちに上流を中断し、理由を伏せる", async (trigger) => {
+      const { fetchImpl, started, release } = stalledFetch(status);
+      const request = new AbortController();
+      const result = create(config, fetchImpl)("予算", request.signal);
+      try {
+        const upstream = await Promise.race([
+          started,
+          result.then(() => {
+            throw new Error("待機前に完了しました");
+          }),
+        ]);
+        expect(upstream.aborted).toBe(false);
+        if (trigger === "切断") {
+          request.abort(new Error("private-reason"));
+        } else {
+          jest.advanceTimersByTime(timeoutMs - 1);
+          expect(upstream.aborted).toBe(false);
+          jest.advanceTimersByTime(1);
+          expect(request.signal.aborted).toBe(false);
+        }
+        expect(upstream.aborted).toBe(true);
+        await expect(result).rejects.toMatchObject(expected);
+        await expect(result).rejects.not.toHaveProperty("cause");
+        expect(jest.getTimerCount()).toBe(0);
+      } finally {
+        release();
+        await Promise.allSettled([result]);
+      }
+    });
+  });
+});
 
 describe("runCloudflareModel", () => {
   afterEach(() => {
