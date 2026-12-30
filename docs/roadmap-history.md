@@ -6,6 +6,10 @@
 
 ## 改善と検証の記録
 
+- 2026-12-29 に [かんばん #216](https://scrum-board-ajs5phscdq-an.a.run.app/items/216?project=5) で、[書き出し処理を操作時に読み込む](superpowers/specs/2026-12-29-lazy-export-codecs-design.md)ようにした。SVG・単体 HTML の生成、PNG の寸法計算と変換、OPML・CSV・TSV のエンコード、Markdown・箇条書きの整形を示す文字列が、`/` の初期チャンクから外れ、操作時に取得するチャンクにあることを確認した。
+  - 比較元には `main` の `1cf87a41` と同一内容の本番ビルド（`1fed64f5`）を使った。変更前後のビルド環境は Windows、Node.js 24.24.0、npm 11.10.1 で、`package-lock.json` も同じ。`client/.next/diagnostics/route-bundle-stats.json` の `firstLoadChunkPaths` が HTML の `script`（`nomodule` を除く）と一致し、実ファイルの合計が `firstLoadUncompressedJsBytes` と一致した。
+  - 初期 JS は前後とも 14 ファイル。非圧縮で 1,501,411 → 1,491,107 バイト（10,304 バイト減）、gzip で 472,228 → 467,575 バイト（4,653 バイト減）。gzip は Python 3.12.7 の `gzip.compress`（`compresslevel=9, mtime=0`）で個別に圧縮して合計した。
+  - Chrome 159 でローカルの本番ビルドを未ログイン相当で開き、時刻とノードを揃えて書き出した。8 形式とも変更前後でファイル名と内容がバイト単位で一致した。空マップでは OPML の本文が空、CSV・TSV はヘッダーのみで、ほかの形式では警告が出た。
 - 2026-12-29 に [かんばん #215](https://scrum-board-ajs5phscdq-an.a.run.app/items/215?project=5) で、[Jest 環境の `parse5` の脆弱性](superpowers/specs/2026-12-29-jsdom-parse5-design.md)（GHSA-wp8c-jm64-5g84）に対応した。`client` の `jest-environment-jsdom` 配下で `parse5` を 8.1.1、`entities` を 9.0.0 に更新し、本番依存は変更していない。`npm ci` 後に `jsdom` と `@types/jsdom` がともに修正版を参照することを確認した。HTML の文字参照の解析とシリアライズ、関連する Jest テストが成功し、`npm audit` と `npm audit --omit=dev` の報告はともに 0 件だった。
 - 2026-12-29 に [かんばん #214](https://scrum-board-ajs5phscdq-an.a.run.app/items/214?project=5) で、共有 API の認証と[通知先の保存](superpowers/specs/2026-12-29-share-email-after-rate-limit-design.md)を分けた。レート制限で HTTP 429 を返すときは、通知先を保存する SQL を発行しない。保存時は D1 の UPSERT で初回とアドレス変更時だけ行を書き込み、同じ宛先なら更新日時を維持する。
 - 2026-12-29 に [かんばん #213](https://scrum-board-ajs5phscdq-an.a.run.app/items/213?project=5) で、共同編集ルームの認証済み WebSocket を [1 人あたり同時に 4 本まで](superpowers/specs/2026-12-29-collab-socket-limit-design.md) に制限した。リンクやチケットが異なっても同じ利用者の接続を合算する。5 本目以降は新しい接続だけをコード 4429 で閉じ、既存の接続への配信を続ける。1 本閉じれば 1 本追加でき、最後の 1 本が切れたときだけ 2 分間の再接続猶予に入る。参加者の上限は猶予中の利用者を含めて従来どおり 8 人。
