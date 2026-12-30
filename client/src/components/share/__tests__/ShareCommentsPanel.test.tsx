@@ -163,7 +163,13 @@ describe("ShareCommentsPanel", () => {
     await renderReady({ api, initialSelectedNodeId: 1 });
     await user.type(newThreadBox("根ノード"), "残る");
     await user.keyboard("{Control>}{Enter}{/Control}");
-    await waitFor(() => expect(api.createThread).toHaveBeenCalledTimes(1));
+    const notice = await screen.findByTestId("share-comments-notice");
+    expect(notice).toBeVisible();
+    expect(notice).toHaveAttribute("role", "alert");
+    expect(notice.textContent).toBe(SHARE_COMMENT_MESSAGES.failureInvalidNode);
+    expect(notice).toHaveAttribute("aria-live", "assertive");
+    expect(api.createThread).toHaveBeenCalledTimes(1);
+    expect(api.createThread).toHaveBeenCalledWith({ kind: "token", token: "tok-1" }, { nodeId: 1, body: "残る" });
     expect(newThreadBox("根ノード").value).toBe("残る");
   });
 
