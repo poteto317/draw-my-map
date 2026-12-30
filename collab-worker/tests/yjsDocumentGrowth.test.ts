@@ -578,6 +578,27 @@ describe("countDocStructs", () => {
     expect(countDocStructs(p)).toBe(3);
   });
 
+  it("先行する親の更新を待つ長さ 2 の GC は、分割せず 1 件分だけ予約する", () => {
+    const source = new Y.Doc();
+    const parent = source.getMap("nodes");
+    const child = new Y.Map();
+    parent.set("child", child);
+    const before = Y.encodeStateVector(source);
+    child.set("label", "old");
+    child.set("x", 10);
+    parent.delete("child");
+
+    const worker = new Y.Doc();
+    Y.applyUpdate(worker, Y.encodeStateAsUpdate(source, before));
+    expect(countStructs(worker)).toBe(0);
+    expect(worker.store.pendingStructs).not.toBeNull();
+    const pending = Y.decodeUpdateV2(worker.store.pendingStructs!.update).structs;
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toBeInstanceOf(Y.GC);
+    expect(pending[0].length).toBe(2);
+    expect(countDocStructs(worker)).toBe(1);
+  });
+
   it("pending が別の値に変わったら数え直す", () => {
     const a = new Y.Doc();
     const updates = recordUpdates(a);

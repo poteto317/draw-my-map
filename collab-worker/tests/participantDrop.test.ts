@@ -1,3 +1,4 @@
+import { jest } from "@jest/globals";
 import { expectCallbackTimeout } from "./expectCallbackTimeout";
 import {
   postParticipantDrop,
@@ -44,15 +45,26 @@ describe("resolveParticipantDropTarget", () => {
 });
 
 describe("postParticipantDrop", () => {
-  function post(fetchImpl: typeof fetch) {
+  function post(fetchImpl: typeof fetch, url = "https://app.example/drop") {
     return postParticipantDrop({
-      url: "https://app.example/drop",
+      url,
       serviceSecret: "svc",
       sessionId: "s1",
       userId: "u1",
       fetchImpl,
     });
   }
+
+  it.each([
+    "http://app.example/drop",
+    "https://user@app.example/drop",
+    "https://:password@app.example/drop",
+  ])("送信先が %s なら通信せず false を返す", async (url) => {
+    const fetchImpl = jest.fn<typeof fetch>().mockResolvedValue(new Response());
+    const sent = await post(fetchImpl, url);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(sent).toBe(false);
+  });
 
   it("service secret と session/user ヘッダで POST する", async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = [];
