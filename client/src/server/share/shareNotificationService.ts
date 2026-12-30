@@ -2,6 +2,7 @@ import { distinctCommentAuthorIds } from "@/domain/share/distinctCommentAuthorId
 import { parseShareMentions } from "@/domain/share/parseShareMentions";
 import type {
   ShareCommentParticipantsValue,
+  ShareMentionParticipant,
   ShareNotificationKind,
   ShareNotificationsListValue,
   ShareNotificationsReadValue,
@@ -24,30 +25,36 @@ import type {
 } from "@/server/share/shareNotificationStore";
 import type { ShareUserEmailStore } from "@/server/share/shareUserEmailStore";
 
-export type NotifyForCommentArgs = {
+type NotificationContext = {
   sharedMapId: string;
   threadId: string;
-  commentId: string;
   actorUserId: string;
   actorName: string;
+};
+
+export type NotifyForCommentArgs = NotificationContext & {
+  commentId: string;
   body: string;
 };
 
-export type NotifyForStatusArgs = {
-  sharedMapId: string;
-  threadId: string;
-  actorUserId: string;
-  actorName: string;
+export type NotifyForStatusArgs = NotificationContext & {
   didTransition: boolean;
 };
 
+type RecipientGroup = {
+  kind: ShareNotificationKind;
+  recipientUserIds: readonly string[];
+};
+
 export type NotifySuccess = {
-  /** この呼び出しで INSERT した通知 id（補償用） */
+  /** この呼び出しで INSERT した全種類の通知 id */
   notificationIds: string[];
 };
 
 export type ShareNotificationService = {
+  /** 返信と本文中のメンションをまとめて保存する */
   notifyForReply(args: NotifyForCommentArgs): Promise<ShareResult<NotifySuccess>>;
+  /** 新規スレッドでのメンションのみを保存する */
   notifyForMentions(
     args: NotifyForCommentArgs,
   ): Promise<ShareResult<NotifySuccess>>;
@@ -57,8 +64,6 @@ export type ShareNotificationService = {
   notifyForReopen(
     args: NotifyForStatusArgs,
   ): Promise<ShareResult<NotifySuccess>>;
-  /** リクエスト横断の補償用（reply→mention の片側失敗など） */
-  deleteByIds(ids: readonly string[]): Promise<void>;
   /** GET comment-participants。表示名のみ（userId は出さない） */
   listParticipants(
     sharedMapId: string,
@@ -111,15 +116,31 @@ const EMPTY_OK = {
 /** ストア読取＋純関数。著者集合の計算は domain に閉じる */
 async function distinctThreadAuthorIds(
   commentStore: ShareCommentStore,
-  sharedMapId: string,
-  threadId: string,
-  actorUserId: string,
+  { sharedMapId, threadId, actorUserId }: NotificationContext,
 ): Promise<string[]> {
   const comments = await commentStore.listCommentsByThread(
     sharedMapId,
     threadId,
   );
   return distinctCommentAuthorIds(comments, actorUserId);
+}
+
+function mentionRecipients(
+  { body, actorUserId }: NotifyForCommentArgs,
+  participants: readonly ShareMentionParticipant[],
+): RecipientGroup {
+  // 投稿者も含めて最長一致と同名の判定を済ませてから自分を除く。
+  const mentioned = parseShareMentions(body, participants);
+  return {
+    kind: "mention",
+    recipientUserIds: mentioned
+      .filter((p) => p.userId !== actorUserId)
+      .map((p) => p.userId),
+  };
+}
+
+function distinctRecipientIds(groups: readonly RecipientGroup[]): string[] {
+  return [...new Set(groups.flatMap((group) => group.recipientUserIds))];
 }
 
 export function createShareNotificationService(
@@ -154,61 +175,61 @@ export function createShareNotificationService(
     resolvePrefsForDelivery,
   });
 
-  async function insertForRecipients(args: {
-    sharedMapId: string;
-    threadId: string;
-    commentId: string | null;
-    actorUserId: string;
-    actorName: string;
-    kind: ShareNotificationKind;
-    bodyExcerpt?: string;
-    recipientUserIds: readonly string[];
-  }): Promise<ShareResult<NotifySuccess>> {
-    const rows: ShareNotificationInsert[] = [];
+  async function insertForRecipients(
+    args: NotificationContext & { commentId: string | null; body?: string },
+    groups: readonly RecipientGroup[],
+  ): Promise<ShareResult<NotifySuccess>> {
+    const candidates = distinctRecipientIds(groups);
+    if (candidates.length === 0) return EMPTY_OK;
+    const prefsOf = await resolvePrefsForDelivery(candidates);
+    const enabled = groups
+      .map(({ kind, recipientUserIds }) => ({
+        kind,
+        recipientUserIds: recipientUserIds.filter((userId) =>
+          shouldDeliverInApp(prefsOf(userId), kind),
+        ),
+      }))
+      .filter((group) => group.recipientUserIds.length > 0);
+    if (enabled.length === 0) return EMPTY_OK;
+
     const createdAt = nowIso();
-    const summary = buildNotificationSummary(
-      args.kind,
-      args.actorName,
-      args.bodyExcerpt,
-    );
-    try {
-      const prefsOf = await resolvePrefsForDelivery(args.recipientUserIds);
-      for (const recipientUserId of args.recipientUserIds) {
-        if (!shouldDeliverInApp(prefsOf(recipientUserId), args.kind)) continue;
-        rows.push({
+    const rows: ShareNotificationInsert[] = enabled.flatMap(
+      ({ kind, recipientUserIds }) => {
+        const summary = buildNotificationSummary(kind, args.actorName, args.body);
+        return recipientUserIds.map((recipientUserId) => ({
           id: createId(),
           sharedMapId: args.sharedMapId,
           recipientUserId,
           actorUserId: args.actorUserId,
           actorName: args.actorName,
-          kind: args.kind,
+          kind,
           threadId: args.threadId,
           commentId: args.commentId,
           summary,
           createdAt,
-        });
-      }
-      if (rows.length === 0) return EMPTY_OK;
+        }));
+      },
+    );
+    const notificationIds = rows.map((row) => row.id);
+    try {
       await notificationStore.insertMany(rows);
       await notificationStore.trimRecipientsToLimit(
         args.sharedMapId,
-        rows.map((row) => row.recipientUserId),
+        distinctRecipientIds(enabled),
       );
     } catch {
       try {
         // 時間切れでも D1 側で確定していることがあるため、用意した id をすべて消す
-        await notificationStore.deleteByIds(rows.map((row) => row.id));
+        await notificationStore.deleteByIds(notificationIds);
       } catch {
         // 補償失敗は握りつぶす
       }
       return STORAGE_ERROR;
     }
 
-    await sendEmailsBestEffort({
-      recipientUserIds: rows.map((row) => row.recipientUserId),
-      kind: args.kind,
-    });
-    return { ok: true, value: { notificationIds: rows.map((row) => row.id) } };
+    // 保存・整理の両方が成功してから、種類ごとに設定と宛先を取り直す。
+    for (const group of enabled) await sendEmailsBestEffort(group);
+    return { ok: true, value: { notificationIds } };
   }
 
   async function notifyStatus(
@@ -216,72 +237,40 @@ export function createShareNotificationService(
     args: NotifyForStatusArgs,
   ): Promise<ShareResult<NotifySuccess>> {
     if (!args.didTransition) return EMPTY_OK;
-    try {
-      const recipients = await distinctThreadAuthorIds(
-        commentStore,
-        args.sharedMapId,
-        args.threadId,
-        args.actorUserId,
-      );
-      return insertForRecipients({
-        sharedMapId: args.sharedMapId,
-        threadId: args.threadId,
-        commentId: null,
-        actorUserId: args.actorUserId,
-        actorName: args.actorName,
-        kind,
-        recipientUserIds: recipients,
-      });
-    } catch {
-      return STORAGE_ERROR;
-    }
+    return guardStorage(async () => {
+      const recipientUserIds = await distinctThreadAuthorIds(commentStore, args);
+      return insertForRecipients({ ...args, commentId: null }, [
+        { kind, recipientUserIds },
+      ]);
+    });
   }
 
   return {
-    async notifyForReply(args) {
-      try {
-        const recipients = await distinctThreadAuthorIds(
-          commentStore,
-          args.sharedMapId,
-          args.threadId,
-          args.actorUserId,
-        );
-        return insertForRecipients({
-          sharedMapId: args.sharedMapId,
-          threadId: args.threadId,
-          commentId: args.commentId,
-          actorUserId: args.actorUserId,
-          actorName: args.actorName,
-          kind: "reply",
-          bodyExcerpt: args.body,
-          recipientUserIds: recipients,
-        });
-      } catch {
-        return STORAGE_ERROR;
-      }
+    notifyForReply(args) {
+      return guardStorage(async () => {
+        if (!args.body.includes("@")) {
+          const recipientUserIds = await distinctThreadAuthorIds(commentStore, args);
+          return insertForRecipients(args, [{ kind: "reply", recipientUserIds }]);
+        }
+        const { threadAuthorIds, participants } =
+          await commentStore.listReplyParticipants(args.sharedMapId, args.threadId);
+        return insertForRecipients(args, [
+          {
+            kind: "reply",
+            recipientUserIds: threadAuthorIds.filter((id) => id !== args.actorUserId),
+          },
+          mentionRecipients(args, participants),
+        ]);
+      });
     },
 
-    async notifyForMentions(args) {
-      try {
+    notifyForMentions(args) {
+      return guardStorage(async () => {
         const participants = await commentStore.listParticipants(
           args.sharedMapId,
         );
-        const mentioned = parseShareMentions(args.body, participants).filter(
-          (p) => p.userId !== args.actorUserId,
-        );
-        return insertForRecipients({
-          sharedMapId: args.sharedMapId,
-          threadId: args.threadId,
-          commentId: args.commentId,
-          actorUserId: args.actorUserId,
-          actorName: args.actorName,
-          kind: "mention",
-          bodyExcerpt: args.body,
-          recipientUserIds: mentioned.map((p) => p.userId),
-        });
-      } catch {
-        return STORAGE_ERROR;
-      }
+        return insertForRecipients(args, [mentionRecipients(args, participants)]);
+      });
     },
 
     notifyForResolve(args) {
@@ -290,15 +279,6 @@ export function createShareNotificationService(
 
     notifyForReopen(args) {
       return notifyStatus("reopen", args);
-    },
-
-    async deleteByIds(ids) {
-      if (ids.length === 0) return;
-      try {
-        await notificationStore.deleteByIds(ids);
-      } catch {
-        // 補償失敗は握りつぶす
-      }
     },
 
     listParticipants(sharedMapId) {

@@ -81,18 +81,22 @@ export function createShareCommentService(
   const createId = deps.createId ?? (() => crypto.randomUUID());
   const { store, commentStore, notificationService } = deps;
 
-  /** 書込み後の確定値を読み直す。消えていれば not-found */
+  /** 通知後に両方を読み直す。コメント取得の失敗よりスレッドの消失を優先する。 */
   async function reloadThreadView(
     access: CommentAccess,
     threadId: string,
   ): Promise<ShareResult<ShareCommentThreadView>> {
-    const thread = await commentStore.getThread(access.map.id, threadId);
-    if (!thread) return NOT_FOUND;
-    const comments = await commentStore.listCommentsByThread(
-      access.map.id,
-      threadId,
-    );
-    return { ok: true, value: toThreadView(access, thread, comments) };
+    const [thread, comments] = await Promise.allSettled([
+      commentStore.getThread(access.map.id, threadId),
+      commentStore.listCommentsByThread(access.map.id, threadId),
+    ]);
+    if (thread.status === "rejected") return STORAGE_ERROR;
+    if (!thread.value) return NOT_FOUND;
+    if (comments.status === "rejected") return STORAGE_ERROR;
+    return {
+      ok: true,
+      value: toThreadView(access, thread.value, comments.value),
+    };
   }
 
   /** 新規スレッド／返信の通知失敗時: コメント（と空ならスレッド）を消す */
@@ -328,28 +332,15 @@ export function createShareCommentService(
           return COMMENT_LIMIT;
         }
 
-        const notifyArgs = {
+        const notified = await notificationService.notifyForReply({
           sharedMapId,
           threadId,
           commentId,
           actorUserId: actor.userId,
           actorName: actor.displayName,
           body: body.value,
-        };
-        const replyNotify = await notificationService.notifyForReply(notifyArgs);
-        if (!replyNotify.ok) {
-          await compensateCommentWrite(sharedMapId, threadId, commentId, {
-            deleteEmptyThread: false,
-          });
-          return STORAGE_ERROR;
-        }
-        const mentionNotify =
-          await notificationService.notifyForMentions(notifyArgs);
-        if (!mentionNotify.ok) {
-          // リクエストで書いた reply 通知も消してからコメント補償（設計 §4）
-          await notificationService.deleteByIds(
-            replyNotify.value.notificationIds,
-          );
+        });
+        if (!notified.ok) {
           await compensateCommentWrite(sharedMapId, threadId, commentId, {
             deleteEmptyThread: false,
           });
