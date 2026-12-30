@@ -45,8 +45,12 @@ const DROP_URL = "https://api.example.test/drop";
 /** 外から解決できる Promise。await の途中で止める・そこまで進んだと知らせるのに使う */
 function deferred<T = void>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
-  return { promise, resolve };
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
 }
 
 class TestSocket extends EventTarget {
@@ -137,7 +141,9 @@ function createRoom(options: Partial<CollabEnv> = {}, data = new Map<string, unk
         else for (const [k, v] of Object.entries(key)) data.set(k, v);
       }),
   };
-  const room = new CollabRoom({ storage } as unknown as DurableObjectState, {
+  const background: Promise<unknown>[] = [];
+  const waitUntil = (task: Promise<unknown>) => { background.push(task); };
+  const room = new CollabRoom({ storage, waitUntil } as unknown as DurableObjectState, {
     COLLAB_ROOM: {} as DurableObjectNamespace,
     TICKET_SECRET,
     SERVICE_SECRET,
@@ -175,7 +181,7 @@ function createRoom(options: Partial<CollabEnv> = {}, data = new Map<string, unk
     return server;
   }
 
-  return { room, storage, request, admin, open, upgrade };
+  return { room, storage, background, request, admin, open, upgrade };
 }
 
 function makeUpdate(value: string) {
@@ -524,6 +530,166 @@ describe("CollabRoom の WebSocket", () => {
   });
 });
 
+describe("CollabRoom の脱落通知", () => {
+  async function roomAfterGrace(users: string[], elapsed = COLLAB_RECONNECT_GRACE_MS) {
+    const context = createRoom({ PARTICIPANT_DROP_URL: DROP_URL, ARTIFACT_EVACUATE_URL: EVACUATE_URL });
+    for (const id of users) {
+      const socket = await openAs(context.open, id);
+      socket.dispatchEvent(new Event("close"));
+    }
+    jest.setSystemTime(NOW + elapsed);
+    context.storage.setAlarm.mockClear();
+    context.storage.deleteAlarm.mockClear();
+    expect(context.background).toHaveLength(0);
+
+    const post = jest.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    function recipients() {
+      return post.mock.calls.map(([, init]) => new Headers(init?.headers).get("x-collab-user-id"));
+    }
+    return { ...context, post, recipients };
+  }
+
+  /** 2 人とも猶予を過ぎた状態から、通知先の応答を個別に制御する。 */
+  async function holdTwoDrops(elapsed = COLLAB_RECONNECT_GRACE_MS) {
+    const context = await roomAfterGrace(["a", "b"], elapsed);
+    const started = deferred();
+    const first = deferred<Response>();
+    const second = deferred<Response>();
+    context.post
+      .mockImplementationOnce(() => {
+        started.resolve();
+        return first.promise;
+      })
+      .mockImplementationOnce(() => second.promise);
+    function release() {
+      first.resolve(new Response(null, { status: 503 }));
+      second.resolve(new Response(null, { status: 204 }));
+    }
+    return { ...context, started: started.promise, first, second, release };
+  }
+
+  it.each([
+    { users: ["a", "b"], expected: ["b"] },
+    { users: ["a"], expected: [] },
+  ])(
+    "猶予切れの $users のうち a が alarm より先に再参加したら、a は次の猶予切れでだけ通知する",
+    async ({ users, expected }) => {
+      const { open, room, background, recipients } = await roomAfterGrace(users);
+      const socket = await openAs(open, "a");
+      await Promise.all(background);
+      expect(socket.close).not.toHaveBeenCalled();
+      expect(recipients()).toEqual(expected);
+      expect(background).toHaveLength(expected.length ? 1 : 0);
+
+      socket.dispatchEvent(new Event("close"));
+      await room.alarm();
+      expect(recipients()).toEqual(expected);
+      jest.setSystemTime(Date.now() + COLLAB_RECONNECT_GRACE_MS);
+      await room.alarm();
+      await room.alarm();
+      expect(recipients()).toEqual([...expected, "a"]);
+    },
+  );
+
+  it.each([false, true])(
+    "通知を待たずに初回同期と alarm 解除を行い、切断後は再送しない（同期送信例外=%s）",
+    async (failSend) => {
+      const { room, open, admin, storage, background, started, second, recipients, release } =
+        await holdTwoDrops();
+      const socket = await open("new");
+      const auth = socket.authenticate("new", { failSend });
+      try {
+        await started;
+        await flushMicrotasks();
+        expect(socket.send).toHaveBeenCalledTimes(1);
+        expect(socket.send.mock.calls[0][0].slice(0, 2))
+          .toEqual(Uint8Array.of(MSG_SYNC, syncProtocol.messageYjsSyncStep1));
+        if (failSend) expect(console.log).toHaveBeenCalledWith("ws-sync-send-failed");
+        expect(storage.deleteAlarm).toHaveBeenCalledTimes(1);
+        expect(recipients()).toEqual(["a", "b"]);
+        expect(background).toHaveLength(1);
+        const completed = jest.fn();
+        void background[0].then(completed);
+        socket.dispatchEvent(new Event("close"));
+        second.resolve(new Response(null, { status: 204 }));
+        await flushMicrotasks();
+        expect(console.log).toHaveBeenCalledWith("participant-drop-ok");
+        expect(completed).not.toHaveBeenCalled();
+      } finally {
+        release();
+        await Promise.all([auth, ...background]);
+      }
+      expect(console.log).toHaveBeenCalledWith("participant-drop-failed");
+      expect(socket.send).toHaveBeenCalledTimes(1);
+      expect(storage.setAlarm).toHaveBeenLastCalledWith(Date.now() + COLLAB_RECONNECT_GRACE_MS);
+      await expect((await admin("connections")).json()).resolves.toEqual({ count: 1 });
+      await room.alarm();
+      expect(recipients()).toEqual(["a", "b"]);
+      expect(background).toHaveLength(1);
+    },
+  );
+
+  it("人数照会は通知の完了を待たず、次の照会や alarm は同じ脱落を取り出さない", async () => {
+    const { room, admin, background, started, first, recipients, release } = await holdTwoDrops();
+    const counted = jest.fn();
+    const request = admin("connections").then(response => response.json()).then(counted);
+    try {
+      await started;
+      await jest.advanceTimersByTimeAsync(0);
+      expect(counted).toHaveBeenCalledWith({ count: 0 });
+      expect(recipients()).toEqual(["a", "b"]);
+      expect(background).toHaveLength(1);
+      const completed = jest.fn();
+      void background[0].then(completed);
+      first.resolve(new Response(null, { status: 503 }));
+      const repeated = jest.fn();
+      void Promise.all([admin("connections"), room.alarm()]).then(repeated);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(console.log).toHaveBeenCalledWith("participant-drop-failed");
+      expect(completed).not.toHaveBeenCalled();
+      expect(repeated).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+      await Promise.all([request, ...background]);
+    }
+    expect(recipients()).toEqual(["a", "b"]);
+    expect(background).toHaveLength(1);
+    expect(console.log).toHaveBeenCalledWith("participant-drop-ok");
+  });
+
+  it.each([false, true])(
+    "alarm は 1 件目が失敗しても全員の通知後に再予約または退避する（空室 TTL 到達=%s）",
+    async (expired) => {
+      const elapsed = expired ? COLLAB_EMPTY_ROOM_TTL_MS : COLLAB_RECONNECT_GRACE_MS;
+      const { room, storage, background, started, first, post, recipients, release } =
+        await holdTwoDrops(elapsed);
+      const completed = jest.fn();
+      const alarm = room.alarm().then(completed);
+      try {
+        await started;
+        expect(recipients()).toEqual(["a", "b"]);
+        first.reject(new Error("network down"));
+        await flushMicrotasks();
+        expect(console.log).toHaveBeenCalledWith("participant-drop-failed");
+        expect(completed).not.toHaveBeenCalled();
+        expect(post).toHaveBeenCalledTimes(2);
+        expect(storage.setAlarm).not.toHaveBeenCalled();
+        expect(storage.deleteAlarm).not.toHaveBeenCalled();
+      } finally {
+        release();
+        await alarm;
+      }
+      expect(background).toHaveLength(0);
+      expect(console.log).toHaveBeenCalledWith("participant-drop-ok");
+      if (expired) {
+        expect(post).toHaveBeenNthCalledWith(3, EVACUATE_URL, expect.anything());
+      } else {
+        expect(storage.setAlarm).toHaveBeenCalledWith(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
+      }
+    },
+  );
+});
+
 describe("CollabRoom の alarm", () => {
   const invalidTargets = ["http://api.test", "http://localhost", "https://user@api.test", "invalid"];
 
@@ -566,6 +732,7 @@ describe("CollabRoom の alarm", () => {
     jest.setSystemTime(NOW + COLLAB_RECONNECT_GRACE_MS);
     await room.alarm();
     expect(fetchMock).toHaveBeenCalledWith(DROP_URL, {
+      signal: expect.any(AbortSignal),
       redirect: "error",
       method: "POST",
       headers: {
@@ -658,6 +825,7 @@ describe("CollabRoom の alarm", () => {
       } else {
         expect(storage.put).not.toHaveBeenCalledWith("evacuatedUpdate", expect.anything());
         expect(fetchMock).toHaveBeenCalledWith(EVACUATE_URL, {
+          signal: expect.any(AbortSignal),
           redirect: "error",
           method: "POST",
           headers: {
@@ -685,6 +853,7 @@ describe("CollabRoom の alarm", () => {
     await room.alarm();
     const empty = new Y.Doc();
     expect(fetchMock).toHaveBeenCalledWith(EVACUATE_URL, {
+      signal: expect.any(AbortSignal),
       redirect: "error",
       method: "POST",
       headers: {
@@ -900,6 +1069,7 @@ describe("CollabRoom の秘密が短いとき（最小長 32 文字）", () => {
     if (sent) {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(fetchMock).toHaveBeenCalledWith(DROP_URL, {
+        signal: expect.any(AbortSignal),
         redirect: "error",
         method: "POST",
         headers: {
@@ -1347,12 +1517,14 @@ async function expectNotRegisteredAfterInterruptDuringVerification(
   const socket = await open("", { ticket });
   const paused = pauseNextTicketVerification();
 
-  socket.message(`ticket:${ticket}`);
-  await paused.signed;
-  interrupt(socket);
+  try {
+    socket.message(`ticket:${ticket}`);
+    await paused.signed;
+    interrupt(socket);
+  } finally {
+    paused.release();
+  }
   const closeCalls = socket.close.mock.calls.length;
-
-  paused.release();
   await flushMicrotasks();
 
   expect(socket.send).not.toHaveBeenCalled();
@@ -1566,30 +1738,6 @@ describe("CollabRoom の認証の途中の割り込み", () => {
     expect(socket.close.mock.calls).toEqual([[4403, "link-revoked"]]);
     expect(socket.send).not.toHaveBeenCalled();
     await expect((await admin("connections")).json()).resolves.toEqual({ count: 0 });
-  });
-
-  it("認証後、ほかの人の猶予切れの通知を待つ間に閉じた接続には送信しない", async () => {
-    const posting = deferred();
-    const gate = deferred();
-    jest.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      posting.resolve();
-      await gate.promise;
-      return new Response(null, { status: 204 });
-    });
-    const { open } = createRoom({ PARTICIPANT_DROP_URL: DROP_URL });
-    const first = await openAs(open, "first");
-    first.dispatchEvent(new Event("close"));
-    jest.setSystemTime(NOW + COLLAB_RECONNECT_GRACE_MS);
-
-    const second = await open("second");
-    second.message(`ticket:${second.credential!.ticket}`);
-    await posting.promise;
-    second.dispatchEvent(new Event("close"));
-    gate.resolve();
-    await flushMicrotasks();
-
-    expect(console.log).toHaveBeenCalledWith("participant-drop-ok");
-    expect(second.send).not.toHaveBeenCalled();
   });
 
   it("同じ接続で正当なチケットを 2 通続けて送っても 1 回だけ登録し、切断後の猶予で枠が空く", async () => {
@@ -2859,27 +3007,74 @@ describe("文書の差分保存", () => {
     expect(readMap(await exportBytes(room.admin))).toEqual({ name: "Seed", x: 1, y: 2 });
   });
 
-  it("URL への退避の送信を待つ間に終了したルームは、終了の記録を上書きしない", async () => {
+  function pauseEvacuation() {
+    const timeout = new AbortController();
+    jest.spyOn(AbortSignal, "timeout").mockReturnValueOnce(timeout.signal);
     const posting = deferred();
-    const { gate, release } = hold();
-    jest.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      posting.resolve();
-      await gate();
-      return new Response(null, { status: 204 });
-    });
-    const { room, admin } = createRoom({ ARTIFACT_EVACUATE_URL: EVACUATE_URL });
+    const gate = deferred<Response>();
+    const post = jest.spyOn(globalThis, "fetch")
+      .mockImplementationOnce((_, init) => {
+        posting.resolve();
+        const signal = init?.signal;
+        signal?.addEventListener("abort", () => gate.reject(signal.reason), { once: true });
+        return gate.promise;
+      })
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    function release(timedOut: boolean) {
+      if (timedOut) timeout.abort();
+      gate.resolve(new Response(null, { status: 204 }));
+    }
+    return { timeout, posting, post, release };
+  }
+
+  it("退避が時間切れなら文書を残し、60 秒後の再試行が成功したら破棄する", async () => {
+    const { timeout, posting, post, release } = pauseEvacuation();
+    const { room, admin, storage } = createRoom({ ARTIFACT_EVACUATE_URL: EVACUATE_URL });
     const saved = makeUpdate("Seed");
     await admin("seed", "POST", saved);
     jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
     const alarm = room.alarm();
-    await posting.promise;
-    expect((await admin("destroy-if-unchanged", "POST", saved)).status).toBe(204);
-    release();
-    await alarm;
+    try {
+      await posting.promise;
+      expect(post.mock.calls[0][1]?.signal).toBe(timeout.signal);
+    } finally {
+      release(true);
+      await alarm;
+    }
+    expect(console.log).toHaveBeenCalledWith("evacuate-failed");
+    expect(await exportBytes(admin)).toEqual(saved);
+    expect(storage.setAlarm).toHaveBeenLastCalledWith(Date.now() + 60_000);
 
+    jest.setSystemTime(Date.now() + 60_000);
+    await room.alarm();
+    expect(post).toHaveBeenNthCalledWith(2, EVACUATE_URL, expect.objectContaining({ body: saved }));
     expect(console.log).toHaveBeenCalledWith("evacuate-ok");
-    expect((await admin("destroy-if-unchanged", "POST", saved)).status).toBe(204);
+    expect((await admin("export")).status).toBe(404);
   });
+
+  it.each([false, true])(
+    "退避の応答前に終了したら、終了の記録を上書きせず再予約しない（時間切れ=%s）",
+    async (timedOut) => {
+      const { timeout, posting, post, release } = pauseEvacuation();
+      const { room, admin, storage } = createRoom({ ARTIFACT_EVACUATE_URL: EVACUATE_URL });
+      const saved = makeUpdate("Seed");
+      await admin("seed", "POST", saved);
+      storage.setAlarm.mockClear();
+      jest.setSystemTime(NOW + COLLAB_EMPTY_ROOM_TTL_MS);
+      const alarm = room.alarm();
+      try {
+        await posting.promise;
+        expect(post.mock.calls[0][1]?.signal).toBe(timeout.signal);
+        expect((await admin("destroy-if-unchanged", "POST", saved)).status).toBe(204);
+      } finally {
+        release(timedOut);
+        await alarm;
+      }
+      expect(console.log).toHaveBeenCalledWith(timedOut ? "evacuate-failed" : "evacuate-ok");
+      expect((await admin("destroy-if-unchanged", "POST", saved)).status).toBe(204);
+      expect(storage.setAlarm).not.toHaveBeenCalled();
+    },
+  );
 
   it("64 KiB を超える退避では、文書全体を保存してから印を書く", async () => {
     const data = new Map<string, unknown>();

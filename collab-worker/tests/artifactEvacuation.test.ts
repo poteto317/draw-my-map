@@ -1,3 +1,4 @@
+import { expectCallbackTimeout } from "./expectCallbackTimeout";
 import { postArtifactEvacuation, resolveEvacuateTarget } from "../src/artifactEvacuation";
 
 const EVACUATE_URL = "https://app.example/api/collab/evacuate";
@@ -46,6 +47,7 @@ describe("postArtifactEvacuation", () => {
 
     expect(sent).toBe(true);
     expect(calls).toEqual([[EVACUATE_URL, {
+      signal: expect.any(AbortSignal),
       redirect: "error",
       method: "POST",
       headers: {
@@ -55,6 +57,10 @@ describe("postArtifactEvacuation", () => {
       },
       body: update,
     }]]);
+  });
+
+  it("送信ごとに 45 秒の期限を設け、応答前に中止されたら false", async () => {
+    await expectCallbackTimeout(post, 45_000);
   });
 
   it("非 2xx と例外は false", async () => {

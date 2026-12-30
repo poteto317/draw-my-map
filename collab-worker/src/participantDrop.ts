@@ -20,6 +20,8 @@ export function resolveParticipantDropTarget(options: {
   return { ok: true, url, sessionId: options.sessionId };
 }
 
+const PARTICIPANT_DROP_TIMEOUT_MS = 20_000;
+
 export async function postParticipantDrop(options: {
   url: string;
   serviceSecret: string;
@@ -32,6 +34,7 @@ export async function postParticipantDrop(options: {
     const url = resolveCallbackUrl(options.url);
     if (!url) return false;
     const response = await fetchImpl(url, {
+      signal: AbortSignal.timeout(PARTICIPANT_DROP_TIMEOUT_MS),
       redirect: "error",
       method: "POST",
       headers: {

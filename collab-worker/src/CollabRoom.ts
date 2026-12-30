@@ -210,7 +210,7 @@ export class CollabRoom implements DurableObject {
       if (action === "connections" && request.method === "GET") {
         // API 上限判定用: 接続中 + reconnect grace 枠
         const count = this.connections.occupiedSlots();
-        void this.flushGraceDrops();
+        this.notifyGraceDropsInBackground();
         return Response.json({ count });
       }
       if (action === "destroy" && request.method === "POST") {
@@ -510,8 +510,7 @@ export class CollabRoom implements DurableObject {
     session.authed = true;
     session.clearAuthTimeout?.();
     session.clearAuthTimeout = undefined;
-    await this.flushGraceDrops();
-    if (session.rejected || session.closed) return;
+    this.notifyGraceDropsInBackground();
     void this.scheduleNextAlarm();
     try {
       session.socket.send(encodeSyncStep1(this.doc));
@@ -669,11 +668,18 @@ export class CollabRoom implements DurableObject {
     }
   }
 
-  private async flushGraceDrops(): Promise<void> {
-    const drops = this.connections.takeGraceDrops();
-    for (const userId of drops) {
-      await this.notifyParticipantDrop(userId);
-    }
+  /** 認証と人数照会は通知の完了を待たずに続ける。 */
+  private notifyGraceDropsInBackground(): void {
+    const pending = this.flushGraceDrops();
+    if (pending) this.state.waitUntil(pending);
+  }
+
+  /** alarm は 1 件の失敗で打ち切らず、対象者全員の通知を待つ。 */
+  private flushGraceDrops() {
+    // 再参加の処理中に本人の猶予切れを検出しても、現在の参加者行は削除しない。
+    const drops = this.connections.takeGraceDrops().filter(userId => !this.connections.isConnected(userId));
+    if (drops.length === 0) return;
+    return Promise.allSettled(drops.map(userId => this.notifyParticipantDrop(userId)));
   }
 
   private async notifyParticipantDrop(userId: string): Promise<void> {
