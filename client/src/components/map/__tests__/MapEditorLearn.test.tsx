@@ -55,6 +55,17 @@ const twoChildrenNodesJson = JSON.stringify({
   ],
 });
 
+const threePromptsNodesJson = JSON.stringify({
+  version: 3,
+  layoutMode: "manual",
+  nodes: [
+    { id: 8, parentId: null, label: "日本", importance: "high", x: 100, y: 100, width: 100, height: 60 },
+    { id: 3, parentId: 8, label: "関東", importance: "low", x: 220, y: 100, width: 100, height: 60 },
+    { id: 7, parentId: 3, label: "神奈川県", importance: "low", x: 340, y: 100, width: 100, height: 60 },
+    { id: 5, parentId: 7, label: "横浜市", importance: "low", x: 460, y: 100, width: 100, height: 60 },
+  ],
+});
+
 function jsonWithTour(offsets: number[]) {
   const base = JSON.parse(baseNodesJson) as Record<string, unknown>;
   return JSON.stringify({
@@ -140,6 +151,11 @@ function presentationStartButton(): HTMLElement {
 
 beforeEach(() => {
   resetMapStageTestRuntime();
+  jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 describe("MapEditor learn mode", () => {
@@ -298,27 +314,51 @@ describe("MapEditor learn mode", () => {
     },
   );
 
-  async function openTwoReviewCards(): Promise<{
+  async function openReviewCards(initialJson: string): Promise<{
     user: ReturnType<typeof userEvent.setup>;
     dialog: HTMLElement;
   }> {
     const user = userEvent.setup();
-    await renderEditor({ storage: createTestStorageSession({ initialJson: twoChildrenNodesJson }) });
-    await user.click(learnButton());
-    await user.click(screen.getByRole("button", { name: "復習カードを生成" }));
-    await user.click(screen.getByRole("button", { name: "復習カード" }));
+    await renderEditor({ storage: createTestStorageSession({ initialJson }) });
+    const dock = screen.getByRole("toolbar", { name: "編集ドック" });
+    const learnControl = (name: string) =>
+      within(dock.querySelector<HTMLElement>('[data-slot-id="learnMode"]')!).getByRole("button", { name });
+    await user.click(learnControl("学習を開始"));
+    await user.click(learnControl("復習カードを生成"));
+    await user.click(learnControl("復習カード"));
     return { user, dialog: screen.getByRole("dialog", { name: "復習カード" }) };
   }
 
   it("復習カードを開いた直後の → で次のカードへ進む", async () => {
-    const { user, dialog } = await openTwoReviewCards();
+    const { user, dialog } = await openReviewCards(twoChildrenNodesJson);
     expect(within(dialog).getByText("1 / 2")).toBeInTheDocument();
     await user.keyboard("{ArrowRight}");
     expect(within(dialog).getByText("2 / 2")).toBeInTheDocument();
   });
 
+  it("復習カードの「次へ」「前へ」で番号と質問が順に切り替わる", async () => {
+    const { user, dialog } = await openReviewCards(threePromptsNodesJson);
+    const panel = within(dialog);
+    const expectCard = (position: number, parent: string) => {
+      expect(panel.getByText(`${position} / 3`)).toBeInTheDocument();
+      expect(panel.getByText(`「${parent}」の下にある項目は？`)).toBeInTheDocument();
+    };
+
+    expectCard(1, "日本");
+    expect(panel.getByRole("button", { name: "前へ" })).toBeDisabled();
+    await user.click(panel.getByRole("button", { name: "次へ" }));
+    expectCard(2, "関東");
+    await user.click(panel.getByRole("button", { name: "次へ" }));
+    expectCard(3, "神奈川県");
+    expect(panel.getByRole("button", { name: "次へ" })).toBeDisabled();
+    await user.click(panel.getByRole("button", { name: "前へ" }));
+    expectCard(2, "関東");
+    await user.click(panel.getByRole("button", { name: "前へ" }));
+    expectCard(1, "日本");
+  });
+
   it("復習カードを開いた直後の Space で表裏が1回だけ切り替わる", async () => {
-    const { user, dialog } = await openTwoReviewCards();
+    const { user, dialog } = await openReviewCards(twoChildrenNodesJson);
     expect(within(dialog).getByText("「ルート」の下にある項目は？")).toBeInTheDocument();
     // ボタンとフックの両方が切り替えると、問題の面に戻ってしまう
     await user.keyboard(" ");
