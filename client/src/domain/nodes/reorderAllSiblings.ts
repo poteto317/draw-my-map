@@ -3,8 +3,10 @@ import {
   type LayoutNodeForestOptions,
 } from "@/domain/nodes/nodeAutoLayout";
 import { isRejectedByLock } from "@/domain/nodes/nodeEditLock";
-import { buildNodeForestRelations } from "@/domain/nodes/nodeLayoutForestRelations";
-import { collectSubtreeIds } from "@/domain/nodes/nodeTree";
+import {
+  buildNodeForestRelations,
+  type NodeForestRelations,
+} from "@/domain/nodes/nodeLayoutForestRelations";
 import type { Node } from "@/types/node";
 import type { NodeLayoutMode } from "@/types/nodeLayout";
 
@@ -44,6 +46,42 @@ export function sameIdMultiset(a: readonly number[], b: readonly number[]): bool
   return counts.size === 0;
 }
 
+function reorderSubtrees(
+  { nodes, childrenByParent }: NodeForestRelations,
+  parentId: number,
+  childIds: readonly number[],
+): Node[] | null {
+  // 指定順に空のブロックを作り、探索では所属だけを決める。
+  const blocks: Node[][] = [];
+  const blockById = new Map<number, Node[]>();
+  for (const childId of childIds) {
+    const block: Node[] = [];
+    blocks.push(block);
+    const pending = [childId];
+    while (pending.length > 0) {
+      const id = pending.pop()!;
+      if (id === parentId || blockById.has(id)) return null;
+      blockById.set(id, block);
+      for (const child of childrenByParent.get(id) ?? []) pending.push(child.id);
+    }
+  }
+
+  // 子孫が親より先に現れる場合も、ブロック内は入力順に保つ。
+  const before: Node[] = [];
+  const after: Node[] = [];
+  let outside = before;
+  for (const node of nodes) {
+    const block = blockById.get(node.id);
+    if (block === undefined) {
+      outside.push(node);
+    } else {
+      block.push(node);
+      outside = after;
+    }
+  }
+  return [before, ...blocks, after].flat();
+}
+
 export function reorderAllSiblings(
   nodes: readonly Node[],
   parentId: number,
@@ -51,10 +89,11 @@ export function reorderAllSiblings(
   mode: NodeLayoutMode,
   layoutOptions: LayoutNodeForestOptions,
 ): ReorderAllSiblingsResult {
-  if (buildNodeForestRelations(nodes) === null) return { ok: false, reason: "invalid-structure" };
+  const relations = buildNodeForestRelations(nodes);
+  if (relations === null) return { ok: false, reason: "invalid-structure" };
   if (!nodes.some((node) => node.id === parentId)) return { ok: false, reason: "parent-missing" };
 
-  const current = directChildIdsInArrayOrder(nodes, parentId);
+  const current = (relations.childrenByParent.get(parentId) ?? []).map((node) => node.id);
   if (!sameIdMultiset(current, childIds)) return { ok: false, reason: "invalid-order" };
 
   if (isRejectedByLock([parentId, ...childIds], nodes)) return { ok: false, reason: "locked" };
@@ -62,26 +101,10 @@ export function reorderAllSiblings(
     return { ok: false, reason: "unchanged" };
   }
 
-  const subtreeIds = new Set<number>();
-  for (const childId of current) {
-    for (const id of collectSubtreeIds(nodes, childId)) subtreeIds.add(id);
+  const reordered = reorderSubtrees(relations, parentId, childIds);
+  if (reordered === null) {
+    return { ok: false, reason: mode === "auto" ? "placement-failed" : "invalid-structure" };
   }
-
-  let insertAt = nodes.length;
-  for (let index = 0; index < nodes.length; index += 1) {
-    if (subtreeIds.has(nodes[index]!.id)) {
-      insertAt = index;
-      break;
-    }
-  }
-
-  const before = nodes.slice(0, insertAt).filter((node) => !subtreeIds.has(node.id));
-  const after = nodes.slice(insertAt).filter((node) => !subtreeIds.has(node.id));
-  const blocks = childIds.flatMap((childId) => {
-    const ids = collectSubtreeIds(nodes, childId);
-    return nodes.filter((node) => ids.has(node.id));
-  });
-  const reordered = [...before, ...blocks, ...after];
 
   if (mode === "auto") {
     const laid = layoutNodeForest(reordered, layoutOptions);
