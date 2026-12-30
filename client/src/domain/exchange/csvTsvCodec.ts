@@ -9,10 +9,6 @@ export type CsvDecodeResult =
 
 type HeaderColumn = (typeof HEADER_COLUMNS)[number];
 
-export function defaultDelimiterFromFileName(fileName: string): "," | "\t" {
-  return fileName.toLowerCase().endsWith(".tsv") ? "\t" : ",";
-}
-
 function restoreCsvFormulaInjection(value: string): string {
   if (value.startsWith("\t") && /^[=+\-@]/.test(value.slice(1))) {
     return value.slice(1);

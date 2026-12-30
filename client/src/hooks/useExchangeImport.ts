@@ -11,7 +11,7 @@ import {
 } from "@/domain/exchange/exchangeMessages";
 import { isExchangeTextTooLong } from "@/domain/exchange/exchangeLimits";
 import { buildExchangePreview } from "@/domain/exchange/exchangePreview";
-import { defaultDelimiterFromFileName } from "@/domain/exchange/csvTsvCodec";
+import { defaultDelimiterFromFileName } from "@/domain/exchange/csvTsvDelimiter";
 import type {
   ExchangeFormatEntry,
   ParsedExchange,
