@@ -1206,7 +1206,7 @@ describe("ShareNotificationService prefs ゲート", () => {
   it("kind off（reply）→ その kind のみ skip", async () => {
     const fx = await setupReplyWithEmail();
     await seedPrefs(fx.prefsStore, ALICE_ID, { replyEnabled: false });
-    // Bob は DEFAULT（reply on）。mention は別経路のため reply だけ検証
+    // Bob は DEFAULT（reply on）。本文にメンションはない。
     const service = createNotificationService({
       commentStore: fx.commentStore,
       notificationStore: fx.notificationStore,
@@ -1482,6 +1482,9 @@ describe("ShareNotificationService 複数の受信者のまとめた処理", () 
       });
     }
     const spies = {
+      listCommentsByThread: jest.spyOn(commentStore, "listCommentsByThread"),
+      listParticipants: jest.spyOn(commentStore, "listParticipants"),
+      listReplyParticipants: jest.spyOn(commentStore, "listReplyParticipants"),
       insertMany: jest.spyOn(base, "insertMany"),
       trim: jest.spyOn(base, "trimRecipientsToLimit"),
       deleteByIds: jest.spyOn(base, "deleteByIds"),
@@ -1496,11 +1499,13 @@ describe("ShareNotificationService 複数の受信者のまとめた処理", () 
   function notify(
     fx: Setup,
     options: {
+      body?: string;
       send?: EmailSender["send"];
       reserveEmail?: (address: string) => Promise<boolean>;
     } = {},
   ) {
     let seq = 0;
+    let time = 0;
     return createShareNotificationService({
       commentStore: fx.commentStore,
       notificationStore: fx.base,
@@ -1509,14 +1514,14 @@ describe("ShareNotificationService 複数の受信者のまとめた処理", () 
       emailSender: options.send && { send: options.send },
       reserveEmail: options.reserveEmail ?? (async () => true),
       createId: () => `n-${++seq}`,
-      nowIso: () => "2026-11-30T12:00:00.000Z",
+      nowIso: () => `2026-11-30T12:00:${String(time++).padStart(2, "0")}.000Z`,
     }).notifyForReply({
       sharedMapId: "m1",
       threadId: "t1",
       commentId: "c-new",
       actorUserId: CAROL_ID,
       actorName: "Carol",
-      body: "返信です",
+      body: options.body ?? "返信です",
     });
   }
 
@@ -1531,10 +1536,115 @@ describe("ShareNotificationService 複数の受信者のまとめた処理", () 
     expect(result).toEqual({ ok: true, value: { notificationIds: idsFor(20) } });
     expect(fx.base.rows.map((r) => r.recipientUserId)).toEqual(fx.userIds);
     expect(fx.base.rows.every((r) => r.actorUserId === CAROL_ID)).toBe(true);
+    expect(fx.spies.listCommentsByThread.mock.calls).toEqual([["m1", "t1"]]);
+    expect(fx.spies.listParticipants).not.toHaveBeenCalled();
+    expect(fx.spies.listReplyParticipants).not.toHaveBeenCalled();
     expect(fx.spies.getPrefsForUsers.mock.calls).toEqual([[fx.userIds]]);
     expect(fx.spies.insertMany).toHaveBeenCalledTimes(1);
     expect(fx.spies.trim.mock.calls).toEqual([["m1", fx.userIds]]);
     expect(fx.spies.deleteByIds).not.toHaveBeenCalled();
+  });
+
+  it("返信とメンションの対象をまとめて読み、同じ人にも種類別の行を一度に保存する", async () => {
+    const fx = await setupRecipients(2);
+    fx.commentStore.comments.push(
+      commentRecord({ id: "c-alice", sharedMapId: "m1", threadId: "t2" }),
+    );
+    const body = "@Alice @user-01 @user-01";
+    const result = await notify(fx, { body });
+
+    expect(result).toEqual({ ok: true, value: { notificationIds: idsFor(4) } });
+    expect(fx.spies.listReplyParticipants.mock.calls).toEqual([["m1", "t1"]]);
+    expect(fx.spies.listParticipants).not.toHaveBeenCalled();
+    expect(fx.spies.listCommentsByThread).not.toHaveBeenCalled();
+    const users = ["user-00", "user-01", ALICE_ID];
+    expect(fx.spies.getPrefsForUsers.mock.calls).toEqual([[users]]);
+    expect(fx.spies.insertMany).toHaveBeenCalledTimes(1);
+    expect(fx.spies.trim.mock.calls).toEqual([["m1", users]]);
+    const reply = `Carolさんが返信しました: ${body}`;
+    const mention = `Carolさんがあなたをメンションしました: ${body}`;
+    expect(
+      fx.base.rows.map((r) => [r.id, r.recipientUserId, r.kind, r.summary]),
+    ).toEqual([
+      ["n-1", "user-00", "reply", reply],
+      ["n-2", "user-01", "reply", reply],
+      ["n-3", ALICE_ID, "mention", mention],
+      ["n-4", "user-01", "mention", mention],
+    ]);
+    expect(new Set(fx.base.rows.map((r) => r.createdAt)).size).toBe(1);
+    expect(fx.base.rows.every((r) => r.commentId === "c-new")).toBe(true);
+  });
+
+  it("スレッドにほかの著者がいなくても、別スレッドの参加者へのメンションは保存する", async () => {
+    const fx = await setupRecipients(0);
+    fx.commentStore.comments.push(
+      commentRecord({ id: "c-alice", sharedMapId: "m1", threadId: "t2" }),
+    );
+    await notify(fx, { body: "@Alice" });
+    expect(fx.base.rows).toEqual([
+      expect.objectContaining({ recipientUserId: ALICE_ID, kind: "mention" }),
+    ]);
+    expect(fx.spies.getPrefsForUsers.mock.calls).toEqual([[[ALICE_ID]]]);
+    expect(fx.spies.trim.mock.calls).toEqual([["m1", [ALICE_ID]]]);
+  });
+
+  it("宛先のない返信では設定取得・保存・整理・メールを省く", async () => {
+    const fx = await setupRecipients(0);
+    const sender = createRecordingSender();
+    const result = await notify(fx, { body: "@不明", send: sender.send });
+    expect(result).toEqual({ ok: true, value: { notificationIds: [] } });
+    expect(fx.spies.getPrefsForUsers).not.toHaveBeenCalled();
+    expect(fx.spies.insertMany).not.toHaveBeenCalled();
+    expect(fx.spies.trim).not.toHaveBeenCalled();
+    expect(fx.spies.getEmails).not.toHaveBeenCalled();
+  });
+
+  it("種類ごとにミュートを適用し、通知を保存した受信者だけを整理・配信する", async () => {
+    const fx = await setupRecipients(3);
+    await seedPrefs(fx.prefsStore, "user-00", { mentionEnabled: false });
+    await seedPrefs(fx.prefsStore, "user-01", { replyEnabled: false });
+    await seedPrefs(fx.prefsStore, "user-02", { mutedAll: true });
+    const sender = createRecordingSender();
+    const result = await notify(fx, {
+      body: "@user-00 @user-01 @user-02",
+      send: sender.send,
+    });
+    expect(result).toEqual({ ok: true, value: { notificationIds: idsFor(2) } });
+    expect(fx.spies.getPrefsForUsers.mock.calls).toEqual([
+      [fx.userIds],
+      [["user-00"]],
+      [["user-01"]],
+    ]);
+    expect(fx.spies.trim.mock.calls).toEqual([["m1", ["user-00", "user-01"]]]);
+    expect(fx.base.rows.map((r) => [r.recipientUserId, r.kind])).toEqual([
+      ["user-00", "reply"],
+      ["user-01", "mention"],
+    ]);
+    expect(sender.calls.map(({ to, text }) => [to, text])).toEqual([
+      [addressOf("user-00"), "返信\nアプリで確認"],
+      [addressOf("user-01"), "メンション\nアプリで確認"],
+    ]);
+  });
+
+  it("返信メールの送信中にメンションを止めても保存済みの行は残し、次のメールだけ止める", async () => {
+    const fx = await setupRecipients(1);
+    const sent: string[] = [];
+    await notify(fx, {
+      body: "@user-00",
+      async send({ text }) {
+        sent.push(text);
+        await seedPrefs(fx.prefsStore, "user-00", { mentionEnabled: false });
+        return { ok: true };
+      },
+    });
+    expect(fx.base.rows.map((r) => r.kind)).toEqual(["reply", "mention"]);
+    expect(fx.spies.getPrefsForUsers.mock.calls).toEqual([
+      [fx.userIds],
+      [fx.userIds],
+      [fx.userIds],
+    ]);
+    expect(fx.spies.getEmails.mock.calls).toEqual([[fx.userIds], [fx.userIds]]);
+    expect(sent).toEqual(["返信\nアプリで確認"]);
   });
 
   it("メールの枠の確保と送信は最大 2 件ずつ並列で、全員に 1 回ずつ送る", async () => {
@@ -1890,19 +2000,29 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
     expect(JSON.stringify(result.value)).not.toContain(ALICE_ID);
   });
 
-  it("reply は reply のあと mention。同一受信者でも kind 違いで 2 行", async () => {
-    const fx = await setupFixture();
+  async function setupReply(commenter: ShareCommenter = BOB) {
+    const sender = createRecordingSender();
+    const fx = await setupFixture({ emailSender: sender });
     const alice = await accessAs(fx, ALICE);
     const thread = await alice.service.createThread(alice.access, {
       nodeId: 1,
       body: "スレッド開始",
     });
     if (!thread.ok) throw new Error(thread.reason);
+    const { service, access } = await accessAs(fx, commenter);
+    return {
+      ...fx,
+      sender,
+      threadId: thread.value.id,
+      reply: (body: string) => service.reply(access, thread.value.id, { body }),
+    };
+  }
 
-    const bob = await accessAs(fx, BOB);
-    const replied = await bob.service.reply(bob.access, thread.value.id, {
-      body: "@Alice への返信",
-    });
+  it("同じ人に返信とメンションの 2 行を保存し、各メールを順に 1 通ずつ送る", async () => {
+    const fx = await setupReply();
+    const insert = jest.spyOn(fx.notificationStore, "insertMany");
+    const participants = jest.spyOn(fx.commentStore, "listParticipants");
+    const replied = await fx.reply("@Alice への返信");
     expect(replied.ok).toBe(true);
     if (!replied.ok) return;
     expect(Object.keys(replied.value).sort()).toEqual(
@@ -1920,11 +2040,48 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
       ].sort(),
     );
 
-    const forAlice = fx.notificationStore.rows.filter(
-      (r) => r.recipientUserId === ALICE_ID,
-    );
-    expect(forAlice.map((r) => r.kind).sort()).toEqual(["mention", "reply"]);
-    expect(forAlice.every((r) => r.commentId !== null)).toBe(true);
+    expect(participants).not.toHaveBeenCalled();
+    expect(insert).toHaveBeenCalledTimes(1);
+    const commentId = replied.value.comments[1].id;
+    expect(fx.notificationStore.rows).toEqual([
+      expect.objectContaining({ recipientUserId: ALICE_ID, kind: "reply", commentId }),
+      expect.objectContaining({ recipientUserId: ALICE_ID, kind: "mention", commentId }),
+    ]);
+    expect(fx.sender.calls.map((c) => c.text)).toEqual([
+      "返信\nアプリで確認",
+      "メンション\nアプリで確認",
+    ]);
+  });
+
+  it.each(["Alice", "Alice2"])(
+    "投稿者名 @%s を同名または接頭辞の Alice へのメンションにしない",
+    async (displayName) => {
+      const fx = await setupReply({ ...BOB, displayName });
+      const read = jest.spyOn(fx.commentStore, "listReplyParticipants");
+      const result = await fx.reply(`@${displayName}`);
+      expect(result.ok).toBe(true);
+      expect(read.mock.calls).toEqual([[fx.sharedMapId, fx.threadId]]);
+      expect(fx.notificationStore.rows).toEqual([
+        expect.objectContaining({ recipientUserId: ALICE_ID, kind: "reply" }),
+      ]);
+      expect(fx.sender.calls.map((c) => c.text)).toEqual(["返信\nアプリで確認"]);
+    },
+  );
+
+  it("半角 @ のない返信ではマップの参加者を読まず、通知後にコメントを読み直す", async () => {
+    const fx = await setupReply();
+    const participants = jest.spyOn(fx.commentStore, "listParticipants");
+    const combined = jest.spyOn(fx.commentStore, "listReplyParticipants");
+    const comments = jest.spyOn(fx.commentStore, "listCommentsByThread");
+    const result = await fx.reply("＠Alice への返信");
+    expect(result.ok).toBe(true);
+    expect(participants).not.toHaveBeenCalled();
+    expect(combined).not.toHaveBeenCalled();
+    expect(comments.mock.calls).toEqual([
+      [fx.sharedMapId, fx.threadId],
+      [fx.sharedMapId, fx.threadId],
+    ]);
+    expect(fx.notificationStore.rows.map((r) => r.kind)).toEqual(["reply"]);
   });
 
   it("reply の通知失敗時は追加コメントを消し、書いた通知も残らない", async () => {
@@ -1964,44 +2121,146 @@ describe("ShareCommentService × ShareNotificationService 結合", () => {
     expect(fx.notificationStore.rows).toEqual([]);
   });
 
-  it("reply 成功後の mention 通知失敗時はコメントを消し reply 通知も残らない", async () => {
-    const fx = await setupFixture();
-    const alice = await accessAs(fx, ALICE);
-    const thread = await alice.service.createThread(alice.access, {
-      nodeId: 1,
-      body: "開始",
-    });
-    if (!thread.ok) throw new Error(thread.reason);
-    fx.notificationStore.rows.splice(0, fx.notificationStore.rows.length);
-
-    // reply INSERT は通すが mention INSERT だけ落とす（reply→mention の片側失敗）
-    const failing: ShareNotificationStore = {
-      ...fx.notificationStore,
-      async insertMany(rows) {
-        if (rows.some((row) => row.kind === "mention")) {
-          throw new Error("mention-fail");
-        }
-        return fx.notificationStore.insertMany(rows);
-      },
-    };
-    const bobService = fx.service({
-      commenter: BOB,
-      notificationStore: failing,
-    });
-    const bobAccess = await bobService.resolveAccess(
-      { kind: "token", token: fx.commentToken },
-      { requireActor: true },
+  it("返信の対象取得に失敗したら投稿を補償し、通知もメールも出さない", async () => {
+    const fx = await setupReply();
+    jest.spyOn(fx.commentStore, "listReplyParticipants").mockRejectedValue(
+      new Error("lookup-error"),
     );
-    if (!bobAccess.ok) throw new Error(bobAccess.reason);
-
-    const commentsBefore = fx.commentStore.comments.length;
-    const result = await bobService.reply(bobAccess.value, thread.value.id, {
-      body: "@Alice 見て",
-    });
+    const insert = jest.spyOn(fx.notificationStore, "insertMany");
+    const result = await fx.reply("@Alice 見て");
     expect(result).toEqual({ ok: false, reason: "storage-error" });
-    expect(fx.commentStore.comments).toHaveLength(commentsBefore);
-    expect(fx.notificationStore.rows).toEqual([]);
+    expect(fx.commentStore.comments.map((c) => c.body)).toEqual(["スレッド開始"]);
+    expect(insert).not.toHaveBeenCalled();
+    expect(fx.sender.calls).toEqual([]);
   });
+
+  it.each(["insertMany", "trimRecipientsToLimit"] as const)(
+    "%s の実行後に応答を失ったら両種の通知と返信を補償し、メールは送らない",
+    async (method) => {
+      const fx = await setupReply();
+      const store = fx.notificationStore;
+      const { insertMany, trimRecipientsToLimit } = store;
+      const insert = jest.spyOn(store, "insertMany");
+      if (method === "insertMany") {
+        insert.mockImplementation(async (rows) => {
+          await insertMany(rows);
+          throw new Error("insert-timeout");
+        });
+      } else {
+        jest.spyOn(store, "trimRecipientsToLimit").mockImplementation(async (...args) => {
+          await trimRecipientsToLimit(...args);
+          throw new Error("trim-timeout");
+        });
+      }
+      const remove = jest.spyOn(store, "deleteByIds");
+      const result = await fx.reply("@Alice 見て");
+      expect(result).toEqual({ ok: false, reason: "storage-error" });
+      expect(insert).toHaveBeenCalledTimes(1);
+      const [rows] = insert.mock.calls[0];
+      expect(rows.map((r) => r.kind)).toEqual(["reply", "mention"]);
+      expect(remove.mock.calls).toEqual([[rows.map((r) => r.id)]]);
+      expect(store.rows).toEqual([]);
+      expect(fx.commentStore.comments.map((c) => c.body)).toEqual(["スレッド開始"]);
+      expect(fx.sender.calls).toEqual([]);
+    },
+  );
+
+  it("通知の補償が失敗しても続けて返信を取り消す", async () => {
+    const fx = await setupReply();
+    jest.spyOn(fx.notificationStore, "trimRecipientsToLimit")
+      .mockRejectedValue(new Error("trim-error"));
+    const remove = jest.spyOn(fx.notificationStore, "deleteByIds")
+      .mockRejectedValue(new Error("delete-error"));
+    const removeComment = jest.spyOn(fx.commentStore, "deleteComment");
+    const result = await fx.reply("@Alice 見て");
+    expect(result).toEqual({ ok: false, reason: "storage-error" });
+    const rows = fx.notificationStore.rows;
+    expect(rows.map((r) => r.kind)).toEqual(["reply", "mention"]);
+    expect(remove.mock.calls).toEqual([[rows.map((r) => r.id)]]);
+    expect(remove.mock.invocationCallOrder[0]).toBeLessThan(
+      removeComment.mock.invocationCallOrder[0],
+    );
+    expect(fx.commentStore.comments.map((c) => c.body)).toEqual(["スレッド開始"]);
+    expect(fx.sender.calls).toEqual([]);
+  });
+
+  it.each(["thread", "comments"] as const)(
+    "メール配信後に再取得を並列で始め、%s が未完了なら返信の応答を返さない",
+    async (pending) => {
+      const fx = await setupReply();
+      const afterTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+      const mail = Promise.withResolvers<void>();
+      const read = Promise.withResolvers<void>();
+      const send = jest.spyOn(fx.sender, "send").mockResolvedValueOnce({ ok: true })
+        .mockImplementationOnce(async () => {
+          await mail.promise;
+          return { ok: true };
+        });
+      const { getThread, listCommentsByThread } = fx.commentStore;
+      const thread = jest.spyOn(fx.commentStore, "getThread");
+      const comments = jest.spyOn(fx.commentStore, "listCommentsByThread");
+      let finished = false;
+      const response = fx.reply("@Alice").finally(() => { finished = true; });
+      try {
+        await afterTurn();
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(thread).not.toHaveBeenCalled();
+        expect(comments).not.toHaveBeenCalled();
+        // 配信中の変更も応答に反映する。
+        await fx.commentStore.deleteComment(fx.sharedMapId, fx.commentStore.comments[0].id);
+        await fx.commentStore.resolveThread(fx.sharedMapId, fx.threadId, {
+          userId: ALICE_ID,
+          name: "Alice",
+          at: "2026-11-30T12:01:00.000Z",
+        });
+        thread.mockImplementation(async (...args) => {
+          if (pending === "thread") await read.promise;
+          return getThread(...args);
+        });
+        comments.mockImplementation(async (...args) => {
+          if (pending === "comments") await read.promise;
+          return listCommentsByThread(...args);
+        });
+        mail.resolve();
+        await afterTurn();
+        expect(thread.mock.calls).toEqual([[fx.sharedMapId, fx.threadId]]);
+        expect(comments.mock.calls).toEqual([[fx.sharedMapId, fx.threadId]]);
+        expect(finished).toBe(false);
+      } finally {
+        mail.resolve();
+        read.resolve();
+      }
+      await expect(response).resolves.toMatchObject({
+        ok: true,
+        value: { status: "resolved", comments: [{ body: "@Alice" }] },
+      });
+    },
+  );
+
+  it.each([
+    ["消失", "成功", "not-found"],
+    ["消失", "失敗", "not-found"],
+    ["失敗", "成功", "storage-error"],
+    ["失敗", "失敗", "storage-error"],
+    ["成功", "失敗", "storage-error"],
+  ])(
+    "再取得でスレッドが%s、コメントが%sなら %s を返し投稿と通知は残す",
+    async (threadResult, commentsResult, reason) => {
+      const fx = await setupReply();
+      const thread = jest.spyOn(fx.commentStore, "getThread");
+      const comments = jest.spyOn(fx.commentStore, "listCommentsByThread");
+      if (threadResult === "消失") thread.mockResolvedValue(null);
+      if (threadResult === "失敗") thread.mockRejectedValue(new Error("thread-error"));
+      if (commentsResult === "失敗") comments.mockRejectedValue(new Error("comments-error"));
+      const result = await fx.reply("@Alice");
+      expect(result).toEqual({ ok: false, reason });
+      expect(thread).toHaveBeenCalledTimes(1);
+      expect(comments).toHaveBeenCalledTimes(1);
+      expect(fx.commentStore.comments.map((c) => c.body)).toEqual(["スレッド開始", "@Alice"]);
+      expect(fx.notificationStore.rows.map((r) => r.kind)).toEqual(["reply", "mention"]);
+      expect(fx.sender.calls).toHaveLength(2);
+    },
+  );
 
   it("冪等 resolve では通知が増えない", async () => {
     const fx = await setupFixture();
