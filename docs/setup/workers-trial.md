@@ -81,7 +81,7 @@ CPU 時間の単位は ms。初回は各経路の最初の 1 件で、コール�
 
 [Vercel Hobby](https://vercel.com/pricing) は個人・非商用での利用が前提。2026-12-29 に [#205](https://scrum-board-ajs5phscdq-an.a.run.app/items/205?project=5) で本番 URL `https://draw-my-map.vercel.app` の割り当てを確認した。Google OAuth に登録するリダイレクト URI は `https://draw-my-map.vercel.app/api/auth/callback/google`。
 
-本番配備は未実施。秘密設定、本番配備とその記録は [#206](https://scrum-board-ajs5phscdq-an.a.run.app/items/206?project=5)、本番の動作確認は [#207](https://scrum-board-ajs5phscdq-an.a.run.app/items/207?project=5) で行う。
+2027-01-01 に、Next.js を `TRUSTED_IP_HEADER` だけを設定して本番へ配備した（値は `x-real-ip`。秘密は未設定）。ヘッダーの前提と未確認の点は [API 仕様](../specifications/api.md) の 7.3 節に従う。秘密設定、共同編集 Worker の配備、配備の記録は [#206](https://scrum-board-ajs5phscdq-an.a.run.app/items/206?project=5)、本番の動作確認は [#207](https://scrum-board-ajs5phscdq-an.a.run.app/items/207?project=5) で行う。
 
 ## 後片付け
 
