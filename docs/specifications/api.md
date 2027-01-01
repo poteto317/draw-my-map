@@ -492,7 +492,7 @@ export type IllustrationErrorKind =
   - IPv4 はアドレス単位で数え、IPv4 射影 IPv6（例 `::ffff:192.0.2.1`）も対応する IPv4 と同じ枠に入れます。他の IPv6 は先頭 64 ビット（/64）で集計します。短縮・展開、大文字・小文字、埋め込み IPv4 の表記差や有効なゾーン ID は枠を分けません。同じ /64 の利用者は枠を共有します。ヘッダーの値は、ポートや角かっこを付けない IP そのものである必要があります（`203.0.113.1:443`・`[2001:db8::1]` のようにプロキシがポートや角かっこを付けて書く構成では、全員が `unknown` になります）。
 - 各プロセスのリミッタは固定時間窓を使い、メモリ消費を抑えるために 1 リミッタあたり既定で 10,000 キーまで保持します。期限順に失効した枠を回収しても満杯なら、新規キーのリクエストは初回でも 429 になります。既存の有効な枠は保持し、通常の回数制限を適用します。所有者 ID・トークンの枠や共同編集のユーザー単位の枠にも同じ容量制限があります。複数インスタンスで運用する場合は、全台分を合算したレート制限を前段のプロキシなどで適用してください。
 
-- 経路ごとの設定（本番の配信経路は未定です。経路を決めたら、その行の前提を実地で確かめてから設定します）:
+- 経路ごとの設定（Next.js の公開先は [Vercel](../setup/workers-trial.md) です。どの経路も、行の前提を実地で確かめてから設定します）:
 
 | 経路 | `TRUSTED_IP_HEADER` | `TRUSTED_PROXY_HOPS` | 前提・注意 |
 |---|---|---|---|
@@ -503,7 +503,7 @@ export type IllustrationErrorKind =
 | Cloudflare Tunnel（`cloudflared`）→ Node | `cf-connecting-ip`（勧める） | — | Node のポートを `cloudflared` 以外から到達できないようにする（`127.0.0.1` で待ち受けるなど）。Tunnel 経由での `X-Forwarded-For` の扱い（`cloudflared` が足すか、段数がいくつになるか）は未確認なので、`x-forwarded-for` は使わず `cf-connecting-ip` を勧める。採用時に実地で確かめる |
 | Cloudflare → nginx → Node | `x-forwarded-for` | `2`（Cloudflare が足した値の後に nginx が足す） | nginx が Cloudflare からの接続だけを受け、Node へは nginx だけがつなげること。段数は実環境のヘッダーを見て確かめる |
 | Cloudflare Workers 上の OpenNext | `cf-connecting-ip` | — | Workers へのリクエストに Cloudflare が付ける値を使う想定。クライアントが付けた値の扱いは未確認なので、採用時に実地で確かめる。`node:net` の `isIP` が Workers で使えるかも未確認（採用時に確かめる） |
-| Vercel | 未確認 | 未確認 | ヘッダーの仕様を確かめていない。採用するときに調べて表を更新する |
+| Vercel | `x-real-ip` | — | [Vercel の公式文書](https://vercel.com/docs/headers/request-headers)（2027-01-01 確認）では、`x-real-ip` は `x-forwarded-for` と同じで、接続元の公開 IP。Vercel の前にプロキシを置くと、Vercel が `X-Forwarded-For` を上書きして外部の IP を引き継がないので、この設定ではプロキシ単位の枠になる（別の値を信頼させる Trusted Proxy は Enterprise のみ）。プロキシ無しの直接アクセスで、クライアントが付けた値を上書きすることは文書に明記が無い（未確認）。ヘッダーの設定だけを先に入れて配備してよいが、共有や STT の秘密を設定する前に実地で確かめる |
 
 ---
 
