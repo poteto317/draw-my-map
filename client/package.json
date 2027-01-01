@@ -36,7 +36,7 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
-    "@babel/core": "7.29.13",
+    "@babel/core": "8.1.9",
     "@tailwindcss/cli": "^4.3.5",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
