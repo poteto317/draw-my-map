@@ -503,7 +503,7 @@ export type IllustrationErrorKind =
 | Cloudflare Tunnel（`cloudflared`）→ Node | `cf-connecting-ip`（勧める） | — | Node のポートを `cloudflared` 以外から到達できないようにする（`127.0.0.1` で待ち受けるなど）。Tunnel 経由での `X-Forwarded-For` の扱い（`cloudflared` が足すか、段数がいくつになるか）は未確認なので、`x-forwarded-for` は使わず `cf-connecting-ip` を勧める。採用時に実地で確かめる |
 | Cloudflare → nginx → Node | `x-forwarded-for` | `2`（Cloudflare が足した値の後に nginx が足す） | nginx が Cloudflare からの接続だけを受け、Node へは nginx だけがつなげること。段数は実環境のヘッダーを見て確かめる |
 | Cloudflare Workers 上の OpenNext | `cf-connecting-ip` | — | Workers へのリクエストに Cloudflare が付ける値を使う想定。クライアントが付けた値の扱いは未確認なので、採用時に実地で確かめる。`node:net` の `isIP` が Workers で使えるかも未確認（採用時に確かめる） |
-| Vercel | `x-real-ip` | — | [Vercel の公式文書](https://vercel.com/docs/headers/request-headers)（2027-01-01 確認）では、`x-real-ip` は `x-forwarded-for` と同じで、接続元の公開 IP。Vercel の前にプロキシを置くと、Vercel が `X-Forwarded-For` を上書きして外部の IP を引き継がないので、この設定ではプロキシ単位の枠になる（別の値を信頼させる Trusted Proxy は Enterprise のみ）。プロキシ無しの直接アクセスで、クライアントが付けた値を上書きすることは文書に明記が無い（未確認）。ヘッダーの設定だけを先に入れて配備してよいが、共有や STT の秘密を設定する前に実地で確かめる。確認方法（未実施）: `x-real-ip` を毎回変えて `POST /api/csp-report` を 1 分に 61 回以上 300 回未満送り、429 になることと、別の接続元からは 429 にならないことを見る（枠はインスタンスごとなので、結果が揺れる場合がある） |
+| Vercel | `x-real-ip` | — | [Vercel の公式文書](https://vercel.com/docs/headers/request-headers)（2027-01-01 確認）では、`x-real-ip` は `x-forwarded-for` と同じで、接続元の公開 IP。Vercel の前にプロキシを置くと、Vercel が `X-Forwarded-For` を上書きして外部の IP を引き継がないので、この設定ではプロキシ単位の枠になる（別の値を信頼させる Trusted Proxy は Enterprise のみ）。プロキシ無しの直接アクセスで、クライアントが付けた値を上書きすることは文書に明記が無い（未確認）。ヘッダーの設定だけを先に入れて配備してよいが、共有や STT の秘密を設定する前に実地で確かめる。確認方法（未実施）: `x-real-ip` に毎回違う有効な IPv4 を付けて `POST /api/csp-report` を 1 分に 61 回以上 300 回未満送り、429 になることを見る。続けて同じ 1 分の固定窓の中で別の接続元から送り、429 にならないことを見る（枠はインスタンスごとなので、結果が揺れる場合がある） |
 
 ---
 
