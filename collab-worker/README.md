@@ -12,6 +12,7 @@ Phase 39 共同編集用 Cloudflare Worker + Durable Object。
 - `POST /rooms/:sessionId/revoke-link` — リンクを失効させ、そのリンクで参加した接続を切る
 - `POST /rooms/:sessionId/destroy-if-unchanged` — 文書が、送られた保存済みの文書と同じときだけ、全員を切断してルームを破棄する
 - `POST /rooms/:sessionId/destroy` — 文書を比べずに破棄する。今の Next は呼ばず、版の違う Next のために残している
+- `POST /rooms/:sessionId/purge` — R2 への保存と一致を確かめて終えたルームの文書を消す。応答は 204（削除済みでも同じ）、409（対象外。何も消さない）、503（失敗。再実行できる）
 
 ## 秘密（リポジトリに書かない）
 
@@ -82,11 +83,15 @@ npx wrangler secret put SERVICE_SECRET
 
 - 保存方式は配備の後に変えられない。`new_classes` で既に配備した環境は、この設定にしても SQLite 方式にならない。保存処理は両方式に共通の API だけを使うので、そのまま使い続けられる。
 - `state.storage.sql` は、key-value 方式の環境では例外になるため使わない。
+- `purge` は、未完了の書き込みを待ってから、終了の記録 `ended` 以外のキーを 128 件ずつ消す。`ended` を残すので、途中で止まっても同じ要求で続きを消せ、古いチケットで空のルームに入ることもない。
+- `deleteAll()` は使わない。key-value 方式では途中までの削除があり得て、`ended` を失ったまま文書が残る恐れがある。
 - Free プランの上限は[手順書](../docs/setup/share-setup.md)の 4.4 節を見る。
 
 ## 配備の順序
 
 #130 では `COLLAB_ALLOWED_ORIGINS` が必須。画面の Origin をカンマ区切りで指定する（`wrangler.toml` の例を参照）。`wrangler.toml` では `workers_dev = false`・`preview_urls = false` を明示し、ゾーン外の `workers.dev` やプレビュー URL が迂回路にならないようにしている。[接続前認証の切替手順](../docs/setup/share-setup.md#接続前認証の切替130)に従い、メンテナンス中に許可リスト、Worker、Next.js をまとめて切り替える。旧画面は再読み込みが必要。初回・再接続とも `Sec-WebSocket-Protocol` に `dmm-v1` と `ticket.<短命チケット>` を提示するため、ヘッダーをログに残さない。
+
+終了したルームの文書と古い成果物の削除（かんばん #230）を入れるときは、[D1 の列の追加](../docs/setup/share-setup.md#既存の共同編集環境への-room_purged-列の追加かんばん-230) → Worker → Next.js の順で配備する。Next.js を先に配備しても共同編集の終了はでき、文書の削除は後で再試行される。削除の条件と手動での削除は[手順書](../docs/setup/share-setup.md#終了したルームの文書と古い成果物の削除)を見る。
 
 ### 旧版の配備順序
 
