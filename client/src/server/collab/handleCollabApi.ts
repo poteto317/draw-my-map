@@ -1,6 +1,8 @@
 import { COLLAB_MAX_DOC_BYTES, COLLAB_MAX_END_UPDATE_BYTES } from "@/domain/collab/collabRoomPolicy";
 import { isRecord } from "@/domain/shared/unknownRecord";
+import type { ShareResult } from "@/domain/share/shareResult";
 import { requireOwner, type ShareSession } from "@/domain/share/shareSession";
+import { logCleanupFailure } from "@/server/collab/collabCleanup";
 import {
   collabRateKey,
   processCollabRateLimiter,
@@ -41,6 +43,8 @@ export type CollabApiDeps = {
   nowIso?: () => string;
   nowMs?: () => number;
   createId?: () => string;
+  /** 応答を返した後に処理を実行する。未注入なら後始末をしない */
+  runAfter?: (task: () => Promise<void>) => void;
 };
 
 function resolveService(deps: CollabApiDeps): CollabService {
@@ -74,6 +78,24 @@ async function withRateLimit(
     return collabResultResponse({ ok: false, reason: "rate-limited" });
   }
   return run();
+}
+
+/** 開始・終了の結果を応答にし、所有者の後始末を応答後へ回す。後始末の成否は結果に影響させない */
+async function respondThenCleanUp<T>(
+  deps: CollabApiDeps,
+  session: ShareSession,
+  run: (service: CollabService) => Promise<ShareResult<T>>,
+): Promise<Response> {
+  const service = resolveService(deps);
+  const result = await run(service);
+  if (session) {
+    try {
+      deps.runAfter?.(() => service.cleanUp(session));
+    } catch {
+      logCleanupFailure();
+    }
+  }
+  return collabResultResponse(result);
 }
 
 async function readCollabJson(
@@ -111,13 +133,12 @@ export async function handleCreateCollabSession(
     if (sharedMapId !== undefined && typeof sharedMapId !== "string") {
       return collabResultResponse({ ok: false, reason: "invalid-request" });
     }
-    const result = await resolveService(deps).startSession(session, {
+    return respondThenCleanUp(deps, session, (service) => service.startSession(session, {
       localMapId,
       sharedMapId,
       documentJson: typeof documentJson === "string" ? documentJson : "",
       seedFromArtifact,
-    });
-    return collabResultResponse(result);
+    }));
   });
 }
 
@@ -155,7 +176,7 @@ export async function handleEndCollabSession(
     if (request.body !== null || request.headers.has("content-type")) {
       return collabResultResponse({ ok: false, reason: "invalid-request" });
     }
-    return collabResultResponse(await resolveService(deps).endSession(session, sessionId));
+    return respondThenCleanUp(deps, session, (service) => service.endSession(session, sessionId));
   });
 }
 
@@ -177,7 +198,7 @@ export async function handleEndCollabSessionWithUpdate(
     if (body.kind === "error" || body.bytes.byteLength === 0) {
       return collabResultResponse({ ok: false, reason: "invalid-request" });
     }
-    return collabResultResponse(await resolveService(deps).endSession(session, sessionId, body.bytes));
+    return respondThenCleanUp(deps, session, (service) => service.endSession(session, sessionId, body.bytes));
   });
 }
 

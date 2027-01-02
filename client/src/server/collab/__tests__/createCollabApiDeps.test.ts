@@ -1,7 +1,10 @@
 /** @jest-environment node */
 
+import { after } from "next/server";
 import { createCollabApiDepsFromEnv, notConfiguredResponse } from "../createCollabApiDeps";
 import { sessionFromAuth } from "@/server/common/sessionFromAuth";
+
+jest.mock("next/server", () => ({ after: jest.fn() }));
 
 // client/src/app/api/collab/__tests__/routes.test.ts の configuredEnv と同じ値
 const configuredEnv: Record<string, string | undefined> = {
@@ -27,4 +30,10 @@ it("設定が無いときの応答は 503 で、中間キャッシュに残さ�
   expect(response.status).toBe(503);
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   expect(await response.json()).toEqual({ ok: false, reason: "not-configured" });
+});
+
+it("runAfter は next/server の after に処理を渡す", () => {
+  const task = async () => {};
+  createCollabApiDepsFromEnv(configuredEnv)?.runAfter?.(task);
+  expect(jest.mocked(after).mock.calls).toEqual([[task]]);
 });

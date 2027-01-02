@@ -1,4 +1,5 @@
 import type { ShareResult } from "@/domain/share/shareResult";
+import { logCleanupFailure, purgeEndedRoom } from "@/server/collab/collabCleanup";
 import { recoverArtifactUpdate, includesYjsUpdate } from "@/server/collab/collabDocumentCodec";
 import type { CollabRoomClient } from "@/server/collab/collabRoomClient";
 import type { CollabStore } from "@/server/collab/collabStore";
@@ -77,6 +78,8 @@ export async function closeSession(
     return { ok: false, reason: "destroy-failed" };
   }
   if (!(await store.confirmDisconnect(id, key, nowIso()))) return { ok: false, reason: "storage-error" };
+  // 消せなくても終了は済んでいる。所有者の次の開始・終了の後に再試行する
+  await purgeEndedRoom({ store, room }, id).catch(logCleanupFailure);
   const { documentJson, omittedNodeCount } = decoded.value;
   return { ok: true, value: omittedNodeCount ? decoded.value : { documentJson } };
 }

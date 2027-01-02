@@ -1,3 +1,4 @@
+import { cleanUpOwner } from "@/server/collab/collabCleanup";
 import { closeSession } from "@/server/collab/collabClosure";
 import { isCollabJoinAtCapacity } from "@/domain/collab/collabJoinAdmission";
 import { COLLAB_LIMITS, COLLAB_QUOTA_EXCEEDED } from "@/domain/collab/collabLimits";
@@ -347,6 +348,8 @@ export function createCollabService(deps: CollabServiceDeps) {
         if (!row) {
           return { ok: false, reason: "not-found" };
         }
+        // 文書を削除済みなら、成果物の参照を消した後でも終了確認前へ戻さない
+        if (row.roomPurged) return { ok: true, value: undefined };
         if (!row.disconnectPending && row.status === "ended" && row.artifactR2Key !== null) {
           return { ok: true, value: undefined };
         }
@@ -365,6 +368,12 @@ export function createCollabService(deps: CollabServiceDeps) {
         }
         return { ok: true, value: undefined };
       });
+    },
+
+    /** 開始・終了の応答後に呼ぶ後始末。例外を投げない */
+    async cleanUp(session: ShareSession): Promise<void> {
+      const owner = requireOwner(session);
+      if (owner.ok) await cleanUpOwner(deps, owner.value.userId, nowMs());
     },
 
     async getSession(
