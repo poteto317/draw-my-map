@@ -76,7 +76,7 @@ export async function closeSession(
     }
     return { ok: false, reason: "destroy-failed" };
   }
-  if (!(await store.confirmDisconnect(id, key))) return { ok: false, reason: "storage-error" };
+  if (!(await store.confirmDisconnect(id, key, nowIso()))) return { ok: false, reason: "storage-error" };
   const { documentJson, omittedNodeCount } = decoded.value;
   return { ok: true, value: omittedNodeCount ? decoded.value : { documentJson } };
 }

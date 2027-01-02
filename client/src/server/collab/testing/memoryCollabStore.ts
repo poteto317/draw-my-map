@@ -37,6 +37,21 @@ export function createMemoryCollabStore(): MemoryCollabStore {
     );
   }
 
+  function isConfirmedEnded(
+    row: CollabSessionRow,
+  ): row is CollabSessionRow & { artifactR2Key: string } {
+    return row.status === "ended" && !row.disconnectPending && row.artifactR2Key !== null;
+  }
+
+  /** 本番の ORDER BY RANDOM() LIMIT に合わせる */
+  function pickRandom<T>(items: T[], limit: number): T[] {
+    return items
+      .map((item) => ({ item, order: Math.random() }))
+      .sort((a, b) => a.order - b.order)
+      .slice(0, limit)
+      .map(({ item }) => item);
+  }
+
   function isWithinStartQuota(ownerUserId: string, windowStartIso: string): boolean {
     let openCount = 0;
     let windowCount = 0;
@@ -100,10 +115,11 @@ export function createMemoryCollabStore(): MemoryCollabStore {
       closing.add(mapId);
       return true;
     },
-    async confirmDisconnect(id, key) {
+    async confirmDisconnect(id, key, confirmedAt) {
       const row = sessions.get(id);
       if (row?.status !== "ended" || row.artifactR2Key !== key) return false;
-      sessions.set(id, { ...row, disconnectPending: false });
+      const endedAt = row.disconnectPending ? confirmedAt : row.endedAt;
+      sessions.set(id, { ...row, endedAt, disconnectPending: false });
       return true;
     },
     async checkStartQuota(ownerUserId, windowStartIso) {
@@ -125,7 +141,7 @@ export function createMemoryCollabStore(): MemoryCollabStore {
       if (!isWithinStartQuota(row.ownerUserId, windowStartIso)) {
         return "quota-exceeded";
       }
-      sessions.set(row.id, { ...row });
+      sessions.set(row.id, { roomPurged: false, ...row });
       return "inserted";
     },
     async getSession(id) {
@@ -155,8 +171,7 @@ export function createMemoryCollabStore(): MemoryCollabStore {
           (s) =>
             s.ownerUserId === ownerUserId &&
             s.localMapId === localMapId &&
-            s.status === "ended" &&
-            !s.disconnectPending && s.artifactR2Key !== null,
+            isConfirmedEnded(s),
         )
         .sort((a, b) => {
           const aEnd = a.endedAt ?? "";
@@ -191,6 +206,38 @@ export function createMemoryCollabStore(): MemoryCollabStore {
       }
       sessions.set(id, { ...current, status: "active", disconnectPending: false, endedAt: null, artifactR2Key: null });
       return true;
+    },
+    async markRoomPurged(id) {
+      const row = sessions.get(id);
+      if (row && isConfirmedEnded(row)) sessions.set(id, { ...row, roomPurged: true });
+    },
+    async listUnpurgedRooms(ownerUserId, limit) {
+      const rows = [...sessions.values()].filter(
+        (s) => s.ownerUserId === ownerUserId && !s.roomPurged && isConfirmedEnded(s),
+      );
+      return pickRandom(rows, limit).map((s) => s.id);
+    },
+    async listSupersededArtifacts(ownerUserId, supersededBefore, limit) {
+      const confirmed = [...sessions.values()]
+        .filter((s) => s.ownerUserId === ownerUserId)
+        .filter(isConfirmedEnded);
+      const rows = confirmed.filter(
+        ({ roomPurged, localMapId, endedAt }) =>
+          roomPurged &&
+          endedAt !== null &&
+          confirmed.some(
+            (newer) =>
+              newer.localMapId === localMapId &&
+              newer.endedAt !== null &&
+              newer.endedAt > endedAt &&
+              newer.endedAt < supersededBefore,
+          ),
+      );
+      return pickRandom(rows, limit).map((s) => ({ id: s.id, key: s.artifactR2Key }));
+    },
+    async clearArtifact(id, key) {
+      const row = sessions.get(id);
+      if (row?.artifactR2Key === key) sessions.set(id, { ...row, artifactR2Key: null });
     },
     async addParticipant(row) {
       const key = participantKey(row.sessionId, row.userId);

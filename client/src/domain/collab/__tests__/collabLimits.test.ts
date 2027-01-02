@@ -14,6 +14,7 @@ describe("COLLAB_LIMITS", () => {
       sessionsPerDayPerOwner: 20,
       sessionWindowMs: 24 * 60 * 60 * 1000,
       retainedArtifactsPerOwner: 200,
+      supersededArtifactRetentionMs: 7 * 24 * 60 * 60 * 1000,
     });
     expect(COLLAB_QUOTA_EXCEEDED).toBe("quota-exceeded");
   });

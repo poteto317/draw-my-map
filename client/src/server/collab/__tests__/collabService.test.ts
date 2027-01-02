@@ -558,7 +558,7 @@ it("Worker が破棄に成功しても切断確認を更新できなければ本
   expect(put.mock.calls).toEqual([[key, snapshot]]);
   expect(destroy.mock.calls).toEqual([[id, snapshot]]);
   await expect(room.exportYjsUpdate(id)).resolves.toEqual({ ok: false, reason: "export-failed" });
-  expect(confirm.mock.calls).toEqual([[id, key]]);
+  expect(confirm.mock.calls).toEqual([[id, key, row.endedAt]]);
   expect(destroy.mock.invocationCallOrder[0]).toBeLessThan(confirm.mock.invocationCallOrder[0]);
   expect(remove).not.toHaveBeenCalled();
   await expect(store.getArtifact(key)).resolves.toEqual(snapshot);

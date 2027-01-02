@@ -165,7 +165,7 @@ describe("Cloudflare CollabStore", () => {
 
   it.each<[string, (store: CollabStore) => Promise<CollabSessionRow | null>, string]>([
     ["getSession", (store) => store.getSession("session"),
-        `SELECT disconnect_pending, id, owner_user_id, local_map_id, shared_map_id, status, artifact_r2_key, created_at, ended_at
+        `SELECT *
          FROM collab_sessions WHERE id = ? LIMIT 1`],
     ["findOpenByOwnerAndLocalMapId", (store) => store.findOpenByOwnerAndLocalMapId("owner", "local"),
         `SELECT disconnect_pending, id, owner_user_id, local_map_id, shared_map_id, status, artifact_r2_key, created_at, ended_at
@@ -260,6 +260,6 @@ it("D1 で作成中の解除と解除中の作成を排除し、未確認の終�
   expect(exec.mock.calls[2][0]).toContain("SELECT CASE");
   exec.mockResolvedValueOnce({ results: [{ ...row, disconnect_pending: 1 }], meta: {} });
   expect(await store.listUnclosed("shared")).toEqual([{ ...session, disconnectPending: true }]);
-  expect(await store.confirmDisconnect("session", "other")).toBe(false);
-  expect(exec).toHaveBeenLastCalledWith(expect.stringContaining("artifact_r2_key = ? RETURNING id"), ["session", "other"]);
+  expect(await store.confirmDisconnect("session", "other", endedAt)).toBe(false);
+  expect(exec).toHaveBeenLastCalledWith(expect.stringContaining("artifact_r2_key = ? RETURNING id"), [endedAt, "session", "other"]);
 });
