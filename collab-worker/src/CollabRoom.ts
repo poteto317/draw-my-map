@@ -84,6 +84,18 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
 
 /**
  * セッション単位の Durable Object。
+/** storage の delete が 1 回に受け取れるキーの数 */
+const MAX_DELETE_KEYS = 128;
+
+async function deleteKeys(
+  storage: Pick<DurableObjectTransaction, "delete">,
+  keys: string[],
+): Promise<void> {
+  for (let i = 0; i < keys.length; i += MAX_DELETE_KEYS) {
+    await storage.delete(keys.slice(i, i + MAX_DELETE_KEYS));
+  }
+}
+
  * 所有者不在でも他参加者の接続が残ればルームは存続する。
  */
 export class CollabRoom implements DurableObject {
@@ -353,9 +365,7 @@ export class CollabRoom implements DurableObject {
       const now = Math.floor(Date.now() / 1000);
       const used = await txn.list<number>({ prefix: "used:" });
       const expired = [...used].filter(([, exp]) => exp <= now).map(([key]) => key);
-      for (let i = 0; i < expired.length; i += 128) {
-        await txn.delete(expired.slice(i, i + 128));
-      }
+      await deleteKeys(txn, expired);
       const key = `used:${jti}`;
       if (exp <= now || used.has(key)) return false;
       await txn.put(key, exp);
