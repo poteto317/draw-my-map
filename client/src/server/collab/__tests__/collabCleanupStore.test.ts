@@ -24,7 +24,7 @@ function createSqliteHarness() {
 function createTimedSqliteHarness(): TimedHarness {
   const harness = createSqliteHarness();
   let now = daysAgo(0);
-  harness.db.function("strftime", (_format, _value) => now);
+  harness.db.function("strftime", { varargs: true }, () => now);
   return { ...harness, setNow: (iso) => { now = iso; } };
 }
 
