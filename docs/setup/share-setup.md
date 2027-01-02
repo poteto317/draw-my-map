@@ -409,8 +409,8 @@ WHERE status = 'ended' AND disconnect_pending = 0
      worker_host='<Worker のホスト>'
      session_id='<セッションID>'
      read -rsp 'SERVICE_SECRET: ' service_secret && echo
-     printf 'header = "Authorization: Bearer %s"\n' "$service_secret" |
-       curl -q --config - --silent --show-error --proto '=https' --max-time 30 \
+    printf 'Authorization: Bearer %s\n' "$service_secret" |
+      curl -q --header @- --silent --show-error --proto '=https' --max-time 30 \
          --request POST --output /dev/null --write-out '%{http_code}\n' \
          "https://${worker_host}/rooms/${session_id}/purge"
    )
