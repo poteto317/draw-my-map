@@ -14,14 +14,23 @@ const SUPERSEDED_BEFORE = new Date(NOW_MS - COLLAB_LIMITS.supersededArtifactRete
 const MANY = 100;
 
 type Harness = { store: CollabStore; close(): void };
+type TimedHarness = Harness & { setNow(iso: string): void };
 
 function createSqliteHarness() {
   const { d1, db } = createSqliteShareD1(["shared_maps", "collab_sessions"]);
   return { store: createCloudflareCollabStore(d1, {} as R2Client), db, close: () => db.close() };
 }
 
-function createMemoryHarness(): Harness {
-  return { store: createMemoryCollabStore(), close: () => undefined };
+function createTimedSqliteHarness(): TimedHarness {
+  const harness = createSqliteHarness();
+  let now = daysAgo(0);
+  harness.db.function("strftime", (_format, _value) => now);
+  return { ...harness, setNow: (iso) => { now = iso; } };
+}
+
+function createMemoryHarness(): TimedHarness {
+  let now = daysAgo(0);
+  return { store: createMemoryCollabStore(() => now), close: () => undefined, setNow: (iso) => { now = iso; } };
 }
 
 type EndedSession = {
@@ -56,11 +65,11 @@ async function unconfirm(store: CollabStore, id: string, endedAt: string) {
 
 const UNFINISHED: CollabSessionStatus[] = ["creating", "active", "failed"];
 
-describe.each<[string, () => Harness]>([
-  ["node:sqlite (createCloudflareCollabStore)", createSqliteHarness],
+describe.each<[string, () => TimedHarness]>([
+  ["node:sqlite (createCloudflareCollabStore)", createTimedSqliteHarness],
   ["memory (createMemoryCollabStore)", createMemoryHarness],
 ])("CollabStore の削除対象: %s", (_name, createHarness) => {
-  let harness: Harness;
+  let harness: TimedHarness;
   let store: CollabStore;
 
   beforeEach(() => {
@@ -75,10 +84,18 @@ describe.each<[string, () => Harness]>([
     return rows.map((row) => row.id).sort();
   }
 
+  /** このテストの通常データは、終了を確認した日に後処理が走っている。 */
+  async function addObservedEnded(row: EndedSession) {
+    await addEnded(store, row);
+    harness.setNow(row.endedAt);
+    await store.listSupersededArtifacts(row.ownerUserId ?? "owner", row.endedAt, 0);
+    harness.setNow(daysAgo(0));
+  }
+
   /** old だけが削除の条件をすべて満たす組 */
   async function addPair() {
-    await addEnded(store, { id: "old", endedAt: daysAgo(30) });
-    await addEnded(store, { id: "new", endedAt: daysAgo(8) });
+    await addObservedEnded({ id: "old", endedAt: daysAgo(30) });
+    await addObservedEnded({ id: "new", endedAt: daysAgo(8) });
   }
 
   describe("listUnpurgedRooms と markRoomPurged", () => {
@@ -150,6 +167,17 @@ describe.each<[string, () => Harness]>([
       await expect(supersededIds()).resolves.toEqual(["old"]);
     });
 
+    it("参照を消した行に別の成果物を保存すると、以前の観測時刻を使わない", async () => {
+      await addPair();
+      await expect(supersededIds()).resolves.toEqual(["old"]);
+      await store.clearArtifact("new", keyOf("new"));
+
+      const replacedKey = "collab/new/late.ydoc";
+      await expect(store.completeSession("new", daysAgo(8), replacedKey, true)).resolves.toBe(true);
+      await expect(store.confirmDisconnect("new", replacedKey, daysAgo(8))).resolves.toBe(true);
+      await expect(supersededIds()).resolves.toEqual([]);
+    });
+
     it("置き換えから 7 日を過ぎた成果物の ID とキーを返し、最新は返さない", async () => {
       await addPair();
       await expect(store.listSupersededArtifacts("owner", SUPERSEDED_BEFORE, MANY))
@@ -188,7 +216,7 @@ describe.each<[string, () => Harness]>([
 
     it("新しい側のルーム文書が未削除でも、古い側は選ぶ", async () => {
       await addEnded(store, { id: "old", endedAt: daysAgo(30) });
-      await addEnded(store, { id: "new", endedAt: daysAgo(8), purged: false });
+      await addObservedEnded({ id: "new", endedAt: daysAgo(8), purged: false });
       await expect(supersededIds()).resolves.toEqual(["old"]);
     });
 
@@ -208,7 +236,7 @@ describe.each<[string, () => Harness]>([
 
     it("新しい側の終了から 7 日を 1 ミリ秒でも過ぎれば選ぶ", async () => {
       await addEnded(store, { id: "old", endedAt: daysAgo(30) });
-      await addEnded(store, { id: "new", endedAt: new Date(Date.parse(SUPERSEDED_BEFORE) - 1).toISOString() });
+      await addObservedEnded({ id: "new", endedAt: new Date(Date.parse(SUPERSEDED_BEFORE) - 1).toISOString() });
       await expect(supersededIds()).resolves.toEqual(["old"]);
     });
 
@@ -236,7 +264,7 @@ describe.each<[string, () => Harness]>([
     it("limit を超えて返さず、繰り返すと全候補がいずれ選ばれる", async () => {
       const ids = ["a", "b", "c", "d"];
       for (const id of ids) await addEnded(store, { id, endedAt: daysAgo(30) });
-      await addEnded(store, { id: "new", endedAt: daysAgo(8) });
+      await addObservedEnded({ id: "new", endedAt: daysAgo(8) });
       const seen = new Set<string>();
       for (let i = 0; i < 200; i++) {
         const rows = await store.listSupersededArtifacts("owner", SUPERSEDED_BEFORE, 2);
@@ -259,10 +287,35 @@ describe.each<[string, () => Harness]>([
   });
 });
 
-it("room_purged の列が無い表でも開始から終了確認まで動き、削除の処理だけが失敗する", async () => {
+it("旧版の終了時刻が古くても、初めて終了確認済みとして観測してから 7 日は前の成果物を保護する", async () => {
+  const { store, db, close } = createSqliteHarness();
+  try {
+    const recentEndedAt = "2020-01-09T00:00:00.000Z";
+    await addEnded(store, { id: "old", endedAt: "2020-01-01T00:00:00.000Z" });
+    await addEnded(store, { id: "new", endedAt: recentEndedAt, purged: false });
+    await unconfirm(store, "new", recentEndedAt);
+    // 旧版は切断確認時に ended_at を書き換えない。
+    db.prepare("UPDATE collab_sessions SET disconnect_pending = 0 WHERE id = ?").run("new");
+
+    const cutoff = new Date(Date.now() - COLLAB_LIMITS.supersededArtifactRetentionMs).toISOString();
+    await expect(store.listSupersededArtifacts("owner", cutoff, MANY)).resolves.toEqual([]);
+    const observedAt = db.prepare("SELECT artifact_confirmed_observed_at FROM collab_sessions WHERE id = ?")
+      .get("new")?.artifact_confirmed_observed_at as string;
+    expect(observedAt).toBe(new Date(observedAt).toISOString());
+    await expect(store.listSupersededArtifacts("owner", observedAt, MANY)).resolves.toEqual([]);
+    const afterCutoff = new Date(Date.parse(observedAt) + 1).toISOString();
+    await expect(store.listSupersededArtifacts("owner", afterCutoff, MANY))
+      .resolves.toEqual([{ id: "old", key: keyOf("old") }]);
+  } finally {
+    close();
+  }
+});
+
+it("削除用の列が無い表でも開始から終了確認まで動き、削除の処理だけが失敗する", async () => {
   const { store, db, close } = createSqliteHarness();
   try {
     db.exec("ALTER TABLE collab_sessions DROP COLUMN room_purged");
+    db.exec("ALTER TABLE collab_sessions DROP COLUMN artifact_confirmed_observed_at");
     await addEnded(store, { id: "s", endedAt: daysAgo(1), purged: false });
     const row = await store.getSession("s");
     expect(row).toMatchObject({ id: "s", status: "ended", disconnectPending: false, artifactR2Key: keyOf("s") });

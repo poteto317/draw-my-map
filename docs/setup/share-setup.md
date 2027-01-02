@@ -232,6 +232,7 @@ CREATE TABLE collab_sessions (
   artifact_r2_key TEXT,
   disconnect_pending INTEGER NOT NULL DEFAULT 0,
   room_purged INTEGER NOT NULL DEFAULT 0,
+  artifact_confirmed_observed_at TEXT,
   created_at TEXT NOT NULL,
   ended_at TEXT
 );
@@ -261,15 +262,19 @@ ALTER TABLE collab_sessions ADD COLUMN disconnect_pending INTEGER NOT NULL DEFAU
 
 Worker、Next の順で更新し、両方の更新後に利用を再開します。共同編集を導入していない環境では移行不要です。
 
-#### 既存の共同編集環境への `room_purged` 列の追加（かんばん #230）
+#### 既存の共同編集環境に削除用の列を追加する（かんばん #230）
 
-`collab_sessions` に `room_purged` 列が無い環境では、次の SQL を一度だけ実行してください。新規構築で上の `CREATE TABLE` を実行済みの場合は不要です。
+既存の `collab_sessions` に以下の列が無い場合、それぞれ対応する SQL を一度だけ実行してください。新規構築で上の `CREATE TABLE` を実行済みの場合は不要です。
 
 ```sql
 ALTER TABLE collab_sessions ADD COLUMN room_purged INTEGER NOT NULL DEFAULT 0;
 ```
 
-D1 の列の追加、Worker、Next の順で更新します。利用を止める必要はありません。列が無いまま Next を更新しても開始と終了は動きます。終了したルームの文書も消えますが、それを D1 に記録できず、再試行と古い成果物の削除は動きません。ログには `collab-cleanup-failed` が出ます。列を追加すると、所有者が次に開始・終了したときの再試行で記録されます。
+```sql
+ALTER TABLE collab_sessions ADD COLUMN artifact_confirmed_observed_at TEXT;
+```
+
+D1 の列の追加、Worker、Next の順で更新します。利用を止める必要はありません。列が無いまま Next を更新しても開始と終了は動きます。`room_purged` が無い場合、終了したルームの文書を消せても、D1 に記録できず文書の削除を再試行できません。いずれかの列が無い場合、古い成果物は自動削除されません。失敗は `collab-cleanup-failed` として記録されます。列を追加すると、所有者が次に開始・終了したときに後処理が再開します。
 
 共同編集の終了時には、除外前の Yjs 更新データを R2 の `collab/<セッションID>/end-<UUID>.ydoc`（TTL 退避では `ttl-<UUID>.ydoc`）に保存し、同じ原本で切断時の変更を検査します。
 
@@ -360,11 +365,13 @@ Yjs の常時接続はリポジトリルートの `collab-worker/`（Cloudflare 
 | 対象 | 条件 | 消す時点 |
 |------|------|----------|
 | ルームの文書（Durable Object） | 終了確認済み。R2 に保存した内容との一致を Worker が確かめて終了した | 終了の確認の直後。失敗したら、所有者が次に共同編集を開始・終了したときに最大 5 件ずつ再試行する |
-| 成果物（R2） | 終了確認済みで、ルームの文書を削除済み（`room_purged = 1`）。同じ所有者・同じマップに、より新しい終了確認済みの成果物があり、その終了の確認から 7 日を過ぎた | 所有者が共同編集を開始・終了したとき（保持成果物数の上限で開始できなかったときも含む）に最大 10 件ずつ |
+| 成果物（R2） | 終了確認済みで、ルームの文書を削除済み（`room_purged = 1`）。同じ所有者・同じマップに、より新しい終了確認済みの成果物があり、その終了時刻と後処理で初めて終了確認済みと記録した時刻の両方から 7 日を過ぎた | 所有者が共同編集を開始・終了したとき（保持成果物数の上限で開始できなかったときも含む）に最大 10 件ずつ |
+
+後処理が終了確認済みの成果物を初めて検出した時刻は、D1 の `artifact_confirmed_observed_at` に記録します。旧版では `ended_at` に切断確認時刻が残らないため、移行後に初めて検出した時点からも 7 日間は前の成果物を保持します。
 
 次のものは自動では消えない。
 
-- マップごとの最新の成果物と、置き換えから 7 日以内の成果物。7 日は、誤った内容で終了したときに管理者が前の成果物を R2 から取り出すための猶予
+- マップごとの最新の成果物と、上の 7 日の猶予が過ぎていない成果物。7 日は、誤った内容で終了したときに管理者が前の成果物を R2 から取り出すための猶予
 - R2 への保存を確かめずに終了したルームの文書（退避先が無いまま空室で終了した場合など）。Durable Object にしか文書が無いことがある
 - `collab/<セッションID>/invalid.ydoc` と、D1 から参照されない R2 オブジェクト
 - 所有者がその後一度も共同編集を開始・終了しない場合の、削除に失敗したルームの文書と古い成果物

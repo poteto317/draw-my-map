@@ -22,7 +22,7 @@ export type CollabStore = {
   admission(share: CollabShareReader): CollabAdmission;
   listUnclosed(mapId: string): Promise<CollabSessionRow[]>;
   blockStarts(mapId: string, ownerId: string): Promise<boolean>;
-  /** 初めて確認したときは ended_at を確認時刻にする（置き換えた成果物の保持期間の起点）。再確認では変えない */
+  /** 初めて確認したときは ended_at を確認時刻にする。再確認では変えない */
   confirmDisconnect(id: string, key: string, confirmedAt: string): Promise<boolean>;
   checkStartQuota(ownerUserId: string, windowStartIso: string): Promise<boolean>;
   insertSession(
@@ -52,13 +52,13 @@ export type CollabStore = {
   markRoomPurged(id: string): Promise<void>;
   /** 終了確認済みで、ルーム文書が残っている行の ID。無作為な順 */
   listUnpurgedRooms(ownerUserId: string, limit: number): Promise<string[]>;
-  /** supersededBefore より前に終えた、より新しい成果物がある、ルーム文書を削除済みの成果物。無作為な順 */
+  /** 終了確認済みと初めて観測した時刻を記録し、猶予を過ぎた置き換え済みの成果物を無作為に選ぶ */
   listSupersededArtifacts(
     ownerUserId: string,
     supersededBefore: string,
     limit: number,
   ): Promise<{ id: string; key: string }[]>;
-  /** 成果物の参照を消す。キーが一致する行だけを変える */
+  /** 成果物の参照と観測時刻を消す。キーが一致する行だけを変える */
   clearArtifact(id: string, key: string): Promise<void>;
   addParticipant(row: CollabParticipantRow): Promise<void>;
   removeParticipant(sessionId: string, userId: string): Promise<void>;
@@ -340,6 +340,12 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
     },
 
     async listSupersededArtifacts(ownerUserId, supersededBefore, limit) {
+      // 旧版の ended_at は切断確認時刻を表さないため、DB が確認済みと観測した時刻も使う。
+      await d1.exec(
+        `UPDATE collab_sessions SET artifact_confirmed_observed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE owner_user_id = ? AND artifact_confirmed_observed_at IS NULL AND ${CONFIRMED_ENDED_SQL}`,
+        [ownerUserId],
+      );
       // EXISTS の中の CONFIRMED_ENDED_SQL は、内側の newer の列を指す
       const result = await d1.exec(
         `SELECT id, artifact_r2_key AS key FROM collab_sessions AS older
@@ -347,16 +353,18 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
            AND EXISTS (SELECT 1 FROM collab_sessions AS newer
              WHERE newer.owner_user_id = older.owner_user_id AND newer.local_map_id = older.local_map_id
                AND newer.ended_at > older.ended_at AND newer.ended_at < ?
+               AND newer.artifact_confirmed_observed_at < ?
                AND ${CONFIRMED_ENDED_SQL})
          ORDER BY RANDOM() LIMIT ?`,
-        [ownerUserId, supersededBefore, limit],
+        [ownerUserId, supersededBefore, supersededBefore, limit],
       );
       return result.results as { id: string; key: string }[];
     },
 
     async clearArtifact(id, key) {
       await d1.exec(
-        `UPDATE collab_sessions SET artifact_r2_key = NULL WHERE id = ? AND artifact_r2_key = ?`,
+        `UPDATE collab_sessions SET artifact_r2_key = NULL, artifact_confirmed_observed_at = NULL
+         WHERE id = ? AND artifact_r2_key = ?`,
         [id, key],
       );
     },

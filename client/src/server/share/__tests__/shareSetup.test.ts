@@ -110,7 +110,8 @@ it("新規 D1 の手順で索引、追加表、追加列、トリガーを作成
     "share_revisions", "share_user_emails", "share_writes", "shared_maps",
   ]);
   expect(db.prepare("SELECT collab_closing FROM shared_maps").all()).toEqual([]);
-  expect(db.prepare("SELECT disconnect_pending, room_purged FROM collab_sessions").all()).toEqual([]);
+  expect(db.prepare("SELECT disconnect_pending, room_purged, artifact_confirmed_observed_at FROM collab_sessions").all())
+    .toEqual([]);
   expect(db.prepare("SELECT retired FROM share_revisions").all()).toEqual([]);
   expect(db.prepare("SELECT name FROM sqlite_schema WHERE type = 'trigger' ORDER BY name").all()
     .map((row) => row.name)).toEqual([
@@ -119,11 +120,14 @@ it("新規 D1 の手順で索引、追加表、追加列、トリガーを作成
   expect(db.prepare("SELECT COUNT(*) AS count FROM share_writes").get()).toEqual({ count: 0 });
 });
 
-it("room_purged の無い既存の表に列を追加でき、既存の行は未削除になる", () => {
+it("既存の表に削除用の列を追加でき、既存の行は未削除・未観測になる", () => {
   db.exec(guideSql("ALTER TABLE shared_maps ADD COLUMN collab_closing"));
   db.exec("ALTER TABLE collab_sessions DROP COLUMN room_purged");
+  db.exec("ALTER TABLE collab_sessions DROP COLUMN artifact_confirmed_observed_at");
   db.exec(`INSERT INTO collab_sessions (id, owner_user_id, local_map_id, status, created_at)
            VALUES ('s', 'owner', 'local', 'ended', 'now')`);
   db.exec(guideSql("ALTER TABLE collab_sessions ADD COLUMN room_purged"));
-  expect(db.prepare("SELECT id, room_purged FROM collab_sessions").all()).toEqual([{ id: "s", room_purged: 0 }]);
+  db.exec(guideSql("ALTER TABLE collab_sessions ADD COLUMN artifact_confirmed_observed_at"));
+  expect(db.prepare("SELECT id, room_purged, artifact_confirmed_observed_at FROM collab_sessions").all())
+    .toEqual([{ id: "s", room_purged: 0, artifact_confirmed_observed_at: null }]);
 });

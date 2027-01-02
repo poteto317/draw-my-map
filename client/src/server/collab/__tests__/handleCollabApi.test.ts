@@ -1559,7 +1559,8 @@ describe("応答後の削除", () => {
 
   /** 所有者ごとに、置き換えられて 7 日を過ぎた成果物と最新の成果物を持つ */
   async function setup() {
-    const store = createMemoryCollabStore();
+    let observedAt = "2026-11-01T00:00:00.000Z";
+    const store = createMemoryCollabStore(() => observedAt);
     const room = createMemoryRoom();
     for (const userId of [OWNER!.userId, OTHER!.userId]) {
       for (const [name, endedAt] of [["old", "2026-10-01T00:00:00.000Z"], ["new", "2026-11-01T00:00:00.000Z"]]) {
@@ -1570,7 +1571,9 @@ describe("応答後の削除", () => {
         });
         await store.putArtifact(id, Uint8Array.of(1));
       }
+      await store.listSupersededArtifacts(userId, observedAt, 0);
     }
+    observedAt = "2026-11-27T11:00:00.000Z";
     const runAfter = jest.fn<void, [() => Promise<void>]>();
     const d = deps({ store, room, runAfter });
     const remaining = async () => {
