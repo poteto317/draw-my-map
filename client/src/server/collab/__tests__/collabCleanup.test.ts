@@ -23,7 +23,8 @@ afterEach(() => {
 });
 
 function setup() {
-  const store = createMemoryCollabStore();
+  let observedAt = daysAgo(0);
+  const store = createMemoryCollabStore(() => observedAt);
   const room = createMemoryCollabRoomClient({ ticketSecret: "ticket-secret" });
   const deps = { store, room };
 
@@ -37,6 +38,9 @@ function setup() {
     await store.putArtifact(keyOf(id), BODY);
     await room.seed(id, BODY);
     await expect(room.destroyIfUnchanged(id, BODY)).resolves.toEqual({ ok: true });
+    observedAt = daysAgo(endedDaysAgo);
+    await store.listSupersededArtifacts(overrides.ownerUserId ?? "owner", observedAt, 0);
+    observedAt = daysAgo(0);
   }
 
   const cleanUp = () => cleanUpOwner(deps, "owner", NOW_MS);

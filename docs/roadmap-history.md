@@ -25,6 +25,7 @@ Windows 上の Node.js 24.24.0 と Jest 30.5.2 で、追加前（`671261f5`）�
 
 ## 改善と検証の記録
 
+- 2027-01-02 に [かんばん #230](https://scrum-board-ajs5phscdq-an.a.run.app/items/230?project=5) で、終了した共同編集ルームの文書と置き換え済みの古い成果物を自動で削除するようにした。[削除条件と D1 の移行手順](setup/share-setup.md#終了したルームの文書と古い成果物の削除)を追加し、旧版で切断確認時に終了時刻が更新されなかった場合も、移行後の後処理で終了確認済みと記録してから 7 日は前の成果物を保持することを SQLite で確認した。
 - 2027-01-01 に [かんばん #233](https://scrum-board-ajs5phscdq-an.a.run.app/items/233?project=5) で、[API 仕様](specifications/api.md)の 7.3 節に、Vercel で公開するときのクライアント IP の設定を追記した。本番での確認は未実施。
 - 2026-12-31 に [かんばん #223](https://scrum-board-ajs5phscdq-an.a.run.app/items/223?project=5) で、[イラスト生成 API が切断通知を受けたら翻訳・画像生成の通信を中断し、次の試行を止める](superpowers/specs/2026-12-31-abort-illustration-request-design.md)ようにした。
   - 変更前（`415d821b`）と変更後の Next.js 本番ビルドを端末内で起動し、Workers AI の代わりに翻訳の成功と画像生成の拒否を返す模擬サーバーを使った。翻訳と初回の画像生成でそれぞれヘッダー待ちと本文読み取り中に切断し、さらに翻訳後の 2 回目の画像生成でも本文読み取り中に切断した。本文の試験では `response.json()` の開始を確認してから切断した。

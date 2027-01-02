@@ -19,11 +19,12 @@ type MemoryCollabStore = Omit<CollabStore, "updateStatus"> & {
 };
 
 /** API 契約テスト用のインメモリ CollabStore */
-export function createMemoryCollabStore(): MemoryCollabStore {
+export function createMemoryCollabStore(nowIso: () => string = () => new Date().toISOString()): MemoryCollabStore {
   const closing = new Set<string>();
   const sessions = new Map<string, CollabSessionRow>();
   const participants = new Map<string, CollabParticipantRow>();
   const artifacts = new Map<string, Uint8Array>();
+  const artifactConfirmedObservedAt = new Map<string, string>();
 
   function participantKey(sessionId: string, userId: string): string {
     return `${sessionId}:${userId}`;
@@ -221,23 +222,33 @@ export function createMemoryCollabStore(): MemoryCollabStore {
       const confirmed = [...sessions.values()]
         .filter((s) => s.ownerUserId === ownerUserId)
         .filter(isConfirmedEnded);
+      const observedNow = nowIso();
+      for (const row of confirmed) {
+        if (!artifactConfirmedObservedAt.has(row.id)) artifactConfirmedObservedAt.set(row.id, observedNow);
+      }
       const rows = confirmed.filter(
         ({ roomPurged, localMapId, endedAt }) =>
           roomPurged &&
           endedAt !== null &&
           confirmed.some(
-            (newer) =>
-              newer.localMapId === localMapId &&
-              newer.endedAt !== null &&
-              newer.endedAt > endedAt &&
-              newer.endedAt < supersededBefore,
+            (newer) => {
+              const observedAt = artifactConfirmedObservedAt.get(newer.id);
+              return newer.localMapId === localMapId &&
+                newer.endedAt !== null &&
+                newer.endedAt > endedAt &&
+                newer.endedAt < supersededBefore &&
+                observedAt !== undefined && observedAt < supersededBefore;
+            },
           ),
       );
       return pickRandom(rows, limit).map((s) => ({ id: s.id, key: s.artifactR2Key }));
     },
     async clearArtifact(id, key) {
       const row = sessions.get(id);
-      if (row?.artifactR2Key === key) sessions.set(id, { ...row, artifactR2Key: null });
+      if (row?.artifactR2Key === key) {
+        sessions.set(id, { ...row, artifactR2Key: null });
+        artifactConfirmedObservedAt.delete(id);
+      }
     },
     async addParticipant(row) {
       const key = participantKey(row.sessionId, row.userId);

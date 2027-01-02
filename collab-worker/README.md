@@ -91,7 +91,7 @@ npx wrangler secret put SERVICE_SECRET
 
 #130 では `COLLAB_ALLOWED_ORIGINS` が必須。画面の Origin をカンマ区切りで指定する（`wrangler.toml` の例を参照）。`wrangler.toml` では `workers_dev = false`・`preview_urls = false` を明示し、ゾーン外の `workers.dev` やプレビュー URL が迂回路にならないようにしている。[接続前認証の切替手順](../docs/setup/share-setup.md#接続前認証の切替130)に従い、メンテナンス中に許可リスト、Worker、Next.js をまとめて切り替える。旧画面は再読み込みが必要。初回・再接続とも `Sec-WebSocket-Protocol` に `dmm-v1` と `ticket.<短命チケット>` を提示するため、ヘッダーをログに残さない。
 
-終了したルームの文書と古い成果物の削除（かんばん #230）を入れるときは、[D1 の列の追加](../docs/setup/share-setup.md#既存の共同編集環境への-room_purged-列の追加かんばん-230) → Worker → Next.js の順で配備する。Next.js を先に配備しても共同編集の終了はでき、文書の削除は後で再試行される。削除の条件と手動での削除は[手順書](../docs/setup/share-setup.md#終了したルームの文書と古い成果物の削除)を見る。
+終了したルームの文書と古い成果物の削除（かんばん #230）を入れるときは、[D1 の列の追加](../docs/setup/share-setup.md#既存の共同編集環境に削除用の列を追加するかんばん-230) → Worker → Next.js の順で配備する。Next.js を先に配備しても共同編集の終了はでき、文書の削除は後で再試行される。削除の条件と手動での削除は[手順書](../docs/setup/share-setup.md#終了したルームの文書と古い成果物の削除)を見る。
 
 ### 旧版の配備順序
 
