@@ -18,7 +18,7 @@ export type HttpCollabRoomClientOptions = {
 const BINARY_HEADERS = { "content-type": "application/octet-stream" };
 
 /**
- * Durable Object Worker の管理 HTTP へ seed / export / connections / revoke-link / destroy-if-unchanged を委譲する。
+ * Durable Object Worker の管理 HTTP へ seed / export / connections / revoke-link / destroy-if-unchanged / purge を委譲する。
  * ticket 平文は送らない（service secret のみ）。
  * 各 fetch には呼び出しごとの `AbortSignal.timeout` を渡し、時間切れは各メソッドの既存の失敗理由になる
  * （fetch と本文の読み込みは同じ try の中。export-empty には倒さない）。
@@ -73,6 +73,17 @@ export function createHttpCollabRoomClient(
         return { ok: false, reason: response.status === 409 ? "room-changed" : "destroy-failed" };
       } catch {
         return { ok: false, reason: "destroy-failed" };
+      }
+    },
+
+    async purge(sessionId) {
+      try {
+        const response = await requestRoom(sessionId, "purge", { method: "POST" });
+        // 想定外の 2xx を削除できたとみなすと、文書が残ったまま再試行されなくなるため、204 だけを成功とする
+        if (response.status !== 204) return { ok: false, reason: "purge-failed" };
+        return { ok: true };
+      } catch {
+        return { ok: false, reason: "purge-failed" };
       }
     },
 

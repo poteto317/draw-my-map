@@ -367,3 +367,31 @@ it("対象リンクの接続だけを失効させ、保存状態の一致後に�
   expect(await room.destroyIfUnchanged(SESSION, update)).toEqual({ ok: true });
   expect(room.isActiveParticipant(SESSION, "u")).toBe(false);
 });
+
+it("一致を確かめて終えたルームだけ文書を消せ、削除後も終えたときの内容と照合する", async () => {
+  const room = createMemoryCollabRoomClient({ ticketSecret: SECRET });
+  const update = yUpdate();
+  const failed = { ok: false, reason: "purge-failed" };
+  expect(await room.purge(SESSION)).toEqual(failed);
+  await room.seed(SESSION, update);
+  expect(await room.purge(SESSION)).toEqual(failed);
+  expect(await room.exportYjsUpdate(SESSION)).toEqual({ ok: true, value: update });
+
+  expect(await room.destroyIfUnchanged(SESSION, update)).toEqual({ ok: true });
+  expect(await room.purge(SESSION)).toEqual({ ok: true });
+  expect(await room.purge(SESSION)).toEqual({ ok: true });
+  expect(await room.destroyIfUnchanged(SESSION, yUpdate("other"))).toEqual({ ok: false, reason: "room-changed" });
+  expect(await room.destroyIfUnchanged(SESSION, update)).toEqual({ ok: true });
+  expect(await room.seed(SESSION, update)).toEqual({ ok: false, reason: "seed-failed" });
+});
+
+it("TTL で終えたルームの文書は消せない", async () => {
+  let nowMs = Date.parse("2026-11-27T12:00:00.000Z");
+  const room = createMemoryCollabRoomClient({ ticketSecret: SECRET, nowMs: () => nowMs });
+  await room.seed(SESSION, yUpdate());
+  await room.tick();
+  nowMs += COLLAB_EMPTY_ROOM_TTL_MS;
+  await room.tick();
+  expect(await room.connect(SESSION, ticketFor("u1", nowMs))).toEqual({ ok: false, reason: "room-gone" });
+  expect(await room.purge(SESSION)).toEqual({ ok: false, reason: "purge-failed" });
+});

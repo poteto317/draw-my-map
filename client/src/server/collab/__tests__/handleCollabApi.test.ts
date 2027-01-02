@@ -130,6 +130,11 @@ function createMemoryRoom(options?: {
       destroyed.add(sessionId);
       return { ok: true };
     },
+    async purge(sessionId) {
+      if (!destroyed.has(sessionId)) return { ok: false, reason: "purge-failed" };
+      seeded.delete(sessionId);
+      return { ok: true };
+    },
   };
 }
 

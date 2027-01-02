@@ -26,6 +26,8 @@ export type CollabRoomClient = {
   destroyIfUnchanged(sessionId: string, update: Uint8Array): Promise<
     { ok: true } | { ok: false; reason: "destroy-failed" | "room-changed" }
   >;
+  /** destroyIfUnchanged で終えたルームの文書を消す。削除済みでも成功する */
+  purge(sessionId: string): Promise<{ ok: true } | { ok: false; reason: "purge-failed" }>;
 };
 
 /** ルームごとの利用者数の上限（再接続の猶予中も 1 人と数える） */
@@ -54,6 +56,9 @@ export function createUnimplementedCollabRoomClient(): CollabRoomClient {
     },
     async destroyIfUnchanged() {
       return { ok: false, reason: "destroy-failed" };
+    },
+    async purge() {
+      return { ok: false, reason: "purge-failed" };
     },
   };
 }
