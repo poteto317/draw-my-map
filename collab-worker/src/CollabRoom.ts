@@ -72,6 +72,8 @@ type SessionSocket = {
 };
 
 const TICKET_PREFIX = "ticket:";
+/** R2 への保存と一致を確かめて終えたときの ended（SHA-256）の長さ。それ以外の終了では空 */
+const ENDED_DIGEST_BYTES = 32;
 
 function logSafe(message: string): void {
   console.log(message);
@@ -82,8 +84,6 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((byte, i) => byte === b[i]);
 }
 
-/**
- * セッション単位の Durable Object。
 /** storage の delete が 1 回に受け取れるキーの数 */
 const MAX_DELETE_KEYS = 128;
 
@@ -96,6 +96,8 @@ async function deleteKeys(
   }
 }
 
+/**
+ * セッション単位の Durable Object。
  * 所有者不在でも他参加者の接続が残ればルームは存続する。
  */
 export class CollabRoom implements DurableObject {
@@ -207,6 +209,7 @@ export class CollabRoom implements DurableObject {
       if (parts.length === 3 && request.method === "POST") {
         if (action === "revoke-link") return this.revokeLink(request);
         if (action === "destroy-if-unchanged") return this.destroyIfUnchanged(request);
+        if (action === "purge") return this.purgeDocument();
       }
       if (previous && !this.connections.isDestroyed() &&
           (action === "seed" || action === "export" || action === "connections")) {
@@ -292,6 +295,22 @@ export class CollabRoom implements DurableObject {
       return new Response(null, { status: this.connections.isDestroyed() ? 412 : 409 });
     }
     await this.destroyRoom("room-ended", 4410, digest);
+    return new Response(null, { status: 204 });
+  }
+
+  /** R2 への保存と一致を確かめて終えたルームだけ、終了の記録を残して文書を消す */
+  private async purgeDocument(): Promise<Response> {
+    const { storage } = this.state;
+    const ended = await storage.get<Uint8Array>("ended");
+    if (ended?.length !== ENDED_DIGEST_BYTES) return new Response(null, { status: 409 });
+    try {
+      await this.persistence.flush();
+      const keys = [...(await storage.list()).keys()].filter((key) => key !== "ended");
+      await deleteKeys(storage, keys);
+    } catch {
+      logSafe("room-purge-failed");
+      return new Response(null, { status: 503 });
+    }
     return new Response(null, { status: 204 });
   }
 

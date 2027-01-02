@@ -26,6 +26,7 @@ const sessionId = "abcdefab-1234-4123-8123-abcdefabcdef";
 const origin = "https://app.example";
 const path = `/collab/${sessionId}`;
 const seed = `/rooms/${sessionId}/seed`;
+const purge = `/rooms/${sessionId}/purge`;
 const claims = { sessionId, userId: "u", linkId: null };
 
 async function check(options: {
@@ -83,6 +84,12 @@ it.each([
   { route: seed }, { route: seed.replace(sessionId, sessionId.toUpperCase()), method: "POST" },
   { route: seed + "x", method: "POST" }, { route: seed, method: "POST", secret: "wrong" },
 ])("入口で拒否する %j", check);
+
+it("purge は認証した POST だけを転送する", async () => {
+  expect(await check({ route: purge, method: "POST", secret: null })).toBe(401);
+  expect(await check({ route: purge, method: "GET" })).toBe(404);
+  await check({ route: purge, method: "POST", ok: true });
+});
 
 it("署名・期限・部屋・リンク形式を検証する", async () => {
   for (const ticket of [

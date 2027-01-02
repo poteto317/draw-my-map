@@ -87,19 +87,27 @@ class UpgradeResponse extends NativeResponse {
 
 export function createRoom(options: Partial<CollabEnv> = {}, data = new Map<string, unknown>()) {
   let queue = Promise.resolve();
+  const list = async ({ prefix = "" }: { prefix?: string } = {}) =>
+    new Map([...data].filter(([key]) => key.startsWith(prefix)));
+  // 本物と同じく、1 回に消せるのは 128 件まで。
+  const remove = async (keys: string[]) => {
+    if (keys.length > 128) throw new Error("too many keys");
+    return keys.filter(key => data.delete(key)).length;
+  };
   const storage = {
     transaction: jest.fn<(callback: (txn: unknown) => Promise<boolean>) => Promise<boolean>>()
       .mockImplementation(callback => {
         const result = queue.then(() => callback({
-          list: async ({ prefix }: { prefix: string }) => new Map([...data].filter(([key]) => key.startsWith(prefix))),
-          delete: async (keys: string[]) => keys.forEach(key => data.delete(key)),
+          list,
+          delete: remove,
           put: async (key: string, value: number) => data.set(key, value),
         }));
         queue = result.then(() => {}, () => {});
         return result;
       }),
     get: async (key: string) => data.get(key),
-    list: async ({ prefix }: { prefix: string }) => new Map([...data].filter(([key]) => key.startsWith(prefix))),
+    list,
+    delete: jest.fn<(keys: string[]) => Promise<number>>().mockImplementation(remove),
     setAlarm: jest.fn<(deadline: number) => Promise<void>>().mockResolvedValue(),
     deleteAlarm: jest.fn<() => Promise<void>>().mockResolvedValue(),
     put: jest.fn<(key: string, update: Uint8Array) => Promise<void>>()
