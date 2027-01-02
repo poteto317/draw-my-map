@@ -22,7 +22,8 @@ export type CollabStore = {
   admission(share: CollabShareReader): CollabAdmission;
   listUnclosed(mapId: string): Promise<CollabSessionRow[]>;
   blockStarts(mapId: string, ownerId: string): Promise<boolean>;
-  confirmDisconnect(id: string, key: string): Promise<boolean>;
+  /** 初めて確認したときは ended_at を確認時刻にする（置き換えた成果物の保持期間の起点）。再確認では変えない */
+  confirmDisconnect(id: string, key: string, confirmedAt: string): Promise<boolean>;
   checkStartQuota(ownerUserId: string, windowStartIso: string): Promise<boolean>;
   insertSession(
     row: CollabSessionRow,
@@ -47,6 +48,18 @@ export type CollabStore = {
     allowMissingArtifact?: boolean,
   ): Promise<boolean>;
   reopenEndedSession(id: string, artifactR2Key: string): Promise<boolean>;
+  /** ルーム文書の削除を記録する。終了確認済みの行だけを変える */
+  markRoomPurged(id: string): Promise<void>;
+  /** 終了確認済みで、ルーム文書が残っている行の ID。無作為な順 */
+  listUnpurgedRooms(ownerUserId: string, limit: number): Promise<string[]>;
+  /** supersededBefore より前に終えた、より新しい成果物がある、ルーム文書を削除済みの成果物。無作為な順 */
+  listSupersededArtifacts(
+    ownerUserId: string,
+    supersededBefore: string,
+    limit: number,
+  ): Promise<{ id: string; key: string }[]>;
+  /** 成果物の参照を消す。キーが一致する行だけを変える */
+  clearArtifact(id: string, key: string): Promise<void>;
   addParticipant(row: CollabParticipantRow): Promise<void>;
   removeParticipant(sessionId: string, userId: string): Promise<void>;
   hasParticipant(sessionId: string, userId: string): Promise<boolean>;
@@ -65,6 +78,7 @@ type SessionRow = {
   artifact_r2_key: string | null;
   created_at: string;
   ended_at: string | null;
+  room_purged?: number;
 };
 
 const SESSION_COLUMNS =
@@ -72,6 +86,10 @@ const SESSION_COLUMNS =
 
 const OPEN_SESSION_SQL =
   "(status IN ('creating', 'active') OR disconnect_pending = 1)";
+
+/** 終了確認済み（成果物を R2 に保存し、ルームの停止も確かめた） */
+const CONFIRMED_ENDED_SQL = `status = 'ended'
+           AND disconnect_pending = 0 AND artifact_r2_key IS NOT NULL`;
 
 const VALID_SHARED_MAP_SQL = `EXISTS (SELECT 1 FROM shared_maps
              WHERE id = ? AND owner_user_id = ? AND local_map_id = ? AND collab_closing = 0)`;
@@ -160,6 +178,7 @@ function sessionFromRow(row: SessionRow): CollabSessionRow {
     artifactR2Key: row.artifact_r2_key,
     createdAt: row.created_at,
     endedAt: row.ended_at,
+    roomPurged: row.room_purged === undefined ? undefined : row.room_purged === 1,
   };
 }
 
@@ -187,11 +206,12 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
       return result.results.length > 0;
     },
 
-    async confirmDisconnect(id, key) {
+    async confirmDisconnect(id, key, confirmedAt) {
       const result = await d1.exec(
-        `UPDATE collab_sessions SET disconnect_pending = 0
+        `UPDATE collab_sessions
+         SET ended_at = CASE WHEN disconnect_pending = 1 THEN ? ELSE ended_at END, disconnect_pending = 0
          WHERE id = ? AND status = 'ended' AND artifact_r2_key = ? RETURNING id`,
-        [id, key],
+        [confirmedAt, id, key],
       );
       return result.results.length > 0;
     },
@@ -242,8 +262,9 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
     },
 
     async getSession(id) {
+      // room_purged 列を足していない環境でも読めるよう、列を名指ししない
       const result = await d1.exec(
-        `SELECT ${SESSION_COLUMNS}
+        `SELECT *
          FROM collab_sessions WHERE id = ? LIMIT 1`,
         [id],
       );
@@ -268,8 +289,7 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
       const result = await d1.exec(
         `SELECT ${SESSION_COLUMNS}
          FROM collab_sessions
-         WHERE owner_user_id = ? AND local_map_id = ? AND status = 'ended'
-           AND disconnect_pending = 0 AND artifact_r2_key IS NOT NULL
+         WHERE owner_user_id = ? AND local_map_id = ? AND ${CONFIRMED_ENDED_SQL}
          ORDER BY ended_at DESC LIMIT 1`,
         [ownerUserId, localMapId],
       );
@@ -300,6 +320,45 @@ export function createCloudflareCollabStore(d1: D1Client, r2: R2Client): CollabS
         [id, artifactR2Key],
       );
       return result.results.length > 0;
+    },
+
+    async markRoomPurged(id) {
+      await d1.exec(
+        `UPDATE collab_sessions SET room_purged = 1 WHERE id = ? AND ${CONFIRMED_ENDED_SQL}`,
+        [id],
+      );
+    },
+
+    async listUnpurgedRooms(ownerUserId, limit) {
+      const result = await d1.exec(
+        `SELECT id FROM collab_sessions
+         WHERE owner_user_id = ? AND room_purged = 0 AND ${CONFIRMED_ENDED_SQL}
+         ORDER BY RANDOM() LIMIT ?`,
+        [ownerUserId, limit],
+      );
+      return (result.results as { id: string }[]).map((row) => row.id);
+    },
+
+    async listSupersededArtifacts(ownerUserId, supersededBefore, limit) {
+      // EXISTS の中の CONFIRMED_ENDED_SQL は、内側の newer の列を指す
+      const result = await d1.exec(
+        `SELECT id, artifact_r2_key AS key FROM collab_sessions AS older
+         WHERE owner_user_id = ? AND room_purged = 1 AND ${CONFIRMED_ENDED_SQL}
+           AND EXISTS (SELECT 1 FROM collab_sessions AS newer
+             WHERE newer.owner_user_id = older.owner_user_id AND newer.local_map_id = older.local_map_id
+               AND newer.ended_at > older.ended_at AND newer.ended_at < ?
+               AND ${CONFIRMED_ENDED_SQL})
+         ORDER BY RANDOM() LIMIT ?`,
+        [ownerUserId, supersededBefore, limit],
+      );
+      return result.results as { id: string; key: string }[];
+    },
+
+    async clearArtifact(id, key) {
+      await d1.exec(
+        `UPDATE collab_sessions SET artifact_r2_key = NULL WHERE id = ? AND artifact_r2_key = ?`,
+        [id, key],
+      );
     },
 
     async addParticipant(row) {

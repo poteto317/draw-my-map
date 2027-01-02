@@ -19,6 +19,8 @@ export type CollabSessionRow = {
   artifactR2Key: string | null;
   createdAt: string;
   endedAt: string | null;
+  /** ルーム文書を削除済みか。getSession と listUnclosed だけが読む。ほかの取得と、D1 に列が無い環境では undefined */
+  roomPurged?: boolean;
 };
 
 export type CollabParticipantRow = {

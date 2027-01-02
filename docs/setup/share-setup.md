@@ -231,6 +231,7 @@ CREATE TABLE collab_sessions (
   status TEXT NOT NULL CHECK (status IN ('creating', 'active', 'ended', 'failed')),
   artifact_r2_key TEXT,
   disconnect_pending INTEGER NOT NULL DEFAULT 0,
+  room_purged INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   ended_at TEXT
 );
@@ -259,6 +260,16 @@ ALTER TABLE collab_sessions ADD COLUMN disconnect_pending INTEGER NOT NULL DEFAU
 ```
 
 Worker、Next の順で更新し、両方の更新後に利用を再開します。共同編集を導入していない環境では移行不要です。
+
+#### 既存の共同編集環境への `room_purged` 列の追加（かんばん #230）
+
+`collab_sessions` に `room_purged` 列が無い環境では、次の SQL を一度だけ実行してください。新規構築で上の `CREATE TABLE` を実行済みの場合は不要です。
+
+```sql
+ALTER TABLE collab_sessions ADD COLUMN room_purged INTEGER NOT NULL DEFAULT 0;
+```
+
+D1 の列の追加、Worker、Next の順で更新します。利用を止める必要はありません。列が無いまま Next を更新しても開始と終了は動きます。終了したルームの文書も消えますが、それを D1 に記録できず、再試行と古い成果物の削除は動きません。ログには `collab-cleanup-failed` が出ます。列を追加すると、所有者が次に開始・終了したときの再試行で記録されます。
 
 共同編集の終了時には、除外前の Yjs 更新データを R2 の `collab/<セッションID>/end-<UUID>.ydoc`（TTL 退避では `ttl-<UUID>.ydoc`）に保存し、同じ原本で切断時の変更を検査します。
 

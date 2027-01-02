@@ -147,7 +147,7 @@ describe.each([
     await expect(store.checkStartQuota("owner-a", WINDOW_START_ISO)).resolves.toBe(false);
 
     // 1 件だけ disconnect_pending=0 に確定させると空きが 1 つできる
-    expect(await store.confirmDisconnect("pending-3", "art-3")).toBe(true);
+    expect(await store.confirmDisconnect("pending-3", "art-3", new Date().toISOString())).toBe(true);
     await expect(store.checkStartQuota("owner-a", WINDOW_START_ISO)).resolves.toBe(true);
 
     // failed 行を 1 件追加しても未終了上限は消費しない（窓外なので 24h 上限も消費しない）
