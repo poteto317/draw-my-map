@@ -1539,3 +1539,97 @@ describe("Collab API 契約", () => {
     expect(insert).not.toHaveBeenCalled();
   });
 });
+
+describe("応答後の削除", () => {
+  const start = { localMapId: "local-1", documentJson: validDocumentJson() };
+  const create = (d: CollabApiDeps, body: unknown = start) =>
+    handleCreateCollabSession(jsonRequest("http://localhost/api/collab/sessions", "POST", body), d);
+  const end = (d: CollabApiDeps, body?: unknown) =>
+    handleEndCollabSession(jsonRequest("http://localhost/api/collab/sessions/id-1/end", "POST", body), "id-1", d);
+  const endWithUpdate = (d: CollabApiDeps, body?: Uint8Array) =>
+    handleEndCollabSessionWithUpdate(
+      new Request("http://localhost/api/collab/sessions/id-1/end-with-update", {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: body && Buffer.from(body),
+      }),
+      "id-1",
+      d,
+    );
+
+  /** 所有者ごとに、置き換えられて 7 日を過ぎた成果物と最新の成果物を持つ */
+  async function setup() {
+    const store = createMemoryCollabStore();
+    const room = createMemoryRoom();
+    for (const userId of [OWNER!.userId, OTHER!.userId]) {
+      for (const [name, endedAt] of [["old", "2026-10-01T00:00:00.000Z"], ["new", "2026-11-01T00:00:00.000Z"]]) {
+        const id = `${userId}-${name}`;
+        await store.insertSession({
+          id, ownerUserId: userId, localMapId: "past", sharedMapId: null, status: "ended",
+          createdAt: "2026-10-01T00:00:00.000Z", endedAt, artifactR2Key: id, roomPurged: true,
+        });
+        await store.putArtifact(id, Uint8Array.of(1));
+      }
+    }
+    const runAfter = jest.fn<void, [() => Promise<void>]>();
+    const d = deps({ store, room, runAfter });
+    const remaining = async () => {
+      const ids = [OWNER, OTHER].flatMap((user) => [`${user!.userId}-old`, `${user!.userId}-new`]);
+      const bodies = await Promise.all(ids.map((id) => store.getArtifact(id)));
+      return ids.filter((_, i) => bodies[i] !== null);
+    };
+    return { store, room, runAfter, d, remaining };
+  }
+
+  const ALL = ["user-1-old", "user-1-new", "user-3-old", "user-3-new"];
+
+  it.each([
+    ["開始", 200],
+    ["上限超過の開始", 409],
+    ["終了", 200],
+    ["更新付き終了", 200],
+  ])("%sの応答後に、その所有者の置き換えられた成果物だけを消す", async (name, status) => {
+    const { store, room, runAfter, d, remaining } = await setup();
+    if (name === "上限超過の開始") jest.spyOn(store, "checkStartQuota").mockResolvedValueOnce(false);
+    if (name.endsWith("終了")) {
+      await create(d);
+      runAfter.mockClear();
+    }
+    const response = name.endsWith("開始") ? await create(d)
+      : name === "終了" ? await end(d)
+      : await endWithUpdate(d, room.seeded.get("id-1"));
+
+    expect(response.status).toBe(status);
+    expect(runAfter).toHaveBeenCalledTimes(1);
+    expect(await remaining()).toEqual(ALL);
+    await runAfter.mock.calls[0][0]();
+    expect(await remaining()).toEqual(["user-1-new", "user-3-old", "user-3-new"]);
+  });
+
+  it.each<[string, Partial<CollabApiDeps>, number]>([
+    ["未ログイン", { getSession: async () => null }, 401],
+    ["レート制限", { rateLimiter: { take: () => false } as unknown as CollabApiDeps["rateLimiter"] }, 429],
+  ])("%sでは渡さない", async (_, overrides, status) => {
+    const { runAfter, d } = await setup();
+    const rejected = { ...d, ...overrides };
+    const responses = [await create(rejected), await end(rejected), await endWithUpdate(rejected, Uint8Array.of(1))];
+    expect(responses.map((response) => response.status)).toEqual([status, status, status]);
+    expect(runAfter).not.toHaveBeenCalled();
+  });
+
+  it("不正な本文では渡さない", async () => {
+    const { runAfter, d } = await setup();
+    const responses = [await create(d, { ...start, localMapId: 1 }), await end(d, {}), await endWithUpdate(d)];
+    expect(responses.map((response) => response.status)).toEqual([400, 400, 400]);
+    expect(runAfter).not.toHaveBeenCalled();
+  });
+
+  it("応答後の処理を登録できなくても、開始の結果を変えない", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const { runAfter, d } = await setup();
+    runAfter.mockImplementationOnce(() => { throw new Error("リクエストの外"); });
+    expect((await create(d)).status).toBe(200);
+    expect(warn.mock.calls).toEqual([["collab-cleanup-failed"]]);
+    warn.mockRestore();
+  });
+});

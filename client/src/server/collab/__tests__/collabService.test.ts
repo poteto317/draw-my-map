@@ -165,6 +165,47 @@ it("終了済み部屋の退避を再送しても既存のアーティファク�
   await expect(store.getSession(SESSION_ID)).resolves.toMatchObject({ endedAt: NOW, artifactR2Key: artifactKey });
 });
 
+it.each(["artifact", null])("ルーム文書を削除済みの行（成果物のキー %j）への退避は、保存も終了処理もせず成功する", async (artifactR2Key) => {
+  const { service, store, room } = setup();
+  await store.insertSession({
+    id: SESSION_ID, ownerUserId: "owner", localMapId: "local-1", sharedMapId: null,
+    status: "ended", createdAt: NOW, endedAt: NOW, artifactR2Key, roomPurged: true,
+  });
+  const before = await store.getSession(SESSION_ID);
+  const put = jest.spyOn(store, "putArtifact");
+  const complete = jest.spyOn(store, "completeSession");
+  const destroy = jest.spyOn(room, "destroyIfUnchanged");
+
+  await expect(service.ingestEvacuate(SESSION_ID, encodeArtifact("遅れた退避")))
+    .resolves.toEqual({ ok: true, value: undefined });
+  expect(put).not.toHaveBeenCalled();
+  expect(complete).not.toHaveBeenCalled();
+  expect(destroy).not.toHaveBeenCalled();
+  await expect(store.getSession(SESSION_ID)).resolves.toEqual(before);
+});
+
+it.each([undefined, false])("roomPurged が %s で成果物の無い終了済みの行への退避は、今までどおり保存して終える", async (roomPurged) => {
+  const { service, store, room } = setup();
+  await store.insertSession({
+    id: SESSION_ID, ownerUserId: "owner", localMapId: "local-1", sharedMapId: null,
+    status: "ended", createdAt: NOW, endedAt: NOW, artifactR2Key: null, roomPurged,
+  });
+  const snapshot = encodeArtifact("退避");
+  await room.seed(SESSION_ID, snapshot);
+
+  await expect(service.ingestEvacuate(SESSION_ID, snapshot)).resolves.toEqual({ ok: true, value: undefined });
+  const row = await store.getSession(SESSION_ID);
+  expect(row).toMatchObject({ status: "ended", disconnectPending: false });
+  await expect(store.getArtifact(row!.artifactR2Key!)).resolves.toEqual(snapshot);
+});
+
+it("未ログインの cleanUp は何も調べない", async () => {
+  const { service, store } = setup();
+  const list = jest.spyOn(store, "listUnpurgedRooms");
+  await expect(service.cleanUp(null)).resolves.toBeUndefined();
+  expect(list).not.toHaveBeenCalled();
+});
+
 it.each([
   ["endSession", (service: ReturnType<typeof createCollabService>) => service.endSession(OWNER, SESSION_ID)],
   ["leaveSession", (service: ReturnType<typeof createCollabService>) => service.leaveSession(OWNER, SESSION_ID)],

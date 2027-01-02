@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import {
   createCollabClientsFromConfig,
   readCollabEnvConfig,
@@ -44,6 +45,7 @@ export function createCollabApiDepsFromEnv(
     // プロセス共有リミッタ（リクエストごとに新規 create しない）
     rateLimiter: processCollabRateLimiter,
     room: createCollabRoomClientFromConfig(config),
+    runAfter: after,
   };
 }
 
