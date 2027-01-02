@@ -124,4 +124,4 @@ runAfter?: (task: () => Promise<void>) => void;
 - [x] README: 管理 API の一覧に `purge` を足し、「保存方式」に削除の仕方と `deleteAll()` を使わない理由を書く。配備は Worker → Next の順（逆でも終了はでき、削除は後で再試行される）。D1 の列の追加を先に行う。
 - [x] `collaboration.md`（Worker 管理 API の列挙に `purge` を足す）と `features.md`（共有解除の「成果物を R2 に残し」を含む）: 終了後の文書と古い成果物の扱いを、重複を避けて手順書へのリンクとともに書く。
 - [x] `ROADMAP.md`: 該当する Phase に完了項目を足し、「現在地」と「最終更新」を直す。
-- [ ] `client/` で `npm run verify`、`collab-worker/` で `npm run typecheck`・`npm test`（Node は `.nvmrc` の版）
+- [x] `client/` で `npm run verify`、`collab-worker/` で `npm run typecheck`・`npm test`（Node は `.nvmrc` の版）
