@@ -30,6 +30,7 @@ describe("createCollabRoomClientFromConfig", () => {
   it.each([
     ["exportYjsUpdate", "export-failed"],
     ["destroyIfUnchanged", "destroy-failed"],
+    ["purge", "purge-failed"],
   ] as const)("serviceSecret 無しの %s は通信せずに %s を返す", async (method, reason) => {
     const room = createCollabRoomClientFromConfig({
       wsOrigin: "wss://collab.example.test",

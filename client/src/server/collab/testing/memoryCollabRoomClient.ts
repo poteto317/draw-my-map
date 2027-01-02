@@ -39,6 +39,8 @@ type RoomState = {
   evacuated: Uint8Array | null;
   revoked: Set<string>;
   destroyed: boolean;
+  /** destroyIfUnchanged で終えたときの内容（Worker の ended のハッシュに相当）。文書を消した後も照合に使う */
+  endedUpdate: Uint8Array | null;
 };
 
 export type MemoryCollabRoomClient = CollabRoomClient & {
@@ -100,6 +102,7 @@ export function createMemoryCollabRoomClient(
         evacuated: null,
         revoked: new Set(),
         destroyed: false,
+        endedUpdate: null,
       };
       rooms.set(sessionId, room);
     }
@@ -235,12 +238,21 @@ export function createMemoryCollabRoomClient(
 
     async destroyIfUnchanged(sessionId, update) {
       const room = rooms.get(sessionId);
-      if (!room?.update) return { ok: false, reason: "destroy-failed" };
-      if (room.update.length !== update.length || room.update.some((b, i) => b !== update[i])) {
+      const current = room?.endedUpdate ?? room?.update;
+      if (!room || !current) return { ok: false, reason: "destroy-failed" };
+      if (current.length !== update.length || current.some((b, i) => b !== update[i])) {
         return { ok: false, reason: "room-changed" };
       }
       room.destroyed = true;
+      room.endedUpdate = current;
       room.participants.clear();
+      return { ok: true };
+    },
+
+    async purge(sessionId) {
+      const room = rooms.get(sessionId);
+      if (!room?.endedUpdate) return { ok: false, reason: "purge-failed" };
+      room.update = null;
       return { ok: true };
     },
 

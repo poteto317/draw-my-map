@@ -227,6 +227,12 @@ describe("httpCollabRoomClient の要求と成功の条件", () => {
       action: "destroy-if-unchanged",
       init: { method: "POST", headers: AUTH, body: Buffer.from(bytes) },
     },
+    {
+      name: "purge",
+      invoke: (room) => room.purge("a/b"),
+      action: "purge",
+      init: { method: "POST", headers: AUTH },
+    },
   ])("$name の URL と init 全体", async ({ invoke, action, init }) => {
     const { fetchImpl, room } = setup(204);
 
@@ -250,6 +256,15 @@ describe("httpCollabRoomClient の要求と成功の条件", () => {
       ok: false,
       reason: "destroy-failed",
     });
+  });
+
+  it("purge は 204 だけを成功とする", async () => {
+    await expect(setup(204).room.purge("s1")).resolves.toEqual({ ok: true });
+  });
+
+  // 削除できていないルームを削除済みと記録すると、文書が残ったまま再試行されなくなる
+  it.each([200, 404, 409, 503])("purge は %i を成功とみなさない", async (status) => {
+    await expect(setup(status).room.purge("s1")).resolves.toEqual({ ok: false, reason: "purge-failed" });
   });
 });
 
@@ -370,6 +385,11 @@ describe("httpCollabRoomClient の fetch タイムアウト（#115）", () => {
       name: "destroyIfUnchanged",
       invoke: (room) => room.destroyIfUnchanged("s1", new Uint8Array([1])),
       failed: { ok: false, reason: "destroy-failed" },
+    },
+    {
+      name: "purge",
+      invoke: (room) => room.purge("s1"),
+      failed: { ok: false, reason: "purge-failed" },
     },
   ];
 
