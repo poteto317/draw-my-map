@@ -7,7 +7,7 @@ export { CollabRoom };
 
 const adminMethods = new Map([
   ["GET", new Set(["export", "connections"])],
-  ["POST", new Set(["seed", "export", "destroy", "revoke-link", "destroy-if-unchanged"])],
+  ["POST", new Set(["seed", "export", "destroy", "revoke-link", "destroy-if-unchanged", "purge"])],
 ]);
 
 export default {
